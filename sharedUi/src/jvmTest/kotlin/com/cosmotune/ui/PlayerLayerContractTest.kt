@@ -1,66 +1,101 @@
 package com.cosmotune.ui
 
 import kotlin.test.Test
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * Nothing the old full screens had may be lost in the shared full-screen player: the long press at 2x (the speed before back on
- * release, with its hint), the vertical drags of brightness (left half) and volume (right half) with the level meter, and
- * Picture in picture in the ⋯ menu wherever the platform has it, wired for Video, Watch and Music's Cinema. Read from the source.
+ * The one player layer (com.cosmotune.ui.videoplayer.PlayerLayer) that Video, Watch, Local files and Music's Cinema share, pinned by
+ * reading the source. The owner approved the player-controls board on 2026-11-30: it reverses the old "nothing on the video" rule
+ * for the player only, so the controls are on the picture, a touch never pauses, and full screen has its buttons.
  */
-class FullScreenGesturesContractTest {
+class PlayerLayerContractTest {
     private fun flat(path: String) = SourceContract.code(SourceContract.read(path)).replace(Regex("""\s+"""), " ")
 
-    private val player get() = flat("sharedUi/src/jvmSharedMain/kotlin/com/cosmotune/ui/fullscreen/FullScreenPlayer.kt")
+    private val dir = "sharedUi/src/jvmSharedMain/kotlin/com/cosmotune/ui/videoplayer"
+    private val layer get() = flat("$dir/PlayerLayer.kt")
+    private val gestures get() = flat("$dir/PlayerGestures.kt")
+    private val seek get() = flat("$dir/PlayerSeekBar.kt")
     private val device get() = flat("sharedUi/src/jvmSharedMain/kotlin/com/cosmotune/ui/fullscreen/FullScreenDevice.kt")
     private val android get() = flat("sharedUi/src/androidMain/kotlin/com/cosmotune/ui/fullscreen/FullScreenDevice.android.kt")
-    private val video get() = flat("video/src/jvmSharedMain/kotlin/com/cosmotune/video/ui/watch/WatchCinema.kt")
-    private val videoPage get() = flat("video/src/jvmSharedMain/kotlin/com/cosmotune/video/ui/watch/WatchPage.kt")
+    private val videoBox get() = flat("video/src/jvmSharedMain/kotlin/com/cosmotune/video/ui/player/VideoPlayerBox.kt")
+    private val videoCinema get() = flat("video/src/jvmSharedMain/kotlin/com/cosmotune/video/ui/watch/WatchCinema.kt")
     private val watch get() = flat("sharedUi/src/jvmSharedMain/kotlin/com/cosmotune/ui/watch/WatchPlayerPage.kt")
     private val cinema get() = flat("sharedUi/src/jvmSharedMain/kotlin/com/cosmotune/ui/nowplaying/NowPlayingCinema.kt")
     private val nowPlaying get() = flat("sharedUi/src/jvmSharedMain/kotlin/com/cosmotune/ui/nowplaying/CosmoNowPlaying.kt")
 
+    @Test fun everyModeDrawsTheOneLayer() {
+        assertTrue("PlayerLayer(spec, layerLayout," in videoBox, "Video and Local files, through the player box")
+        assertTrue("VideoPlayerBox(" in videoCinema, "Video's full screen is the same box")
+        assertTrue("PlayerLayer( spec(full)," in watch, "Watch's page and full screen")
+        assertTrue("PlayerLayer( spec = PlayerSpec(" in cinema, "Music's Cinema")
+        assertFalse("FullScreenPlayer(" in watch || "FullScreenPlayer(" in cinema || "FullScreenPlayer(" in videoCinema, "the old plain player is gone")
+    }
+
+    @Test fun tapsGoByThePointerNotTheLayout() {
+        assertTrue("val kind = if (down.type == PointerType.Mouse) PointerKind.MOUSE else PointerKind.TOUCH" in gestures)
+        assertTrue("pictureAction(kind, tap, at.x / width, layout, locked())" in gestures, "the pure rule decides")
+        assertTrue("PictureAction.TOGGLE_CONTROLS -> chrome.send(LayerEvent.TAP)" in layer, "a touch tap toggles the controls")
+        assertTrue("PictureAction.PLAY_PAUSE -> { currentSpec.onPlayPause()" in layer, "a click plays or pauses")
+        assertTrue("awaitFirstDown(requireUnconsumed = true)" in gestures, "a press a control or a dragged subtitle took is not the picture's")
+    }
+
     @Test fun aLongPressPlaysAt2xUntilReleasedWithItsHint() {
-        val src = player
-        assertTrue("onLongPress = { currentSpeed?.let { s -> held.value = s.get(); s.set(FULL_SCREEN_HOLD_SPEED) } }" in src, "a long press holds 2x")
-        assertTrue("tryAwaitRelease() held.value?.let { before -> currentSpeed?.set(before) }" in src, "release gives the speed before back")
-        assertTrue("if (held.value != null) Text( \"2x speed\"" in src, "with the 2x hint")
+        assertTrue("speed.set(FULL_SCREEN_HOLD_SPEED)" in gestures && "speed.set(before)" in gestures, "2x while held, the speed before on release")
+        assertTrue("if (feedback.holding) HoldPill(\"2x speed\"" in layer, "with the 2x hint")
         assertTrue("const val FULL_SCREEN_HOLD_SPEED = 2f" in device)
     }
 
-    @Test fun verticalDragsSetTheBrightnessOnTheLeftAndTheVolumeOnTheRightWithTheMeter() {
-        val src = player
-        assertTrue(".levelDrags(device, meter, meterLevel)" in src, "the drags are on the player")
-        assertTrue("val device = rememberFullScreenDevice()" in src, "the device's brightness and volume")
-        assertTrue("if (down.position.x < size.width / 2f) LevelKind.BRIGHTNESS else LevelKind.VOLUME" in src, "left half brightness, right half volume")
-        assertTrue("if (event.changes.count { it.pressed } >= 2 || target == null) break" in src, "a second finger is still the pinch")
-        assertTrue("LevelMeter(kind, meterLevel," in src, "the level meter at that edge")
+    @Test fun fullScreenDragsSetTheBrightnessAndTheVolumeWithTheMeter() {
+        assertTrue("val device = if (layout == PlayerLayerLayout.FULL) rememberFullScreenDevice() else null" in layer)
+        assertTrue("val kind = if (zone == TapZone.LEFT) LevelKind.BRIGHTNESS else LevelKind.VOLUME" in gestures, "left brightness, right volume")
+        assertTrue("LevelMeter(kind, feedback.meterLevel," in layer, "the level meter at that edge")
         assertTrue("attributes.screenBrightness = value.coerceIn(MIN_BRIGHTNESS, 1f)" in android && "AudioManager.STREAM_MUSIC" in android, "Android: the window's brightness, the music volume")
-        assertTrue("if (parent is DialogWindowProvider) return parent.window" in android, "the brightness of the full window itself")
-        assertTrue("com.cosmotune.ui.fullscreen.LevelMeter(" in flat("video/src/jvmSharedMain/kotlin/com/cosmotune/video/ui/player/PlayerGestures.kt"),
-            "Video's own player box shows the same meter")
     }
 
-    @Test fun pictureInPictureIsInTheMenuWhereThePlatformHasIt() {
-        assertTrue("actions.forEach { item -> add(OrbitMenuItem(" in player, "the ⋯ menu lists the actions")
-        assertTrue("actions = listOfNotNull(onEnterPip?.let { enter -> OrbitMenuItem(\"Picture in picture\"" in video, "Video")
-        assertTrue("onEnterPip = onEnterPip," in videoPage, "Video's full screen is handed the device's picture in picture")
-        assertTrue("actions = listOfNotNull(controls.pictureInPicture?.let { enter -> OrbitMenuItem(\"Picture in picture\"" in watch, "Watch")
-        assertTrue("actions = listOfNotNull(pictureInPicture?.let { enter -> com.cosmotune.ui.orbit.OrbitMenuItem(\"Picture in picture\"" in cinema, "Music's Cinema")
+    @Test fun theSeekBarIsCutIntoChaptersAndShowsTheFrameTimeAndChapter() {
+        assertTrue("chapterPieces(spans, width, look.gap.toPx())" in seek, "gaps between the chapters")
+        assertTrue("val hotSpan = picked?.let { spanAt(spans, it) } ?: -1" in seek, "the chapter under the finger or pointer grows")
+        assertTrue("SeekBubble(spec, chapters, picked, duration, look, layout)" in seek, "the bubble while picking")
+        assertTrue("preview(at)" in seek && "testTag(\"player:seek-chapter\")" in seek, "the frame and the chapter's name")
+        assertTrue("PointerEventType.Move, PointerEventType.Enter -> scrub.hover.value" in seek, "a mouse over the bar shows it too")
+    }
+
+    @Test fun theBoardsButtonsAreThere() {
+        for (tag in listOf("player:fullscreen", "player:captions", "player:settings", "player:more", "player:lock", "player:speed", "player:play",
+                "player:back", "player:ahead", "player:previous", "player:next", "player:chapter", "player:time", "player:volume", "player:autoplay",
+                "player:theatre", "player:pip", "player:retry", "player:unlock", "player:line", "player:seek")) {
+            assertTrue("\"$tag\"" in layer || "\"$tag\"" in seek, "$tag is drawn")
+        }
+    }
+
+    @Test fun everyIconButtonHasATooltip() {
+        assertTrue("OrbitTooltip(label, shortcut = shortcut)" in layer, "the layer's icon buttons")
+        assertTrue("OrbitTooltip(\"Playback speed\")" in layer && "OrbitTooltip(if (autoplay.on)" in layer)
+    }
+
+    @Test fun theErrorAlwaysHasTryAgain() {
+        assertTrue("class PlayerProblem(val title: String, val detail: String?, val onRetry: () -> Unit)" in flat("$dir/PlayerLayerSpec.kt"))
+        assertTrue("\"Try again\"" in layer && "clickable(role = Role.Button, onClick = problem.onRetry)" in layer)
+        assertTrue("onRetry = { state.item?.let { playback.play(it.id) } }" in videoBox, "Video")
+        assertTrue("onRetry = controls.retry ?: controls.watchTogether," in watch, "Watch")
+    }
+
+    @Test fun pictureInPictureAndSpeedReachTheLayerWhereThePlatformHasThem() {
+        assertTrue("onPip = pictureInPicture," in cinema, "Music's Cinema")
         assertTrue("pictureInPicture = enterPip?.let { enter -> { leaveCinema(); enter() } }," in nowPlaying, "where Now Playing has it")
+        assertTrue("onPip = controls.pictureInPicture," in watch, "Watch")
+        assertTrue("onPip = onEnterPip," in videoBox, "Video")
+        assertTrue("speed = if (live) null else FullScreenSpeed({ playback.state.value.speed }, playback::setSpeed)," in videoBox, "Video, not live")
+        assertTrue("speed = controls.speed.takeIf { !live }," in watch, "Watch, not a live channel")
     }
 
-    @Test fun videoAndWatchHandTheirSpeedToTheLongPress() {
-        assertTrue("speed = if (state.live) null else FullScreenSpeed({ playback.state.value.speed }, playback::setSpeed)," in video, "Video, not live")
-        assertTrue("speed = controls.speed.takeIf { !state.isLive }," in watch, "Watch, not a live channel")
-        assertTrue("speed = if (castRenderer == null) com.cosmotune.ui.fullscreen.FullScreenSpeed({ player.engine.snapshot.value.speed }, player.engine::setSpeed) else null," in watch,
-            "the engine's own speed, none while casting")
-    }
-
-    @Test fun theTapDoubleTapAndPinchRulesStay() {
-        val src = player
-        assertTrue("onTap = { shown = !shown; stamp++ }" in src)
-        assertTrue("TapThird.LEFT -> if (canSkip) { skip(-FULL_SCREEN_SKIP_MS)" in src && "TapThird.RIGHT -> if (canSkip) { skip(FULL_SCREEN_SKIP_MS)" in src)
-        assertTrue(".pinchToFill { wanted -> setFill(wanted)" in src)
+    @Test fun theKeysWorkInEveryLayout() {
+        assertTrue(".onKeyEvent { e -> handleLayerKey(e, currentSpec, fullScreen)" in layer, "on the layer")
+        assertTrue("else -> com.cosmotune.ui.videoplayer.handleLayerKey(e, spec(cinema), cinema) {}" in watch, "Watch's page passes them on")
+        for (action in listOf("TogglePlay", "SeekBy", "SeekToFraction", "Volume", "ToggleMute", "Captions", "Next", "Previous", "Speed", "FullWindow",
+                "ExitFullWindow", "Theatre", "PictureInPicture", "NextChapter", "PreviousChapter")) {
+            assertTrue("LayerKey.$action" in layer, "$action is carried out")
+        }
     }
 }

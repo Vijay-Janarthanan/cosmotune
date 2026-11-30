@@ -66,6 +66,19 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cosmotune.design.VideoView
+import com.cosmotune.ui.videoplayer.PlayerButton
+import com.cosmotune.ui.videoplayer.PlayerCaptions
+import com.cosmotune.ui.videoplayer.PlayerChapter
+import com.cosmotune.ui.videoplayer.PlayerLayer
+import com.cosmotune.ui.videoplayer.PlayerLayerLayout
+import com.cosmotune.ui.videoplayer.PlayerLive
+import com.cosmotune.ui.videoplayer.PlayerMenu
+import com.cosmotune.ui.videoplayer.PlayerProblem
+import com.cosmotune.ui.videoplayer.PlayerSpec
+import com.cosmotune.ui.videoplayer.PlayerToggle
+import com.cosmotune.ui.videoplayer.PlayerVolume
+import com.cosmotune.ui.videoplayer.FullScreenLayoutBox
+import androidx.compose.ui.platform.testTag
 import com.cosmotune.ui.components.CosmoIcons
 import com.cosmotune.ui.orbit.OrbitBiteCard
 import com.cosmotune.ui.orbit.OrbitFonts
@@ -250,6 +263,17 @@ internal fun WatchPlayerPage(route: WatchRoute.Play, actions: WatchActions, font
     )
     val summary = state.summary ?: route.summary
     val episodeTarget = (state.target ?: route.target) as? PlayTarget.EpisodeOf
+    // Episodes on the picture (board frame 5): the season of the episode playing, a tap plays another.
+    val episodesMenu: (@Composable (Boolean, () -> Unit) -> Unit)? = if (episodeTarget != null && summary != null) {
+        { open, dismiss ->
+            val list by androidx.compose.runtime.produceState(emptyList<com.cosmotune.watch.model.Episode>(), summary.key, episodeTarget.season) {
+                value = runCatching { actions.repository.episodes(summary.key, episodeTarget.season) }.getOrDefault(emptyList())
+            }
+            OrbitMenu(open, dismiss, fonts = fonts, look = com.cosmotune.ui.videoplayer.PlayerLook, header = "Season ${episodeTarget.season}", width = 320.dp,
+                items = list.map { e -> OrbitMenuItem("E${e.number} · ${e.name}", e.runtimeMin?.let { "$it min" }, selected = e.number == episodeTarget.episode,
+                    testTag = "watch:episode") { actions.playEpisode(summary, e) } })
+        }
+    } else null
     val details: (@Composable () -> Unit)? = if (channel == null && summary != null) {
         {
             WatchPlayerDetails(summary, route.episode?.takeIf { it.key == episodeTarget?.key }, episodeTarget, actions, fonts, look, frame)
@@ -276,6 +300,7 @@ internal fun WatchPlayerPage(route: WatchRoute.Play, actions: WatchActions, font
         onChannel = { actions.playChannel(it) },
         details = details,
         pip = pipBinding,
+        episodesMenu = episodesMenu,
     )
 }
 
@@ -306,6 +331,8 @@ internal fun WatchPlayerScreen(
     details: (@Composable () -> Unit)? = null,
     /** Picture-in-picture: the phone then shows the picture alone, the desktop a stand-in while its small window holds it. */
     pip: com.cosmotune.ui.pip.PipBinding? = null,
+    /** The episodes of the season, a menu opened from the picture's Episodes button; null hides the button. */
+    episodesMenu: (@Composable (Boolean, () -> Unit) -> Unit)? = null,
 ) {
     val settings = LocalCosmoShell.current?.settings
     val keptView = settings?.videoView?.collectAsState()?.value
@@ -323,25 +350,60 @@ internal fun WatchPlayerScreen(
             WatchPipStandIn(summary?.backdropUrl ?: summary?.posterUrl, summary?.key?.value ?: "watch", radius, fonts, onReturn = { pipHandle.exit() }, modifier = placed)
         } else {
             // In full screen the shared player takes the taps; on the page a double tap goes full screen.
-            WatchVideo(shown, aspect, radius, surface, still = summary?.backdropUrl, key = summary?.key?.value ?: "watch", modifier = placed,
-                onDoubleTap = if (cinema) null else ({ cinema = true }))
+            WatchVideo(shown, aspect, radius, surface, still = summary?.backdropUrl, key = summary?.key?.value ?: "watch", modifier = placed)
         }
     }
-    // The keyboard (the desktop's): Esc leaves Cinema, else closes the player; F goes in and out of Cinema.
+    var subtitleLook by remember { mutableStateOf(false) }
+    if (subtitleLook) WatchSubtitleLookDialog { subtitleLook = false }
+    var episodesOpen by remember { mutableStateOf(false) }
+    val spec = { full: Boolean ->
+        watchSpec(state, playing, position, durationMs, controls, view, setView, onFullScreen = { cinema = !full }, programme, channels, onChannel,
+            onEpisodes = episodesMenu?.let { { episodesOpen = true } }, onSubtitleLook = { subtitleLook = true })
+    }
+    // The controls on the picture (the player-controls board, approved 2026-11-30): the page's own (frame 1, 5; the desktop's row
+    // on a wide page) and full screen's, with what stays over them (Skip intro, the next episode, the loading note).
+    val layer: @Composable (Modifier, Dp, Boolean, PlayerLayerLayout) -> Unit = { m, radius, full, layout ->
+        val failed = state.status == WatchPlayerStatus.ERROR || state.status == WatchPlayerStatus.NOT_FOUND
+        PlayerLayer(
+            spec(full), layout = layout,
+            modifier = m.clip(RoundedCornerShape(radius)).testTag(if (full) "watch:fullscreen" else "watch:picture"), fullScreen = full,
+            picture = { picture(Modifier.fillMaxSize(), radius, if (full && view == VideoView.FILL) VideoView.FILL else if (full) VideoView.WHOLE else view) },
+        ) { over ->
+            if (!over.controlsShown) WatchLoading(state, fonts)
+            if (!failed && !state.isLive && durationMs > 0) {
+                var tick by remember { mutableIntStateOf(0) }
+                LaunchedEffect(playing) { while (playing) { delay(500); tick++ } }
+                tick
+                state.skipIntervals.firstOrNull { position() in it.startMs until it.endMs }?.let { skip ->
+                    Box(Modifier.align(Alignment.BottomEnd).padding(end = over.endClearance, bottom = over.bottomClearance).testTag("watch:skip")) {
+                        WatchCardChip(skip.label, Color.White, fonts, onClick = { controls.seekTo(skip.endMs) }, solid = true, onSolid = Color(0xFF241C18))
+                    }
+                }
+            }
+            if (full && !failed && state.nextEpisode != null && state.nextEpisodeInMs != null) {
+                BoxWithConstraints(Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = over.bottomClearance).widthIn(max = 860.dp).fillMaxWidth().testTag("watch:cinema:next")) {
+                    NextEpisodeRow(state, controls, maxWidth >= 560.dp, fonts, look)
+                }
+            }
+            episodesMenu?.let { menu -> Box(Modifier.align(Alignment.TopEnd).padding(top = 48.dp, end = 12.dp)) { menu(episodesOpen) { episodesOpen = false } } }
+        }
+    }
+    // The keyboard (the desktop's): Esc leaves full screen, else closes the player; F goes in and out of full screen; the
+    // player's other keys (Space, K, J, L, the arrows, M, C, the numbers, the chapters) work on the picture's controls.
     val keyHandler: (androidx.compose.ui.input.key.KeyEvent) -> Boolean = handler@ { e ->
         if (e.type != KeyEventType.KeyDown || e.isCtrlPressed || e.isMetaPressed || e.isAltPressed) return@handler false
         when (e.key) {
             Key.Escape -> { if (cinema) cinema = false else controls.close(); true }
             Key.F -> { cinema = !cinema; true }
             Key.M -> { controls.toggleMute(); true }
-            else -> false
+            else -> com.cosmotune.ui.videoplayer.handleLayerKey(e, spec(cinema), cinema) {}
         }
     }
     val content: @Composable () -> Unit = {
         val focus = remember { FocusRequester() }
         LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
         Box(Modifier.fillMaxSize().focusRequester(focus).focusable().onPreviewKeyEvent(keyHandler)) {
-            WatchPlayerLayout(state, playing, position, durationMs, controls, watchTogether, view, setView, { m, r -> picture(m, r, view) }, onCinema = { cinema = true }, fonts, look, wide, padding, fill, ink,
+            WatchPlayerLayout(state, playing, position, durationMs, controls, watchTogether, view, setView, { m, r -> layer(m, r, false, if (wide) PlayerLayerLayout.DESK else PlayerLayerLayout.PAGE) }, fonts, look, wide, padding, fill, ink,
                 programme = programme, channels = channels, onChannel = onChannel, details = details)
         }
     }
@@ -350,8 +412,7 @@ internal fun WatchPlayerScreen(
         inPip && pipHandle?.manual != true -> Box(Modifier.fillMaxSize().background(Color.Black)) { picture(Modifier.fillMaxSize(), 0.dp, view) }
         // Full screen: the one plain player Now Playing and Video use, in the host's full window (a wide film held in landscape).
         cinema -> com.cosmotune.ui.fullscreen.FullScreenWindow({ cinema = false }, landscape = aspect >= 1f) {
-            WatchFullScreen(picture, state, playing, position, durationMs, controls, onLeave = { cinema = false }, fonts = fonts, look = look,
-                programme = programme, channels = channels, onChannel = onChannel)
+            Box(Modifier.fillMaxSize().background(Color.Black).onPreviewKeyEvent(keyHandler)) { FullScreenLayoutBox { layout -> layer(Modifier.fillMaxSize(), 0.dp, true, layout) } }
         }
         else -> content()
     }
@@ -368,7 +429,6 @@ private fun WatchPlayerLayout(
     view: VideoView,
     setView: (VideoView) -> Unit,
     picture: @Composable (Modifier, Dp) -> Unit,
-    onCinema: () -> Unit,
     fonts: OrbitFonts,
     look: OrbitLook,
     wide: Boolean,
@@ -386,12 +446,7 @@ private fun WatchPlayerLayout(
         val twoPane = maxWidth >= 1100.dp && maxHeight >= 600.dp && details != null
         if (compactLandscape) {
             Row(Modifier.fillMaxSize().padding(padding).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Box(Modifier.weight(1f).fillMaxSize()) {
-                    picture(Modifier.fillMaxSize(), 22.dp)
-                    WatchLoading(state, fonts)
-                    WatchRoundButton(CosmoIcons.Expand, "Full screen", look, onClick = onCinema, ink = Color.White,
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp))
-                }
+                Box(Modifier.weight(1f).fillMaxSize()) { picture(Modifier.fillMaxSize(), 22.dp) }
                 Column(Modifier.weight(0.85f).fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     PlayerTopRow(state, controls, watchTogether, false, fonts, look, LocalWatchDownloads.current)
                     if (state.status == WatchPlayerStatus.ERROR || state.status == WatchPlayerStatus.NOT_FOUND) WatchPlaybackFailure(state, controls, fonts, look)
@@ -418,13 +473,7 @@ private fun WatchPlayerLayout(
                     details != null -> Modifier.fillMaxWidth().height(playerHeight)
                     else -> Modifier.weight(1f).fillMaxWidth()
                 }
-                Box(size) {
-                    picture(Modifier.fillMaxSize(), if (wide) 34.dp else 26.dp)
-                    WatchLoading(state, fonts)
-                    Box(Modifier.align(Alignment.BottomEnd).padding(12.dp).background(Color.Black.copy(alpha = 0.72f), CircleShape)) {
-                        WatchRoundButton(CosmoIcons.Expand, "Full screen", look, onClick = onCinema, ink = Color.White)
-                    }
-                }
+                Box(size) { picture(Modifier.fillMaxSize(), if (wide) 34.dp else 26.dp) }
                 Spacer(Modifier.height(14.dp))
                 NextEpisodeRow(state, controls, wide, fonts, look)
                 FilmCard(state, playing, position, durationMs, controls, view, setView, fonts, look, fill, ink, slim = false, wide = wide,
@@ -465,7 +514,7 @@ private fun WatchPlaybackFailure(state: WatchPlayerState, controls: WatchPlayerC
             if (state.status == WatchPlayerStatus.NOT_FOUND) "Sources" else "Playback",
             if (state.status == WatchPlayerStatus.NOT_FOUND) "No playable copy yet" else "This copy did not play",
             state.error ?: "The source could not start.", fonts, look,
-            action = "Retry".takeIf { controls.retry != null }, onAction = controls.retry,
+            action = "Try again".takeIf { controls.retry != null }, onAction = controls.retry,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (state.streams.any { it.isPlayable && it != state.stream }) {
@@ -508,7 +557,7 @@ private fun WatchLoading(state: WatchPlayerState, fonts: OrbitFonts) {
 
 /** The picture in its box: Whole at its own shape and centred (never cut), Fill cut to the box. Nothing is drawn on it. */
 @Composable
-private fun WatchVideo(view: VideoView, aspect: Float, radius: Dp, surface: @Composable (WatchSurfaceScale, Modifier) -> Unit, still: String?, key: String, modifier: Modifier, onDoubleTap: (() -> Unit)?) {
+private fun WatchVideo(view: VideoView, aspect: Float, radius: Dp, surface: @Composable (WatchSurfaceScale, Modifier) -> Unit, still: String?, key: String, modifier: Modifier, onDoubleTap: (() -> Unit)? = null) {
     BoxWithConstraints(modifier) {
         val box = watchPictureFrame(view, maxWidth.value, maxHeight.value, aspect)
         Box(
@@ -609,8 +658,10 @@ private fun NextEpisodeRow(state: WatchPlayerState, controls: WatchPlayerControl
 }
 
 /**
- * The film card (Now Playing's song card become the film's): the mono time, the title and the episode line, back 10 and
- * forward 30 seconds, audio, subtitles and the screen button, the seek line, and play in the bite. [slim] is Cinema's.
+ * The film card in the title's colour: the mono line, the title and the episode line, and the buttons the picture does not have
+ * (mute, audio, subtitles with their look and search, picture in picture, the picture size; for a live channel jump to live and
+ * the channels on now). Play, the seek line, back and ahead, Skip intro and the chapters are on the picture (the player-controls
+ * board the owner approved on 2026-11-30), so nothing shows twice. [slim] is the landscape phone's.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -650,7 +701,7 @@ private fun FilmCard(
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(playing) { while (playing) { delay(500); tick++ } }
     val summary = state.summary
-    OrbitBiteCard(fill, Modifier.fillMaxWidth(), bite = { OrbitPlayButton(playing, controls.playPause, look, size = if (slim) 56.dp else 66.dp) }) {
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(34.dp)).background(fill).testTag("watch:card")) {
         Column(Modifier.padding(start = 22.dp, top = if (slim) 14.dp else 20.dp, end = 22.dp, bottom = if (slim) 14.dp else 20.dp)) {
             val label = if (state.isLive) { tick; com.cosmotune.watch.LiveShift.label(durationMs, position()) } else run {
                 tick
@@ -658,39 +709,17 @@ private fun FilmCard(
                 when (state.status) {
                     WatchPlayerStatus.RESOLVING -> "Finding the best copy"
                     WatchPlayerStatus.LOADING, WatchPlayerStatus.BUFFERING -> "Loading · ${longClock(p)}"
-                    else -> (if (wide) "Now watching · " else "") + "${longClock(p)} / ${longClock(durationMs)}" + (chapterAt(state, p)?.let { " · $it" }
-                        ?: if (durationMs > p) " · " + leftText(durationMs - p) else "")
+                    else -> (if (wide) "Now watching · " else "") + (if (durationMs > p) leftText(durationMs - p) else longClock(durationMs))
                 }
             }
-            OrbitLabel(label, fonts, ink.copy(alpha = 0.72f), Modifier.padding(end = 80.dp))
+            OrbitLabel(label, fonts, ink.copy(alpha = 0.72f))
             Text(summary?.name ?: "Watch", style = fonts.heroTitle.copy(fontSize = if (slim) 20.sp else 24.sp, lineHeight = if (slim) 22.sp else 26.sp), color = ink,
-                maxLines = if (narrow) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp, end = if (narrow) 0.dp else 80.dp))
+                maxLines = if (narrow) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
             // A channel's line is what is on it now when the guide knows; its own line otherwise.
-            (if (state.isLive && programme != null) programme else state.subtitleLine)?.let { Text(it, style = fonts.body, color = ink.copy(alpha = 0.82f), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp, end = 80.dp)) }
-            // A live channel the player keeps a window of can be paused and rewound in it, up to the live picture.
-            if (state.isLive && com.cosmotune.watch.LiveShift.canShift(durationMs)) {
-                OrbitProgressLine({ (position().toFloat() / durationMs).coerceIn(0f, 1f) }, ink, Modifier.padding(top = 12.dp, end = 90.dp),
-                    onSeek = { controls.seekTo((it * durationMs).toLong()) })
-            }
-            if (!state.isLive && durationMs > 0) {
-                val skip = state.skipIntervals.firstOrNull { position() in it.startMs until it.endMs }
-                if (skip != null) com.cosmotune.ui.orbit.WatchCardChip(skip.label, ink, fonts, onClick = { controls.seekTo(skip.endMs) }, modifier = Modifier.padding(top = 8.dp))
-                OrbitProgressLine({ (position().toFloat() / durationMs).coerceIn(0f, 1f) }, ink, Modifier.padding(top = 12.dp, end = 90.dp), onSeek = { controls.seekTo((it * durationMs).toLong()) },
-                    preview = state.previews?.let { previews -> { at -> WatchSeekThumb(previews, (at * durationMs).toLong()) } })
-            }
-            FlowRow(Modifier.padding(top = if (slim) 8.dp else 12.dp, end = 68.dp),
+            (if (state.isLive && programme != null) programme else state.subtitleLine)?.let { Text(it, style = fonts.body, color = ink.copy(alpha = 0.82f), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)) }
+            FlowRow(Modifier.padding(top = if (slim) 8.dp else 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!state.isLive) {
-                    WatchRoundButton(CosmoIcons.Replay30, "Back 30 seconds", look,
-                        onClick = { controls.seekTo((position() - WATCH_SKIP_MS).coerceIn(0, durationMs)) }, ink = ink, enabled = durationMs > 0)
-                    WatchRoundButton(CosmoIcons.Forward30, "Forward 30 seconds", look,
-                        onClick = { controls.seekTo((position() + WATCH_SKIP_MS).coerceIn(0, durationMs)) }, ink = ink, enabled = durationMs > 0)
-                } else {
-                    if (com.cosmotune.watch.LiveShift.canShift(durationMs)) {
-                        WatchRoundButton(CosmoIcons.Replay30, "Back 30 seconds", look, onClick = { controls.seekTo((position() - WATCH_SKIP_MS).coerceIn(0, durationMs)) }, ink = ink)
-                        WatchRoundButton(CosmoIcons.Forward30, "Forward 30 seconds", look, onClick = { controls.seekTo((position() + WATCH_SKIP_MS).coerceIn(0, durationMs)) }, ink = ink,
-                            enabled = com.cosmotune.watch.LiveShift.isBehind(durationMs, position()))
-                    }
+                if (state.isLive) {
                     // Behind live, it goes back to the live picture in what is kept; at live, it opens the channel again.
                     val behind = run { tick; com.cosmotune.watch.LiveShift.isBehind(durationMs, position()) }
                     if (behind) WatchRoundButton(CosmoIcons.Replay, "Jump to live", look, onClick = { controls.seekTo(durationMs) }, ink = ink)
@@ -727,12 +756,6 @@ private fun FilmCard(
                     })
                 }
                 controls.pictureInPicture?.let { WatchRoundButton(CosmoIcons.Pip, "Picture in picture", look, onClick = it, ink = ink) }
-                if (state.chapters.size > 1 && !state.isLive) Box {
-                    var chapters by remember { mutableStateOf(false) }
-                    WatchRoundButton(CosmoIcons.Queue, "Chapters", look, onClick = { chapters = true }, ink = ink)
-                    OrbitMenu(chapters, { chapters = false }, fonts = fonts, look = look, header = "Chapters", width = 300.dp,
-                        items = chapterItems(state, position(), controls.seekTo))
-                }
                 Box {
                     WatchRoundButton(CosmoIcons.Canvas, "Picture size", look, onClick = { screen = true }, ink = ink)
                     OrbitMenu(screen, { screen = false }, fonts = fonts, look = look, header = "Picture size", items = listOf(
@@ -745,86 +768,6 @@ private fun FilmCard(
             }
         }
     }
-}
-
-/**
- * Watch's full screen: the one plain full-screen player ([com.cosmotune.ui.fullscreen.FullScreenPlayer], as Now Playing's Cinema
- * and Video's full screen): the title line with ⋯ (captions, audio, sources, the channels on now, and leaving), back and ahead
- * 10 s round play, the seek bar (none for a live channel). Over it, whether the controls show or not: the next episode's countdown
- * with Play now and Cancel, Skip intro while the intro plays, the loading note, and a failure with its way out (the controls stay
- * up then).
- */
-@Composable
-private fun WatchFullScreen(
-    picture: @Composable (Modifier, Dp, VideoView) -> Unit,
-    state: WatchPlayerState,
-    playing: Boolean,
-    position: () -> Long,
-    durationMs: Long,
-    controls: WatchPlayerControls,
-    onLeave: () -> Unit,
-    fonts: OrbitFonts,
-    look: OrbitLook,
-    programme: String? = null,
-    channels: List<com.cosmotune.watch.LiveNowItem> = emptyList(),
-    onChannel: (com.cosmotune.watch.model.Channel) -> Unit = {},
-) {
-    val failed = state.status == WatchPlayerStatus.ERROR || state.status == WatchPlayerStatus.NOT_FOUND
-    var subtitleLook by remember { mutableStateOf(false) }
-    if (subtitleLook) WatchSubtitleLookDialog { subtitleLook = false }
-    // Skip intro follows the playhead: read twice a second, not every frame.
-    var tick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(playing) { while (playing) { delay(500); tick++ } }
-    val menus = buildList {
-        if (!controls.remote) {
-            add(com.cosmotune.ui.fullscreen.FullScreenMenu("Captions", state.subtitles.firstOrNull { it.id == state.selectedSubtitleId }?.label ?: "Off", CosmoIcons.Lyrics, buildList {
-                add(OrbitMenuItem("Off", null, selected = state.selectedSubtitleId == null) { controls.selectSubtitle(null) })
-                state.subtitles.forEach { s -> add(OrbitMenuItem(s.label, if (s.hearingImpaired) "SDH" else null, selected = s.id == state.selectedSubtitleId) { controls.selectSubtitle(s.id) }) }
-                add(OrbitMenuItem("Find more subtitles", "OpenSubtitles and your subtitle plugins", CosmoIcons.Search) { controls.searchSubtitles() })
-                add(OrbitMenuItem("Subtitle look", "Size, colour, background and height", CosmoIcons.Lyrics) { subtitleLook = true })
-            }))
-            add(com.cosmotune.ui.fullscreen.FullScreenMenu("Audio", state.audioTracks.takeIf { it.size > 1 }?.firstOrNull { it.selected }?.label
-                ?: com.cosmotune.watch.WatchSoundChoice.of(controls.sound).label, CosmoIcons.Waveform, watchAudioItems(state, controls)))
-            if (state.streams.isNotEmpty()) add(com.cosmotune.ui.fullscreen.FullScreenMenu("Sources", state.stream?.let { "${it.source.pluginName} · ${it.label}" }, CosmoIcons.Queue,
-                watchSourceItems(state, controls.switchStream)))
-        }
-        if (state.chapters.size > 1 && !state.isLive) add(com.cosmotune.ui.fullscreen.FullScreenMenu("Chapters", chapterAt(state, position()), CosmoIcons.Queue,
-            chapterItems(state, position(), controls.seekTo)))
-        if (state.isLive && channels.isNotEmpty()) add(com.cosmotune.ui.fullscreen.FullScreenMenu("Also on now", null, CosmoIcons.Explore,
-            channels.map { row -> OrbitMenuItem(row.channel.name, row.now?.title) { onChannel(row.channel) } }))
-    }
-    com.cosmotune.ui.fullscreen.FullScreenPlayer(
-        title = state.summary?.name ?: "Watch",
-        subtitle = if (state.isLive && programme != null) programme else state.subtitleLine,
-        playing = playing, position = position, durationMs = durationMs,
-        onPlayPause = controls.playPause, onSeek = controls.seekTo, onLeave = onLeave,
-        transport = com.cosmotune.ui.fullscreen.FullScreenTransport.Skip,
-        live = state.isLive, holdControls = failed, menus = menus,
-        // Picture in picture where the device has it; a long press plays at 2x (not a live channel).
-        actions = listOfNotNull(controls.pictureInPicture?.let { enter -> OrbitMenuItem("Picture in picture", "The film plays on in a small window", CosmoIcons.Pip, onClick = enter) }),
-        speed = controls.speed.takeIf { !state.isLive },
-        seekPreview = state.previews?.let { previews -> { at -> WatchSeekThumb(previews, at) } },
-        picture = { fill, m -> picture(m, 0.dp, if (fill) VideoView.FILL else VideoView.WHOLE) },
-        overlay = { shown ->
-            WatchLoading(state, fonts)
-            if (failed) Box(Modifier.align(Alignment.Center).widthIn(max = 500.dp).padding(24.dp)) { WatchPlaybackFailure(state, controls, fonts, look) }
-            // Above the seek bar while the controls show; at the foot when they are hidden.
-            val lift = if (shown) 92.dp else 24.dp
-            if (!failed && !state.isLive && durationMs > 0) {
-                tick
-                state.skipIntervals.firstOrNull { position() in it.startMs until it.endMs }?.let { skip ->
-                    Box(Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = lift).testTag("watch:fullscreen:skip")) {
-                        WatchCardChip(skip.label, Color.White, fonts, onClick = { controls.seekTo(skip.endMs) }, solid = true, onSolid = Color.Black)
-                    }
-                }
-            }
-            if (!failed && state.nextEpisode != null && state.nextEpisodeInMs != null) {
-                BoxWithConstraints(Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = lift).widthIn(max = 860.dp).fillMaxWidth().testTag("watch:cinema:next")) {
-                    NextEpisodeRow(state, controls, maxWidth >= 560.dp, fonts, look)
-                }
-            }
-        },
-    )
 }
 
 /**
@@ -950,4 +893,84 @@ private fun WatchPlaybackInfoButton(state: WatchPlayerState, look: OrbitLook) {
                 items = playbackInfoLines(state, snapshot).map { (k, v) -> OrbitMenuItem(k, v, enabled = false) {} })
         }
     }
+}
+
+/**
+ * What the one player shows for Watch ([PlayerSpec]): the title and its line (a channel's programme on now), play, the seek bar
+ * with the chapters and the thumbnails over it, captions (the last pick back on), the gear's lists (captions with their look and
+ * search, audio, sources, the picture size, the channels on now), Episodes, the next episode, the speed, picture in picture, fill,
+ * the desktop's mute, Go live for a channel behind its live picture, and the failure with Try again.
+ */
+internal fun watchSpec(
+    state: WatchPlayerState,
+    playing: Boolean,
+    position: () -> Long,
+    durationMs: Long,
+    controls: WatchPlayerControls,
+    view: VideoView,
+    setView: (VideoView) -> Unit,
+    onFullScreen: () -> Unit,
+    programme: String?,
+    channels: List<com.cosmotune.watch.LiveNowItem>,
+    onChannel: (com.cosmotune.watch.model.Channel) -> Unit,
+    onEpisodes: (() -> Unit)?,
+    onSubtitleLook: () -> Unit,
+): PlayerSpec {
+    val failed = state.status == WatchPlayerStatus.ERROR || state.status == WatchPlayerStatus.NOT_FOUND
+    val live = state.isLive
+    val shift = live && com.cosmotune.watch.LiveShift.canShift(durationMs)
+    val menus = buildList {
+        if (!controls.remote) {
+            add(PlayerMenu("Subtitles", state.subtitles.firstOrNull { it.id == state.selectedSubtitleId }?.label ?: "Off", CosmoIcons.Lyrics, buildList {
+                add(OrbitMenuItem("Off", null, selected = state.selectedSubtitleId == null) { controls.selectSubtitle(null) })
+                state.subtitles.forEach { s -> add(OrbitMenuItem(s.label, listOfNotNull(s.sourceLabel, if (s.hearingImpaired) "SDH" else null).joinToString(" · ").ifBlank { null },
+                    selected = s.id == state.selectedSubtitleId) { controls.selectSubtitle(s.id) }) }
+                add(OrbitMenuItem("Find more subtitles", "OpenSubtitles and your subtitle plugins", CosmoIcons.Search) { controls.searchSubtitles() })
+                add(OrbitMenuItem("Subtitle look", "Size, colour, background and height", CosmoIcons.Lyrics) { onSubtitleLook() })
+                if (state.selectedSubtitleId != null) {
+                    add(OrbitMenuItem("Earlier by 0.5 s", "Now ${"%+.1f".format(state.subtitleDelayMs / 1000f)} s", keepOpen = true) { controls.subtitleDelay(state.subtitleDelayMs - 500) })
+                    add(OrbitMenuItem("Later by 0.5 s", null, keepOpen = true) { controls.subtitleDelay(state.subtitleDelayMs + 500) })
+                }
+            }))
+            add(PlayerMenu("Audio", state.audioTracks.takeIf { it.size > 1 }?.firstOrNull { it.selected }?.label
+                ?: com.cosmotune.watch.WatchSoundChoice.of(controls.sound).label, CosmoIcons.Waveform, watchAudioItems(state, controls)))
+            if (state.streams.isNotEmpty()) add(PlayerMenu("Sources", state.stream?.let { "${it.source.pluginName} · ${it.label}" }, CosmoIcons.Queue,
+                watchSourceItems(state, controls.switchStream)))
+        }
+        add(PlayerMenu("Picture size", if (view == VideoView.FILL) "Fill" else "Fit", CosmoIcons.Canvas, listOf(
+            OrbitMenuItem("Fit", "Shows the full picture", selected = view == VideoView.WHOLE) { setView(VideoView.WHOLE) },
+            OrbitMenuItem("Fill", "Fills the frame and crops the edges", selected = view == VideoView.FILL) { setView(VideoView.FILL) },
+        ) + controls.pictures.map { choice -> OrbitMenuItem(choice.label, choice.detail, selected = controls.picture == choice.filter) { controls.setPicture(choice.filter) } }))
+        if (live && channels.isNotEmpty()) add(PlayerMenu("Also on now", null, CosmoIcons.Explore,
+            channels.map { row -> OrbitMenuItem(row.channel.name, row.now?.title) { onChannel(row.channel) } }))
+    }
+    val firstSubtitle = state.subtitles.firstOrNull()?.id
+    return PlayerSpec(
+        title = state.summary?.name ?: "Watch",
+        subtitle = if (live && programme != null) programme.lineSequence().firstOrNull() else state.subtitleLine,
+        playing = playing,
+        position = position,
+        durationMs = if (failed || (live && !shift)) 0L else durationMs,
+        onPlayPause = controls.playPause,
+        onSeek = controls.seekTo,
+        live = if (live) PlayerLive(behind = { com.cosmotune.watch.LiveShift.isBehind(durationMs, position()) }, onGoLive = { controls.seekTo(durationMs) }) else null,
+        chapters = if (live) emptyList() else state.chapters.map { PlayerChapter(it.startMs, it.title) },
+        captions = if (controls.remote) null else PlayerCaptions(on = state.selectedSubtitleId != null, available = state.subtitles.isNotEmpty(),
+            onToggle = { controls.selectSubtitle(if (state.selectedSubtitleId != null) null else firstSubtitle) }),
+        settings = menus,
+        topActions = listOfNotNull(onEpisodes?.let { PlayerButton(com.cosmotune.ui.components.PlayerIcons.Episodes, "Episodes", it, testTag = "watch:episodes") }),
+        onNext = if (state.nextEpisode != null) controls.playNext else null,
+        speed = controls.speed.takeIf { !live },
+        onPip = controls.pictureInPicture,
+        volume = if (controls.remote) null else PlayerVolume({ if (state.muted) 0f else 1f }, null, state.muted, controls.toggleMute),
+        onFullScreen = onFullScreen,
+        fill = PlayerToggle(view == VideoView.FILL) { setView(if (it) VideoView.FILL else VideoView.WHOLE) },
+        seekPreview = state.previews?.let { previews -> { at -> WatchSeekThumb(previews, at) } },
+        problem = if (!failed) null else PlayerProblem(
+            if (state.status == WatchPlayerStatus.NOT_FOUND) "No playable copy yet" else "This copy did not play",
+            state.error ?: "The source could not start.",
+            // In a watch-together room the room holds the film: Try again joins it again from where it is.
+            onRetry = controls.retry ?: controls.watchTogether,
+        ),
+    )
 }
