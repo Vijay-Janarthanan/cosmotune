@@ -181,155 +181,6 @@ internal class ChromeMetrics private constructor(val full: Boolean, val fullWind
 }
 
 /**
- * The controls over the video (spec 6.5, 5.4): the top row; unless the video failed, the centre and, in the page, full screen and the
- * desktop page, the scrubber under the bottom row (so the row's buttons take their own taps); in the full window, the glass bar.
- */
-@Composable
-internal fun BoxScope.ChromeControls(
-    playback: VideoPlayback,
-    state: PlaybackUiState,
-    settings: VideoSettings,
-    layout: PlayerLayout,
-    fullWindow: Boolean,
-    metrics: ChromeMetrics,
-    title: String?,
-    failed: Boolean,
-    buffering: Boolean,
-    playhead: Playhead,
-    scrubbing: MutableState<Boolean>,
-    onCollapse: (() -> Unit)?,
-    onToggleFullscreen: () -> Unit,
-    onEnterPip: (() -> Unit)?,
-    onOpenSettings: () -> Unit,
-    settingsMenu: (@Composable () -> Unit)?,
-    onInput: () -> Unit,
-    onScrub: (Boolean) -> Unit,
-    onLock: (() -> Unit)? = null,
-) {
-    val step = settings.doubleTapSeconds
-    val tools: @Composable () -> Unit = {
-        if (onLock != null) {
-            PlayerButton(
-                icon = VideoIcons.LockOpen,
-                contentDescription = stringResource(Res.string.video_lock_controls),
-                onClick = { onInput(); onLock() },
-                size = VideoMetrics.CHROME_ICON_DP.dp,
-            )
-        }
-        CaptionsButton(playback, state, settings, onInput, floatingPlain = fullWindow)
-        Box {
-            PlayerButton(
-                icon = CosmoIcons.Settings,
-                contentDescription = stringResource(Res.string.video_player_settings),
-                onClick = { onInput(); onOpenSettings() },
-                size = VideoMetrics.CHROME_ICON_DP.dp,
-            )
-            settingsMenu?.invoke()
-        }
-        if (onEnterPip != null) {
-            PlayerButton(
-                icon = VideoIcons.Pip,
-                contentDescription = stringResource(Res.string.video_pip),
-                onClick = onEnterPip,
-                size = VideoMetrics.CHROME_ICON_DP.dp,
-            )
-        }
-    }
-
-    // ---- the top row ----
-    Row(
-        Modifier.align(Alignment.TopStart).fillMaxWidth().padding(TOP_ROW_PAD_DP.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (layout == PlayerLayout.PAGE && onCollapse != null) {
-            PlayerButton(
-                icon = CosmoIcons.ChevronDown,
-                contentDescription = stringResource(Res.string.video_collapse),
-                onClick = onCollapse,
-                size = VideoMetrics.CHROME_ICON_DP.dp,
-            )
-        }
-        if ((layout == PlayerLayout.FULLSCREEN || fullWindow) && title != null) ChromeTitle(title, Modifier.weight(1f).padding(horizontal = TOP_ROW_PAD_DP.dp))
-        else Spacer(Modifier.weight(1f))
-        if (!fullWindow) Row(verticalAlignment = Alignment.CenterVertically) { tools() }
-    }
-
-    if (failed) return
-
-    if (fullWindow) {
-        FullWindowBar(playback, state, settings, step, buffering, playhead, onToggleFullscreen, onInput, onScrub, tools, Modifier.align(Alignment.BottomCenter))
-        return
-    }
-
-    // ---- the centre ----
-    CentreControls(playback, state, layout, metrics, step, buffering, playhead, onInput, Modifier.align(Alignment.Center))
-
-    // ---- the scrubber, then the bottom row over it ----
-    val full = metrics.full
-    PlayerScrubber(
-        playback = playback,
-        state = state,
-        settings = settings,
-        playhead = playhead,
-        lineAtBottom = !full,
-        onGlass = false,
-        onScrub = { start -> scrubbing.value = start; onScrub(start) },
-        onInput = onInput,
-        modifier = Modifier
-            .align(Alignment.BottomStart)
-            .fillMaxWidth()
-            .padding(
-                start = if (full) VideoMetrics.SCRUB_FULL_SIDE_DP.dp else 0.dp,
-                end = if (full) VideoMetrics.SCRUB_FULL_SIDE_DP.dp else 0.dp,
-                bottom = if (full) (VideoMetrics.SCRUB_FULL_BOTTOM_DP - SCRUB_TOUCH_DP / 2).dp else 0.dp,
-            )
-            .height(SCRUB_TOUCH_DP.dp),
-    )
-    Row(
-        Modifier
-            .align(Alignment.BottomStart)
-            .fillMaxWidth()
-            .padding(start = metrics.bottomSideDp.dp, end = metrics.bottomSideDp.dp, bottom = metrics.bottomBottomDp.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (state.live) LiveStatus(playback, state, playhead, onInput) else TimeText(playhead, state.durationMs, onGlass = false, onInput = onInput)
-        Spacer(Modifier.weight(1f))
-        val chapters = state.details?.chapters.orEmpty()
-        if (chapters.size > 1 && !state.live) {
-            PlayerButton(
-                icon = CosmoIcons.ChevronRight,
-                contentDescription = stringResource(Res.string.video_next_chapter),
-                onClick = { onInput(); skipChapter(playback, state, forward = true) },
-                size = VideoMetrics.CHROME_ICON_DP.dp,
-            )
-        }
-        val fullscreen = layout == PlayerLayout.FULLSCREEN
-        PlayerButton(
-            icon = if (fullscreen) VideoIcons.FullscreenExit else VideoIcons.Fullscreen,
-            contentDescription = stringResource(
-                when (layout) {
-                    PlayerLayout.FULLSCREEN -> Res.string.video_exit_fullscreen
-                    PlayerLayout.WINDOW -> Res.string.video_full_window
-                    PlayerLayout.PAGE -> Res.string.video_fullscreen
-                },
-            ),
-            onClick = { onInput(); onToggleFullscreen() },
-            size = VideoMetrics.CHROME_ICON_DP.dp,
-        )
-    }
-}
-
-/** The title in full screen (spec 6.5: 15.5 sp 650, white over the scrim: the documented exception). */
-@Composable
-private fun ChromeTitle(title: String, modifier: Modifier) {
-    val type = LocalCosmoType.current
-    val style = remember(type, title) {
-        type.forText(TextStyle(fontFamily = type.textFamily, fontWeight = FontWeight(TITLE_WEIGHT), fontSize = TITLE_SP.sp, lineHeight = TITLE_SP.sp * 1.3f), title)
-    }
-    Text(title, style = style, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
-}
-
-/**
  * The centre (spec 6.5): back and forward by the double-tap step (C icon buttons 56), the C play button 64 (Replay alone once the
  * video ended and nothing is next), 28 dp apart in the page and 40 in full screen; previous and next (48) only outside the page with a
  * queue.
@@ -500,130 +351,9 @@ private fun PlayerBadge(label: String, fill: Int, ink: Int, modifier: Modifier) 
     }
 }
 
-/**
- * The full window's controls (spec 5.4, the `np-fullwindow` board): a C glass bar 80 dp tall, radius 28, 20 dp from the bottom and at
- * most 720 dp wide; the time at the start, the transport in the middle (previous and next with a queue, back, play, forward), the
- * captions, settings and exit buttons at the end, the scrubber under them.
- */
-@Composable
-private fun FullWindowBar(
-    playback: VideoPlayback,
-    state: PlaybackUiState,
-    settings: VideoSettings,
-    step: Int,
-    buffering: Boolean,
-    playhead: Playhead,
-    onToggleFullscreen: () -> Unit,
-    onInput: () -> Unit,
-    onScrub: (Boolean) -> Unit,
-    tools: @Composable () -> Unit,
-    modifier: Modifier,
-) {
-    val shape = remember { RoundedCornerShape(CosmoRadii.rXl) }
-    Box(
-        modifier
-            .padding(start = FULL_WINDOW_BAR_SIDE_DP.dp, end = FULL_WINDOW_BAR_SIDE_DP.dp, bottom = VideoMetrics.FULL_WINDOW_BAR_BOTTOM_DP.dp)
-            .widthIn(max = VideoMetrics.FULL_WINDOW_BAR_MAX_DP.dp)
-            .fillMaxWidth()
-            .height(FULL_WINDOW_BAR_H_DP.dp),
-    ) {
-        // The glass is a layer of its own under the controls, so its clip does not cut the scrubber's bubble above the bar.
-        Box(Modifier.matchParentSize().cosmoGlass(hazeState = null, shape = shape, overVideo = true))
-        FullWindowBarContent(playback, state, settings, step, buffering, playhead, onToggleFullscreen, onInput, onScrub, tools)
-    }
-}
-
-@Composable
-private fun FullWindowBarContent(
-    playback: VideoPlayback,
-    state: PlaybackUiState,
-    settings: VideoSettings,
-    step: Int,
-    buffering: Boolean,
-    playhead: Playhead,
-    onToggleFullscreen: () -> Unit,
-    onInput: () -> Unit,
-    onScrub: (Boolean) -> Unit,
-    tools: @Composable () -> Unit,
-) {
-    val queue = state.queue.isNotEmpty()
-    Column(
-        Modifier.fillMaxSize().padding(horizontal = FULL_WINDOW_BAR_PAD_DP.dp),
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Box(Modifier.fillMaxWidth().height(VideoMetrics.QUEUE_BUTTON_DP.dp)) {
-            if (state.live) LiveStatus(playback, state, playhead, onInput, Modifier.align(Alignment.CenterStart))
-            else TimeText(playhead, state.durationMs, onGlass = true, onInput = onInput, modifier = Modifier.align(Alignment.CenterStart))
-            Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
-                if (queue) QueueButton(previous = true, playback, onInput, VideoMetrics.CHROME_ICON_DP)
-                SeekButton(forward = false, step, playback, playhead, onInput, VideoMetrics.CHROME_ICON_DP)
-                PlayOrReplay(playback, state, buffering, VideoMetrics.QUEUE_BUTTON_DP, onInput)
-                SeekButton(forward = true, step, playback, playhead, onInput, VideoMetrics.CHROME_ICON_DP)
-                if (queue) QueueButton(previous = false, playback, onInput, VideoMetrics.CHROME_ICON_DP)
-            }
-            Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
-                tools()
-                PlayerButton(
-                    icon = VideoIcons.FullscreenExit,
-                    contentDescription = stringResource(Res.string.video_exit_fullscreen),
-                    onClick = { onInput(); onToggleFullscreen() },
-                    size = VideoMetrics.CHROME_ICON_DP.dp,
-                )
-            }
-        }
-        PlayerScrubber(
-            playback = playback,
-            state = state,
-            settings = settings,
-            playhead = playhead,
-            lineAtBottom = false,
-            onGlass = true,
-            onScrub = onScrub,
-            onInput = onInput,
-            modifier = Modifier.fillMaxWidth().height(SCRUB_BAR_TOUCH_DP.dp),
-            // The line stands this far below the bar's top: the bubble clears the bar.
-            bubbleLiftDp = (FULL_WINDOW_BAR_H_DP - VideoMetrics.QUEUE_BUTTON_DP - SCRUB_BAR_TOUCH_DP) / 2 + VideoMetrics.QUEUE_BUTTON_DP + SCRUB_BAR_TOUCH_DP / 2,
-        )
-    }
-}
-
-/**
- * The error (spec 5.4, 6.1): the message of the [VideoUiError] in white over the black of the box, and "Try again" (a C secondary
- * button), which plays the video again with fresh details. An upcoming video ([LiveWindow.isUpcoming], spec 5.13) shows the
- * Upcoming badge and its start time instead ("Starts 18 Oct 2026, 20:00"; the source's own words when it gave no time); "Try
- * again" then looks whether it has started.
- */
-@Composable
-internal fun PlayerErrorState(state: PlaybackUiState, onRetry: () -> Unit, modifier: Modifier = Modifier) {
-    val type = LocalCosmoType.current
-    val upcoming = LiveWindow.isUpcoming(state)
-    val message = if (upcoming) upcomingText(state) else stringResource(errorMessage(state.error ?: VideoUiError.STOPPED))
-    Column(
-        modifier.fillMaxWidth(ERROR_WIDTH_SHARE).padding(TOP_ROW_PAD_DP.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(BOTTOM_PAD_SIDE_DP.dp),
-    ) {
-        if (upcoming) UpcomingBadge()
-        if (message.isNotEmpty()) {
-            Text(
-                message,
-                style = type.forText(type.bodyText, message),
-                color = Color.White,
-                textAlign = TextAlign.Center,
-            )
-        }
-        if (state.item != null) {
-            OrbitActionPill(label = stringResource(Res.string.video_retry), onClick = onRetry, fonts = orbitFonts(), look = orbitLook(), primary = true)
-        }
-    }
-}
-
-/** The error's message stays within 80 % of the box. */
-private const val ERROR_WIDTH_SHARE = 0.8f
-
 /** An upcoming video's line: "Starts" and its start time, or the source's own words ("Premieres in 2 days") without a time. */
 @Composable
-private fun upcomingText(state: PlaybackUiState): String {
+internal fun upcomingText(state: PlaybackUiState): String {
     val start = LiveWindow.upcomingStartMs(state) ?: return state.item?.uploadedText.orEmpty()
     val time = remember(start) { startTimeText(start) }
     return stringResource(Res.string.video_live_starts, time)
@@ -649,17 +379,6 @@ internal fun errorMessage(error: VideoUiError): StringResource = when (error) {
 
 // ---- keys (spec 6.6) ----------------------------------------------------------------------------------------------------------
 
-/** The names [com.cosmotune.video.player.PlayerKeyMap] reads, for the Compose keys it knows. */
-private val KEY_NAMES: Map<Key, String> = mapOf(
-    Key.Spacebar to "Space", Key.DirectionLeft to "Left", Key.DirectionRight to "Right", Key.DirectionUp to "Up", Key.DirectionDown to "Down",
-    Key.Escape to "Escape", Key.Comma to "Comma", Key.Period to "Period",
-    Key.K to "K", Key.J to "J", Key.L to "L", Key.M to "M", Key.F to "F", Key.T to "T", Key.C to "C", Key.N to "N", Key.P to "P",
-    Key.Zero to "0", Key.One to "1", Key.Two to "2", Key.Three to "3", Key.Four to "4",
-    Key.Five to "5", Key.Six to "6", Key.Seven to "7", Key.Eight to "8", Key.Nine to "9",
-    Key.NumPad0 to "0", Key.NumPad1 to "1", Key.NumPad2 to "2", Key.NumPad3 to "3", Key.NumPad4 to "4",
-    Key.NumPad5 to "5", Key.NumPad6 to "6", Key.NumPad7 to "7", Key.NumPad8 to "8", Key.NumPad9 to "9",
-)
-
 /** The remote's free button [event] is, or null. */
 internal fun remoteButtonOf(event: KeyEvent): com.cosmotune.video.player.RemoteButton? = when (event.key) {
     Key.ChannelUp -> com.cosmotune.video.player.RemoteButton.CHANNEL_UP
@@ -674,7 +393,7 @@ internal fun remoteButtonOf(event: KeyEvent): com.cosmotune.video.player.RemoteB
 }
 
 /** The name of [event]'s key for [com.cosmotune.video.player.PlayerKeyMap.action], or null for a key the player has no use for. */
-fun playerKeyName(event: KeyEvent): String? = KEY_NAMES[event.key]
+fun playerKeyName(event: KeyEvent): String? = com.cosmotune.ui.videoplayer.playerKeyName(event)
 
 /**
  * Carries out [action] (spec 6.6) on [playback]: play and pause, seeks (Replay from the start once ended), the volume through

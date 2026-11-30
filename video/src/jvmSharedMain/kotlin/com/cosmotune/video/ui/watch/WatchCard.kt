@@ -1,5 +1,6 @@
 package com.cosmotune.video.ui.watch
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -91,11 +92,10 @@ import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 
 /*
- * The watch page's colour card (Orbit board B, "Video watch page"; the approved Now Playing's song card): the video's own colour,
- * flat, under the whole video. The mono line ("PLAYING · 6:12 / 18:42 · 1080P"), the title in the wide face, the round buttons
- * (previous, next, captions, download, the screen button with Whole, Fill, Cinema, and the player's settings), the seek line with
- * SponsorBlock's segments on it as small marks and its gaps at the chapters, and play / pause in the bite. SponsorBlock's "Skip"
- * and "Skipped · Undo" are chips on the card, never on the video.
+ * The watch page's colour card (Orbit board B, "Video watch page"): the video's own colour, flat, under the whole video. The mono
+ * line ("PLAYING · 1080P"), the title in the wide face, and the round buttons the picture does not have (previous, next, download,
+ * the screen button with Whole, Fill, Cinema). Play, the seek line, captions, settings and SponsorBlock's Skip moved onto the
+ * picture (the player-controls board the owner approved on 2026-11-30).
  */
 
 /** The most lines the desktop card's title takes before it is cut. */
@@ -112,10 +112,11 @@ internal class WatchScreen(
 )
 
 /**
- * The card for the video [playback] plays, its colour from [thumbnail] ([key] picks the stand-in while it loads). [title] is the
- * title as shown (DeArrow's when on); a tap on it is [onTitle] (the phone's description). [onDownload] is the download button
- * (null hides it, as for a live stream). [wide] lays it out as the desktop's card (the title beside the buttons, the line across
- * the foot) rather than the phone's column.
+ * The card for the video [playback] plays, its colour from [thumbnail] ([key] picks the stand-in while it loads): the mono line, the
+ * title as shown ([title], DeArrow's when on; a tap on it is [onTitle], the phone's description) and the buttons the picture does
+ * not have (previous and next, the download on the desktop, the screen menu). Play, the seek line, captions, settings and
+ * SponsorBlock's Skip are on the picture now (the player-controls board the owner approved on 2026-11-30), so nothing shows twice.
+ * [onDownload] is the download button (null hides it, as for a live stream). [wide] lays it out as the desktop's card.
  */
 @Composable
 internal fun WatchTransportCard(
@@ -133,69 +134,31 @@ internal fun WatchTransportCard(
     downloaded: Boolean = false,
 ) {
     val state by playback.state.collectAsState()
-    val settings by LocalVideoGraph.current.settings.settings.collectAsState()
     val (fill, ink) = coverFill(thumbnail, key)
-    val playhead = rememberPlayhead(playback)
-    val playing = state.playing && (state.status == PlayerStatus.READY || state.status == PlayerStatus.BUFFERING)
-    RunPlayhead(playhead, if (playing) TickMode.FRAME else TickMode.SLOW)
-    val ended = state.status == PlayerStatus.ENDED && state.item != null
-    val onPlay = {
-        val item = state.item
-        if (ended && item != null) playback.play(item.id, startMs = 0L) else playback.togglePlayPause()
-    }
-    var settingsOpen by remember { mutableStateOf(false) }
     var screenOpen by remember { mutableStateOf(false) }
-    val buttons: @Composable () -> Unit = {
-        WatchCardButtons(playback, state, ink, fill, screen, wide, onDownload, downloaded,
-            screenOpen = screenOpen, onScreenOpen = { screenOpen = it }, onSettings = { settingsOpen = true }, settingsMenu = if (wide && settingsOpen) {
-            {
-                PlayerSettingsMenu(playback, state, settings, PlayerStatsSwitch.shown, onToggleStats = { PlayerStatsSwitch.shown = !PlayerStatsSwitch.shown }, onDismiss = { settingsOpen = false })
-            }
-        } else null)
-    }
-    val scrubber: @Composable (Modifier) -> Unit = { m ->
-        PlayerScrubber(
-            playback = playback, state = state, settings = settings, playhead = playhead, lineAtBottom = false, onGlass = false,
-            onScrub = {}, onInput = {}, modifier = m.fillMaxWidth().height(32.dp).testTag("video:watch:line"), ink = ink,
-        )
-    }
-    val line: @Composable (Modifier) -> Unit = { m -> scrubber(m) }
-    OrbitBiteCard(fill, modifier.fillMaxWidth().testTag("video:watch:card"), bite = { OrbitPlayButton(playing, onPlay, look, Modifier.testTag("video:watch:play")) }) {
-        if (wide) {
-            Column(Modifier.fillMaxWidth().padding(start = 24.dp, top = 20.dp, end = 24.dp, bottom = 12.dp)) {
-                // The mono line and the whole title take the card's width (the title wraps, as long as it is); the buttons stand under them.
-                WatchCardLabel(state, playhead.second.longValue, fonts, ink)
-                WatchCardTitle(title, fonts, ink, 22, WIDE_TITLE_LINES, onTitle, Modifier.padding(top = 8.dp))
-                Box(Modifier.padding(top = 12.dp, end = 70.dp)) { buttons() }
-                WatchSegmentChips(playback, state, playhead, ink, fill, fonts, Modifier.padding(top = 10.dp))
-                line(Modifier.padding(top = 6.dp, end = 70.dp))
-            }
-        } else {
-            Column(Modifier.fillMaxWidth().padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 18.dp)) {
-                WatchCardLabel(state, playhead.second.longValue, fonts, ink)
-                WatchCardTitle(title, fonts, ink, 21, 2, onTitle, Modifier.padding(top = 10.dp))
-                WatchSegmentChips(playback, state, playhead, ink, fill, fonts, Modifier.padding(top = 10.dp))
-                line(Modifier.padding(top = 8.dp, end = 74.dp))
-                Box(Modifier.padding(top = 6.dp, end = 70.dp)) { buttons() }
+    Box(modifier.fillMaxWidth().clip(CARD_SHAPE).background(fill).testTag("video:watch:card")) {
+        Column(Modifier.fillMaxWidth().padding(start = if (wide) 24.dp else 20.dp, top = 20.dp, end = if (wide) 24.dp else 20.dp, bottom = if (wide) 16.dp else 14.dp)) {
+            WatchCardLabel(state, fonts, ink)
+            WatchCardTitle(title, fonts, ink, if (wide) 22 else 21, if (wide) WIDE_TITLE_LINES else 2, onTitle, Modifier.padding(top = if (wide) 8.dp else 10.dp))
+            Box(Modifier.padding(top = 12.dp)) {
+                WatchCardButtons(playback, state, ink, fill, screen, wide, onDownload, downloaded, screenOpen = screenOpen, onScreenOpen = { screenOpen = it })
             }
         }
     }
-    if (!wide && settingsOpen) {
-        PlayerSettingsSheet(playback, state, settings, PlayerStatsSwitch.shown, onToggleStats = { PlayerStatsSwitch.shown = !PlayerStatsSwitch.shown }, onDismiss = { settingsOpen = false })
-    }
 }
 
-/** "PLAYING · 6:12 / 18:42 · 1080P" (PAUSED; "● LIVE" for a stream): the only words that read the playhead's second. */
+/** The card's corners: Home's colour card without its bite (play is on the picture now). */
+private val CARD_SHAPE = RoundedCornerShape(34.dp)
+
+/** "PLAYING · 1080P" (PAUSED; "● LIVE" for a stream). The time is on the picture. */
 @Composable
-private fun WatchCardLabel(state: PlaybackUiState, second: Long, fonts: OrbitFonts, ink: Color) {
+private fun WatchCardLabel(state: PlaybackUiState, fonts: OrbitFonts, ink: Color) {
     val head = when {
         state.live -> "● " + stringResource(Res.string.video_badge_live)
         state.playing -> stringResource(Res.string.video_watch_playing)
         else -> stringResource(Res.string.video_watch_paused)
     }
-    val duration = if (state.live) LiveWindow.liveEdgeMs(state.durationMs) else state.durationMs
-    val time = if (!state.live && duration > 0) "${clock(second * 1000)} / ${clock(duration)}" else null
-    val text = listOfNotNull(head, time, state.quality?.label).joinToString(" · ").uppercase()
+    val text = listOfNotNull(head, state.quality?.label).joinToString(" · ").uppercase()
     Text(text, style = fonts.label, color = ink.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
@@ -209,9 +172,9 @@ private fun WatchCardTitle(title: String, fonts: OrbitFonts, ink: Color, sizeSp:
 }
 
 /**
- * The card's round buttons: previous and next (next only with a queue), captions (on while shown, faded with none), download (the
- * card's [onDownload], solid once [downloaded]), the screen button and its menu, and the player's settings ([onSettings]; on the
- * desktop its menu, [settingsMenu], opens under it). The phone leaves the download to the actions under the card.
+ * The card's round buttons: previous and next (next faded without a queue), download on the desktop (the card's [onDownload], solid
+ * once [downloaded]), and the screen button with its menu (Whole, Fill, theatre on the desktop, full screen, the mini player). The
+ * phone leaves the download to the actions under the card.
  */
 @Composable
 private fun WatchCardButtons(
@@ -225,22 +188,13 @@ private fun WatchCardButtons(
     downloaded: Boolean,
     screenOpen: Boolean,
     onScreenOpen: (Boolean) -> Unit,
-    onSettings: () -> Unit,
-    settingsMenu: (@Composable () -> Unit)?,
 ) {
-    val settings by LocalVideoGraph.current.settings.settings.collectAsState()
     val fonts = com.cosmotune.ui.orbit.orbitFonts()
     val look = com.cosmotune.ui.orbit.orbitLook()
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         OrbitRoundButton(CosmoIcons.Previous, stringResource(Res.string.video_previous), ink, { playback.playPrevious() }, onInk = fill)
         val next = state.queue.isNotEmpty() || state.autoplay
         OrbitRoundButton(CosmoIcons.Next, stringResource(Res.string.video_next), if (next) ink else ink.copy(alpha = 0.4f), { if (next) playback.playNext() }, onInk = fill)
-        val captionsOn = state.subtitleLanguage != null
-        val hasCaptions = state.subtitles.isNotEmpty()
-        OrbitRoundButton(
-            VideoIcons.Captions, stringResource(Res.string.video_captions), if (hasCaptions) ink else ink.copy(alpha = 0.4f),
-            { if (hasCaptions) playback.selectSubtitles(if (captionsOn) null else preferredSubtitle(state, settings)) }, on = captionsOn, onInk = fill,
-        )
         if (wide && onDownload != null) {
             OrbitRoundButton(if (downloaded) CosmoIcons.Downloaded else CosmoIcons.Download, stringResource(Res.string.video_download), ink, onDownload, on = downloaded, onInk = fill)
         }
@@ -263,46 +217,6 @@ private fun WatchCardButtons(
                     add(OrbitMenuItem(stringResource(Res.string.video_watch_mini), stringResource(Res.string.video_watch_mini_detail), enabled = mini != null) { mini?.invoke() })
                 },
             )
-        }
-        Box {
-            OrbitRoundButton(CosmoIcons.Settings, stringResource(Res.string.video_player_settings), ink, onSettings, onInk = fill)
-            settingsMenu?.invoke()
-        }
-    }
-}
-
-/**
- * The card's chips: "Go to live" (solid, while a live stream plays more than 10 s behind its live edge; the overlay's pill before
- * the controls moved to the card), and SponsorBlock's "Skip sponsor" (solid, while a segment waits to be skipped) and "Skipped
- * sponsor · Undo" (for the controller's last skip, a few seconds), in the card's ink. Nothing when none is there.
- */
-@Composable
-private fun WatchSegmentChips(playback: VideoPlayback, state: PlaybackUiState, playhead: Playhead, ink: Color, fill: Color, fonts: OrbitFonts, modifier: Modifier) {
-    var skipped by remember { mutableStateOf(state.lastSkip) }
-    LaunchedEffect(state.lastSkip?.uuid) {
-        skipped = state.lastSkip
-        if (state.lastSkip != null) {
-            delay(VideoPlayerController.LAST_SKIP_MS)
-            skipped = null
-        }
-    }
-    val pending = state.pendingSkip
-    val last = skipped
-    val duration = state.durationMs
-    val behind by remember(playhead, duration, state.live) { derivedStateOf { state.live && showsGoLive(playhead.second.longValue * 1000, duration) } }
-    if (pending == null && last == null && !behind) return
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (behind) {
-            WatchCardChip(stringResource(Res.string.video_go_live), ink, fonts, { goToLive(playback, state); playhead.refresh() }, Modifier.testTag("video:watch:go-live"),
-                icon = VideoIcons.Live, solid = true, onSolid = fill)
-        }
-        if (pending != null) {
-            val text = stringResource(Res.string.video_skip_segment, stringResource(segmentName(pending.category)))
-            WatchCardChip(text, ink, fonts, { playback.skipPending() }, Modifier.testTag("video:watch:skip"), icon = VideoIcons.SkipSegment, solid = true, onSolid = fill)
-        }
-        if (last != null) {
-            val text = stringResource(Res.string.video_skipped, stringResource(segmentName(last.category))) + " · " + stringResource(Res.string.video_undo)
-            WatchCardChip(text, ink, fonts, { skipped = null; playback.undoSkip() })
         }
     }
 }

@@ -57,6 +57,7 @@ import com.cosmotune.video.ui.chat.LiveChatPanel
 import com.cosmotune.video.ui.player.PlayerLayout
 import com.cosmotune.video.ui.player.PlayerPlatformControls
 import com.cosmotune.video.ui.player.VideoPlayerBox
+import com.cosmotune.ui.videoplayer.PlayerToggle
 import com.cosmotune.video.ui.player.performPlayerKey
 import com.cosmotune.video.ui.player.playerKeyName
 import com.cosmotune.video.ui.player.rememberPlayerPlatform
@@ -209,7 +210,9 @@ internal fun WatchPageWide(
     val streamable = info != null && !info.item.isLive && !info.item.isUpcoming
 
     val video: @Composable (Modifier) -> Unit = { m ->
-        WidePlayer(playback, surface, fullWindow, title, ground, info?.item?.thumbnailUrl, openFullWindow, onBounds, m.height(playerHeight), pipOpen) { pip.exit() }
+        WidePlayer(playback, surface, fullWindow, title, ground, info?.item?.thumbnailUrl, openFullWindow, onBounds, m.height(playerHeight), pipOpen,
+            onEnterPip = enterPip, theatre = PlayerToggle(theatre) { toggleTheatre() },
+            autoplay = PlayerToggle(view.autoplay, callbacks.onAutoplay).takeIf { view.upNext != UpNextShow.NONE }) { pip.exit() }
     }
     val card: @Composable (Modifier) -> Unit = { m ->
         WatchTransportCard(
@@ -313,6 +316,9 @@ private fun WidePlayer(
     onBounds: (Rect) -> Unit,
     modifier: Modifier,
     pipOpen: Boolean,
+    onEnterPip: (() -> Unit)?,
+    theatre: PlayerToggle,
+    autoplay: PlayerToggle?,
     onReturnFromPip: () -> Unit,
 ) {
     if (pipOpen || fullWindow) {
@@ -320,7 +326,8 @@ private fun WidePlayer(
             if (pipOpen) PipPlaceholder(playback, onReturn = onReturnFromPip)
         }
     } else {
-        WatchVideoFrame(playback, surface, PlayerLayout.WINDOW, ground, modifier, onCinema = onFullWindow, onBounds = onBounds, title = title, poster = poster)
+        WatchVideoFrame(playback, surface, PlayerLayout.WINDOW, ground, modifier, onCinema = onFullWindow, onBounds = onBounds, title = title, poster = poster,
+            onEnterPip = onEnterPip, theatre = theatre, autoplay = autoplay)
     }
 }
 

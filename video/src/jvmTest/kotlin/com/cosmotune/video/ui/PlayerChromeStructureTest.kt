@@ -11,12 +11,12 @@ import com.cosmotune.video.source.FakeVideoSource
 import com.cosmotune.video.ui.player.ChromeMetrics
 import com.cosmotune.video.ui.player.PlayerLayout
 import com.cosmotune.video.ui.player.SPEEDS
-import com.cosmotune.video.ui.player.TapZone
+import com.cosmotune.ui.videoplayer.TapZone
 import com.cosmotune.video.ui.player.performPlayerKey
 import com.cosmotune.video.ui.player.preferredSubtitle
 import com.cosmotune.video.ui.player.snapSpeed
 import com.cosmotune.video.ui.player.speedLabel
-import com.cosmotune.video.ui.player.tapZone
+import com.cosmotune.ui.videoplayer.tapZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -32,8 +32,8 @@ class PlayerChromeStructureTest {
     private fun read(path: String) = VideoSourceContract.read(path)
     private val dir = "video/src/jvmSharedMain/kotlin/com/cosmotune/video/ui/player"
     private val names = listOf(
-        "VideoPlayerBox", "PlayerControls", "PlayerScrubber", "PlayerGestures", "PlayerSettingsSheet", "SubtitleOverlay",
-        "SkipSegmentButton", "SeekPill", "PlayerStats", "PlayerPlatform",
+        "VideoPlayerBox", "PlayerControls", "PlayerScrubber", "PlayerSettingsSheet", "SubtitleOverlay",
+        "SkipSegmentButton", "PlayerStats", "PlayerPlatform",
     )
     private val files: List<Pair<String, String>> get() = names.map { it to read("$dir/$it.kt") } + listOf(
         "PlayerPlatform.android" to read("video/src/androidMain/kotlin/com/cosmotune/video/ui/player/PlayerPlatform.android.kt"),
@@ -50,8 +50,8 @@ class PlayerChromeStructureTest {
                 "playback: VideoPlayback", "surface: VideoSurfaceProvider?", "layout: PlayerLayout", "modifier: Modifier = Modifier",
                 "onCollapse: (() -> Unit)? = null", "onToggleFullscreen: () -> Unit", "onEnterPip: (() -> Unit)? = null",
                 "onBoundsChanged: (Rect) -> Unit = {}", "title: String? = null", "desktopFullWindow: Boolean = false", "chrome: Boolean = true",
-                "controls: Boolean = true", "scale: VideoScale? = null", "ground: Color = Color.Black", "onTap: (() -> Unit)? = null",
-                "onPinch: ((VideoScale) -> Unit)? = null", "immediateTap: Boolean = false", "poster: String? = null", "hoverControls: Boolean = false",
+                "scale: VideoScale? = null", "ground: Color = Color.Black", "poster: String? = null", "theatre: PlayerToggle? = null",
+                "autoplay: PlayerToggle? = null", "collapseButton: Boolean = true",
             ),
             VideoSourceContract.parameters(file("VideoPlayerBox"), "VideoPlayerBox"),
         )
@@ -109,13 +109,14 @@ class PlayerChromeStructureTest {
                 val heads = enclosingHeads(code, at)
                 val inDraw = heads.any { drawHead.containsMatchIn(it) }
                 val inTicker = heads.any { "class Playhead" in it }
+                // A lambda the one player layer calls from its own ticker (whether a live stream is behind its edge), never composition.
+                    || heads.any { "PlayerLive(" in it }
                 assertTrue(inDraw || inTicker, "$name: positionMs() at line ${lineOf(code, at)} is neither in a draw lambda nor in the ticker")
             }
         }
         assertTrue(seen >= 3, "the check found the chrome's playhead reads (scrubber, skip line, ticker)")
         val box = VideoSourceContract.code(file("VideoPlayerBox"))
         assertEquals(1, Regex("""withInfiniteAnimationFrameNanos\(onFrame\)""").findAll(box).count(), "one frame ticker, with one lambda for every frame")
-        assertTrue("playing && (shown || scrubbing.value || state.pendingSkip != null) -> TickMode.FRAME" in box, "every frame only while playing and something shows it")
         assertEquals(1, Regex("""(?<![A-Za-z])with(InfiniteAnimation)?Frame(Nanos|Millis)\s*[({]""").findAll(allCode).count(), "no other frame loop")
     }
 
@@ -184,7 +185,7 @@ class PlayerChromeStructureTest {
             assertFalse(Regex("""contentDescription\s*=\s*"""").containsMatchIn(code), "$name: a content description written in the code")
             assertFalse(Regex("""\btext\s*=\s*"""").containsMatchIn(code), "$name: a label written in the code")
         }
-        assertTrue(seen >= 9, "the check found the chrome's icon buttons ($seen)")
+        assertTrue(seen >= 4, "the check found the chrome's icon buttons ($seen)")
     }
 
     @Test fun theOtherControlsAreNamedForAssistiveTechnology() {
@@ -194,9 +195,6 @@ class PlayerChromeStructureTest {
         assertTrue("onClickLabel = toggle" in controls && "stringResource(Res.string.video_time_toggle)" in controls, "the time is a button with a label")
         val skip = VideoSourceContract.code(file("SkipSegmentButton"))
         assertTrue("stringResource(Res.string.video_skip_segment, stringResource(segmentName(segment.category)))" in skip)
-        val gestures = VideoSourceContract.code(file("PlayerGestures"))
-        assertTrue("label = stringResource(if (meter == MeterKind.BRIGHTNESS) Res.string.video_brightness else Res.string.video_volume)" in gestures,
-            "the meter says what it is (the shared kit's LevelMeter names itself with it)")
     }
 
     @Test fun touchTargetsAreFortyEightDp() {
@@ -228,13 +226,15 @@ class PlayerChromeStructureTest {
         for (literal in listOf("56.dp", "64.dp", "3000", "3_000", "72.dp", "96.dp", "120.dp", "160.dp", "28.dp", "150)")) {
             assertFalse(literal in code, "a literal $literal in the chrome")
         }
+        // The scrims, the fade, the double-tap zones, the meter and the full window's bar are the one player layer's now (the board
+        // the owner approved on 2026-11-30); the rest of spec 6.5 still comes from VideoMetrics.
         for (name in listOf(
             "CENTRE_BUTTON_DP", "CENTRE_PLAY_DP", "CENTRE_GAP_PAGE_DP", "CENTRE_GAP_FULL_DP", "QUEUE_BUTTON_DP", "CHROME_ICON_DP",
-            "SCRIM_TOP_ALPHA", "SCRIM_TOP_PAGE_DP", "SCRIM_TOP_FULL_DP", "SCRIM_BOTTOM_ALPHA", "SCRIM_BOTTOM_PAGE_DP", "SCRIM_BOTTOM_FULL_DP",
-            "TIME_SP", "SCRUB_LINE_DP", "SCRUB_DOT_DP", "SCRUB_LINE_DRAG_DP", "SCRUB_DOT_DRAG_DP", "SCRUB_FULL_SIDE_DP", "SCRUB_FULL_BOTTOM_DP",
-            "CHAPTER_GAP_DP", "STORYBOARD_W_DP", "STORYBOARD_H_DP", "FADE_MS", "DOUBLE_TAP_ZONE", "SEEK_PILL_H_DP", "METER_W_DP", "METER_H_DP",
+            "SCRIM_TOP_PAGE_DP", "SCRIM_TOP_FULL_DP", "SCRIM_BOTTOM_PAGE_DP", "SCRIM_BOTTOM_FULL_DP",
+            "TIME_SP", "SCRUB_LINE_DP", "SCRUB_DOT_DP", "SCRUB_LINE_DRAG_DP", "SCRUB_DOT_DRAG_DP", "SCRUB_FULL_BOTTOM_DP",
+            "CHAPTER_GAP_DP", "STORYBOARD_W_DP", "STORYBOARD_H_DP", "SEEK_PILL_H_DP",
             "SKIP_BUTTON_H_DP", "SKIP_BOTTOM_PAGE_DP", "SKIP_BOTTOM_FULL_DP", "SUB_SP_PHONE", "SUB_SP_PHONE_FULL", "SUB_SP_DESKTOP",
-            "SUB_SP_DESKTOP_FULL", "SUB_BOTTOM_FRACTION", "FULL_WINDOW_BAR_MAX_DP", "FULL_WINDOW_BAR_BOTTOM_DP",
+            "SUB_SP_DESKTOP_FULL", "SUB_BOTTOM_FRACTION", "FULL_WINDOW_BAR_BOTTOM_DP",
         )) {
             assertTrue("VideoMetrics.$name" in code, "VideoMetrics.$name is used")
         }
@@ -272,7 +272,7 @@ class PlayerChromeStructureTest {
                 assertTrue("hazeState = null" in call, "$name: a glass surface with a backdrop: $call")
             }
         }
-        assertTrue(seen >= 4, "the bar, bubble, pill and stats card are glass ($seen; the skip toast is a flat Orbit card)")
+        assertTrue(seen >= 2, "the bubble and the stats card are glass ($seen; the skip toast is a flat Orbit card)")
         // The meter is the shared kit's LevelMeter, glass with no backdrop too.
         val meter = VideoSourceContract.code(read("sharedUi/src/jvmSharedMain/kotlin/com/cosmotune/ui/fullscreen/FullScreenDevice.kt"))
         assertTrue(".cosmoGlass(hazeState = null, shape = shape, overVideo = true)" in meter, "the meter is glass with no backdrop")
@@ -295,11 +295,12 @@ class PlayerChromeStructureTest {
         assertTrue("Color(range.third)" in VideoSourceContract.code(file("PlayerScrubber")))
     }
 
-    @Test fun theScrimsAreThePalettesScrimFadedWhileDrawing() {
+    @Test fun theControlsAreTheOnePlayerLayer() {
+        // The owner approved the player-controls board on 2026-11-30: the controls on the picture are the shared layer's, so Video,
+        // Watch, Local files and Cinema behave the same; the scrims, gestures and lock are drawn there.
         val box = VideoSourceContract.code(file("VideoPlayerBox"))
-        assertTrue("colors.live(CoverField.SCRIM)" in box)
-        assertTrue(Regex("""onDrawBehind \{\s*val alpha = visibility\.value""").containsMatchIn(box), "the fade is read while drawing")
-        assertTrue("if (reduced) snap() else tween(VideoMetrics.FADE_MS)" in box, "150 ms, none under reduced motion")
+        assertTrue("PlayerLayer(spec, layerLayout, Modifier.fillMaxSize(), fullScreen = fullScreen, picture = picture)" in box)
+        assertFalse("PlayerChrome(" in box || "PagePlayerLayer(" in box || "hoverReveal" in box, "the old chrome and hover layer are gone")
     }
 
     @Test fun nothingNamesTheSourceOrTouchesAnAccount() {
@@ -330,7 +331,7 @@ class PlayerChromeStructureTest {
         val at = order.map { main.indexOf(it) }
         assertTrue(at.all { it >= 0 } && at == at.sorted(), "Quality, Speed, Captions, Audio track, Loop, Stats in that order: $at")
         val box = VideoSourceContract.code(file("VideoPlayerBox"))
-        assertTrue("layout == PlayerLayout.WINDOW && settingsOpen" in box && "layout != PlayerLayout.WINDOW && settingsOpen" in box)
+        assertTrue("if (layout == PlayerLayout.WINDOW) PlayerSettingsMenu(" in box && "else PlayerSettingsSheet(" in box)
     }
 
     @Test fun theSpeedsAreQuartersFromAQuarterToFour() {

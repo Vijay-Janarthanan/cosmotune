@@ -40,7 +40,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /*
  * The frame of the Orbit watch page (board B): the top row (collapse, the mono "VIDEO · CHANNEL", the chips and more), the video in
- * its rounded frame with nothing on it, and the chips that pick what the page shows beside or under it (Up next, Comments, Chapters).
+ * its rounded frame with the player's controls on it, and the chips that pick what the page shows beside or under it (Up next, Comments, Chapters).
  */
 
 /** The video's frame: radius 28 (a 16:9 card of the board), on the colour card's own colour round a fitted picture. */
@@ -56,9 +56,10 @@ internal fun watchFrameHeight(width: Dp, max: Dp, aspect: Float, fill: Boolean):
 }
 
 /**
- * The video in its frame: `VideoPlayerBox(controls = false)` (the picture, its subtitles and gestures; the controls are the card's),
- * fitted whole or cut to fill as [WatchSession.fill] says, on [ground]. [onCinema] is the swipe up (and the desktop's double click),
- * [onCollapse] the swipe down; [onBounds] reports the picture's place for picture-in-picture.
+ * The video in its frame with the one player's controls on it (`VideoPlayerBox`, the player-controls board the owner approved on
+ * 2026-11-30): fitted whole or cut to fill as [WatchSession.fill] says, on [ground]. [onCinema] is full screen (its button, the
+ * swipe up, a double click), [onCollapse] the swipe down (the page's top row has the button); [onEnterPip], [theatre] and
+ * [autoplay] are the page's where it has them; [onBounds] reports the picture's place for picture-in-picture.
  */
 @Composable
 internal fun WatchVideoFrame(
@@ -72,6 +73,9 @@ internal fun WatchVideoFrame(
     onCollapse: (() -> Unit)? = null,
     title: String? = null,
     poster: String? = null,
+    onEnterPip: (() -> Unit)? = null,
+    theatre: com.cosmotune.ui.videoplayer.PlayerToggle? = null,
+    autoplay: com.cosmotune.ui.videoplayer.PlayerToggle? = null,
 ) {
     Box(modifier.clip(FRAME_SHAPE).background(ground).testTag("video:watch:frame")) {
         VideoPlayerBox(
@@ -81,13 +85,15 @@ internal fun WatchVideoFrame(
             modifier = Modifier.fillMaxSize(),
             onCollapse = onCollapse,
             onToggleFullscreen = onCinema,
+            onEnterPip = onEnterPip,
             onBoundsChanged = onBounds,
             title = title,
-            controls = false,
             scale = if (WatchSession.fill) VideoScale.FILL else VideoScale.FIT,
             ground = ground,
             poster = poster,
-            hoverControls = true,
+            theatre = theatre,
+            autoplay = autoplay,
+            collapseButton = false,
         )
     }
 }

@@ -224,9 +224,9 @@ class WatchStructureTest {
         assertTrue("WatchCinema(" in content && "layout = PlayerLayout.FULLSCREEN," in content && "onExit = onExit," in content, "full screen is Cinema")
         val cinema = flat(file("WatchCinema"))
         assertEquals(1, Regex("VideoPlayerBox\\(").findAll(cinema).count())
-        assertTrue("chrome = false," in cinema && "FullScreenPlayer(" in cinema, "the picture alone, in the one plain full-screen player Now Playing and Watch use")
-        assertTrue("transport = FullScreenTransport.Skip," in cinema, "back and ahead 10 s round play")
-        assertTrue("SkipSegmentButton(" in cinema && "PlayerErrorState(" in cinema, "SponsorBlock's Skip and the error stay over it")
+        assertTrue("desktopFullWindow = layout == PlayerLayout.WINDOW," in cinema, "the one player box, the desktop's full window too")
+        val box = flat(read("video/src/jvmSharedMain/kotlin/com/cosmotune/video/ui/player/VideoPlayerBox.kt"))
+        assertTrue("SkipSegmentButton(" in box && "problem = problem," in box, "SponsorBlock's Skip and the error with Try again stay over it")
         val window = flat(VideoSourceContract.functionBody(page, "WatchFullscreen"))
         assertTrue("VideoFullWindow(onExit = onExit) {" in window)
         assertTrue("fullscreen -> WatchFullscreen(" in flat(page), "full screen takes the page's place")
@@ -423,25 +423,25 @@ class WatchStructureTest {
         val sheet = flat(file("DescriptionSheet"))
         assertTrue("CHAPTER_FRAME_W = 96.dp" in sheet && "CHAPTER_FRAME_H = 54.dp" in sheet, "the chapters' 96 x 54 frame")
         val frame = flat(file("WatchFrame"))
-        assertTrue("controls = false" in frame && "FRAME_SHAPE = RoundedCornerShape(28.dp)" in frame, "Orbit rule 9: nothing on the video, which stands in its rounded frame")
+        // The owner approved the player-controls board on 2026-11-30: the controls are on the picture, in its rounded frame.
+        assertTrue("VideoPlayerBox(" in frame && "FRAME_SHAPE = RoundedCornerShape(28.dp)" in frame, "the player in its rounded frame")
         val card = flat(file("WatchCard"))
-        assertTrue("OrbitBiteCard(" in card && "OrbitPlayButton(playing, onPlay" in card && "ink = ink" in card, "the colour card with play in the bite and the seek line in its ink")
+        assertFalse("OrbitPlayButton(" in card || "PlayerScrubber(" in card, "the colour card keeps no play button or seek line: they are on the picture")
     }
 
-    @Test fun theWatchVideoShowsItsPosterAndHoverControls() {
+    @Test fun theWatchVideoShowsItsPosterAndItsControls() {
         val frame = flat(file("WatchFrame"))
-        assertTrue("poster = poster" in frame && "hoverControls = true" in frame, "the watch frame asks for the poster and the hover controls")
+        assertTrue("poster = poster" in frame && "collapseButton = false," in frame, "the watch frame asks for the poster; the page's top row has the collapse")
         assertTrue("poster = info?.item?.thumbnailUrl" in flat(file("WatchPage")), "the phone page gives the list's thumbnail")
         assertTrue("poster = poster" in flat(file("WatchPageWide")), "the wide page gives the list's thumbnail")
         val box = flat(read("video/src/jvmSharedMain/kotlin/com/cosmotune/video/ui/player/VideoPlayerBox.kt"))
         assertTrue("ThumbnailFrame(poster," in box && "failed || state.status == PlayerStatus.LOADING" in box, "the poster stands until a frame, and behind the error")
-        assertTrue("HOVER_STEP_SECONDS = 10" in box && "CentreControls(" in box && "HOVER_HIDE_MS" in box, "back 10, play, forward 10, fading when the pointer is still")
-        assertTrue("PointerEventPass.Initial" in box, "the pointer is watched, never taken")
+        assertTrue("PlayerLayer(spec, layerLayout," in box, "the one player's controls, on the picture")
     }
 
     @Test fun theWideCardGivesTheTitleItsWholeWidth() {
         val card = flat(file("WatchCard"))
-        assertTrue("WIDE_TITLE_LINES = 6" in card && "WatchCardTitle(title, fonts, ink, 22, WIDE_TITLE_LINES" in card, "the desktop title wraps")
+        assertTrue("WIDE_TITLE_LINES = 6" in card && "WatchCardTitle(title, fonts, ink, if (wide) 22 else 21, if (wide) WIDE_TITLE_LINES else 2" in card, "the desktop title wraps")
         val wide = flat(file("WatchPageWide"))
         assertTrue("item(key = \"video\")" in wide && "item(key = \"card\")" in wide, "the video and card scroll with the description")
     }
@@ -525,25 +525,22 @@ class WatchStructureTest {
         val upNext = flat(file("UpNext"))
         assertTrue("OrbitSwitch(checked = autoplay, onChange = onAutoplay, look = look, label = label)" in upNext)
         val card = flat(file("WatchCard"))
-        for (label in listOf("video_previous", "video_next", "video_captions", "video_download", "video_watch_screen", "video_player_settings")) {
+        for (label in listOf("video_previous", "video_next", "video_download", "video_watch_screen")) {
             assertTrue("Res.string.$label" in card, "the card's $label button is labelled")
         }
     }
 
-    @Test fun theCardTakesALiveStreamBackToItsLiveEdge() {
-        // The overlay's "Go to live" went with the controls when they moved to the card; the card carries it now.
-        val card = flat(file("WatchCard"))
-        assertTrue("state.live && showsGoLive(playhead.second.longValue * 1000, duration)" in card, "shown only while a live stream is more than 10 s behind")
-        assertTrue("stringResource(Res.string.video_go_live), ink, fonts, { goToLive(playback, state); playhead.refresh() }" in card, "it seeks to the live edge")
-        assertTrue(card.indexOf("WatchSegmentChips(playback, state, playhead,") >= 0, "the card's chip row is given the playhead")
+    @Test fun aLiveStreamGoesBackToItsLiveEdgeFromThePicture() {
+        // Go live moved from the card onto the picture with the controls (the board, 2026-11-30): it stands where the time does.
+        val box = flat(read("video/src/jvmSharedMain/kotlin/com/cosmotune/video/ui/player/VideoPlayerBox.kt"))
+        assertTrue("PlayerLive(behind = { showsGoLive(playback.positionMs(), playback.state.value.durationMs) }, onGoLive = { goToLive(playback, playback.state.value) })" in box)
         val live = VideoSourceContract.code(read("video/src/jvmSharedMain/kotlin/com/cosmotune/video/ui/player/GoLivePill.kt"))
         assertTrue("playback.seekTo(LiveWindow.liveEdgeMs(state.durationMs))" in live)
     }
 
     @Test fun aPinchInCinemaFillsTheScreenOrGivesThePictureItsShape() {
-        val cinema = flat(file("WatchCinema"))
-        assertTrue("scale = if (fill) VideoScale.FILL else VideoScale.FIT," in cinema, "the shared player's pinch fills or fits the picture")
         val box = flat(read("video/src/jvmSharedMain/kotlin/com/cosmotune/video/ui/player/VideoPlayerBox.kt"))
-        assertTrue("onScale = { onPinch?.invoke(it) }" in box, "the control-less player hands the pinch on")
+        assertTrue("fullScreen && fullFill -> VideoScale.FILL" in box, "full screen fills when asked")
+        assertTrue("} else PlayerToggle(fullFill, setFullFill)," in box, "the layer's pinch and More switch it, remembered in the look settings")
     }
 }
