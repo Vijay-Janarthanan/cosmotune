@@ -66,6 +66,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -1247,12 +1248,14 @@ internal fun MarqueeText(
 ) {
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
+    // "Scroll long titles" in Look and colours: off, every title keeps to one line with an ellipsis.
+    val scrollTitles by com.cosmotune.ui.settings.rememberCosmoLookSettings().scrollTitles.collectAsState()
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         if (leading != null) {
             leading()
             Spacer(Modifier.width(6.dp))
         }
-        if (!enabled) {
+        if (!enabled || !scrollTitles) {
             Text(
                 text = text,
                 style = style,

@@ -71,6 +71,13 @@ class CosmoLookSettings(private val store: KeyValueStore) {
 
     fun setCompactRows(on: Boolean) { store.putBoolean(KEY_COMPACT_ROWS, on); compactRowsFlow.value = on }
 
+    private val scrollTitlesFlow = MutableStateFlow(store.getBoolean(KEY_SCROLL_TITLES, true))
+
+    /** Whether a title too long for its line scrolls (Look and colours, Scroll long titles; the default), or is cut with an ellipsis. */
+    val scrollTitles: StateFlow<Boolean> = scrollTitlesFlow.asStateFlow()
+
+    fun setScrollTitles(on: Boolean) { store.putBoolean(KEY_SCROLL_TITLES, on); scrollTitlesFlow.value = on }
+
     private val interfaceSizeFlow = MutableStateFlow(InterfaceSize.of(store.getInt(KEY_INTERFACE_SIZE, InterfaceSize.DEFAULT.percent)))
     private val textFontFlow = MutableStateFlow(TextFont.named(store.getString(KEY_TEXT_FONT, TextFont.COSMOTUNE.name)))
 
@@ -284,6 +291,7 @@ class CosmoLookSettings(private val store: KeyValueStore) {
         const val KEY_VIDEO_VIEW = "np_video_view"
         const val KEY_FULL_SCREEN_FILL = "full_screen_fill"
         const val KEY_COMPACT_ROWS = "compact_rows"
+        const val KEY_SCROLL_TITLES = "scroll_titles"
         const val KEY_INTERFACE_SIZE = "interface_size_percent"
         const val KEY_TEXT_FONT = "text_font"
         const val KEY_KEEP_DOWNLOADED = "keep_downloaded"

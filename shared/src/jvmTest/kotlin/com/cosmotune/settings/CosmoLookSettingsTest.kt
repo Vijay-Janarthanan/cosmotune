@@ -30,6 +30,13 @@ class CosmoLookSettingsTest {
         assertEquals(false, CosmoLookSettings(store).coverColours.value)
     }
 
+    @Test fun longTitlesScrollUntilTheListenerStopsThemAndThatIsRemembered() {
+        val store = MapStore()
+        assertTrue(CosmoLookSettings(store).scrollTitles.value, "scrolling is the default")
+        CosmoLookSettings(store).setScrollTitles(false)
+        assertEquals(false, CosmoLookSettings(store).scrollTitles.value)
+    }
+
     @Test fun theOldLookSwitchAnOlderBuildStoredIsIgnored() {
         // An install that had turned the old look back on kept `new_look = false`: the look is the same, and nothing else moves.
         val store = MapStore().apply { map["new_look"] = false }

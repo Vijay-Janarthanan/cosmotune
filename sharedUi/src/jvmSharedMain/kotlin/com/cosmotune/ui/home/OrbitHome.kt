@@ -191,6 +191,8 @@ fun OrbitHome(
     /** Another device's song to offer in the top card; the desktop provides it as [LocalElsewhere]. */
     elsewhereOffer: ElsewhereOffer? = LocalElsewhere.current,
     continueEntries: List<ContinueEntry> = emptyList(),
+    /** Plays [songs] as the queue from the song at the index: Quick Play's one tap. Null plays a tapped song as a station. */
+    onPlayShelf: ((List<Song>, Int) -> Unit)? = null,
 ) {
     val fonts = orbitFonts()
     val look = orbitLook()
@@ -271,10 +273,18 @@ fun OrbitHome(
                 shelves.forEachIndexed { index, shelf ->
                     if (shelf.items.isEmpty()) return@forEachIndexed
                     item(key = "orbit:shelf:" + shelf.title + index) {
-                        val open: (ShelfItem) -> Unit = { onItemClick(it, shelf.title) }
+                        val open: (ShelfItem) -> Unit = { item ->
+                            // Quick Play: one tap plays its nine and the songs queued behind them, from the one tapped.
+                            val queue = com.cosmotune.music.data.recommendations.HomeMixes.quickPlayQueue()
+                            val at = queue.indexOfFirst { it.videoId == item.videoId }
+                            if (shelf.sourceId == com.cosmotune.music.data.recommendations.HomeMixes.QUICK_PLAY_ID && onPlayShelf != null && at >= 0) onPlayShelf(queue, at)
+                            else onItemClick(item, shelf.title)
+                        }
                         Column {
                             if (styles[index] == ShelfStyle.SONGS) {
-                                OrbitQuickPicks(shelf, localizeShelfTitle(shelf.title), fonts, look, side, currentSong, isPlaying, open, onItemLongPress)
+                                OrbitQuickPicks(shelf, localizeShelfTitle(shelf.title), fonts, look, side, currentSong, isPlaying, open, onItemLongPress,
+                                    subtitle = shelf.subtitle.takeIf { shelf.sourceId?.startsWith("discovery:mix:") == true && it.isNotBlank() },
+                                    belowHeading = if (shelf.sourceId == com.cosmotune.music.data.recommendations.HomeMixes.YEAR_MIX_ID) ({ YearChips(side, fonts, look) }) else null)
                                 return@Column
                             }
                             OrbitSectionHeader(localizeShelfTitle(shelf.title), localizeShelfSubtitle(shelf.subtitle), fonts, look, Modifier.padding(horizontal = side + 4.dp).padding(top = OrbitSpace.section, bottom = OrbitSpace.sectionToContent))
@@ -435,6 +445,10 @@ private fun OrbitChips(links: List<HomeQuickLink>, moods: List<MoodGenre>, brows
 private fun OrbitQuickPicks(
     shelf: HomeShelf, title: String, fonts: OrbitFonts, look: OrbitLook, side: Dp, current: Song?, playing: Boolean,
     onClick: (ShelfItem) -> Unit, onLongPress: ((ShelfItem) -> Unit)?,
+    /** A line under the heading (what a mix is made of); left out when null. */
+    subtitle: String? = null,
+    /** Content between the heading and the rows (Year Mix's year chips); left out when null. */
+    belowHeading: (@Composable () -> Unit)? = null,
 ) {
     val pages = remember(shelf.items) { shelf.items.chunked(QUICK_PICKS_PER_PAGE) }
     val isPlaying = remember(shelf.items, current) { playingShelfItemMatcher(shelf.items, current) }
@@ -442,8 +456,12 @@ private fun OrbitQuickPicks(
     val page by remember(state) { derivedStateOf { state.firstVisibleItemIndex + if (state.firstVisibleItemScrollOffset > 0 && state.canScrollForward.not()) 1 else 0 } }
     Column {
         Row(Modifier.fillMaxWidth().padding(horizontal = side + 4.dp).padding(top = OrbitSpace.section, bottom = OrbitSpace.sectionToContent), verticalAlignment = Alignment.CenterVertically) {
-            OrbitSectionHeader(title, "", fonts, look, Modifier.weight(1f))
+            OrbitSectionHeader(title, subtitle.orEmpty(), fonts, look, Modifier.weight(1f))
             if (pages.size > 1) PageDots(pages.size, page.coerceIn(0, pages.lastIndex), look)
+        }
+        if (belowHeading != null) {
+            belowHeading()
+            Spacer(Modifier.height(12.dp))
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             // A page is the width less the gutter and a 40 dp peek of the next; never wider than a row needs to be.
@@ -472,6 +490,19 @@ private fun OrbitQuickPicks(
 }
 
 private const val QUICK_PICKS_PER_PAGE = 4
+
+/** Year Mix's years, newest first: the one made is solid, a tap makes another. */
+@Composable
+private fun YearChips(side: Dp, fonts: OrbitFonts, look: OrbitLook) {
+    val mixes = com.cosmotune.music.data.recommendations.HomeMixes
+    val years by mixes.years.collectAsState()
+    val picked by mixes.pickedYear.collectAsState()
+    val shown = picked?.takeIf { it in years } ?: mixes.defaultYear(years, java.time.LocalDate.now().year)
+    if (years.size < 2) return
+    OrbitChipRow(side) {
+        years.forEach { year -> OrbitChip(year.toString(), fonts, look, onClick = { mixes.pickYear(year) }, selected = year == shown, leading = null) }
+    }
+}
 
 /** One dot a page, the one in view a 16 dp bar. */
 @Composable

@@ -348,3 +348,5 @@ Lokal (MIT); the WebDAV copy of automatic backups (`WebDavBackup.kt`) and Restor
 shortcuts in any app (`GlobalShortcuts.kt`), the remote's live WebSocket (`LanRemoteLive.kt`), skipping the parts of music videos that are
 not the song with SponsorBlock's data (`MusicSkips.kt`), the volume steps and the song notices follow th-ch's YouTube Music (MIT). All are
 written for Cosmotune without taking their code.
+
+Removing wrong lyrics (`LyricsBlocks`), the Radio builder (`RadioBuilder`, `MakeRadioPage`) and the setting that stops scrolling titles follow reviewed behavior from SimpMusic 2.7.0 (GPL-3.0), and the line being sung in the desktop mini player from Metrolist (GPL-3.0); all are written again for Cosmotune rather than copied. Home's Deep Cuts, Year Mix and Quick Play (`HomeMixes`) take their idea from Mornye (LGPL-3.0, Flutter and Rust); no code is shared.

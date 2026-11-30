@@ -52,7 +52,7 @@ internal object DesktopMiniPlayer {
 
     class Actions(val playPause: () -> Unit, val next: () -> Unit, val previous: () -> Unit, val openMain: () -> Unit)
 
-    val SIZE = DpSize(380.dp, 124.dp)
+    val SIZE = DpSize(380.dp, 148.dp)
 
     private val _open = MutableStateFlow(false)
     val open: StateFlow<Boolean> = _open.asStateFlow()
@@ -71,8 +71,19 @@ internal object DesktopMiniPlayer {
 }
 
 @Composable
-internal fun DesktopMiniPlayerContent(now: DesktopMiniPlayer.NowPlaying, actions: DesktopMiniPlayer.Actions, dark: Boolean = true) =
+internal fun DesktopMiniPlayerContent(now: DesktopMiniPlayer.NowPlaying, actions: DesktopMiniPlayer.Actions, dark: Boolean = true): Unit {
+    // The line being sung, from the lyrics the main window loaded (the floating lyrics window reads the same ones).
+    val lines by DesktopFloatingLyrics.lines.collectAsState()
+    val sung by androidx.compose.runtime.produceState<String?>(null, lines, now.playing) {
+        while (true) {
+            val p = DesktopMiniPlayer.position
+            val at = p?.let { it.positionMs + if (now.playing && it.advancing && it.sampledAtNanos > 0) (System.nanoTime() - it.sampledAtNanos) / 1_000_000 else 0L } ?: 0L
+            value = DesktopFloatingLyrics.linesAt(lines, at).first
+            kotlinx.coroutines.delay(150)
+        }
+    }
     com.cosmotune.ui.player.MiniPlayerPanel(now.title, now.artist, now.playing, now.progress,
+        lyricLine = sung,
         liveProgress = DesktopMiniPlayer.position?.let { position ->
             val live = com.cosmotune.music.playback.rememberLivePlayhead(position, now.playing)
             val progress: () -> Float = { live.fraction(now.durationMs) }
@@ -80,6 +91,7 @@ internal fun DesktopMiniPlayerContent(now: DesktopMiniPlayer.NowPlaying, actions
         },
         artwork = { modifier -> DesktopArtwork(now.artworkUrl, modifier) },
         onPlayPause = actions.playPause, onNext = actions.next, onPrevious = actions.previous, onOpen = actions.openMain, dark = dark)
+}
 
 /** The window itself; hosted beside the main window in the application scope. */
 @Composable

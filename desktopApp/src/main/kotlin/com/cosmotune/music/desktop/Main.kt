@@ -165,6 +165,11 @@ private fun runDesktop() {
     com.cosmotune.music.data.lyrics.LyricsStore.configure(DesktopMediaCache.directory.resolveSibling("lyrics").toFile())
     // Lyrics the listener chose or timed themselves: kept for good beside the listening history, not in the cache (OwnLyrics).
     com.cosmotune.music.data.lyrics.OwnLyrics.configure(java.io.File(com.cosmotune.desktop.desktopListeningFile().parentFile, "own-lyrics"))
+    com.cosmotune.music.data.lyrics.LyricsBlocks.configure(java.io.File(com.cosmotune.desktop.desktopListeningFile().parentFile, "lyrics-removed.json"))
+    // The radios kept from "Make a radio" (Radio lists them).
+    com.cosmotune.music.data.radio.SavedRadios.configure(java.io.File(com.cosmotune.desktop.desktopListeningFile().parentFile, "saved-radios.json"))
+    // Home's Deep Cuts, Year Mix and Quick Play read the plays the desktop keeps.
+    com.cosmotune.music.data.recommendations.HomeMixes.tallies = { DesktopListeningStats.playTallies() }
     // A song video candidate's preview frames (a WebP sheet) are opened with Skia, to tell a still poster from a video.
     com.opencanvas.core.stream.PreviewFrames.decoder = { bytes ->
         runCatching {
