@@ -36,7 +36,23 @@ data class TorrentSettings(
     val seedOnMobileData: Boolean = false,
     /** The network connection torrents must use (a VPN's name); null lets them use any. Torrents stop when it drops. */
     val bindInterface: String? = null,
-)
+    /**
+     * How much of a streamed torrent is kept in memory, in MB. Streaming never writes pieces to disk; the oldest pieces are dropped
+     * once this is full, so a bigger number lets you skip back further and a smaller one uses less memory. See [cacheMb].
+     */
+    val streamCacheMb: Int = DEFAULT_STREAM_CACHE_MB,
+) {
+    /** [streamCacheMb] within what the helper accepts. */
+    val cacheMb: Int get() = streamCacheMb.coerceIn(MIN_STREAM_CACHE_MB, MAX_STREAM_CACHE_MB)
+
+    companion object {
+        const val DEFAULT_STREAM_CACHE_MB = 96
+        const val MIN_STREAM_CACHE_MB = 32
+        const val MAX_STREAM_CACHE_MB = 512
+        /** What the settings page offers. */
+        val STREAM_CACHE_CHOICES_MB = listOf(64, 96, 192, 384)
+    }
+}
 
 /** Names compared the way people count: "E2" before "E10". */
 object NaturalOrder : Comparator<String> {

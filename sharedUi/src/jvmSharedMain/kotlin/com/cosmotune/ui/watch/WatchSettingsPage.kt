@@ -49,7 +49,7 @@ import com.cosmotune.watch.model.WatchProfile
 import kotlinx.coroutines.launch
 
 /** Which of the settings' small dialogs is open. */
-private enum class WatchSettingsDialog { FOLDER, DENSITY, LANGUAGES, ANIME, RESTORE, SUBTITLES, CACHE, SEED_TIME, CONNECTION, ADD_PROFILE, PIN, REMOVE_PROFILE, TRACKING, KEYS, DEBRID, AT_ONCE, CONTINUE, MPV }
+private enum class WatchSettingsDialog { FOLDER, DENSITY, LANGUAGES, ANIME, RESTORE, SUBTITLES, CACHE, SEED_TIME, CONNECTION, STREAM_MEMORY, ADD_PROFILE, PIN, REMOVE_PROFILE, TRACKING, KEYS, DEBRID, AT_ONCE, CONTINUE, MPV }
 
 /**
  * Watch settings on the same rows Video's settings use ([CosmoSettingsGroup], [CosmoSettingsRow]): Sources and add-ons first
@@ -171,6 +171,8 @@ fun WatchSettingsContent(onPlugins: () -> Unit) {
                     CosmoSettingsRow(CosmoIcons.Devices, "Share on mobile data", subtitle = if (torrent.seedOnMobileData) "On" else "Off",
                         trailing = { OrbitSwitch(torrent.seedOnMobileData, { on -> keepTorrent { it.copy(seedOnMobileData = on) } }, look, "Share on mobile data") })
                 }
+                CosmoSettingsRow(CosmoIcons.Download, "Memory for streaming", subtitle = "${torrent.cacheMb} MB · kept in memory, never saved to disk",
+                    onClick = { dialog = WatchSettingsDialog.STREAM_MEMORY })
                 CosmoSettingsRow(Icons.Rounded.Lock, "Torrent connection", subtitle = torrent.bindInterface?.let { "Only $it · stops if it drops" } ?: "Any connection",
                     onClick = { dialog = WatchSettingsDialog.CONNECTION })
             }
@@ -278,7 +280,7 @@ fun WatchSettingsContent(onPlugins: () -> Unit) {
                 }
                 WatchCardChip(if (cleared) "Cache emptied" else "Empty the cache", look.ink, fonts, enabled = !cleared,
                     onClick = { scope.launch { repository.clearCache(); cleared = true } })
-                Text("The cache keeps catalogues, guides and add-on answers so pages open quickly; the oldest go first. Streaming a torrent keeps at most 96 MB in memory and nothing on disk; downloads stay until you remove them.",
+                Text("The cache keeps catalogues, guides and add-on answers so pages open quickly; the oldest go first. Streaming a torrent keeps at most ${torrent.cacheMb} MB in memory and nothing on disk; downloads stay until you remove them.",
                     style = fonts.body, color = look.dim)
             }
         }
@@ -322,6 +324,15 @@ fun WatchSettingsContent(onPlugins: () -> Unit) {
                 listOf(30, 60, 180, 1440, 0).forEach { minutes ->
                     OrbitSelectChip(seedTimeText(minutes), torrent.seedMinutes == minutes, fonts, look, onClick = { keepTorrent { it.copy(seedMinutes = minutes) }; dialog = null }, haptic = false)
                 }
+            }
+        }
+        WatchSettingsDialog.STREAM_MEMORY -> WatchDialog("Torrents", "Memory for streaming", onDismiss = { dialog = null }) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                (com.cosmotune.watch.torrent.TorrentSettings.STREAM_CACHE_CHOICES_MB + torrent.cacheMb).distinct().sorted().forEach { mb ->
+                    OrbitSelectChip("$mb MB", torrent.cacheMb == mb, fonts, look, onClick = { keepTorrent { it.copy(streamCacheMb = mb) }; dialog = null }, haptic = false)
+                }
+                Text("A streamed torrent is kept in memory only, and the oldest part is dropped when this is full. More lets you skip back further; less leaves more memory for everything else.",
+                    style = fonts.body, color = look.dim)
             }
         }
         WatchSettingsDialog.CONNECTION -> WatchDialog("Torrents", "Torrent connection", onDismiss = { dialog = null }) {

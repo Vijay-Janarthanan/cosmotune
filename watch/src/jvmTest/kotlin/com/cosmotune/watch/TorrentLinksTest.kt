@@ -71,4 +71,13 @@ class TorrentLinksTest {
         assertEquals(4, stream.torrentFileIndex)
         assertNull(TorrentItems.parts(PlayTarget.Item(target.key, "other", "x", "y")))
     }
+
+    @Test fun streamingMemoryIsAskedOfTheHelperWithinItsLimits() {
+        fun cacheOf(settings: com.cosmotune.watch.torrent.TorrentSettings): Int =
+            TorrentEngine({ null }, { settings }).streamRequest(kotlinx.serialization.json.JsonObject(emptyMap()), "ab".repeat(20))["CacheMB"]!!.toString().toInt()
+        assertEquals(96, cacheOf(com.cosmotune.watch.torrent.TorrentSettings()))
+        assertEquals(192, cacheOf(com.cosmotune.watch.torrent.TorrentSettings(streamCacheMb = 192)))
+        assertEquals(32, cacheOf(com.cosmotune.watch.torrent.TorrentSettings(streamCacheMb = 1)))
+        assertEquals(512, cacheOf(com.cosmotune.watch.torrent.TorrentSettings(streamCacheMb = 100_000)))
+    }
 }

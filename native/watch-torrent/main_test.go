@@ -105,3 +105,14 @@ func TestStreamsAndSeeksFromLocalBitTorrentPeer(t *testing.T) {
 		t.Fatal("server did not stop after playback ended")
 	}
 }
+
+func TestStreamCacheSizeFollowsTheRequestWithinLimits(t *testing.T) {
+	for _, check := range []struct {
+		megabytes int
+		want      int64
+	}{{0, cacheBytes}, {-5, cacheBytes}, {31, cacheBytes}, {32, 32 << 20}, {192, 192 << 20}, {512, 512 << 20}, {513, cacheBytes}} {
+		if got := cacheCapacity(check.megabytes); got != check.want {
+			t.Fatalf("cacheCapacity(%d) = %d, want %d", check.megabytes, got, check.want)
+		}
+	}
+}

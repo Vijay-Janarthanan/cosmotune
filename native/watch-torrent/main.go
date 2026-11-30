@@ -26,6 +26,15 @@ import (
 
 const cacheBytes = 96 << 20
 
+// How much piece data a streamed torrent keeps in memory (never on disk): the listener's choice in megabytes, or the default when
+// it is missing or outside 32 to 512.
+func cacheCapacity(megabytes int) int64 {
+	if megabytes < 32 || megabytes > 512 {
+		return cacheBytes
+	}
+	return int64(megabytes) << 20
+}
+
 // One request on stdin. Mode "" streams one video over loopback HTTP, "files" lists what the torrent holds, "download" keeps the
 // chosen files (Indexes) in Dir and may seed afterwards, "share" makes a torrent of Path and seeds it. The torrent is an info
 // hash (Hash) or the bytes of a .torrent file the listener opened (Torrent, base64). Bind keeps every connection on one network
@@ -43,6 +52,7 @@ type offer struct {
 	Seed        bool
 	SeedMinutes int
 	Bind        string
+	CacheMB     int
 }
 
 type reply struct {
@@ -84,7 +94,7 @@ func main() {
 	config.DisableWebseeds = true
 	config.IPBlocklist = nonPublicPeers{}
 	config.EstablishedConnsPerTorrent = 32
-	config.DefaultStorage = &pieceCache{capacity: cacheBytes}
+	config.DefaultStorage = &pieceCache{capacity: cacheCapacity(request.CacheMB)}
 	if request.Bind != "" {
 		host, err := interfaceIPv4(request.Bind)
 		if err != nil {

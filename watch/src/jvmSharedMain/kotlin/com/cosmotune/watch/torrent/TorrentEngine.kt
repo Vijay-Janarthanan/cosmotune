@@ -69,6 +69,7 @@ class TorrentEngine(private val executable: () -> File?, private val settings: (
     fun streamRequest(base: JsonObject, hash: String): JsonObject = JsonObject(base + buildJsonObject {
         torrentFiles[hash]?.let { put("Torrent", Base64.getEncoder().encodeToString(it)) }
         settings().bindInterface?.let { put("Bind", it) }
+        put("CacheMB", settings().cacheMb)
     })
 
     private fun request(mode: String, link: TorrentLink?, file: ByteArray?, more: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit = {}) = buildJsonObject {
