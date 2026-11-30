@@ -963,6 +963,9 @@ private fun CosmotuneApp(
         delay(3_000)
         if (queueNotice?.id == shown.id) queueNotice = null
     }
+    // A playlist kept in sync with YouTube Music that could not be synced says so, once.
+    LaunchedEffect(Unit) { com.cosmotune.music.data.ytsync.YtMirrorStatus.notice.collect { showQueueNotice(it) } }
+    val syncFailures by com.cosmotune.music.data.ytsync.YtMirrorStatus.failed.collectAsStateWithLifecycle()
     // Why a control did nothing, on the same strip above the mini player that
     // already answers "added to queue". Reached from every surface that had a
     // control taken away â€” see [ListenTogether.State.controlsLocked].
@@ -5007,6 +5010,7 @@ private fun CosmotuneApp(
                     }
                 },
                 keepInSync = imported?.link?.takeIf { signedIn }?.enabled,
+                syncProblem = imported?.id?.let { it in syncFailures } == true,
                 onKeepInSync = imported?.takeIf { signedIn && it.link != null }?.let { lp ->
                     { on ->
                         scope.launch { com.cosmotune.music.data.ytsync.YtPlaylistMirrorRunner.setEnabled(lp.id, on) }
