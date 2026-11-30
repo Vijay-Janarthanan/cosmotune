@@ -12,6 +12,8 @@ data class LocalPlaylist(
     val id: String,
     val title: String,
     val songs: List<Song>,
+    /** Its tie to a YouTube Music playlist (Keep in sync with YouTube Music), or null. Stays on this device. */
+    val link: com.cosmotune.music.data.ytsync.YtMirrorLink? = null,
 ) {
     val browseId: String get() = "local:playlist:$id"
 }
@@ -67,7 +69,14 @@ object LocalPlaylistStore {
                     )
                     songs.add(song)
                 }
-                list.add(LocalPlaylist(id, title, songs))
+                val link = obj.optJSONObject("link")?.let { l ->
+                    val ids = l.optJSONArray("baseIds")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
+                    l.optString("playlistId").takeIf { it.isNotBlank() }?.let { remoteId ->
+                        com.cosmotune.music.data.ytsync.YtMirrorLink(remoteId, l.optBoolean("enabled", false),
+                            com.cosmotune.music.data.ytsync.MirrorBase(l.optString("baseTitle", title), ids), l.optLong("changedMs", 0L), l.optLong("syncedMs", 0L))
+                    }
+                }
+                list.add(LocalPlaylist(id, title, songs, link))
             }
             _playlists.value = list
         }
@@ -92,7 +101,7 @@ object LocalPlaylistStore {
         val cleanId = id.removePrefix("local:playlist:").removePrefix("VL")
         val updated = _playlists.value.map {
             if (it.id == cleanId || it.id == id || it.browseId == id) {
-                it.copy(title = newTitle)
+                it.copy(title = newTitle, link = it.link?.edited())
             } else it
         }
         _playlists.value = updated
@@ -112,9 +121,28 @@ object LocalPlaylistStore {
         val cleanId = id.removePrefix("local:playlist:").removePrefix("VL")
         return list.map { playlist ->
             if ((playlist.id == cleanId || playlist.id == id || playlist.browseId == id) && playlist.songs.any { it.videoId == videoId }) {
-                playlist.copy(songs = playlist.songs.filterNot { it.videoId == videoId })
+                playlist.copy(songs = playlist.songs.filterNot { it.videoId == videoId }, link = playlist.link?.edited())
             } else playlist
         }
+    }
+
+    /** Notes that this device just edited a tied playlist: the sync knows which side changed last. */
+    private fun com.cosmotune.music.data.ytsync.YtMirrorLink.edited() = copy(localChangedMs = System.currentTimeMillis())
+
+    /** Ties the playlist [id] to a YouTube Music playlist (or unties it with null). */
+    @Synchronized fun setLink(id: String, link: com.cosmotune.music.data.ytsync.YtMirrorLink?) = update(id) { it.copy(link = link) }
+
+    /** Writes what a sync decided: the new songs and name, and the new agreed copy. Nothing happens when the playlist is gone. */
+    @Synchronized fun applyMirrored(id: String, title: String, songs: List<Song>, link: com.cosmotune.music.data.ytsync.YtMirrorLink) =
+        update(id) { it.copy(title = title, songs = songs, link = link) }
+
+    private fun update(id: String, change: (LocalPlaylist) -> LocalPlaylist) {
+        val cleanId = id.removePrefix("local:playlist:").removePrefix("VL")
+        var found = false
+        val updated = _playlists.value.map { if (it.id == cleanId || it.id == id || it.browseId == id) { found = true; change(it) } else it }
+        if (!found || updated == _playlists.value) return
+        _playlists.value = updated
+        persist(updated)
     }
 
     fun getPlaylist(id: String): LocalPlaylist? {
@@ -197,6 +225,8 @@ object LocalPlaylistStore {
                     songsArray.put(sObj)
                 }
                 pObj.put("songs", songsArray)
+                playlist.link?.let { l -> pObj.put("link", JSONObject().put("playlistId", l.playlistId).put("enabled", l.enabled).put("baseTitle", l.base.title)
+                    .put("baseIds", JSONArray(l.base.ids)).put("changedMs", l.localChangedMs).put("syncedMs", l.syncedAtMs)) }
                 jsonArray.put(pObj)
             }
             prefs.edit().putString(KEY_PLAYLISTS, jsonArray.toString()).apply()

@@ -359,6 +359,7 @@
     <string name="hide_song_status">Hide Song Status</string>
     <string name="hide_song_status_subtitle">Hides the “Playing from” or “Played by” text in the main player</string>
     <string name="off">Off</string>
+    <string name="on">On</string>
     <string name="low">Low</string>
     <string name="medium">Medium</string>
     <string name="high">High</string>
@@ -619,6 +620,9 @@
     <string name="remove_from_playlist">Remove from this playlist</string>
     <string name="rename_playlist">Rename playlist</string>
     <string name="reorder_songs">Reorder songs</string>
+    <string name="save_to_youtube_music">Save to YouTube Music</string>
+    <string name="saved_to_youtube_music">Saved to YouTube Music, and kept in sync</string>
+    <string name="keep_in_sync_youtube_music">Keep in sync with YouTube Music</string>
     <string name="reorder_failed">Couldn\'t save the new order</string>
     <string name="playlist_reordered">Playlist order saved</string>
     <string name="reset_to_default">Reset to default</string>

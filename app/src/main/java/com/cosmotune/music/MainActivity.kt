@@ -4996,6 +4996,23 @@ private fun CosmotuneApp(
                         scope.launch { Downloads.deleteCollection(context, id) }
                     }
                 },
+                // A device playlist and the YouTube Music account (signed in only): save it there, or keep the two the same.
+                onSaveToYouTubeMusic = imported?.takeIf { signedIn && it.link == null && it.songs.any { s -> com.cosmotune.music.data.ytsync.YtPlaylistMirrorRunner.isYouTubeIdPublic(s.videoId) } }?.let { lp ->
+                    {
+                        browseActions = null
+                        scope.launch {
+                            val saved = com.cosmotune.music.data.ytsync.YtPlaylistMirrorRunner.saveToYouTubeMusic(lp)
+                            showQueueNotice(context.getString(if (saved) R.string.saved_to_youtube_music else R.string.failed))
+                        }
+                    }
+                },
+                keepInSync = imported?.link?.takeIf { signedIn }?.enabled,
+                onKeepInSync = imported?.takeIf { signedIn && it.link != null }?.let { lp ->
+                    { on ->
+                        scope.launch { com.cosmotune.music.data.ytsync.YtPlaylistMirrorRunner.setEnabled(lp.id, on) }
+                        browseActions = null
+                    }
+                },
             )
         }
         browseActions?.takeIf { browseMenuOrigin == null }?.let { target ->

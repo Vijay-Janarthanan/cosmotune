@@ -8,6 +8,18 @@ package com.cosmotune.music.data.ytsync
 /** What both sides last agreed on: the title and the video ids in order. Stored with the playlist. */
 data class MirrorBase(val title: String, val ids: List<String>)
 
+/**
+ * A device playlist's tie to a playlist on the signed-in YouTube Music account: its id there, whether the switch is on, the last
+ * agreed copy, and when this device last edited the playlist (0 when it has not since the last sync).
+ */
+data class YtMirrorLink(
+    val playlistId: String,
+    val enabled: Boolean,
+    val base: MirrorBase,
+    val localChangedMs: Long = 0,
+    val syncedAtMs: Long = 0,
+)
+
 /** One side as it is now. [changedAtMs] is when its owner last edited it (0 when it was not changed since [MirrorBase]). */
 data class MirrorSide(val title: String, val ids: List<String>, val changedAtMs: Long = 0)
 

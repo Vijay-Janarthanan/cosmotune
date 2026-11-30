@@ -28,7 +28,7 @@ object CloudPlaylists {
             val id = SyncPlaylists.entryId(playlist.id)
             val data = upserts[id] ?: return@map playlist
             replaced += id
-            LocalPlaylist(playlist.id, SyncPlaylists.title(data), keepDeviceFields(SyncPlaylists.songs(data), playlist.songs))
+            playlist.copy(title = SyncPlaylists.title(data), songs = keepDeviceFields(SyncPlaylists.songs(data), playlist.songs))
         }
         val added = upserts.filterKeys { it !in replaced && it !in deletes }.map { (id, data) ->
             LocalPlaylist(SYNCED_PREFIX + id, SyncPlaylists.title(data), SyncPlaylists.songs(data))
