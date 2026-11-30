@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Info
@@ -131,6 +132,7 @@ internal fun DesktopSongMenuFor(
     onDismiss: () -> Unit,
     onLyricsOffset: (() -> Unit)? = null,
     onRetryLyrics: (() -> Unit)? = null,
+    onRemoveLyrics: (() -> Unit)? = null,
 ) {
     val close = onDismiss
     DesktopSongMenu(
@@ -165,6 +167,7 @@ internal fun DesktopSongMenuFor(
         onDismiss = close,
         onLyricsOffset = onLyricsOffset?.let { { it(); close() } },
         onRetryLyrics = onRetryLyrics?.let { { it(); close() } },
+        onRemoveLyrics = onRemoveLyrics?.let { { it(); close() } },
     )
 }
 
@@ -198,6 +201,7 @@ internal fun DesktopSongMenu(
     onDismiss: () -> Unit,
     onLyricsOffset: (() -> Unit)? = null,
     onRetryLyrics: (() -> Unit)? = null,
+    onRemoveLyrics: (() -> Unit)? = null,
 ) {
     var pickingSleepTimer by remember { mutableStateOf(false) }
     val liked = likeStatus == LikeStatus.LIKE
@@ -230,6 +234,9 @@ internal fun DesktopSongMenu(
         }
         onRetryLyrics?.let {
             DesktopMenuRow(Icons.Rounded.Refresh, "Try another lyrics source", onClick = it)
+        }
+        onRemoveLyrics?.let {
+            DesktopMenuRow(Icons.Rounded.Close, "Remove these lyrics", onClick = it)
         }
         if (pickingSleepTimer) {
             val running = com.cosmotune.ui.sleep.rememberSleepTimer(DesktopSleepTimerControl)

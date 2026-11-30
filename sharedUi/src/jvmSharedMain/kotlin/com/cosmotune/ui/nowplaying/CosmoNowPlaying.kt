@@ -37,6 +37,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.cosmotune.design.LyricsMetrics
@@ -74,6 +75,7 @@ import com.cosmotune.music.ui.player.LyricsEditorSheet
 import com.cosmotune.music.ui.player.LyricsSearchSheet
 import com.cosmotune.music.ui.player.livePlayheadMs
 import com.cosmotune.music.ui.player.rememberOwnLyrics
+import com.cosmotune.music.data.lyrics.LyricsBlocks
 import com.cosmotune.music.data.lyrics.OwnLyrics
 import com.cosmotune.music.ui.player.NEXT_CANVAS_PREFETCH_DELAY_MS
 import com.cosmotune.music.ui.player.PlayerBackHandler
@@ -649,6 +651,8 @@ fun CosmoNowPlaying(
             )
             // After the sheets: back reaches the card, then the pick, before any of them.
             CosmoLyricShareHost(lyricShare, playerHaze)
+            // "Lyrics removed · Undo" stands at the foot of the player (the shell's own sits under it, behind the page).
+            com.cosmotune.ui.orbit.OrbitUndoHost(com.cosmotune.ui.orbit.LocalOrbitUndo.current, Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 16.dp).testTag("nowplaying:lyrics:undo"))
         }
     }
 }
@@ -767,6 +771,7 @@ private fun NowPlayingSheets(
     onDismissLyricsOffset: () -> Unit,
     onListenTogether: () -> Unit,
 ) {
+    val undo = com.cosmotune.ui.orbit.LocalOrbitUndo.current
     PlayerBackHandler(enabled = flags.output) { flags.output = false }
     PlayerBackHandler(enabled = flags.providers) { flags.providers = false }
     PlayerBackHandler(enabled = flags.lyricsSearch) { flags.lyricsSearch = false }
@@ -796,6 +801,10 @@ private fun NowPlayingSheets(
             onSearch = { flags.providers = false; flags.lyricsSearch = true },
             onEdit = { flags.providers = false; flags.lyricsEditor = true },
             onRemoveOwn = { OwnLyrics.remove(song.videoId) },
+            onRemoveLyrics = if (ownLyricsFrom == null && lyricsSource == null) null else ({
+                val shown = if (ownLyricsFrom != null) LyricsSource.OWN else lyricsSource
+                LyricsBlocks.removeShown(song.videoId, shown)?.let { restore -> undo?.show("Lyrics removed", restore) }
+            }),
         )
     }
     if (flags.lyricsSearch) {

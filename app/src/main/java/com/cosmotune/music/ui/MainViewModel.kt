@@ -429,8 +429,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         album: String? = null,
         localUri: String? = null,
     ) {
+        // A source the listener removed for this song ("Remove these lyrics") is not asked for it again.
         val sources = if (AppSettings.syncedLyrics.value) {
-            AppSettings.lyricsSources.value
+            AppSettings.lyricsSources.value - com.cosmotune.music.data.lyrics.LyricsBlocks.blocked(videoId)
         } else {
             emptySet()
         }
