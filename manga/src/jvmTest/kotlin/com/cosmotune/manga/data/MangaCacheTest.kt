@@ -1,6 +1,7 @@
 package com.cosmotune.manga.data
 
 import java.io.IOException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -51,7 +52,7 @@ class MangaCacheTest {
             val opened = MangaPage("b", server.url("/b").toString())
             val after = MangaPage("c", server.url("/c").toString())
             repository.expedite(opened)
-            val neighbours = listOf(first, after).map { kotlinx.coroutines.async(kotlinx.coroutines.Dispatchers.Default) { repository.pageFile(it, "komga:test") } }
+            val neighbours = listOf(first, after).map { async(kotlinx.coroutines.Dispatchers.Default) { repository.pageFile(it, "komga:test") } }
             kotlinx.coroutines.delay(100)
             repository.pageFile(opened, "komga:test")
             neighbours.forEach { it.await() }

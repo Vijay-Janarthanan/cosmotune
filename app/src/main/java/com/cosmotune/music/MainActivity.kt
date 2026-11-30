@@ -5002,7 +5002,7 @@ private fun CosmotuneApp(
                         browseActions = null
                         scope.launch {
                             val saved = com.cosmotune.music.data.ytsync.YtPlaylistMirrorRunner.saveToYouTubeMusic(lp)
-                            showQueueNotice(context.getString(if (saved) R.string.saved_to_youtube_music else R.string.failed))
+                            showQueueNotice(context.getString(if (saved) R.string.saved_and_kept_in_sync_youtube_music else R.string.failed))
                         }
                     }
                 },

@@ -621,7 +621,7 @@
     <string name="rename_playlist">Rename playlist</string>
     <string name="reorder_songs">Reorder songs</string>
     <string name="save_to_youtube_music">Save to YouTube Music</string>
-    <string name="saved_to_youtube_music">Saved to YouTube Music, and kept in sync</string>
+    <string name="saved_and_kept_in_sync_youtube_music">Saved to YouTube Music, and kept in sync</string>
     <string name="keep_in_sync_youtube_music">Keep in sync with YouTube Music</string>
     <string name="reorder_failed">Couldn\'t save the new order</string>
     <string name="playlist_reordered">Playlist order saved</string>
