@@ -72,7 +72,7 @@ kotlin {
         implementation("io.coil-kt.coil3:coil-network-okhttp:3.0.4")
     }
     jvmSharedMain.dependencies {
-        api("com.github.Kotatsu-Redo:kotatsu-parsers-redo:9f1b46a9e0")
+        api("com.github.Kotatsu-Redo:kotatsu-parsers-redo:8e4b04f3df")
         implementation(files(tikaChmJar))
         implementation("commons-io:commons-io:2.20.0")
         implementation("org.slf4j:slf4j-api:2.0.16")

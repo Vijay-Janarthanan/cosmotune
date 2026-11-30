@@ -290,7 +290,7 @@ weights to the native installers. See `web/docs/automix.md` for storage and vali
 
 ## November 2026 upstream integration
 
-Reviewed revisions and attribution are recorded in `docs/UPSTREAM_SNAPSHOT_2026-11-16.json` and the associated implementation records. LastWave Native, AETHER, Lokal, Kotatsu-Redo and the podcast reference projects supplied reviewed behavior and compatible integration work under their recorded licenses. The Manga runtime dependency is Kotatsu-Redo `9f1b46a9e0295ae1a36940b7e38e4ab32476f744`; signed parser publications include its source revision and license. Existing notices and dependency licenses remain applicable.
+Reviewed revisions and attribution are recorded in `docs/UPSTREAM_SNAPSHOT_2026-11-16.json` and the associated implementation records. LastWave Native, AETHER, Lokal, Kotatsu-Redo and the podcast reference projects supplied reviewed behavior and compatible integration work under their recorded licenses. The Manga runtime dependency is Kotatsu-Redo `8e4b04f3df0c49ac7bc3fea8202c9c7e81a4e626`; signed parser publications include its source revision and license. Existing notices and dependency licenses remain applicable.
 
 Playback recovery (`shared/.../playback/recovery/`) follows reviewed behavior from two GPL-3.0 projects, written again for Cosmotune rather than copied: Metrolist (waiting out a lost network on a 1 s to 10 s backoff for up to two minutes; the 12-second progress watchdog) and LastWave Native `c3594b90a6` (stopping at the end of the queue when the last song fails; a new shuffle order for every repeat-all round).
 
