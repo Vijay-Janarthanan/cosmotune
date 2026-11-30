@@ -291,6 +291,8 @@ val newPipeExtractorStripped = tasks.register<org.gradle.api.tasks.bundling.Jar>
 dependencies {
     implementation("androidx.tv:tv-material:1.0.0")
     implementation("androidx.tv:tv-foundation:1.0.0-alpha12")
+    // The home screen's "Play next" row for Continue watching (Watch Next programs).
+    implementation("androidx.tvprovider:tvprovider:1.0.0")
     implementation(project(":shared"))
     implementation(project(":sharedUi"))
     implementation(project(":video"))

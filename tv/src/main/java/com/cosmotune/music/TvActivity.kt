@@ -69,6 +69,8 @@ class TvActivity : ComponentActivity() {
         if (com.cosmotune.providers.ProviderAuthCallbackBridge.consume(this, intent)) return
         PlayerDeepLink.consume(intent)
         JamInviteLink.consume(intent)
+        // A card on the home screen's Play next row resumes that title in Watch.
+        if (com.cosmotune.music.data.watchnext.TvWatchResume.consume(intent)) return
         // A Watch install or pack link (stremio://, cosmotune://watch/...) is Watch's alone; anything else is Music's.
         if (!com.cosmotune.music.watch.AndroidWatch.consume(intent)) MusicLink.consume(intent)
     }
