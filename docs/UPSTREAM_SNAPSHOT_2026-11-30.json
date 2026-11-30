@@ -1,0 +1,926 @@
+{
+  "reviewed": "2026-11-30",
+  "cosmotuneHead": "4d77b94c1550d77628df9397114778de2785e896",
+  "repositories": [
+    {
+      "repo": "akhilrex/podgrab",
+      "branch": "master",
+      "previousReview": "2026-11-16",
+      "baseline": "032248091294dbf5b6a439a5afd93788a7cc647f",
+      "head": "032248091294dbf5b6a439a5afd93788a7cc647f",
+      "reviewed1120Head": "032248091294dbf5b6a439a5afd93788a7cc647f",
+      "status": "identical",
+      "ahead": 0,
+      "behind": 0,
+      "totalCommits": 0,
+      "commitsReturned": 0,
+      "filesReturned": 0,
+      "comparison": "https://github.com/akhilrex/podgrab/compare/0322480912...master",
+      "error": null,
+      "fileListComplete": true,
+      "newReleases": [],
+      "licence": "GPL-3.0"
+    },
+    {
+      "repo": "AntennaPod/AntennaPod",
+      "branch": "develop",
+      "previousReview": "2026-11-16",
+      "baseline": "45de161929a2ab0da97e7481439c10d48517870a",
+      "head": "9f4c8eec495a339118003e7d542815c4bbc66ca8",
+      "reviewed1120Head": "c45496dc56d6c97d1495fd6e47db70acd062fb44",
+      "status": "ahead",
+      "ahead": 30,
+      "behind": 0,
+      "totalCommits": 30,
+      "commitsReturned": 30,
+      "filesReturned": 133,
+      "comparison": "https://github.com/AntennaPod/AntennaPod/compare/45de161929...develop",
+      "error": null,
+      "headDate": "2026-11-29T22:57:00Z",
+      "fileListComplete": true,
+      "newReleases": [
+        {
+          "tag": "3.13.0",
+          "date": "2026-11-22"
+        }
+      ],
+      "licence": "GPL-3.0"
+    },
+    {
+      "repo": "AsHfIEXE/Dotify",
+      "branch": "main",
+      "previousReview": "2026-11-16",
+      "baseline": "ba64f4d7853910fd60b0f1644f2df30ed45982a5",
+      "head": "ba64f4d7853910fd60b0f1644f2df30ed45982a5",
+      "reviewed1120Head": "ba64f4d7853910fd60b0f1644f2df30ed45982a5",
+      "status": "unavailable",
+      "ahead": 0,
+      "behind": 0,
+      "totalCommits": 0,
+      "commitsReturned": 0,
+      "filesReturned": 0,
+      "comparison": "https://github.com/AsHfIEXE/Dotify/compare/ba64f4d785...main",
+      "error": "GitHub returned 404 (repository removed, renamed or made private)",
+      "fileListComplete": true,
+      "newReleases": [],
+      "licence": null
+    },
+    {
+      "repo": "audaro/audimo",
+      "branch": "main",
+      "previousReview": "2026-11-16",
+      "baseline": "076d7d778af8f9039e7a30def136399199a478a3",
+      "head": "076d7d778af8f9039e7a30def136399199a478a3",
+      "reviewed1120Head": "076d7d778af8f9039e7a30def136399199a478a3",
+      "status": "identical",
+      "ahead": 0,
+      "behind": 0,
+      "totalCommits": 0,
+      "commitsReturned": 0,
+      "filesReturned": 0,
+      "comparison": "https://github.com/audaro/audimo/compare/076d7d778a...main",
+      "error": null,
+      "fileListComplete": true,
+      "newReleases": [],
+      "licence": "MIT"
+    },
+    {
+      "repo": "Clash-Projects/LastWave-Desktop",
+      "branch": "main",
+      "previousReview": "2026-11-16",
+      "baseline": "2436953aaa37a5f3a1667443ae311461a1631fe2",
+      "head": "2da432efe05d5f322c0715181bb1de00f6edc895",
+      "reviewed1120Head": "90bb64c55081baedd721f146cc0dc09b431ef761",
+      "status": "ahead",
+      "ahead": 202,
+      "behind": 0,
+      "totalCommits": 202,
+      "commitsReturned": 202,
+      "filesReturned": 242,
+      "comparison": "https://github.com/Clash-Projects/LastWave-Desktop/compare/2436953aaa...main",
+      "error": null,
+      "headDate": "2026-11-30T08:20:23Z",
+      "fileListComplete": true,
+      "newReleases": [
+        {
+          "tag": "v2.6.1",
+          "date": "2026-11-28"
+        },
+        {
+          "tag": "v2.6.0",
+          "date": "2026-11-26"
+        },
+        {
+          "tag": "v2.5.0",
+          "date": "2026-11-24"
+        },
+        {
+          "tag": "v2.4.0",
+          "date": "2026-11-22"
+        },
+        {
+          "tag": "v2.3.0",
+          "date": "2026-11-22"
+        }
+      ],
+      "licence": null
+    },
+    {
+      "repo": "Clash-Projects/LastWave-Native",
+      "branch": "main",
+      "previousReview": "2026-11-16",
+      "baseline": "7070bb2ea203e58b78ba8638caa77a5254c7cc9a",
+      "head": "8729fcd647891c9f772c517972a9a73c7b9a9168",
+      "reviewed1120Head": "b4889eeb196babebb67a0f8e5d3aefd09b0aa1d3",
+      "status": "ahead",
+      "ahead": 321,
+      "behind": 0,
+      "totalCommits": 321,
+      "commitsReturned": 250,
+      "filesReturned": 300,
+      "comparison": "https://github.com/Clash-Projects/LastWave-Native/compare/7070bb2ea2...main",
+      "error": null,
+      "headDate": "2026-11-29T14:03:13Z",
+      "fileListComplete": false,
+      "newReleases": [
+        {
+          "tag": "5.3.0",
+          "date": "2026-11-24"
+        }
+      ],
+      "licence": "GPL-3.0"
+    },
+    {
+      "repo": "Doctorstra/p-fm-bot",
+      "branch": "main",
+      "previousReview": "2026-11-16",
+      "baseline": "b8cd828c4684c9a071ebda6241f70c044b5f37a3",
+      "head": "b8cd828c4684c9a071ebda6241f70c044b5f37a3",
+      "reviewed1120Head": "b8cd828c4684c9a071ebda6241f70c044b5f37a3",
+      "status": "identical",
+      "ahead": 0,
+      "behind": 0,
+      "totalCommits": 0,
+      "commitsReturned": 0,
+      "filesReturned": 0,
+      "comparison": "https://github.com/Doctorstra/p-fm-bot/compare/b8cd828c46...main",
+      "error": null,
+      "fileListComplete": true,
+      "newReleases": [],
+      "licence": "AGPL-3.0"
+    },
+    {
+      "repo": "GHOSTxASR/AETHER",
+      "branch": "main",
+      "previousReview": "2026-11-16",
+      "baseline": "d952c18c57849f8a150373fa2b6acaa7cc5538e2",
+      "head": "9e5dac6735971fd2a2eb3b191e05de8829c58ae1",
+      "reviewed1120Head": "d952c18c57849f8a150373fa2b6acaa7cc5538e2",
+      "status": "ahead",
+      "ahead": 2,
+      "behind": 0,
+      "totalCommits": 2,
+      "commitsReturned": 2,
+      "filesReturned": 300,
+      "comparison": "https://github.com/GHOSTxASR/AETHER/compare/d952c18c57...main",
+      "error": null,
+      "headDate": "2026-11-25T14:04:17Z",
+      "fileListComplete": false,
+      "newReleases": [
+        {
+          "tag": "v3.1.0",
+          "date": "2026-11-25"
+        },
+        {
+          "tag": "v3.0.0",
+          "date": "2026-11-20"
+        }
+      ],
+      "licence": "GPL-3.0"
+    },
+    {
+      "repo": "glomatico/votify",
+      "branch": "main",
+      "previousReview": "2026-11-16",
+      "baseline": "db14e4d1aa01456e0ec3b55d6f7268787ba2e2c4",
+      "head": "db14e4d1aa01456e0ec3b55d6f7268787ba2e2c4",
+      "reviewed1120Head": "db14e4d1aa01456e0ec3b55d6f7268787ba2e2c4",
+      "status": "identical",
+      "ahead": 0,
+      "behind": 0,
+      "totalCommits": 0,
+      "commitsReturned": 0,
+      "filesReturned": 0,
+      "comparison": "https://github.com/glomatico/votify/compare/db14e4d1aa...main",
+      "error": null,
+      "fileListComplete": true,
+      "newReleases": [],
+      "licence": "MIT"
+    },
+    {
+      "repo": "gpodder/gpodder",
+      "branch": "master",
+      "previousReview": "2026-11-16",
+      "baseline": "6109e60dae1d0ba12dbf9d7998a71f67b2572be7",
+      "head": "0132680e439523f8fa9d515b6b0d56ae3757b031",
+      "reviewed1120Head": "6109e60dae1d0ba12dbf9d7998a71f67b2572be7",
+      "status": "ahead",
+      "ahead": 2,
+      "behind": 0,
+      "totalCommits": 2,
+      "commitsReturned": 2,
+      "filesReturned": 2,
+      "comparison": "https://github.com/gpodder/gpodder/compare/6109e60dae...master",
+      "error": null,
+      "headDate": "2026-11-22T16:57:29Z",
+      "fileListComplete": true,
+      "newReleases": [],
+      "licence": "GPL-3.0"
+    },
+    {
+      "repo": "Kotatsu-Redo/kotatsu-parsers-redo",
+      "branch": "master",
+      "previousReview": "2026-11-16",
+      "baseline": "a90648aebdf61c47b9eed4bec351332306aeff6a",
+      "head": "8e4b04f3df0c49ac7bc3fea8202c9c7e81a4e626",
+      "reviewed1120Head": "172b68d776456147c4595b96e3162ca9478834a5",
+      "status": "ahead",
+      "ahead": 26,
+      "behind": 0,
+      "totalCommits": 26,
+      "commitsReturned": 26,
+      "filesReturned": 30,
+      "comparison": "https://github.com/Kotatsu-Redo/kotatsu-parsers-redo/compare/a90648aebd...master",
+      "error": null,
+      "headDate": "2026-11-23T15:29:53Z",
+      "fileListComplete": true,
+      "newReleases": [],
+      "licence": "GPL-3.0"
+    },
+    {
+      "repo": "kushagrasinghx/BitChord",
+      "branch": "main",
+      "previousReview": "2026-11-16",
+      "baseline": "acf219a7e4a7f52f026d4336d5c7ac5cf7bfafcc",
+      "head": "a085ac6fa7690f017f10ad49a22992c68061cd5f",
+      "reviewed1120Head": "acf219a7e4a7f52f026d4336d5c7ac5cf7bfafcc",
+      "status": "ahead",
+      "ahead": 414,
+      "behind": 0,
+      "totalCommits": 414,
+      "commitsReturned": 250,
+      "filesReturned": 300,
+      "comparison": "https://github.com/kushagrasinghx/BitChord/compare/acf219a7e4...main",
+      "error": null,
+      "headDate": "2026-11-28T20:09:20Z",
+      "fileListComplete": false,
+      "newReleases": [
+        {
+          "tag": "v1.10.1",
+          "date": "2026-11-28"
+        },
+        {
+          "tag": "v1.10",
+          "date": "2026-11-21"
+        }
+      ],
+      "licence": "GPL-3.0"
+    },
+    {
+      "repo": "lokal-music/desktop",
+      "branch": "main",
+      "previousReview": "2026-11-16",
+      "baseline": "5077665df6662115b75bad9dd0fbd8ca4fcc34ef",
+      "head": "942471cc04e971f501af81c619b261f4f62033f5",
+      "previousName": "lokal-music/lokal",
+      "reviewed1120Head": "1256eb74ae9c4530e56ccb9a38e0fe20848a4447",
+      "status": "ahead",
+      "ahead": 118,
+      "behind": 0,
+      "totalCommits": 118,
+      "commitsReturned": 118,
+      "filesReturned": 213,
+      "comparison": "https://github.com/lokal-music/desktop/compare/5077665df6...main",
+      "error": null,
+      "headDate": "2026-11-29T22:07:56Z",
+      "fileListComplete": true,
+      "newReleases": [
+        {
+          "tag": "desktop",
+          "date": "2026-11-29"
+        }
+      ],
+      "licence": "MIT"
+    },
+    {
+      "repo": "lokal-music/mobile",
+      "branch": "main",
+      "previousReview": "2026-11-16",
+      "baseline": "a2b79d5895b339c91a39c1342dd745620d6bff41",
+      "head": "ad179bb9aca668d032e9fcaf58d10049ab63504d",
+      "previousName": "lokal-music/lokal-mobile",
+      "reviewed1120Head": "04f599ffb964a1e9666226e04ead48b771757676",
+      "status": "ahead",
+      "ahead": 126,
+      "behind": 0,
+      "totalCommits": 126,
+      "commitsReturned": 126,
+      "filesReturned": 300,
+      "comparison": "https://github.com/lokal-music/mobile/compare/a2b79d5895...main",
+      "error": null,
+      "headDate": "2026-11-29T21:51:38Z",
+      "fileListComplete": false,
+      "newReleases": [],
+      "licence": "GPL-3.0"
+    },
+    {
+      "repo": "mihonapp/mihon",
+      "branch": "main",
+      "previousReview": "2026-11-16",
+      "baseline": "4823ba69ca65fa707fb89406f3a4c43c9e0053dd",
+      "head": "0cbc0f1713dd64ef542cc9f2f7dbd6c7cca86c2f",
+      "reviewed1120Head": "f64d82b94218b42410c36e6c85da818574865a28",
+      "status": "ahead",
+      "ahead": 24,
+      "behind": 0,
+      "totalCommits": 24,
+      "commitsReturned": 24,
+      "filesReturned": 125,
+      "comparison": "https://github.com/mihonapp/mihon/compare/4823ba69ca...main",
+      "error": null,
+      "headDate": "2026-11-29T23:24:12Z",
+      "fileListComplete": true,
+      "newReleases": [],
+      "licence": "Apache-2.0"
+    },
+    {
+      "repo": "mornyeapp/Mornye",
+      "branch": "main",
+      "previousReview": "2026-11-16",
+      "baseline": "45df9860661e9c4e731ef26a60c44b2b5d8cf125",
+      "head": "af9a4d6422759541ec57a9ed696b3b47928a1bff",
+      "reviewed1120Head": "c4a1c7b812eb135d6e1a295b6b25e11abbd72a7e",
+      "status": "ahead",
+      "ahead": 788,
+      "behind": 0,
+      "totalCommits": 788,
+      "commitsReturned": 250,
+      "filesReturned": 300,
+      "comparison": "https://github.com/mornyeapp/Mornye/compare/45df986066...main",
+      "error": null,
+      "headDate": "2026-11-24T16:54:42Z",
+      "fileListComplete": false,
+      "newReleases": [
+        {
+          "tag": "v5.4.5",
+          "date": "2026-11-24"
+        },
+        {
+          "tag": "v5.4.0",
+          "date": "2026-11-17"
+        }
+      ],
+      "licence": "LGPL-3.0"
+    },
+    {
+      "repo": "mornyeapp/Mornye-Extension",
+      "branch": "main",
+      "previousReview": "2026-11-16",
+      "baseline": "12530ceda46dc78a10f9258b7d65a71452dfcf50",
+      "head": "0d7aae52eedf25336dd99310825971e054ee67e7",
+      "reviewed1120Head": "39e1e0905c1617456977ea07a35b77f983242550",
+      "status": "ahead",
+      "ahead": 24,
+      "behind": 0,
+      "totalCommits": 24,
+      "commitsReturned": 24,
+      "filesReturned": 35,
+      "comparison": "https://github.com/mornyeapp/Mornye-Extension/compare/12530ceda4...main",
+      "error": null,
+      "headDate": "2026-11-27T18:40:31Z",
+      "fileListComplete": true,
+      "newReleases": [],
+      "licence": "LGPL-3.0"
+    },
+    {
+      "repo": "realidkroo/Mochy-Music",
+      "branch": "main",
+      "previousReview": "2026-11-16",
+      "baseline": "6e5b13711785035efa15054788b86d346531c224",
+      "head": "fda4661f166b776db307893437919fc5bcabd277",
+      "reviewed1120Head": "a5bc898b67d261958e60933a40bd27f19a6842eb",
+      "status": "ahead",
+      "ahead": 160,
+      "behind": 0,
+      "totalCommits": 160,
+      "commitsReturned": 160,
+      "filesReturned": 300,
+      "comparison": "https://github.com/realidkroo/Mochy-Music/compare/6e5b137117...main",
+      "error": null,
+      "headDate": "2026-11-29T08:28:01Z",
+      "fileListComplete": false,
+      "newReleases": [
+        {
+          "tag": "mochy-8.5.2",
+          "date": "2026-11-29"
+        },
+        {
+          "tag": "mochy-8.5.1",
+          "date": "2026-11-29"
+        },
+        {
+          "tag": "mochy-8.5.0.0",
+          "date": "2026-11-25"
+        },
+        {
+          "tag": "mochy-8.4.6",
+          "date": "2026-11-23"
+        },
+        {
+          "tag": "mochy-8.4.5",
+          "date": "2026-11-23"
+        }
+      ],
+      "licence": "GPL-3.0"
+    },
+    {
+      "repo": "TheARCreactorGUY/Euthopiar",
+      "branch": "main",
+      "previousReview": "2026-11-16",
+      "baseline": "b6bb9210f1354a964258af5ffa29e4c38ecef506",
+      "head": "b78b7191dc473c0460295378d95f05fd86e4ee6a",
+      "previousName": "TheARCreactorGUY/Euthopiar-",
+      "reviewed1120Head": "b6bb9210f1354a964258af5ffa29e4c38ecef506",
+      "status": "ahead",
+      "ahead": 3,
+      "behind": 0,
+      "totalCommits": 3,
+      "commitsReturned": 3,
+      "filesReturned": 209,
+      "comparison": "https://github.com/TheARCreactorGUY/Euthopiar/compare/b6bb9210f1...main",
+      "error": null,
+      "headDate": "2026-11-29T16:46:49Z",
+      "fileListComplete": true,
+      "newReleases": [
+        {
+          "tag": "v1.4.0",
+          "date": "2026-11-29"
+        },
+        {
+          "tag": "v1.3.1-Stable",
+          "date": "2026-11-22"
+        },
+        {
+          "tag": "v1.3.0-Stable",
+          "date": "2026-11-21"
+        }
+      ],
+      "licence": null
+    },
+    {
+      "repo": "thurstonsand/anypod",
+      "branch": "main",
+      "previousReview": "2026-11-16",
+      "baseline": "96f508d63fd1fec45a9cf655ed87614dff71eceb",
+      "head": "211bca2c2d62224ce2ae00b0bd5c28f3e392aca7",
+      "reviewed1120Head": "e1add244a9f523deb06f2c410efdc1ca6001f2e2",
+      "status": "ahead",
+      "ahead": 24,
+      "behind": 0,
+      "totalCommits": 24,
+      "commitsReturned": 24,
+      "filesReturned": 129,
+      "comparison": "https://github.com/thurstonsand/anypod/compare/96f508d63f...main",
+      "error": null,
+      "headDate": "2026-11-30T09:14:24Z",
+      "fileListComplete": true,
+      "newReleases": [
+        {
+          "tag": "v2.0.0-rc.3",
+          "date": "2026-11-29"
+        },
+        {
+          "tag": "v2.0.0-rc.2",
+          "date": "2026-11-29"
+        },
+        {
+          "tag": "v2.0.0-rc.1",
+          "date": "2026-11-29"
+        }
+      ],
+      "licence": "MIT"
+    },
+    {
+      "repo": "timdorr/spotifeed",
+      "branch": "master",
+      "previousReview": "2026-11-16",
+      "baseline": "7ad607bc41369af7981023de03f606f96f95cecc",
+      "head": "7ad607bc41369af7981023de03f606f96f95cecc",
+      "reviewed1120Head": "7ad607bc41369af7981023de03f606f96f95cecc",
+      "status": "identical",
+      "ahead": 0,
+      "behind": 0,
+      "totalCommits": 0,
+      "commitsReturned": 0,
+      "filesReturned": 0,
+      "comparison": "https://github.com/timdorr/spotifeed/compare/7ad607bc41...master",
+      "error": null,
+      "fileListComplete": true,
+      "newReleases": [],
+      "licence": "MIT"
+    },
+    {
+      "repo": "TsukiAndroid/Tsuki",
+      "branch": "devel",
+      "previousReview": "2026-11-16",
+      "baseline": "f410269b9bf705fcb475f58668138a270d8e11b5",
+      "head": "60423b9f18697c74795007255ddb7030bd7c01b8",
+      "reviewed1120Head": "90fa804cfc0f6214efb44ed04637907f3b565f40",
+      "status": "ahead",
+      "ahead": 309,
+      "behind": 0,
+      "totalCommits": 309,
+      "commitsReturned": 250,
+      "filesReturned": 112,
+      "comparison": "https://github.com/TsukiAndroid/Tsuki/compare/f410269b9b...devel",
+      "error": null,
+      "headDate": "2026-11-30T08:42:38Z",
+      "fileListComplete": true,
+      "newReleases": [
+        {
+          "tag": "stable-latest",
+          "date": "2026-11-28"
+        },
+        {
+          "tag": "alpha-latest",
+          "date": "2026-11-28"
+        },
+        {
+          "tag": "beta-latest",
+          "date": "2026-11-27"
+        }
+      ],
+      "licence": "GPL-3.0"
+    },
+    {
+      "repo": "Vijay-Janarthanan/OpenCanvas",
+      "branch": "main",
+      "previousReview": "2026-11-16",
+      "baseline": "1d5c7b0cb6d5a16b1e8d2904256aa6eef56862e2",
+      "head": "1d5c7b0cb6d5a16b1e8d2904256aa6eef56862e2",
+      "reviewed1120Head": "1d5c7b0cb6d5a16b1e8d2904256aa6eef56862e2",
+      "status": "identical",
+      "ahead": 0,
+      "behind": 0,
+      "totalCommits": 0,
+      "commitsReturned": 0,
+      "filesReturned": 0,
+      "comparison": "https://github.com/Vijay-Janarthanan/OpenCanvas/compare/1d5c7b0cb6...main",
+      "error": null,
+      "fileListComplete": true,
+      "newReleases": [],
+      "licence": "Apache-2.0"
+    },
+    {
+      "repo": "xiaoleiy/podpull",
+      "branch": "main",
+      "previousReview": "2026-11-16",
+      "baseline": "7ba067437df29f5e6cfdd59afcff8b4e6816f753",
+      "head": "7ba067437df29f5e6cfdd59afcff8b4e6816f753",
+      "reviewed1120Head": "7ba067437df29f5e6cfdd59afcff8b4e6816f753",
+      "status": "identical",
+      "ahead": 0,
+      "behind": 0,
+      "totalCommits": 0,
+      "commitsReturned": 0,
+      "filesReturned": 0,
+      "comparison": "https://github.com/xiaoleiy/podpull/compare/7ba067437d...main",
+      "error": null,
+      "fileListComplete": true,
+      "newReleases": [],
+      "licence": "MIT"
+    }
+  ],
+  "cosmotuneVersion": "1.0.37",
+  "auditType": "Public commit/release review against the 2026-11-16 pins (the 2026-11-20 heads are recorded as reviewed1120Head); no changes integrated or apps executed",
+  "leadingApps": {
+    "Metrolist": {
+      "repo": "MetrolistGroup/Metrolist",
+      "licence": "GPL-3.0",
+      "releasesSince2026-11-22": [
+        {
+          "tag": "nightly",
+          "date": "2026-11-30",
+          "prerelease": true
+        }
+      ]
+    },
+    "SimpMusic": {
+      "repo": "maxrave-dev/SimpMusic",
+      "licence": "GPL-3.0",
+      "releasesSince2026-11-22": [
+        {
+          "tag": "v2.7.0",
+          "date": "2026-11-27",
+          "prerelease": false
+        }
+      ]
+    },
+    "OuterTune": {
+      "repo": "OuterTune/OuterTune",
+      "licence": "GPL-3.0",
+      "releasesSince2026-11-22": []
+    },
+    "Echo": {
+      "repo": "brahmkshatriya/echo",
+      "licence": "NOASSERTION",
+      "releasesSince2026-11-22": []
+    },
+    "HarmonyMusic": {
+      "repo": "anandnet/Harmony-Music",
+      "licence": "GPL-3.0",
+      "releasesSince2026-11-22": []
+    },
+    "Gramophone": {
+      "repo": "FoedusProgramme/Gramophone",
+      "licence": "GPL-3.0",
+      "releasesSince2026-11-22": []
+    },
+    "RiMusic": {
+      "repo": "fast4x/RiMusic",
+      "licence": "GPL-3.0",
+      "releasesSince2026-11-22": []
+    },
+    "Kreate": {
+      "repo": "knighthat/Kreate",
+      "licence": "GPL-3.0",
+      "releasesSince2026-11-22": []
+    },
+    "NewPipe": {
+      "repo": "TeamNewPipe/NewPipe",
+      "licence": "GPL-3.0",
+      "releasesSince2026-11-22": []
+    },
+    "LibreTube": {
+      "repo": "libre-tube/LibreTube",
+      "licence": "GPL-3.0",
+      "releasesSince2026-11-22": []
+    },
+    "SmartTube": {
+      "repo": "yuliskov/SmartTube",
+      "licence": "MIT",
+      "releasesSince2026-11-22": [
+        {
+          "tag": "32.86",
+          "date": "2026-11-29",
+          "prerelease": true
+        },
+        {
+          "tag": "32.85",
+          "date": "2026-11-27",
+          "prerelease": true
+        },
+        {
+          "tag": "32.83",
+          "date": "2026-11-24",
+          "prerelease": true
+        }
+      ]
+    },
+    "PipePipe": {
+      "repo": "InfinityLoop1308/PipePipe",
+      "licence": "GPL-3.0",
+      "releasesSince2026-11-22": []
+    },
+    "CloudStream": {
+      "repo": "recloudstream/cloudstream",
+      "licence": "GPL-3.0",
+      "releasesSince2026-11-22": [
+        {
+          "tag": "pre-release",
+          "date": "2026-11-28",
+          "prerelease": true
+        }
+      ]
+    },
+    "NuvioTV": {
+      "repo": "NuvioMedia/NuvioTV",
+      "licence": "GPL-3.0",
+      "releasesSince2026-11-22": [
+        {
+          "tag": "1.2.0-beta.4",
+          "date": "2026-11-24",
+          "prerelease": true
+        }
+      ]
+    },
+    "NuvioMobile": {
+      "repo": "NuvioMedia/NuvioMobile",
+      "licence": "GPL-3.0",
+      "releasesSince2026-11-22": [
+        {
+          "tag": "1.1.0-beta.4",
+          "date": "2026-11-28",
+          "prerelease": true
+        },
+        {
+          "tag": "1.1.0-beta.3",
+          "date": "2026-11-24",
+          "prerelease": true
+        }
+      ]
+    },
+    "Anikku": {
+      "repo": "komikku-app/anikku",
+      "licence": "Apache-2.0",
+      "releasesSince2026-11-22": []
+    },
+    "Findroid": {
+      "repo": "jarnedemeulemeester/findroid",
+      "licence": "GPL-3.0",
+      "releasesSince2026-11-22": [
+        {
+          "tag": "v1.2.1",
+          "date": "2026-11-29",
+          "prerelease": false
+        }
+      ]
+    },
+    "PocketCasts": {
+      "repo": "Automattic/pocket-casts-android",
+      "licence": "MPL-2.0",
+      "releasesSince2026-11-22": [
+        {
+          "tag": "8.26-rc-1",
+          "date": "2026-11-23",
+          "prerelease": true
+        },
+        {
+          "tag": "8.25.1",
+          "date": "2026-11-23",
+          "prerelease": false
+        }
+      ]
+    },
+    "Podverse": {
+      "repo": "podverse/podverse-rn",
+      "licence": "AGPL-3.0",
+      "releasesSince2026-11-22": []
+    },
+    "Komikku": {
+      "repo": "komikku-app/komikku",
+      "licence": "Apache-2.0",
+      "releasesSince2026-11-22": []
+    },
+    "Kotatsu": {
+      "repo": "KotatsuApp/Kotatsu",
+      "licence": "GPL-3.0",
+      "releasesSince2026-11-22": []
+    },
+    "Readest": {
+      "repo": "readest/readest",
+      "licence": "AGPL-3.0",
+      "releasesSince2026-11-22": [
+        {
+          "tag": "v0.12.26",
+          "date": "2026-11-26",
+          "prerelease": false
+        }
+      ]
+    },
+    "KOReader": {
+      "repo": "koreader/koreader",
+      "licence": "AGPL-3.0",
+      "releasesSince2026-11-22": []
+    },
+    "Namida": {
+      "repo": "namidaco/namida",
+      "licence": "NOASSERTION",
+      "releasesSince2026-11-22": []
+    },
+    "mpv-android": {
+      "repo": "mpv-android/mpv-android",
+      "licence": "MIT",
+      "releasesSince2026-11-22": []
+    },
+    "JustPlayer": {
+      "repo": "moneytoo/Player",
+      "licence": "Unlicense",
+      "releasesSince2026-11-22": [
+        {
+          "tag": "v0.221",
+          "date": "2026-11-26",
+          "prerelease": true
+        }
+      ]
+    },
+    "NextPlayer": {
+      "repo": "anilbeesetti/nextplayer",
+      "licence": "GPL-3.0",
+      "releasesSince2026-11-22": []
+    },
+    "JellyfinAndroidTV": {
+      "repo": "jellyfin/jellyfin-androidtv",
+      "licence": "GPL-2.0",
+      "releasesSince2026-11-22": [
+        {
+          "tag": "v0.20.1",
+          "date": "2026-11-26",
+          "prerelease": false
+        }
+      ]
+    },
+    "Stremio-web": {
+      "repo": "Stremio/stremio-web",
+      "licence": "GPL-2.0",
+      "releasesSince2026-11-22": []
+    },
+    "Seal": {
+      "repo": "JunkFood02/Seal",
+      "licence": "GPL-3.0",
+      "releasesSince2026-11-22": []
+    },
+    "FreeTube": {
+      "repo": "FreeTubeApp/FreeTube",
+      "licence": "AGPL-3.0",
+      "releasesSince2026-11-22": []
+    },
+    "Tubular": {
+      "repo": "polymorphicshade/Tubular",
+      "licence": "GPL-3.0",
+      "releasesSince2026-11-22": []
+    },
+    "th-ch": {
+      "repo": "pear-devs/pear-desktop",
+      "licence": "MIT",
+      "releasesSince2026-11-22": []
+    },
+    "Aniyomi": {
+      "repo": "aniyomiorg/aniyomi",
+      "licence": "Apache-2.0",
+      "releasesSince2026-11-22": []
+    },
+    "Jellyfin-android": {
+      "repo": "jellyfin/jellyfin-android",
+      "licence": "GPL-2.0",
+      "releasesSince2026-11-22": []
+    },
+    "Kavita": {
+      "repo": "Kareadita/Kavita",
+      "licence": "GPL-3.0",
+      "releasesSince2026-11-22": []
+    },
+    "Komga": {
+      "repo": "gotson/komga",
+      "licence": "MIT",
+      "releasesSince2026-11-22": [
+        {
+          "tag": "1.30.2",
+          "date": "2026-11-24",
+          "prerelease": false
+        }
+      ]
+    },
+    "Audiobookshelf-app": {
+      "repo": "advplyr/audiobookshelf-app",
+      "licence": "GPL-3.0",
+      "releasesSince2026-11-22": []
+    },
+    "Suwayomi": {
+      "repo": "Suwayomi/Suwayomi-Server",
+      "licence": "MPL-2.0",
+      "releasesSince2026-11-22": []
+    },
+    "mpv": {
+      "repo": "mpv-player/mpv",
+      "licence": "NOASSERTION",
+      "releasesSince2026-11-22": []
+    },
+    "VLC-android": {
+      "repo": "videolan/vlc-android",
+      "licence": "GPL-2.0",
+      "releasesSince2026-11-22": []
+    },
+    "Fladder": {
+      "repo": "DonutWare/Fladder",
+      "licence": "GPL-3.0",
+      "releasesSince2026-11-22": []
+    },
+    "Plezy": {
+      "repo": "edde746/plezy",
+      "licence": "GPL-3.0",
+      "releasesSince2026-11-22": [
+        {
+          "tag": "3.0.0-beta.2",
+          "date": "2026-11-27",
+          "prerelease": true
+        },
+        {
+          "tag": "3.0.0-beta.1",
+          "date": "2026-11-26",
+          "prerelease": true
+        }
+      ]
+    }
+  }
+}
