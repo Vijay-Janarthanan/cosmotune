@@ -352,3 +352,5 @@ written for Cosmotune without taking their code.
 ## From the 30 November round (Android TV, manga reader, playlist sync)
 
 The Android TV home screen row for Continue watching follows NuvioTV and Plezy (GPL-3.0; the idea only), `tv/.../data/watchnext/`. The manga reader's see-through controls follow Tsuki (GPL-3.0) and loading the opened page before its neighbours follows Mihon (Apache-2.0), `MangaReaderLoading.kt` and `MangaRepository.expedite`. Keeping a playlist in sync with YouTube Music both ways by video id (`shared/.../data/ytsync/`) follows AETHER 3.1 (GPL-3.0). All are written for Cosmotune without taking their code.
+
+Removing wrong lyrics (`LyricsBlocks`), the Radio builder (`RadioBuilder`, `MakeRadioPage`) and the setting that stops scrolling titles follow reviewed behavior from SimpMusic 2.7.0 (GPL-3.0), and the line being sung in the desktop mini player from Metrolist (GPL-3.0); all are written again for Cosmotune rather than copied. Home's Deep Cuts, Year Mix and Quick Play (`HomeMixes`) take their idea from Mornye (LGPL-3.0, Flutter and Rust); no code is shared.

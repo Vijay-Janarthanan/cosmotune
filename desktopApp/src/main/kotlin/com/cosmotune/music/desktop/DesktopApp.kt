@@ -2301,6 +2301,9 @@ fun CosmotuneDesktopApp() {
     LaunchedEffect(lyrics, ownFloatingLyrics) { DesktopFloatingLyrics.publish(ownFloatingLyrics ?: lyrics?.lines) }
     // The provider picked for this track in the player's lyrics drawer, if any.
     var lyricsOnly by remember(selectedSong?.videoId) { mutableStateOf<String?>(null) }
+    // Songs whose lyrics the listener removed ("Remove these lyrics") are looked up again without that source.
+    val lyricsBlocksVersion by com.cosmotune.music.data.lyrics.LyricsBlocks.version.collectAsState()
+    val removedLyricsUndo = com.cosmotune.ui.orbit.LocalOrbitUndo.current
     var lyricsLoading by remember { mutableStateOf(false) }
     var lyricsOffsetOpen by remember { mutableStateOf(false) }
     var lyricsError by remember { mutableStateOf<String?>(null) }
@@ -2327,6 +2330,7 @@ fun CosmotuneDesktopApp() {
         lyricsOn,
         lyricsOrder,
         lyricsOnly,
+        lyricsBlocksVersion,
     ) {
         val current = selectedSong
         lyrics = null
@@ -4627,6 +4631,17 @@ fun CosmotuneDesktopApp() {
                                         lyricsOnly = alternatives.firstOrNull()
                                         if (alternatives.isEmpty()) DesktopPlayerHost.showMessage("Enable another lyrics source in Settings")
                                     },
+                                    onRemoveLyrics = run {
+                                        val shown = if (ownFloatingLyrics != null) com.cosmotune.music.data.lyrics.LyricsSource.OWN
+                                        else lyrics?.source?.let(::lyricsSourceNamed)
+                                        if (shown == null) null else ({
+                                            com.cosmotune.music.data.lyrics.LyricsBlocks.removeShown(current.videoId, shown)?.let { restore ->
+                                                DesktopLyricsClient.invalidate(current.videoId)
+                                                removedLyricsUndo?.show("Lyrics removed") { restore(); DesktopLyricsClient.invalidate(current.videoId) }
+                                                    ?: DesktopPlayerHost.showMessage("Lyrics removed")
+                                            }
+                                        })
+                                    },
                                 )
                             }
                         }
@@ -5442,6 +5457,7 @@ fun CosmotuneDesktopApp() {
                             state = homeState,
                             listState = homeListState,
                             onItemClick = { item, shelfTitle -> openShelfItem(item, shelfTitle) },
+                            onPlayShelf = { songs, index -> playSongs(songs, index, DesktopQueueSource("Quick Play", PlaybackSourceType.HOME)) },
                             onRetry = ::loadHome,
                             refreshing = false,
                             onRefresh = ::loadHome,
@@ -5495,13 +5511,20 @@ fun CosmotuneDesktopApp() {
                         }
                         destination == DesktopDestination.EXPLORE -> {
                             // Radio (upstream 1.10): the signed-in listener's mixes over the moods and genres.
+                            var makingRadio by remember { mutableStateOf(false) }
                             val radio = com.cosmotune.ui.browse.rememberMusicRadio(exploreReloads)
                             val radioFonts = com.cosmotune.ui.orbit.orbitFonts()
                             val radioLook = com.cosmotune.ui.orbit.orbitLook()
                             val radioRows: androidx.compose.foundation.lazy.LazyListScope.(androidx.compose.ui.unit.Dp) -> Unit = { side ->
-                                musicRadio(radio, side, radioFonts, radioLook, onOpen = { item -> openShelfItem(item, "Radio") }, onRetry = { exploreReloads++ })
+                                musicRadio(radio, side, radioFonts, radioLook, onOpen = { item -> openShelfItem(item, "Radio") }, onRetry = { exploreReloads++ },
+                                    onMake = { makingRadio = true },
+                                    onPlayRadio = { songs, name -> playSongs(songs, 0, DesktopQueueSource(name, PlaybackSourceType.EXPLORE)) })
                             }
-                            androidx.compose.runtime.CompositionLocalProvider(com.cosmotune.ui.browse.LocalExploreRadio provides radioRows) {
+                            if (makingRadio) com.cosmotune.ui.browse.MakeRadioPage(
+                                onBack = { makingRadio = false },
+                                onStart = { songs, name -> makingRadio = false; playSongs(songs, 0, DesktopQueueSource(name, PlaybackSourceType.EXPLORE)) },
+                                contentPadding = sharedPagePadding,
+                            ) else androidx.compose.runtime.CompositionLocalProvider(com.cosmotune.ui.browse.LocalExploreRadio provides radioRows) {
                                 com.cosmotune.ui.search.ExploreSwitch(
                                     state = exploreState,
                                     listState = exploreListState,

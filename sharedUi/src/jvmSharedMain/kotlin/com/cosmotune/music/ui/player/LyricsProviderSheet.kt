@@ -58,6 +58,8 @@ internal fun LyricsProviderSheet(
     onEdit: (() -> Unit)? = null,
     /** Drops the song's own lyrics, so the providers answer again. */
     onRemoveOwn: (() -> Unit)? = null,
+    /** "Remove these lyrics": deletes the copy shown and does not use that source for the song again; null leaves the row out. */
+    onRemoveLyrics: (() -> Unit)? = null,
 ) {
     val savedOrder by PlayerSettings.lyricsSourceOrder.collectAsStateWithLifecycle()
     val sources = remember(savedOrder) { LyricsSource.ordered(savedOrder) }
@@ -109,8 +111,13 @@ internal fun LyricsProviderSheet(
                     "Fix a line, or tap along to time them", Icons.Rounded.Edit, onClick = onEdit, chevron = true,
                 )
             }
-            if (ownLyricsFrom != null && onRemoveOwn != null) {
-                OrbitOptionRow("Remove your lyrics", "Go back to the lyrics found for you", Icons.Rounded.Close, onClick = { onRemoveOwn(); onDismiss() })
+            if (onRemoveLyrics != null) {
+                OrbitOptionRow(
+                    "Remove these lyrics",
+                    if (ownLyricsFrom != null) "Go back to the lyrics found for you" else "Wrong words? Try the next source",
+                    Icons.Rounded.Close,
+                    onClick = { onRemoveLyrics(); onDismiss() },
+                )
             }
         }
     }

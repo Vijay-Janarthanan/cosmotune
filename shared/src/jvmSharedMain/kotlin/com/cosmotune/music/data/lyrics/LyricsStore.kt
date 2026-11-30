@@ -63,6 +63,7 @@ object LyricsStore {
     ) {
         /** The sources that will really be asked, in order: what [LyricsRepository] does with [order] and [sources]. */
         internal val asked: List<LyricsSource> get() = (order + LyricsSource.offered).distinct().filter { it in sources && !it.hidden }
+            .let { list -> LyricsBlocks.blocked(videoId).let { gone -> if (gone.isEmpty()) list else list.filterNot { it in gone } } }
 
         /** Everything but the duration, which is matched with [DURATION_SLACK_MS] instead. */
         internal val key: String get() = listOf(VERSION, videoId, title, artist, album.orEmpty(), isrc.orEmpty(),

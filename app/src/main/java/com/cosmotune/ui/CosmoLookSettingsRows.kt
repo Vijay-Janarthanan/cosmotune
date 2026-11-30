@@ -100,6 +100,8 @@ internal fun CosmoLookSettingsRows() {
         RowDivider()
         com.cosmotune.ui.settings.PlaylistAddPlaceRow()
         RowDivider()
+        com.cosmotune.ui.settings.ScrollTitlesRow()
+        RowDivider()
         SettingsRow(
             icon = Icons.Rounded.Visibility,
             title = stringResource(SharedRes.string.cosmo_look_preview),

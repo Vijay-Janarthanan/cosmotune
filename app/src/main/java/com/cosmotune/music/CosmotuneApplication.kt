@@ -123,6 +123,9 @@ class CosmotuneApplication : Application(), SingletonImageLoader.Factory {
         com.cosmotune.music.data.lyrics.LyricsStore.configure(java.io.File(cacheDir, "lyrics"))
         // Lyrics the listener chose or timed themselves: kept for good, in the app's own files (OwnLyrics).
         com.cosmotune.music.data.lyrics.OwnLyrics.configure(java.io.File(filesDir, "own-lyrics"))
+        com.cosmotune.music.data.lyrics.LyricsBlocks.configure(java.io.File(filesDir, "lyrics-removed.json"))
+        // The radios kept from "Make a radio" (Radio lists them).
+        com.cosmotune.music.data.radio.SavedRadios.configure(java.io.File(filesDir, "saved-radios.json"))
         // A song video candidate's preview frames (a WebP sheet), to tell a still poster from a video.
         com.opencanvas.core.stream.PreviewFrames.decoder = { bytes ->
             runCatching {
@@ -233,6 +236,8 @@ class CosmotuneApplication : Application(), SingletonImageLoader.Factory {
         // PlaybackService because the Replay page reads it from the UI side and
         // both live in this process — one owner, one directory.
         ListeningStats.init(this)
+        // Home's Deep Cuts, Year Mix and Quick Play read the plays it keeps.
+        com.cosmotune.music.data.stats.HomeMixTallies.install()
         // After AppSettings, whose switch decides whether half of it runs.
         ArtistFacts.init(this)
         // The offscreen WebView that mints a Spotify access token from the

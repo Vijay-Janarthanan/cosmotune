@@ -115,10 +115,14 @@ object DesktopLyricsClient {
         }
         val configured = enabledSources(persistence.lyricsSourceOrder(), persistence.lyricsEnabledSources())
             .mapNotNull(::lyricsSourceNamed)
-        val asked = only?.let(::lyricsSourceNamed)?.let(::listOf) ?: configured
+        // A source the listener removed for this song ("Remove these lyrics") is not asked for it again; one picked by hand is.
+        val removed = com.cosmotune.music.data.lyrics.LyricsBlocks.blocked(song.videoId)
+        val asked = only?.let(::lyricsSourceNamed)?.let(::listOf) ?: configured.filterNot { it in removed }
         // Every source unticked is a state the listener can reach, and it means the same thing as
         // the feature being off.
-        if (asked.isEmpty()) return Result.failure(IllegalStateException("No lyrics sources are enabled"))
+        if (asked.isEmpty()) {
+            return Result.failure(IllegalStateException(if (configured.isNotEmpty()) "No other lyrics found" else "No lyrics sources are enabled"))
+        }
 
         val prioritizeSyllables = persistence.boolean(KEY_PRIORITIZE_SYLLABLES, false)
         val cacheKey = LookupKey(song, durationMs, asked.toList(), prioritizeSyllables, only == null)

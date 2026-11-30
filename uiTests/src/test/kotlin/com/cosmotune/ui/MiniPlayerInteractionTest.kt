@@ -23,7 +23,7 @@ class MiniPlayerInteractionTest {
         val calls = mutableListOf<String>()
         var playing by mutableStateOf(false)
         compose.setContent {
-            Box(Modifier.size(380.dp, 124.dp)) {
+            Box(Modifier.size(380.dp, 148.dp)) {
                 MiniPlayerPanel("Kannalane", "A. R. Rahman", playing, 0.4f, artwork = { Box(it) },
                     onPlayPause = { calls += "play"; playing = !playing }, onNext = { calls += "next" },
                     onPrevious = { calls += "previous" }, onOpen = { calls += "open" })
@@ -37,9 +37,29 @@ class MiniPlayerInteractionTest {
         assertEquals(listOf("play", "next", "previous", "open"), calls)
     }
 
+    @Test fun theLineBeingSungStandsUnderTheArtistAndTheButtonsStillFit() {
+        compose.setContent {
+            Box(Modifier.size(380.dp, 148.dp)) {
+                MiniPlayerPanel("Moon Road", "Test Artist", true, 0.4f, artwork = { Box(it) }, onPlayPause = {}, onNext = {}, onPrevious = {}, onOpen = {},
+                    lyricLine = "A very long line of words that keeps going past the edge of the small window and has to be cut")
+            }
+        }
+        compose.onNodeWithTag("mini:lyric").assertIsDisplayed()
+        listOf("mini:previous", "mini:playpause", "mini:next", "mini:open").forEach { compose.onNodeWithTag(it).assertIsDisplayed() }
+    }
+
+    @Test fun noLyricLineWhenTheSongHasNone() {
+        compose.setContent {
+            Box(Modifier.size(380.dp, 148.dp)) {
+                MiniPlayerPanel("Moon Road", "Test Artist", true, 0.4f, artwork = { Box(it) }, onPlayPause = {}, onNext = {}, onPrevious = {}, onOpen = {})
+            }
+        }
+        compose.onNodeWithTag("mini:lyric").assertDoesNotExist()
+    }
+
     @Test fun anEmptyPlayerSaysSo() {
         compose.setContent {
-            Box(Modifier.size(380.dp, 124.dp)) {
+            Box(Modifier.size(380.dp, 148.dp)) {
                 MiniPlayerPanel("", "", false, 3f, artwork = { Box(it) }, onPlayPause = {}, onNext = {}, onPrevious = {}, onOpen = {})
             }
         }

@@ -62,10 +62,13 @@ fun HomeSwitch(
     continueEntries: List<ContinueEntry> = emptyList(),
     onPlayPause: (() -> Unit)? = null,
     playbackTime: (() -> Pair<Long, Long>)? = null,
+    /** Plays the songs as a queue from the index (Quick Play); null leaves a tapped song to start a station. */
+    onPlayShelf: ((List<Song>, Int) -> Unit)? = null,
 ) {
+    val pickedYear by com.cosmotune.music.data.recommendations.HomeMixes.pickedYear.collectAsState()
     val region by com.cosmotune.music.data.recommendations.DiscoveryPreferences.state.collectAsState()
     val learning by com.cosmotune.music.data.recommendations.LocalPreferenceLearning.status.collectAsState()
-    val personalShelves by produceState<List<HomeShelf>>(emptyList(), playlistSongs, discoveryHistory, discoveryLikedIds, followedArtists, region, state, learning.revision) {
+    val personalShelves by produceState<List<HomeShelf>>(emptyList(), playlistSongs, discoveryHistory, discoveryLikedIds, followedArtists, region, state, learning.revision, pickedYear) {
         value = withContext(Dispatchers.Default) {
             com.cosmotune.music.data.recommendations.MusicCandidateService.updateContext(
                 com.cosmotune.music.data.recommendations.MusicDiscoveryContext(playlistSongs, discoveryHistory, discoveryLikedIds, followedArtists))
@@ -116,5 +119,6 @@ fun HomeSwitch(
         onPlayPause = onPlayPause,
         playbackTime = playbackTime,
         continueEntries = continueEntries,
+        onPlayShelf = onPlayShelf,
     )
 }

@@ -135,6 +135,21 @@ object DesktopListeningStats {
         }
     }
 
+    /**
+     * What Home's Deep Cuts, Year Mix and Quick Play are made from: each song's plays per year. This store keeps months, so a song's
+     * last play is taken as the end of the last month it was played in; files on the device and episodes are left out.
+     */
+    fun playTallies(zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): List<com.cosmotune.music.data.recommendations.PlayTally> =
+        playTallies(synchronized(lock) { read() }, zone)
+
+    internal fun playTallies(buckets: List<Bucket>, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): List<com.cosmotune.music.data.recommendations.PlayTally> =
+        buckets.filter { it.month != LEGACY_MONTH }.flatMap { bucket ->
+            val month = runCatching { YearMonth.parse(bucket.month) }.getOrNull() ?: return@flatMap emptyList()
+            val end = month.atEndOfMonth().atStartOfDay(zone).toInstant().toEpochMilli() + 86_399_000L
+            bucket.tracks.values.filter { e -> e.plays > 0 && listOf("podio:", "local:", "content:", "file:", "read:audio:").none { e.song.videoId.startsWith(it) } && e.song.localUri == null && e.song.localPath == null }
+                .map { e -> com.cosmotune.music.data.recommendations.PlayTally(e.song, month.year, e.plays, end) }
+        }
+
     fun summary(period: DesktopReplayPeriod = DesktopReplayPeriod.ALL_TIME): DesktopReplaySummary =
         synchronized(lock) { summarise(read(), period, LocalDate.now()) }
 

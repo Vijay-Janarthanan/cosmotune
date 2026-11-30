@@ -1035,7 +1035,9 @@ private fun CosmotuneApp(
     // the track already playing rather than only the next one.
     val syncedLyricsEnabled by AppSettings.syncedLyrics.collectAsStateWithLifecycle()
     val lyricsSources by AppSettings.lyricsSources.collectAsStateWithLifecycle()
-    LaunchedEffect(player.song?.videoId, player.durationMs, syncedLyricsEnabled, lyricsSources) {
+    // And on the songs whose lyrics the listener removed ("Remove these lyrics"), which ask the other sources instead.
+    val lyricsBlocksVersion by com.cosmotune.music.data.lyrics.LyricsBlocks.version.collectAsStateWithLifecycle()
+    LaunchedEffect(player.song?.videoId, player.durationMs, syncedLyricsEnabled, lyricsSources, lyricsBlocksVersion) {
         player.song?.let {
             viewModel.loadLyrics(
                 it.videoId,
@@ -3421,6 +3423,7 @@ private fun CosmotuneApp(
                                     )
                                 }
                             },
+                            onPlayShelf = { songs, index -> playFrom(songs, index, QueueSource("Quick Play", PlaybackSourceType.HOME)) },
                             onItemLongPress = onShelfLongPress,
                             onRetry = viewModel::loadHome,
                             refreshing = MainViewModel.Feed.HOME in refreshing,
@@ -3466,15 +3469,22 @@ private fun CosmotuneApp(
                         } ?: run {
                             // Radio (upstream 1.10): the signed-in listener's mixes over the moods and genres; a pull reloads both.
                             var radioReloads by remember { mutableStateOf(0) }
+                            var makingRadio by remember { mutableStateOf(false) }
                             val radio = com.cosmotune.ui.browse.rememberMusicRadio(radioReloads)
                             val radioFonts = com.cosmotune.ui.orbit.orbitFonts()
                             val radioLook = com.cosmotune.ui.orbit.orbitLook()
                             val radioRows: androidx.compose.foundation.lazy.LazyListScope.(androidx.compose.ui.unit.Dp) -> Unit = { side ->
                                 musicRadio(radio, side, radioFonts, radioLook, onOpen = { item ->
                                     item.browseId?.let { viewModel.openDetail(browseId = it, title = item.title, subtitle = item.subtitle, thumbnailUrl = item.thumbnailUrl) }
-                                }, onRetry = { radioReloads++ }, onLongPress = onShelfLongPress)
+                                }, onRetry = { radioReloads++ }, onLongPress = onShelfLongPress,
+                                    onMake = { makingRadio = true },
+                                    onPlayRadio = { songs, name -> playFrom(songs, 0, QueueSource(name, PlaybackSourceType.EXPLORE)) })
                             }
-                            androidx.compose.runtime.CompositionLocalProvider(com.cosmotune.ui.browse.LocalExploreRadio provides radioRows) {
+                            if (makingRadio) com.cosmotune.ui.browse.MakeRadioPage(
+                                onBack = { makingRadio = false },
+                                onStart = { songs, name -> makingRadio = false; playFrom(songs, 0, QueueSource(name, PlaybackSourceType.EXPLORE)) },
+                                contentPadding = listPadding,
+                            ) else androidx.compose.runtime.CompositionLocalProvider(com.cosmotune.ui.browse.LocalExploreRadio provides radioRows) {
                                 com.cosmotune.ui.search.ExploreSwitch(
                                     state = exploreState,
                                     listState = exploreListState,

@@ -56,6 +56,8 @@ fun MiniPlayerPanel(
     dark: Boolean = isSystemInDarkTheme(),
     /** The playhead run on between readings, drawn instead of [progress] so the ring glides; the host supplies it when it has the clock. */
     liveProgress: (() -> Float)? = null,
+    /** The line being sung now, under the artist; null while the song has no timed lyrics (the line is then left out). */
+    lyricLine: String? = null,
 ) {
     val colors = remember(dark) { CosmoColors(CosmoPaletteState(OnePalette.of(dark), dark)) }
     CompositionLocalProvider(LocalCosmoColors provides colors) {
@@ -76,6 +78,10 @@ fun MiniPlayerPanel(
                     Text(title.ifBlank { "Nothing playing" }, style = fonts.title, color = look.ink,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("mini:title"))
                     Text(artist, style = fonts.body, color = look.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (!lyricLine.isNullOrBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(lyricLine, style = fonts.body, color = look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("mini:lyric"))
+                    }
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OrbitRoundButton(CosmoIcons.Previous, "Previous", look.ink, onPrevious, Modifier.testTag("mini:previous"), size = 36.dp)

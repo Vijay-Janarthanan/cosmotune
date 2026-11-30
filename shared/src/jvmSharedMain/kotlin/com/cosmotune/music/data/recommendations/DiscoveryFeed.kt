@@ -47,7 +47,11 @@ object DiscoveryFeed {
                     sourceId = "discovery:language:${region.musicLanguage}:${if (confirmed) "stated" else "search"}")
             }
         }
-        language + MusicCandidateService.shelves(region)
+        // Quick Play, Deep Cuts and Year Mix come from the listener's own plays; Quick Play starts from the local ranker's order.
+        val quick = if (context.history.size < HomeMixes.QUICK_PLAY) emptyList() else
+            MusicDiscoveryRanker.select(all, context, MusicPlaylistKind.DAILY_MIX, limit = HomeMixes.MAX_QUICK_QUEUE,
+                hidden = LocalPreferenceLearning::lessLikeThis).map { it.song }.filter(MusicBlocks::allows)
+        language + MusicCandidateService.shelves(region) + HomeMixes.shelves(quick)
     }
 
     suspend fun load(region: DiscoveryRegion, publish: (List<HomeShelf>) -> Unit) = coroutineScope {
