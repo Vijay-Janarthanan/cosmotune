@@ -16,7 +16,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -40,6 +46,16 @@ import com.cosmotune.ui.orbit.OrbitLook
 import com.cosmotune.ui.orbit.OrbitSelectChip
 import com.cosmotune.ui.orbit.OrbitSwitch
 import com.cosmotune.ui.orbit.orbitFonts
+import com.cosmotune.ui.subtitles.readSubtitleFileText
+import com.cosmotune.ui.subtitles.subtitleDrag
+import com.cosmotune.watch.SecondLineCues
+import com.cosmotune.watch.LanguageCodes
+import com.cosmotune.watch.WatchSecondLine
+import com.cosmotune.watch.model.Subtitle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 import com.cosmotune.watch.WatchEngine
 import com.cosmotune.watch.SubtitleBackground
 import com.cosmotune.watch.SubtitleColour
@@ -48,22 +64,61 @@ import com.cosmotune.watch.WatchSubtitleStyle
 
 /** The three lines of the editor's preview. */
 private const val PREVIEW_LINE = "The harbour lights came on\none by one."
+private const val PREVIEW_SECOND = "The same line in your second language"
+/** The languages offered for the second line, by the code the subtitle lists use. */
+private val SECOND_LANGUAGES = listOf(
+    "en" to "English", "es" to "Spanish", "fr" to "French", "de" to "German", "pt" to "Portuguese", "it" to "Italian",
+    "hi" to "Hindi", "ta" to "Tamil", "ja" to "Japanese", "ko" to "Korean", "zh" to "Chinese", "ar" to "Arabic",
+)
 private val HEIGHT_NAMES = listOf("Lowest", "Low", "Middle", "High", "Highest")
 
 /**
  * The subtitles of what [engine] plays, drawn over the picture in [style] (the engines hand their cues to the app and draw none
- * themselves). Fills the box it is put in, which is the picture's own frame.
+ * themselves). Fills the box it is put in, which is the picture's own frame. Dragging the words moves them: [onStyle] gets the style
+ * with the new height when the finger lifts. With [style]'s second language set, the file of that language among [subtitles] (not the
+ * language of the one selected, [selectedId]) is read by the app and its line is drawn smaller above the first, moved by [delayMs] like it.
  */
 @Composable
-fun BoxScope.WatchEngineSubtitles(engine: WatchEngine, style: WatchSubtitleStyle) {
+fun BoxScope.WatchEngineSubtitles(
+    engine: WatchEngine,
+    style: WatchSubtitleStyle,
+    subtitles: List<Subtitle> = emptyList(),
+    selectedId: String? = null,
+    delayMs: Long = 0,
+    onStyle: ((WatchSubtitleStyle) -> Unit)? = null,
+) {
     val cues by engine.cues.collectAsState()
+    val file = remember(subtitles, selectedId, style.secondLanguage) { WatchSecondLine.pick(subtitles, selectedId, style.secondLanguage) }
+    val secondCues by produceState(SecondLineCues.None, file?.url) {
+        value = SecondLineCues.None
+        val address = file?.url ?: return@produceState
+        value = withContext(Dispatchers.IO) { runCatching { SecondLineCues.parse(readSubtitleFileText(address), file.format, address) }.getOrDefault(SecondLineCues.None) }
+    }
+    var second by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(secondCues, delayMs) {
+        if (secondCues.isEmpty) { second = null; return@LaunchedEffect }
+        while (true) {
+            val now = secondCues.lineAt(engine.positionMs(), delayMs)
+            if (now != second) second = now
+            delay(150)
+        }
+    }
     if (cues.isEmpty()) return
-    WatchSubtitleText(cues.joinToString("\n") { it.text.trim() }, style)
+    WatchSubtitleText(cues.joinToString("\n") { it.text.trim() }, style, second = second, onStyle = onStyle)
 }
 
-/** [text] as subtitles in [style]: centred, [WatchSubtitleStyle.liftPercent] of the box above its foot, at most 80 % of its width. */
+/**
+ * [text] as subtitles in [style]: centred, [WatchSubtitleStyle.liftPercent] of the box above its foot, at most 80 % of its width.
+ * [second], when there is one, is drawn smaller above it. With [onStyle] the words can be dragged up and down.
+ */
 @Composable
-fun BoxScope.WatchSubtitleText(text: String, style: WatchSubtitleStyle, fonts: OrbitFonts = orbitFonts()) {
+fun BoxScope.WatchSubtitleText(
+    text: String,
+    style: WatchSubtitleStyle,
+    fonts: OrbitFonts = orbitFonts(),
+    second: String? = null,
+    onStyle: ((WatchSubtitleStyle) -> Unit)? = null,
+) {
     val s = style.coerced()
     BoxWithConstraints(Modifier.matchParentSize().testTag("watch:subtitles")) {
         val size = s.textSize(maxHeight.value)
@@ -73,27 +128,45 @@ fun BoxScope.WatchSubtitleText(text: String, style: WatchSubtitleStyle, fonts: O
             SubtitleFont.YOURS -> imported ?: fonts.text
         }
         val plainShadow = s.background == SubtitleBackground.NONE && !s.outline
-        val base = TextStyle(fontFamily = family, fontWeight = if (s.bold) FontWeight.Bold else FontWeight(500), fontSize = size.sp,
-            lineHeight = (size * 1.28f).sp, textAlign = TextAlign.Center,
+        fun baseOf(px: Float) = TextStyle(fontFamily = family, fontWeight = if (s.bold) FontWeight.Bold else FontWeight(500), fontSize = px.sp,
+            lineHeight = (px * 1.28f).sp, textAlign = TextAlign.Center,
             shadow = if (plainShadow) Shadow(Color.Black, Offset(0f, 1f), 6f) else null)
         val back = Color.Black.copy(alpha = s.backgroundPercent / 100f)
-        val words: @Composable (Modifier) -> Unit = { m ->
+        val words: @Composable (String, Float, Modifier) -> Unit = { line, px, m ->
+            val base = baseOf(px)
             Box(m) {
-                if (s.outline) Text(text, style = base.copy(drawStyle = Stroke(width = size / 6f), shadow = null), color = Color.Black, maxLines = 3)
-                Text(text, style = base, color = Color(s.colour.argb), maxLines = 3)
+                if (s.outline) Text(line, style = base.copy(drawStyle = Stroke(width = px / 6f), shadow = null), color = Color.Black, maxLines = 3)
+                Text(line, style = base, color = Color(s.colour.argb), maxLines = 3)
             }
         }
-        val lift = maxHeight * (s.liftPercent / 100f)
+        val stack: @Composable (Modifier) -> Unit = { m ->
+            Column(m, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (!second.isNullOrBlank()) words(second.trim(), size * SECOND_SCALE, Modifier)
+                words(text, size, Modifier)
+            }
+        }
+        // While a finger drags, the words follow it from here; the style is kept when the finger lifts.
+        var liveLift by remember(s.liftPercent) { mutableFloatStateOf(s.liftPercent.toFloat()) }
+        val boxPx = constraints.maxHeight.toFloat()
+        val keep by rememberUpdatedState(onStyle)
+        val drag = if (onStyle == null) Modifier else Modifier.subtitleDrag(
+            onDelta = { dy -> liveLift = WatchSubtitleStyle.draggedLift(liveLift, dy, boxPx) },
+            onEnd = { keep?.invoke(s.copy(liftPercent = liveLift.roundToInt())) },
+        )
+        val lift = maxHeight * (liveLift / 100f)
         val wideAs = maxWidth
         when (s.background) {
-            SubtitleBackground.BAND -> Box(Modifier.align(Alignment.BottomCenter).padding(bottom = lift).fillMaxWidth().background(back).padding(vertical = 4.dp),
-                contentAlignment = Alignment.Center) { words(Modifier.widthIn(max = wideAs * 0.86f)) }
-            SubtitleBackground.BOX -> words(Modifier.align(Alignment.BottomCenter).padding(bottom = lift).widthIn(max = maxWidth * 0.8f)
+            SubtitleBackground.BAND -> Box(Modifier.align(Alignment.BottomCenter).padding(bottom = lift).then(drag).fillMaxWidth().background(back).padding(vertical = 4.dp),
+                contentAlignment = Alignment.Center) { stack(Modifier.widthIn(max = wideAs * 0.86f)) }
+            SubtitleBackground.BOX -> stack(Modifier.align(Alignment.BottomCenter).padding(bottom = lift).then(drag).widthIn(max = maxWidth * 0.8f)
                 .background(back, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp))
-            SubtitleBackground.NONE -> words(Modifier.align(Alignment.BottomCenter).padding(bottom = lift).widthIn(max = maxWidth * 0.8f))
+            SubtitleBackground.NONE -> stack(Modifier.align(Alignment.BottomCenter).padding(bottom = lift).then(drag).widthIn(max = maxWidth * 0.8f))
         }
     }
 }
+
+/** The second language's line is this much of the first's size. */
+private const val SECOND_SCALE = 0.8f
 
 /**
  * The subtitle look editor: a live preview on a dark still, then size, colour, what is behind the words and how strong, the face and
@@ -115,7 +188,7 @@ internal fun WatchSubtitleEditor(style: WatchSubtitleStyle, onChange: (WatchSubt
         // The preview: a dusk still drawn by the app, so it never depends on what plays.
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(18.dp))
             .background(Brush.verticalGradient(listOf(Color(0xFF3B4A6B), Color(0xFF9A6A5A), Color(0xFF2A2522)))).testTag("watch:subtitles:preview")) {
-            WatchSubtitleText(PREVIEW_LINE, s, fonts)
+            WatchSubtitleText(PREVIEW_LINE, s, fonts, second = if (s.secondLanguage != null) PREVIEW_SECOND else null)
         }
         group("Size") { WatchSubtitleStyle.SIZES.forEach { v -> OrbitSelectChip("$v%", s.sizePercent == v, fonts, look, onClick = { onChange(s.copy(sizePercent = v)) }, haptic = false) } }
         group("Colour") { SubtitleColour.entries.forEach { c -> OrbitSelectChip(c.label, s.colour == c, fonts, look, onClick = { onChange(s.copy(colour = c)) }, haptic = false) } }
@@ -136,6 +209,12 @@ internal fun WatchSubtitleEditor(style: WatchSubtitleStyle, onChange: (WatchSubt
                 OrbitSelectChip(HEIGHT_NAMES[i], s.liftPercent == v, fonts, look, onClick = { onChange(s.copy(liftPercent = v)) }, haptic = false)
             }
         }
+        group("Second language") {
+            OrbitSelectChip("Off", s.secondLanguage == null, fonts, look, onClick = { onChange(s.copy(secondLanguage = null)) }, haptic = false)
+            SECOND_LANGUAGES.forEach { (code, name) ->
+                OrbitSelectChip(name, s.secondLanguage?.let { LanguageCodes.same(it, code) } == true, fonts, look, onClick = { onChange(s.copy(secondLanguage = code)) }, haptic = false)
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Outline", style = fonts.title, color = look.ink, modifier = Modifier.weight(1f).padding(start = 6.dp))
             OrbitSwitch(s.outline, { onChange(s.copy(outline = it)) }, look, "Outline")
@@ -144,6 +223,7 @@ internal fun WatchSubtitleEditor(style: WatchSubtitleStyle, onChange: (WatchSubt
             Text("Bold", style = fonts.title, color = look.ink, modifier = Modifier.weight(1f).padding(start = 6.dp))
             OrbitSwitch(s.bold, { onChange(s.copy(bold = it)) }, look, "Bold")
         }
+        if (s.moved) com.cosmotune.ui.orbit.WatchCardChip("Reset position", look.ink, fonts, onClick = { onChange(s.withUsualHeight()) })
         if (s != WatchSubtitleStyle()) com.cosmotune.ui.orbit.WatchCardChip("Back to the usual look", look.ink, fonts, onClick = { onChange(WatchSubtitleStyle()) })
     }
 }

@@ -574,7 +574,11 @@ private fun WatchVideo(view: VideoView, aspect: Float, radius: Dp, surface: @Com
             // The subtitles: the engines hand the cues to the app, which draws them in the viewer's look.
             LocalWatchPlayback.current?.let { playback ->
                 val preferences by watchRepository().preferences.collectAsState()
-                WatchEngineSubtitles(playback.player.engine, preferences.subtitles)
+                val playing by playback.player.state.collectAsState()
+                val repository = watchRepository()
+                val keepStyle = rememberCoroutineScope()
+                WatchEngineSubtitles(playback.player.engine, preferences.subtitles, playing.subtitles, playing.selectedSubtitleId, playing.subtitleDelayMs,
+                    onStyle = { style -> keepStyle.launch { repository.setPreferences(repository.preferences.value.copy(subtitles = style)) } })
             }
         }
     }

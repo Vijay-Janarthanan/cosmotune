@@ -132,11 +132,9 @@ fun VideoPlayerBox(
             if (poster != null && (failed || state.status == PlayerStatus.LOADING || state.status == PlayerStatus.IDLE)) {
                 ThumbnailFrame(poster, Modifier.matchParentSize().testTag("video:watch:poster"), RectangleShape)
             }
-            val cues by playback.engine.cues.collectAsState()
-            SubtitleOverlay(
-                cues, captionSp, settings.captionsScale, settings.captionsBackground,
+            PlaybackSubtitles(
+                playback, settings, captionSp,
                 lift = { if (shown) 1f else 0f }, liftDp = if (layerLayout == PlayerLayerLayout.PAGE) 52.dp else bottomClearance(layerLayout, true),
-                color = Color(settings.captionsColor.argb), top = settings.captionsTop,
             )
         }
         if (!chrome) {

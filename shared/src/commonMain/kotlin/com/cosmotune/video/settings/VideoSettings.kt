@@ -40,6 +40,10 @@ data class VideoSettings(
     val captionsColor: CaptionColor = CaptionColor.WHITE,
     /** The subtitles sit at the top of the picture instead of the bottom. */
     val captionsTop: Boolean = false,
+    /** How far the viewer dragged the subtitles from their usual place, as a fraction of the picture's height (up positive). */
+    val captionsLift: Float = 0f,
+    /** The language of a second, smaller subtitle line above the first; null for none. */
+    val captionsSecond: String? = null,
     /** Members-only and paid videos are left out of every list. */
     val hidePaid: Boolean = false,
     /** YouTube's Restricted Mode for every request, and no comments or live chat. */

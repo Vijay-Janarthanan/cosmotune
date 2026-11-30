@@ -49,6 +49,8 @@ import com.cosmotune.video.resources.video_captions_bottom
 import com.cosmotune.video.resources.video_captions_top
 import com.cosmotune.video.resources.video_set_captions_color
 import com.cosmotune.video.resources.video_set_captions_place
+import com.cosmotune.video.resources.video_set_captions_reset
+import com.cosmotune.video.resources.video_set_captions_second
 import com.cosmotune.video.resources.video_dl_auto_generated
 import com.cosmotune.video.resources.video_loop
 import com.cosmotune.video.resources.video_open_elsewhere
@@ -285,6 +287,23 @@ internal fun PlayerSettingsPanel(
                 value = stringResource(if (settings.captionsTop) Res.string.video_captions_top else Res.string.video_captions_bottom), menu = menu,
             ) {
                 graph.settings.update { it.copy(captionsTop = !it.captionsTop) }
+            }
+            // A second language's line above the first: a tap goes to the next language this video has, then to none.
+            val others = state.subtitles.filter { it.language != state.subtitleLanguage }.distinctBy { it.language }
+            if (state.subtitleLanguage != null && others.isNotEmpty()) {
+                val chosen = settings.captionsSecond
+                val second = others.firstOrNull { chosen != null && com.cosmotune.video.downloads.SubtitleFiles.sameLanguage(it.language, chosen) }
+                CosmoActionRow(
+                    VideoIcons.Captions, stringResource(Res.string.video_set_captions_second), value = second?.name ?: off, menu = menu,
+                ) {
+                    val next = if (second == null) others.first() else others.getOrNull(others.indexOf(second) + 1)
+                    graph.settings.update { it.copy(captionsSecond = next?.language) }
+                }
+            }
+            if (com.cosmotune.video.player.SubtitlePlacement.moved(settings.captionsLift)) {
+                CosmoActionRow(CosmoIcons.Sort, stringResource(Res.string.video_set_captions_reset), menu = menu) {
+                    graph.settings.update { it.copy(captionsLift = 0f) }
+                }
             }
         }
         SettingsPage.MARK -> MarkSegmentRows(playback, state, menu, back = { back(it) })
