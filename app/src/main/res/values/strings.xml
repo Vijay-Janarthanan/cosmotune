@@ -360,7 +360,7 @@
     <string name="hide_song_status_subtitle">Hides the “Playing from” or “Played by” text in the main player</string>
     <string name="off">Off</string>
     <string name="on">On</string>
-    <string name="sync_problem_short">On, couldn't sync</string>
+    <string name="sync_problem_short">On, couldn’t sync</string>
     <string name="low">Low</string>
     <string name="medium">Medium</string>
     <string name="high">High</string>

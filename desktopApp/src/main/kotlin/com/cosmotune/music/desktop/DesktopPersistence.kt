@@ -319,7 +319,7 @@ class DesktopPersistence {
         val id = decode(fields[0]).ifBlank { return null }
         val title = decode(fields[1]).ifBlank { return null }
         val songs = fields[2].split(SONG_DELIMITER).filter(String::isNotBlank).mapNotNull(::decodeSong)
-        return DesktopPlaylist(id, title, songs)
+        return DesktopPlaylist(id, title, songs, fields.getOrNull(3)?.takeIf(String::isNotBlank)?.let(::linkFromPreferenceField))
     }
 
     private fun encode(value: String): String =
@@ -354,7 +354,19 @@ data class DesktopPlaylist(
     val id: String = UUID.randomUUID().toString(),
     val title: String,
     val songs: List<Song> = emptyList(),
+    /** Its tie to a YouTube Music playlist (Keep in sync with YouTube Music), or null. Stays on this computer. */
+    val link: com.cosmotune.music.data.ytsync.YtMirrorLink? = null,
 )
+
+private fun com.cosmotune.music.data.ytsync.YtMirrorLink.toPreferenceField(): String = listOf(
+    playlistId, enabled.toString(), base.title, localChangedMs.toString(), syncedAtMs.toString(), base.ids.joinToString(","),
+).joinToString("|") { Base64.getUrlEncoder().withoutPadding().encodeToString(it.toByteArray(StandardCharsets.UTF_8)) }
+
+private fun linkFromPreferenceField(value: String): com.cosmotune.music.data.ytsync.YtMirrorLink? = runCatching {
+    val f = value.split("|").map { String(Base64.getUrlDecoder().decode(it), StandardCharsets.UTF_8) }
+    com.cosmotune.music.data.ytsync.YtMirrorLink(f[0].ifBlank { return@runCatching null }, f[1].toBooleanStrict(),
+        com.cosmotune.music.data.ytsync.MirrorBase(f[2], f[5].split(",").filter(String::isNotBlank)), f[3].toLong(), f[4].toLong())
+}.getOrNull()
 
 private fun DesktopPlaylist.toPreferenceLine(): String = listOf(
     Base64.getUrlEncoder().withoutPadding().encodeToString(id.toByteArray(StandardCharsets.UTF_8)),
@@ -385,4 +397,5 @@ private fun DesktopPlaylist.toPreferenceLine(): String = listOf(
             Base64.getUrlEncoder().withoutPadding().encodeToString(field.toByteArray(StandardCharsets.UTF_8))
         })
     },
+    link?.toPreferenceField().orEmpty(),
 ).joinToString("#")
