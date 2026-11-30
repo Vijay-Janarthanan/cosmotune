@@ -37,8 +37,9 @@ class HomeContractTest {
             "continueEntries: List<ContinueEntry> = emptyList()",
             "onPlayPause: (() -> Unit)? = null",
             "playbackTime: (() -> Pair<Long, Long>)? = null",
+            "onPlayShelf: ((List<Song>, Int) -> Unit)? = null",
         ), SourceContract.parameters(file("HomeSwitch.kt"), "HomeSwitch"))
-        assertEquals("playbackTime", SourceContract.names(SourceContract.parameters(file("HomeSwitch.kt"), "HomeSwitch")).last())
+        assertEquals("onPlayShelf", SourceContract.names(SourceContract.parameters(file("HomeSwitch.kt"), "HomeSwitch")).last())
     }
 
     @Test fun theSwitchEndsInTheOneOrbitCallAndPassesItEveryParameterByName() {

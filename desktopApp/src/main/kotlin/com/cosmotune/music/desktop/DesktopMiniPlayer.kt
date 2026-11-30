@@ -52,7 +52,7 @@ internal object DesktopMiniPlayer {
 
     class Actions(val playPause: () -> Unit, val next: () -> Unit, val previous: () -> Unit, val openMain: () -> Unit)
 
-    val SIZE = DpSize(380.dp, 148.dp)
+    val SIZE = DpSize(380.dp, 140.dp)
 
     private val _open = MutableStateFlow(false)
     val open: StateFlow<Boolean> = _open.asStateFlow()
