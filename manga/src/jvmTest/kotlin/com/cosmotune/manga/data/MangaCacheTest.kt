@@ -35,6 +35,31 @@ class MangaCacheTest {
         }
     }
 
+    @Test fun thePageTheReaderOpensOnIsFetchedBeforeItsNeighbours() = runBlocking<Unit> {
+        MockWebServer().use { server ->
+            val seen = java.util.concurrent.CopyOnWriteArrayList<String>()
+            server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+                override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
+                    seen += request.path.orEmpty()
+                    return MockResponse().setBody("page").addHeader("Content-Type", "image/png")
+                }
+            }
+            val store = MangaStore(temporary.newFolder())
+            store.source(MangaSourceConfig("komga:test", "komga", "Test", baseUrl = server.url("/").toString()))
+            val repository = MangaRepository(store)
+            val first = MangaPage("a", server.url("/a").toString())
+            val opened = MangaPage("b", server.url("/b").toString())
+            val after = MangaPage("c", server.url("/c").toString())
+            repository.expedite(opened)
+            val neighbours = listOf(first, after).map { kotlinx.coroutines.async(kotlinx.coroutines.Dispatchers.Default) { repository.pageFile(it, "komga:test") } }
+            kotlinx.coroutines.delay(100)
+            repository.pageFile(opened, "komga:test")
+            neighbours.forEach { it.await() }
+            assertEquals("/b", seen.first())
+            assertEquals(3, seen.size)
+        }
+    }
+
     @Test fun boundedContextRejectsDecodedChunkedMetadata() {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setChunkedBody("x".repeat(2 * 1024 * 1024 + 1), 4096).addHeader("Content-Type", "application/json"))

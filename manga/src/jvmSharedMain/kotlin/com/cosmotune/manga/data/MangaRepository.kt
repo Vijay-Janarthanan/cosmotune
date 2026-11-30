@@ -236,6 +236,14 @@ class MangaRepository(val store: MangaStore,
         store.source(config.copy(settings = if (language.isBlank()) config.settings - MANGA_LANGUAGE_SETTING else config.settings + (MANGA_LANGUAGE_SETTING to language)))
     }
 
+    /**
+     * The page the reader opens on (Mihon asks for it first): until it has arrived, or a few seconds have passed, every other page
+     * waits at the door of the network fetch, so neither a neighbour nor a queued download delays what the reader is looking at.
+     */
+    fun expedite(page: MangaPage?) { express = page?.takeIf { it.localFile == null && it.archiveFile == null }?.id }
+
+    @Volatile private var express: String? = null
+
     suspend fun pageFile(page: MangaPage, sourceId: String): File = pageFile(page, sourceId, null)
 
     private suspend fun pageFile(page: MangaPage, sourceId: String, pinChapter: String?): File {
@@ -250,6 +258,12 @@ class MangaRepository(val store: MangaStore,
             trimCache(0, setOf(file.path))
             file
         } }
+        // Held back while the page the reader opened on is still coming (a neighbour or a download never delays it).
+        express?.takeIf { it != page.id }?.let { first -> kotlinx.coroutines.withTimeoutOrNull(EXPRESS_WAIT_MS) { while (express == first) kotlinx.coroutines.delay(30) } }
+        try { return fetchPage(page, sourceId, pinChapter) } finally { if (express == page.id) express = null }
+    }
+
+    private suspend fun fetchPage(page: MangaPage, sourceId: String, pinChapter: String?): File {
         return transfers.withLock { withContext(Dispatchers.IO) {
             val url = page.url ?: error("Page address is missing")
             val hash = MessageDigest.getInstance("SHA-256").digest((sourceId + "\n" + page.id).toByteArray())
@@ -485,6 +499,8 @@ class MangaRepository(val store: MangaStore,
         internal const val CATALOGUE_TTL_MS = 60_000L
         internal const val PAGE_LIST_TTL_MS = 60L * 60 * 1000
         internal const val IMAGE_TTL_MS = 24L * 60 * 60 * 1000
+        /** How long other pages wait for the one the reader opened on. */
+        internal const val EXPRESS_WAIT_MS = 8_000L
         internal const val TEXT_TTL_MS = 7L * 24 * 60 * 60 * 1000
     }
 }
