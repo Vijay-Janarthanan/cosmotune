@@ -253,6 +253,8 @@ interface WatchRepository {
     /** The skips and chapters of [stream]: the server's own markers first, then [skipIntervals]' databases where they do not overlap. */
     suspend fun playbackExtras(target: PlayTarget, stream: Stream?, durationMs: Long): com.cosmotune.watch.model.PlaybackExtras =
         com.cosmotune.watch.model.PlaybackExtras(skipIntervals(target, durationMs))
+    /** Tells the server a copy came from ([Stream.serverItemId]) that it stopped at [positionMs]; nothing for other sources. */
+    suspend fun playbackStopped(stream: Stream, positionMs: Long) {}
     val configuredServices: StateFlow<Set<String>> get() = DEFAULT_WATCH_SERVICES
     suspend fun setServiceKey(service: String, key: String) {}
     val tracking: WatchTracking? get() = null

@@ -79,6 +79,9 @@ interface WatchPlugin {
     /** A server's own intro, recap and credits markers and chapters for one of its copies ([Stream.serverItemId]). */
     suspend fun playbackExtras(stream: Stream, durationMs: Long): com.cosmotune.watch.model.PlaybackExtras = com.cosmotune.watch.model.PlaybackExtras()
 
+    /** Tells a server that [stream] stopped playing at [positionMs] (finished, closed, or moved on to the next item), so its watched state stays right. */
+    suspend fun playbackStopped(stream: Stream, positionMs: Long) {}
+
     suspend fun channels(): List<Channel> = emptyList()
     /** The guide of [channels] between [fromMs] and [toMs], keyed by [Channel.epgId]. */
     suspend fun guide(channels: List<Channel>, fromMs: Long, toMs: Long): List<EpgProgramme> = emptyList()

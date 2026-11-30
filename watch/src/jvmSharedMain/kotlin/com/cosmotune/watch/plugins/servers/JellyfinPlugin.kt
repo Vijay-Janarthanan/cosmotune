@@ -183,6 +183,9 @@ class JellyfinPlugin(
             val video = streams.firstOrNull { it.str("Type") == "Video" }
             val audio = streams.filter { it.str("Type") == "Audio" }
             val subs = streams.filter { it.str("Type") == "Subtitle" }
+            // The server's own choice of subtitle for this copy (its user's language setting, a forced track): absent or -1 means none.
+            val defaultIndex = ms.int("DefaultSubtitleStreamIndex")?.takeIf { it >= 0 }
+            val defaultSub = defaultIndex?.let { i -> subs.firstOrNull { it.int("Index") == i } }
             val height = video.int("Height")
             val codec = video.str("Codec")
             val hdr = video.str("VideoRangeType")?.takeIf { it != "SDR" }?.let { if (it.startsWith("DOVI")) "DV" else if (it.startsWith("HDR10")) "HDR10" else it }
@@ -201,14 +204,16 @@ class JellyfinPlugin(
             val direct = Stream(source, "Direct play${codec?.let { " · ${it.uppercase()}" } ?: ""}", line, "$server/Videos/$itemId/stream?static=true&MediaSourceId=$msId",
                 StreamProtocol.PROGRESSIVE, StreamGuess.container("x.${container?.substringBefore(',')}"), auth, height, hdr, codec,
                 audioLanguages = audioTracks.mapNotNull { it.language }, audioTracks = audioTracks, subtitles = external, sizeBytes = size,
-                filename = ms.str("Path")?.substringAfterLast('/')?.substringAfterLast('\\') ?: ms.str("Name"), durationMs = durationMs, serverItemId = itemId)
+                filename = ms.str("Path")?.substringAfterLast('/')?.substringAfterLast('\\') ?: ms.str("Name"), durationMs = durationMs, serverItemId = itemId,
+                defaultSubtitleId = defaultSub?.takeIf { it.bool("IsExternal") == true }?.int("Index")?.let { "$id:$itemId:$it" },
+                defaultSubtitleLanguage = defaultSub?.takeIf { it.bool("IsExternal") != true }?.str("Language"))
             val hls = direct.copy(label = "Transcoded · HLS", description = "Converted by the server for this device",
                 url = "$server/Videos/$itemId/master.m3u8?MediaSourceId=$msId&VideoCodec=h264&AudioCodec=aac&TranscodingMaxAudioChannels=2&SegmentContainer=ts&DeviceId=cosmotune",
                 protocol = StreamProtocol.HLS, height = height?.coerceAtMost(1080), hdr = null, videoCodec = "avc")
             // Styled (ASS) and picture (PGS, DVD) subtitles lose their look or do not show at all on many players: the server can draw
             // them into the picture of its converted copy instead (Jellyfin's "always burn in subtitles when transcoding").
             val styled = subs.filter { (it.str("Codec") ?: "").lowercase() in BURN_IN_CODECS }
-            val burn = styled.firstOrNull { it.bool("IsDefault") == true } ?: styled.firstOrNull()
+            val burn = styled.firstOrNull { it.int("Index") == defaultIndex } ?: styled.firstOrNull { it.bool("IsDefault") == true } ?: styled.firstOrNull()
             val burnt = burn?.int("Index")?.let { index ->
                 hls.copy(label = "Transcoded · ${burn.str("Language")?.let { "${it.uppercase()} " } ?: ""}subtitles burnt in",
                     description = "${burn.str("DisplayTitle") ?: "Subtitles"} drawn into the picture by the server",
@@ -216,6 +221,15 @@ class JellyfinPlugin(
             }
             listOfNotNull(direct, hls, burnt)
         }
+    }
+
+    /**
+     * Tells the server this copy stopped at [positionMs] (Jellyfin's "playback stopped" report), so the item's resume point and
+     * watched mark are right when the player moves on to the next episode or closes. Failures are quiet.
+     */
+    override suspend fun playbackStopped(stream: Stream, positionMs: Long) {
+        val body = stoppedBody(stream, positionMs) ?: return
+        http.postQuietly("$server/Sessions/Playing/Stopped", body, auth)
     }
 
     /**
@@ -250,6 +264,18 @@ class JellyfinPlugin(
 
     companion object {
         private const val TICKS_PER_MS = 10_000L
+
+        /** The body of a "playback stopped" report for [stream], or null when the copy is not one of this server's items. */
+        internal fun stoppedBody(stream: Stream, positionMs: Long): String? {
+            val itemId = stream.serverItemId ?: return null
+            val mediaSource = stream.url.substringAfter("MediaSourceId=", "").substringBefore('&').ifBlank { itemId }
+            return buildJsonObject {
+                put("ItemId", itemId)
+                put("MediaSourceId", mediaSource)
+                put("PositionTicks", positionMs.coerceAtLeast(0) * TICKS_PER_MS)
+                stream.serverSession?.let { put("PlaySessionId", it) }
+            }.toString()
+        }
 
         /** What Cosmotune's players take: MPEG-TS, MP4 and MKV as they come, and H.264/AAC HLS when the server must convert. */
         private const val LIVE_PROFILE = """{"MaxStreamingBitrate":40000000,

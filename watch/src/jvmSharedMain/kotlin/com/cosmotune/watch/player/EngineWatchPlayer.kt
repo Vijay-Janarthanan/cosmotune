@@ -9,6 +9,7 @@ import com.cosmotune.video.player.PlayerErrorKind
 import com.cosmotune.video.player.TrackType
 import com.cosmotune.video.player.UrlKind
 import com.cosmotune.video.player.VideoPlayerEngine
+import com.cosmotune.watch.ServerDefaultSubtitle
 import com.cosmotune.watch.WatchPlayer
 import com.cosmotune.watch.WatchPlaybackLease
 import com.cosmotune.watch.WatchPlayerState
@@ -95,8 +96,27 @@ class EngineWatchPlayer(
     @Volatile private var remotePlayback = false
     override fun setRemotePlayback(active: Boolean) { remotePlayback = active }
 
+    /** The copy the server was last told stopped, so finishing an episode and then opening the next one reports it once. */
+    private var stoppedReportedFor: String? = null
+    /** Whether the server's default subtitle was already applied to what plays, so the person's own choice (even Off) is never undone. */
+    private var serverSubtitleApplied = false
+
     init {
-        scope.launch { engine.tracks.collect { tracks -> mutable.update { it.copy(audioTracks = audioOf(tracks), subtitles = subtitlesOf(tracks)) } } }
+        scope.launch {
+            engine.tracks.collect { tracks ->
+                mutable.update { it.copy(audioTracks = audioOf(tracks), subtitles = subtitlesOf(tracks)) }
+                applyServerSubtitle()
+            }
+        }
+    }
+
+    /** Shows the subtitle the server names as its default for this copy, once, while the person has chosen nothing. */
+    private fun applyServerSubtitle() {
+        val s = state.value
+        if (serverSubtitleApplied || s.selectedSubtitleId != null) return
+        val pick = ServerDefaultSubtitle.pick(s.stream, s.subtitles) ?: return
+        serverSubtitleApplied = true
+        selectSubtitle(pick.id)
     }
 
     /** The room host's length for what plays (a room item); a copy that differs by more than a minute is noted in the state. */
@@ -213,6 +233,8 @@ class EngineWatchPlayer(
         ticker?.cancel()
         stallSince = 0L
         tried += stream.url to stream.torrentFileIndex
+        serverSubtitleApplied = false
+        stoppedReportedFor = null
         lastSavedAt = now()
         mutable.update { it.copy(status = WatchPlayerStatus.LOADING, stream = stream, error = null, durationMs = stream.durationMs ?: 0, isLive = stream.isLive || target is PlayTarget.Live) }
         if (stream.isTorrent) {
@@ -583,6 +605,11 @@ class EngineWatchPlayer(
         lastSavedAt = now()
         val progress = WatchProgress(target.key, position, duration, now(), s.summary, (target as? PlayTarget.EpisodeOf)?.episodeName, stream.hint().copy(durationMs = duration))
         val action = if (ended || stopping) "stop" else if (engine.snapshot.value.playing) "start" else "pause"
+        if (action == "stop" && stream.serverItemId != null && stoppedReportedFor != stream.url) {
+            // Moving to the next episode, closing the player or reaching the end: the server learns where this copy stopped.
+            stoppedReportedFor = stream.url
+            scope.launch { runCatching { repository.playbackStopped(stream, position) } }
+        }
         val checkpoint = "${target.key}:$action:${position / 1000}"
         val shouldFlush = action != "start" && checkpoint != lastCheckpoint
         if (shouldFlush) lastCheckpoint = checkpoint

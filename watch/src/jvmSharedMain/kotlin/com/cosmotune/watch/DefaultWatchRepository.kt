@@ -1245,6 +1245,10 @@ class DefaultWatchRepository(
         }
         return com.cosmotune.watch.meta.IntroSkips.merge(anime, database)
     }
+    override suspend fun playbackStopped(stream: Stream, positionMs: Long) {
+        if (stream.serverItemId == null) return
+        activePlugins().firstOrNull { it.id == stream.source.pluginId }?.let { p -> runCatching { p.playbackStopped(stream, positionMs) } }
+    }
     override suspend fun playbackExtras(target: PlayTarget, stream: Stream?, durationMs: Long): com.cosmotune.watch.model.PlaybackExtras {
         val server = stream?.takeIf { it.serverItemId != null }?.let { s ->
             activePlugins().firstOrNull { it.id == s.source.pluginId }?.let { p -> runCatching { p.playbackExtras(s, durationMs) }.getOrNull() }

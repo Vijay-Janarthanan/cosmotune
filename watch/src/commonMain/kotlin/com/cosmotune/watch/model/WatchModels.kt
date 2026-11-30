@@ -281,6 +281,10 @@ data class Stream(
     val torrentTrackers: List<String> = emptyList(),
     /** The item on the viewer's own server (a Jellyfin item id, a Plex rating key), for its intro markers and chapters. */
     val serverItemId: String? = null,
+    /** The id of the side-loaded subtitle the server marks as its default for this copy (Jellyfin's `DefaultSubtitleStreamIndex`). */
+    val defaultSubtitleId: String? = null,
+    /** The language of the server's default subtitle when it sits inside the video, where the player knows it only by language. */
+    val defaultSubtitleLanguage: String? = null,
 ) {
     val isPlayable: Boolean get() = protocol != StreamProtocol.EXTERNAL
     val isTorrent: Boolean get() = url.startsWith("magnet:?xt=urn:btih:")
