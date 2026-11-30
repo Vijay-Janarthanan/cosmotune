@@ -43,7 +43,7 @@ internal object DesktopUpdateChecker {
     )
 
     /** One uploaded file of a release: its [name], its download [url] and its [size] in bytes. */
-    data class ReleaseAsset(val name: String, val url: String, val size: Long?)
+    data class ReleaseAsset(val name: String, val url: String, val size: Long?, val digest: String? = null)
 
     /** The running build's own release, for the "what's new" card on the first launch after an update. */
     data class WelcomeInfo(
@@ -147,7 +147,7 @@ internal object DesktopUpdateChecker {
             .mapNotNull { asset ->
                 val name = asset["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
                 val url = asset["browser_download_url"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-                ReleaseAsset(name, url, asset["size"]?.jsonPrimitive?.longOrNull)
+                ReleaseAsset(name, url, asset["size"]?.jsonPrimitive?.longOrNull, asset["digest"]?.jsonPrimitive?.contentOrNull)
             }
 
     /** The size in bytes the release gives for the asset downloaded from [url]. */

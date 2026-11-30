@@ -175,4 +175,49 @@ class DesktopUpdaterTest {
         assertEquals("Connection reset", (u.step.value as UpdateStep.Failed).message)
         assertTrue(dir.listFiles().orEmpty().isEmpty())
     }
+
+    private val abcDigest = "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+
+    private fun withDigest(digest: String?) = info.copy(
+        assets = listOf(DesktopUpdateChecker.ReleaseAsset("Cosmotune-9.9.9-windows-x64.msi", "https://example.invalid/app.msi", 3, digest)),
+    )
+
+    private fun digestUpdater(digest: String?, body: String, handed: MutableList<File>) = DesktopUpdater(
+        check = { withDigest(digest) },
+        install = windows,
+        osArch = "amd64",
+        fetch = { _, into, _ -> into.writeText(body) },
+        updatesDir = dir,
+        openPage = {},
+        handOver = { file, _ -> handed += file },
+    )
+
+    @Test fun downloadThatDoesNotMatchGitHubsDigestIsRefusedAndRemoved() = runBlocking<Unit> {
+        val handed = mutableListOf<File>()
+        val u = digestUpdater(abcDigest, "tampered", handed)
+        u.refresh(UpdateTrigger.LAUNCH)
+        u.startUpdate(scope())
+        withTimeout(5_000) { while (u.step.value !is UpdateStep.Failed) yield() }
+        assertEquals("The download didn't match, so it wasn't installed. Try again.", (u.step.value as UpdateStep.Failed).message)
+        assertTrue(handed.isEmpty())
+        assertTrue(dir.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test fun downloadThatMatchesTheDigestIsHandedOver() = runBlocking<Unit> {
+        val handed = mutableListOf<File>()
+        val u = digestUpdater(abcDigest, "abc", handed)
+        u.refresh(UpdateTrigger.LAUNCH)
+        u.startUpdate(scope())
+        withTimeout(5_000) { while (handed.isEmpty()) yield() }
+        assertEquals(1, handed.size)
+    }
+
+    @Test fun releaseWithoutADigestInstallsAsBefore() = runBlocking<Unit> {
+        val handed = mutableListOf<File>()
+        val u = digestUpdater(null, "anything", handed)
+        u.refresh(UpdateTrigger.LAUNCH)
+        u.startUpdate(scope())
+        withTimeout(5_000) { while (handed.isEmpty()) yield() }
+        assertEquals(1, handed.size)
+    }
 }

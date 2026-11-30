@@ -37,6 +37,7 @@ internal class DesktopUpdater(
     private val openPage: (String) -> Unit,
     private val handOver: (pkg: File, info: DesktopUpdateChecker.UpdateInfo) -> Unit,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val verify: (File, String?) -> Boolean = com.cosmotune.UpdateDigest::matches,
 ) {
     private val _offer = MutableStateFlow<DesktopUpdateChecker.UpdateInfo?>(null)
     private val _step = MutableStateFlow<UpdateStep>(UpdateStep.Idle)
@@ -103,6 +104,8 @@ internal class DesktopUpdater(
                             _step.value = UpdateStep.Downloading(fraction)
                         }
                     }
+                    // GitHub's digest for this file: a download that does not hash to it is thrown away, never installed.
+                    check(verify(part, asset.digest)) { com.cosmotune.UpdateDigest.MISMATCH_MESSAGE }
                     whole.delete()
                     check(part.renameTo(whole)) { "Could not keep the download" }
                 }

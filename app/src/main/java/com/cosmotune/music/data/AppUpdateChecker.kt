@@ -50,6 +50,8 @@ object AppUpdateChecker {
         val highlights: List<ReleaseHighlight> = ReleaseHighlights.of(notes),
         /** The size in bytes of the APK at [apkUrl], when the release says. */
         val apkSize: Long? = null,
+        /** GitHub's `digest` for the APK ("sha256:..."): the download must hash to it before it installs. Null when the release gives none. */
+        val apkDigest: String? = null,
     )
 
     /** The release the running build came from, for the "what's new" card on the first launch after an update. */
@@ -115,7 +117,7 @@ object AppUpdateChecker {
             val notes = release["body"]?.jsonPrimitive?.contentOrNull
             val latest = tag.removePrefix("v")
             if (isNewer(latest, BuildConfig.VERSION_NAME)) {
-                _available.value = UpdateInfo(latest, url, apkUrl, notes, apkSize = apkUrl?.let { assetSize(release, it) })
+                _available.value = UpdateInfo(latest, url, apkUrl, notes, apkSize = apkUrl?.let { assetSize(release, it) }, apkDigest = apkUrl?.let { assetDigest(release, it) })
             }
         }
     }
@@ -182,6 +184,13 @@ object AppUpdateChecker {
         release["assets"]?.jsonArray?.mapNotNull { it as? JsonObject }
             ?.firstOrNull { it["browser_download_url"]?.jsonPrimitive?.contentOrNull == url }
             ?.get("size")?.jsonPrimitive?.longOrNull
+    }.getOrNull()
+
+    /** The `digest` GitHub gives for the asset downloaded from [url] ("sha256:" and 64 hex digits), when it gives one. */
+    private fun assetDigest(release: JsonObject, url: String): String? = runCatching {
+        release["assets"]?.jsonArray?.mapNotNull { it as? JsonObject }
+            ?.firstOrNull { it["browser_download_url"]?.jsonPrimitive?.contentOrNull == url }
+            ?.get("digest")?.jsonPrimitive?.contentOrNull
     }.getOrNull()
 
     /**
@@ -264,6 +273,12 @@ object AppUpdateChecker {
                         }
                     }
                 }
+            }
+            // A file that does not hash to GitHub's digest is deleted and never offered for install.
+            if (!com.cosmotune.UpdateDigest.matches(target, info.apkDigest)) {
+                target.delete()
+                _download.value = DownloadState.Failed(com.cosmotune.UpdateDigest.MISMATCH_MESSAGE)
+                return@withContext
             }
             _download.value = DownloadState.Ready(target)
         }.onFailure { error ->
