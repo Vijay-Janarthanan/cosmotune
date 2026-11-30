@@ -131,9 +131,13 @@ val PlayerLook = OrbitLook(
     row = Color.White.copy(alpha = 0.08f), accent = PEACH, ground = Color(0xFF141012),
 )
 
+// The whole picture dims while the controls show (as YouTube does on a phone), so white buttons read on a bright video too.
 private val PAGE_SCRIM = Brush.verticalGradient(
-    0f to Color.Black.copy(alpha = 0.45f), 0.3f to Color.Black.copy(alpha = 0.18f), 0.65f to Color.Black.copy(alpha = 0.18f), 1f to Color.Black.copy(alpha = 0.6f),
+    0f to Color.Black.copy(alpha = 0.55f), 0.3f to Color.Black.copy(alpha = 0.36f), 0.65f to Color.Black.copy(alpha = 0.36f), 1f to Color.Black.copy(alpha = 0.66f),
 )
+
+/** The page's frame is rounded (radius up to 34 dp): its seek bar and hidden line keep this far from the sides, clear of the corners. */
+private val PAGE_BAR_SIDE = 18.dp
 private val DESK_SCRIM = Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.35f), 0.18f to Color.Transparent, 0.7f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.6f))
 
 /**
@@ -247,7 +251,7 @@ fun PlayerLayer(
     ) {
         picture(shown)
         // The thin progress line on the page's bottom edge while the controls are hidden (frame 2).
-        if (layout == PlayerLayerLayout.PAGE && !shown && spec.durationMs > 0 && spec.live == null) HiddenLine(spec, frame, Modifier.fillMaxSize())
+        if (layout == PlayerLayerLayout.PAGE && !shown && spec.durationMs > 0 && spec.live == null) HiddenLine(spec, frame, Modifier.fillMaxSize().padding(horizontal = PAGE_BAR_SIDE))
         AnimatedVisibility(shown, Modifier.fillMaxSize(), enter = fadeIn(tween(CONTROLS_FADE_MS)), exit = fadeOut(tween(CONTROLS_FADE_MS * 2))) {
             Box(Modifier.fillMaxSize().background(if (layout == PlayerLayerLayout.DESK) DESK_SCRIM else PAGE_SCRIM)) {
                 when (layout) {
@@ -352,7 +356,7 @@ private fun BoxScope.PageControls(spec: PlayerSpec, scrub: PlayerScrub, frame: S
             gap = 28f, queue = false)
         // The seek bar on the picture's bottom edge, under the bottom row so the full-screen button keeps its own presses.
         if (spec.durationMs > 0) PlayerSeekBar(spec, PlayerLayerLayout.PAGE, scrub, frame, actions.scrub, actions.input,
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(seekLook(PlayerLayerLayout.PAGE).band))
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = PAGE_BAR_SIDE).height(seekLook(PlayerLayerLayout.PAGE).band))
         Row(
             Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 12.dp, end = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
