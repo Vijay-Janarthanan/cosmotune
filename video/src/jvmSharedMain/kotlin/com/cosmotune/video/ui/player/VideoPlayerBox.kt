@@ -148,8 +148,7 @@ fun VideoPlayerBox(
     ) {
         if (localAspect != null) surface?.Surface(Modifier.fillMaxSize(), localAspect) else surface?.Surface(Modifier.fillMaxSize(), shownScale)
         if (!chrome) {
-            val cues by playback.engine.cues.collectAsState()
-            SubtitleOverlay(cues, captionSp, settings.captionsScale, settings.captionsBackground, lift = { 0f }, liftDp = 0.dp, color = Color(settings.captionsColor.argb), top = settings.captionsTop)
+            PlaybackSubtitles(playback, settings, captionSp)
             return@Box
         }
         if (!controls) {
@@ -209,8 +208,7 @@ private fun BoxScope.PagePlayerLayer(
     CompositionLocalProvider(LocalCosmoColors provides rememberDarkChromeColors()) {
         Box(Modifier.matchParentSize().then(if (hoverControls) Modifier.hoverReveal(hover, layout) else Modifier)) {
             if (posterShown) ThumbnailFrame(poster, Modifier.matchParentSize().testTag("video:watch:poster"), RectangleShape)
-            val cues by playback.engine.cues.collectAsState()
-            SubtitleOverlay(cues, captionSp, settings.captionsScale, settings.captionsBackground, lift = { 0f }, liftDp = 0.dp, color = Color(settings.captionsColor.argb), top = settings.captionsTop)
+            PlaybackSubtitles(playback, settings, captionSp)
             Box(
                 Modifier.matchParentSize().playerGestures(
                     playback = playback,
@@ -349,17 +347,7 @@ private fun BoxScope.PlayerChrome(
         ChromeScrims(metrics, visibility, Modifier.matchParentSize())
         if (layout == PlayerLayout.PAGE) HiddenChromeLine(playback, playhead, state.durationMs, state.live, visibility, Modifier.matchParentSize())
 
-        val cues by playback.engine.cues.collectAsState()
-        SubtitleOverlay(
-            cues = cues,
-            fontSp = captionSp,
-            scale = settings.captionsScale,
-            background = settings.captionsBackground,
-            lift = { visibility.value },
-            liftDp = metrics.subtitleLiftDp.dp,
-            color = Color(settings.captionsColor.argb),
-            top = settings.captionsTop,
-        )
+        PlaybackSubtitles(playback, settings, captionSp, lift = { visibility.value }, liftDp = metrics.subtitleLiftDp.dp)
 
         if (locked) {
             PlayerLockLayer(onUnlock = { locked = false; controller.send(ChromeEvent.INPUT) }, modifier = Modifier.matchParentSize().zIndex(4f))

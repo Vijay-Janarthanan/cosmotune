@@ -161,7 +161,7 @@ internal fun videoPipSource(playback: VideoPlayback, surface: VideoSurfaceProvid
         picture = { m -> surface.Surface(m, VideoScale.FIT) },
         overlay = { SubtitleOverlay(
             cues, SUBTITLE_SP, options.captionsScale, options.captionsBackground, lift = { 0f }, liftDp = 0.dp,
-            color = androidx.compose.ui.graphics.Color(options.captionsColor.argb), top = options.captionsTop,
+            color = androidx.compose.ui.graphics.Color(options.captionsColor.argb), top = options.captionsTop, moved = options.captionsLift,
         ) },
         onKey = { event, close -> onKey(event, playback, options, close) },
         onClose = { if (playback.state.value.playing) playback.togglePlayPause() },

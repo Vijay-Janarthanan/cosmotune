@@ -79,3 +79,19 @@ typealias WatchAudioMix = com.cosmotune.video.player.AudioMix
 typealias WatchPictureFilter = com.cosmotune.video.player.PictureFilter
 typealias WatchEngineSnapshot = com.cosmotune.video.player.PlayerSnapshot
 typealias WatchEngine = com.cosmotune.video.player.VideoPlayerEngine
+
+/** The lines of the second language's file, found by time. */
+class SecondLineCues internal constructor(private val cues: List<com.cosmotune.video.downloads.VttCue>) {
+    val isEmpty: Boolean get() = cues.isEmpty()
+
+    /** What the file says at [positionMs] when the first line is [delayMs] late; null between lines. */
+    fun lineAt(positionMs: Long, delayMs: Long = 0): String? = com.cosmotune.video.player.SecondSubtitle.lineAt(cues, positionMs, delayMs)
+
+    companion object {
+        val None = SecondLineCues(emptyList())
+
+        /** Reads [text] (SRT, WebVTT, TTML); [None] when it holds no lines or is a format that is not read. */
+        fun parse(text: String, format: String?, url: String?): SecondLineCues =
+            SecondLineCues(com.cosmotune.video.player.SecondSubtitle.parse(text, format, url))
+    }
+}
