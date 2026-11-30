@@ -300,20 +300,20 @@ class WatchVisualReviewTest {
         compose.onNodeWithContentDescription("Mute").assertIsDisplayed()
         compose.onNodeWithContentDescription("Jump to live").assertIsDisplayed()
         compose.onNodeWithContentDescription("Full screen").assertIsDisplayed().performClick()
-        // The shared full-screen player: a live channel has play, its 10 s skips stand off and there is no seek bar.
-        compose.onNodeWithTag("fullscreen:player").assertIsDisplayed()
+        // The one player in full screen: a live channel has play, its 10 s skips stand off, and Live stands where the time does.
+        compose.onNodeWithTag("watch:fullscreen").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back 10 seconds").assertIsNotEnabled()
         compose.onNodeWithContentDescription("Ahead 10 seconds").assertIsNotEnabled()
-        compose.onNodeWithContentDescription("Seek bar").assertDoesNotExist()
+        compose.onNodeWithTag("player:live").assertIsDisplayed()
+        compose.onNodeWithTag("player:time").assertDoesNotExist()
         leaveFullScreen()
         compose.onNodeWithContentDescription("Full screen").assertIsDisplayed()
     }
 
-    /** Leaves the shared full-screen player the way its controls offer: ⋯, then "Leave full screen". */
+    /** Leaves full screen the way the board puts it: the button at the bottom right. */
     private fun leaveFullScreen() {
-        compose.onNodeWithTag("fullscreen:more").assertIsDisplayed().performClick()
-        compose.onNodeWithTag("fullscreen:leave").assertIsDisplayed().performClick()
-        compose.onNodeWithTag("fullscreen:player").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Leave full screen").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("watch:fullscreen").assertDoesNotExist()
     }
 
     @Test fun adaptivePlayerKeepsFullscreenReachableOnShortLandscapeAndTablet() = hosts {
@@ -324,7 +324,7 @@ class WatchVisualReviewTest {
             WatchNav.open(WatchRoute.Play(PlayTarget.EpisodeOf(episode.key, series.ids, series.name, 2, 4, episodeName = episode.name), series, episode = episode))
             page(dark, size, repository, WatchPlayback(StillPlayer(repository)) { _, modifier -> Box(modifier.background(Color.Black)) })
             compose.onNodeWithContentDescription("Full screen").assertIsDisplayed().performClick()
-            compose.onNodeWithTag("fullscreen:player").assertIsDisplayed()
+            compose.onNodeWithTag("watch:fullscreen").assertIsDisplayed()
             leaveFullScreen()
             compose.onNodeWithContentDescription("Full screen").assertIsDisplayed()
             capture("player-${size.name}-${if (dark) "dark" else "light"}")
@@ -338,7 +338,7 @@ class WatchVisualReviewTest {
         WatchNav.open(WatchRoute.Play(PlayTarget.Film(film.key, film.ids, film.name), film))
         page(true, phone, repository, WatchPlayback(player) { _, modifier -> Box(modifier.background(Color.Black)) })
         compose.onNodeWithContentDescription("Full screen").performClick()
-        // The shared full-screen player skips 10 s either way round play (the board's Watch frame), clamped to the video.
+        // The one player skips 10 s either way round play (the board's Watch frame), clamped to the video.
         val rewind = compose.onNodeWithContentDescription("Back 10 seconds")
         val forward = compose.onNodeWithContentDescription("Ahead 10 seconds")
         rewind.performClick()
@@ -353,15 +353,15 @@ class WatchVisualReviewTest {
         assertEquals(49 * 60_000L, player.engine.positionMs())
         // A tap on the picture (clear of play in the middle) puts the controls away, another brings them back. A single tap waits
         // out the double tap's window, and the controls fade.
-        val picture = compose.onNodeWithTag("fullscreen:gestures")
+        val picture = compose.onNodeWithTag("watch:fullscreen")
         picture.performTouchInput { click(percentOffset(0.5f, 0.3f)) }
         compose.mainClock.advanceTimeBy(1_000)
         rewind.assertDoesNotExist()
         picture.performTouchInput { click(percentOffset(0.5f, 0.3f)) }
         compose.mainClock.advanceTimeBy(1_000)
         rewind.assertIsDisplayed()
-        // The copies to play from are in ⋯ › Sources, each with what is known of it: the 4K copy's size.
-        compose.onNodeWithTag("fullscreen:more").performClick()
+        // The copies to play from are in Settings › Sources, each with what is known of it: the 4K copy's size.
+        compose.onNodeWithTag("player:settings").performClick()
         compose.onNodeWithText("Sources").performClick()
         compose.onNodeWithText("My Jellyfin (home) · Direct play · HEVC").assertIsDisplayed()
         compose.onNodeWithText("58.0 GB", substring = true).assertIsDisplayed()

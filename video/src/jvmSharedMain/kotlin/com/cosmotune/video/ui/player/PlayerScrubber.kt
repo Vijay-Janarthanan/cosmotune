@@ -383,14 +383,13 @@ private fun ScrubBubble(
  * size (so the frames stay sharp), the sheet drawn scaled and moved so the frame fills the box.
  */
 @Composable
-private fun StoryboardImage(board: Storyboard, frame: StoryboardFrame) {
+internal fun StoryboardImage(board: Storyboard, frame: StoryboardFrame, modifier: Modifier = Modifier.size(VideoMetrics.STORYBOARD_W_DP.dp, VideoMetrics.STORYBOARD_H_DP.dp)) {
     val url = board.urls.getOrNull(frame.sheet) ?: return
     val context = LocalPlatformContext.current
     val request = remember(url, context) { ImageRequest.Builder(context).data(url).size(coil3.size.Size.ORIGINAL).build() }
     val painter = rememberAsyncImagePainter(request)
     Box(
-        Modifier
-            .size(VideoMetrics.STORYBOARD_W_DP.dp, VideoMetrics.STORYBOARD_H_DP.dp)
+        modifier
             .clip(RoundedCornerShape(FRAME_RADIUS_DP.dp))
             .drawBehind {
                 val sheet = painter.intrinsicSize
@@ -403,27 +402,3 @@ private fun StoryboardImage(board: Storyboard, frame: StoryboardFrame) {
             },
     )
 }
-
-/**
- * The player on the watch page with its chrome hidden still says how far along it is (DESIGN_SYSTEM.md 6.2): a 2 dp `accent` line at the bottom
- * edge, fading out as the chrome comes in. Drawn from the box's [playhead] ticker, so nothing recomposes. A live stream has no line.
- */
-@Composable
-internal fun HiddenChromeLine(playback: VideoPlayback, playhead: Playhead, durationMs: Long, live: Boolean, chromeVisibility: State<Float>, modifier: Modifier) {
-    if (live || durationMs <= 0L) return
-    val colors = LocalCosmoColors.current
-    Box(
-        modifier.drawBehind {
-            playhead.frame.longValue
-            val alpha = 1f - chromeVisibility.value
-            if (alpha > 0f) {
-                val thickness = HIDDEN_LINE.toPx()
-                val width = size.width * (playback.positionMs().toFloat() / durationMs).coerceIn(0f, 1f)
-                val left = if (layoutDirection == LayoutDirection.Rtl) size.width - width else 0f
-                drawRect(colors.live(CoverField.ACCENT), Offset(left, size.height - thickness), Size(width, thickness), alpha = alpha)
-            }
-        },
-    )
-}
-
-private val HIDDEN_LINE = 2.dp

@@ -98,9 +98,12 @@ class LiveStructureTest {
     // ---- The chrome --------------------------------------------------------------------------------------------------------------
 
     @Test fun theBottomRowShowsTheLiveBadgeAndGoToLiveInsteadOfTheTime() {
-        val text = flat(controls)
-        assertTrue("if (state.live) LiveStatus(playback, state, playhead, onInput) else TimeText(" in text, "the page, full screen and the desktop page")
-        assertTrue("if (state.live) LiveStatus(playback, state, playhead, onInput, Modifier.align(Alignment.CenterStart))" in text, "the full window's bar")
+        // The player's controls are the one layer's (the board, 2026-11-30): Live, or Go live when behind, stands where the time does.
+        val box = flat("$player/VideoPlayerBox.kt")
+        assertTrue("live = if (live) PlayerLive(behind = { showsGoLive(playback.positionMs(), playback.state.value.durationMs) }" in box)
+        val layer = flat("sharedUi/src/jvmSharedMain/kotlin/com/cosmotune/ui/videoplayer/PlayerLayer.kt")
+        assertTrue("Text(if (behind) \"Go live\" else \"Live\"" in layer, "the layer's bottom row")
+        // The desktop's picture-in-picture stand-in keeps the old status row.
         val status = body(pill, "LiveStatus")
         assertTrue("LiveBadge()" in status && "if (behind) {" in status && "GoLivePill(onClick = {" in status)
         assertTrue("showsGoLive(playhead.second.longValue * 1000, duration)" in status, "read from the playhead's whole second, never per frame")
@@ -147,8 +150,9 @@ class LiveStructureTest {
     }
 
     @Test fun anUpcomingVideoShowsTheBadgeAndItsStartTime() {
-        val error = body(controls, "PlayerErrorState")
-        assertTrue("val upcoming = LiveWindow.isUpcoming(state)" in error && "if (upcoming) UpcomingBadge()" in error)
+        val box = flat("$player/VideoPlayerBox.kt")
+        assertTrue("val upcoming = LiveWindow.isUpcoming(state)" in box && "stringResource(Res.string.video_badge_upcoming)" in box,
+            "the player's problem card says Upcoming with its start time, and Try again looks whether it has started")
         val line = body(controls, "upcomingText")
         assertTrue("stringResource(Res.string.video_live_starts, time)" in line && "remember(start) { startTimeText(start) }" in line)
         assertTrue("state.item?.uploadedText.orEmpty()" in line, "the source's own words without a time")

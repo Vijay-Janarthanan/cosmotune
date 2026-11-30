@@ -1,82 +1,62 @@
 package com.cosmotune.video.ui.player
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.runtime.Composable
-import org.jetbrains.compose.resources.stringResource
-import com.cosmotune.video.resources.Res
-import com.cosmotune.video.resources.video_unlock_controls
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.key.KeyEvent
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.isCtrlPressed
-import androidx.compose.ui.input.key.isMetaPressed
-import androidx.compose.ui.input.key.isShiftPressed
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.PointerType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
-import com.cosmotune.video.ui.blocks.ThumbnailFrame
-import com.cosmotune.theme.CoverField
-import com.cosmotune.ui.components.CosmoLoadingBlob
+import androidx.compose.ui.unit.dp
+import com.cosmotune.media.segments.SegmentAction
+import com.cosmotune.ui.fullscreen.FullScreenSpeed
+import com.cosmotune.ui.fullscreen.rememberFullScreenFill
 import com.cosmotune.ui.theme.LocalCosmoColors
-import com.cosmotune.ui.theme.LocalReducedMotion
+import com.cosmotune.ui.videoplayer.PlayerCaptions
+import com.cosmotune.ui.videoplayer.PlayerChapter
+import com.cosmotune.ui.videoplayer.PlayerLayer
+import com.cosmotune.ui.videoplayer.PlayerLayerLayout
+import com.cosmotune.ui.videoplayer.PlayerLive
+import com.cosmotune.ui.videoplayer.PlayerProblem
+import com.cosmotune.ui.videoplayer.PlayerSegment
+import com.cosmotune.ui.videoplayer.PlayerSpec
+import com.cosmotune.ui.videoplayer.PlayerToggle
+import com.cosmotune.ui.videoplayer.PlayerVolume
+import com.cosmotune.ui.videoplayer.bottomClearance
 import com.cosmotune.video.design.VideoMetrics
 import com.cosmotune.video.graph.LocalVideoGraph
 import com.cosmotune.video.local.LocalVideo
 import com.cosmotune.video.local.VideoAspect
-import com.cosmotune.video.player.ChromeEvent
-import com.cosmotune.video.player.ChromeState
-import com.cosmotune.video.player.ChromeVisibility
+import com.cosmotune.video.player.LiveWindow
 import com.cosmotune.video.player.PlaybackUiState
-import com.cosmotune.video.player.PlayerKeyMap
 import com.cosmotune.video.player.PlayerStatus
 import com.cosmotune.video.player.VideoPlayback
 import com.cosmotune.video.player.VideoScale
 import com.cosmotune.video.player.VideoSurfaceProvider
 import com.cosmotune.video.player.controller.VideoPlayerController
 import com.cosmotune.video.settings.VideoSettings
+import com.cosmotune.video.ui.blocks.ThumbnailFrame
 import com.cosmotune.video.ui.local.LocalPlayerSession
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.CompositionLocalProvider
-import com.cosmotune.ui.theme.rememberDarkChromeColors
+import org.jetbrains.compose.resources.stringResource
+import com.cosmotune.video.resources.Res
+import com.cosmotune.video.resources.video_badge_upcoming
 
 /**
  * Where the player box is drawn (spec 5.4, 6.5): [PAGE] the phone's watch page (portrait), [FULLSCREEN] the phone in full screen or
@@ -84,27 +64,25 @@ import com.cosmotune.ui.theme.rememberDarkChromeColors
  */
 enum class PlayerLayout { PAGE, FULLSCREEN, WINDOW }
 
+/** The one player layer's layout for a box [layout] (the desktop's full window is the desktop's). */
+internal fun layerLayoutOf(layout: PlayerLayout): PlayerLayerLayout = when (layout) {
+    PlayerLayout.PAGE -> PlayerLayerLayout.PAGE
+    PlayerLayout.FULLSCREEN -> PlayerLayerLayout.FULL
+    PlayerLayout.WINDOW -> PlayerLayerLayout.DESK
+}
+
 /**
- * The video and the C chrome over it (spec 6.5; every number from [VideoMetrics]): [surface]'s picture on black, the two scrims of the
- * palette's `scrim`, the centre (back, play, forward; previous and next in [PlayerLayout.FULLSCREEN] and [PlayerLayout.WINDOW] with a
- * queue; Replay once the video ended), the top row (collapse in the page when [onCollapse] is given, the [title] in full screen,
- * captions and settings, picture-in-picture when [onEnterPip] is given), the bottom row (the time or the Live badge, full screen) and
- * the minimal scrubber; the gestures (double taps on the left and right 40 %, the long press at 2x, full screen's drags of brightness
- * and volume on a touch screen and the pinch, the page's swipes: down [onCollapse], up [onToggleFullscreen]); the subtitles; the
- * SponsorBlock "Skip" pill, the "Skipped" toast with Undo and the "Muted" chip; the error with "Try again"; the loading blob; the
- * stats card; and the settings (a sheet on the phone, a menu in [PlayerLayout.WINDOW]).
+ * The video and the one player's controls over it (com.cosmotune.ui.videoplayer.PlayerLayer, the player-controls board the owner
+ * approved on 2026-11-30): [surface]'s picture on [ground] (black, or the page card's colour round a fitted picture), the poster
+ * until the first frame, the subtitles (lifted over the controls while they show), and the controls of [layout]: the phone page,
+ * full screen, or the desktop's row (its full window with [desktopFullWindow]). The seek bar is cut into the video's chapters with
+ * SponsorBlock's segments on it and the storyboard frame over it; the settings are the player's own sheet on the phone and its
+ * menu on the desktop; SponsorBlock's Skip, the "Skipped" toast, the stats card and the error with Try again sit over it.
  *
- * [desktopFullWindow] puts the controls in the full window's glass bar (spec 5.4: 80 dp, radius 28, 20 dp from the bottom, at most
- * 720 dp wide). [chrome] false draws the picture and its subtitles only (picture-in-picture). [controls] false is the Orbit watch
- * page's player (rule 9, nothing on the video): the picture, its subtitles, the gestures (a tap plays or pauses, double taps seek,
- * the swipes collapse and go to Cinema), their feedback, the loading blob, the error and the stats, while the controls live in the
- * colour card under it. [scale] sets the picture's fit in any layout (Whole or Fill), and [ground] is the colour round a fitted
- * picture (the card's own colour on the page; black elsewhere). [onBoundsChanged] reports the box's window bounds
- * (picture-in-picture's source rectangle). The settings are read from [LocalVideoGraph].
- *
- * Every C surface here is `cosmoGlass(hazeState = null, ...)`: no backdrop blur over the video. The playhead is never composition
- * state: the scrubber and the "Skip" line read `playback.positionMs()` while drawing, on a frame ticker that only invalidates drawing
- * while the chrome shows and the video plays; the time text is a whole second written by the same ticker.
+ * [onCollapse] is the page's collapse (and its swipe down), [onToggleFullscreen] full screen in and out (the button, the swipe up,
+ * a double click, F), [onEnterPip] picture in picture where there is one, [theatre] and [autoplay] the wide page's. [chrome] false
+ * draws the picture and its subtitles only (picture-in-picture). [scale] sets the picture's fit (Whole or Fill) on the page; full
+ * screen keeps the fill the look settings remember. [onBoundsChanged] reports the box's window bounds.
  */
 @Composable
 fun VideoPlayerBox(
@@ -119,26 +97,28 @@ fun VideoPlayerBox(
     title: String? = null,
     desktopFullWindow: Boolean = false,
     chrome: Boolean = true,
-    controls: Boolean = true,
     scale: VideoScale? = null,
     ground: Color = Color.Black,
-    /** With [controls] false: what a single tap does (Cinema shows its card); null plays or pauses. */
-    onTap: (() -> Unit)? = null,
-    /** With [controls] false: what a full-screen pinch asks for (fill or fit), the page's Whole or Fill; null ignores the pinch. */
-    onPinch: ((VideoScale) -> Unit)? = null,
-    immediateTap: Boolean = false,
-    /** With [controls] false: the video's picture, shown until the first frame and behind the error. */
+    /** The video's picture, shown until the first frame and behind the error. */
     poster: String? = null,
-    /** With [controls] false: play, back and forward over the video on a pointer move (a tap on touch), fading when still. */
-    hoverControls: Boolean = false,
+    theatre: PlayerToggle? = null,
+    autoplay: PlayerToggle? = null,
+    /** Whether the collapse button shows on the picture (false where the page's own top row has one; the swipe down stays). */
+    collapseButton: Boolean = true,
 ) {
     val state by playback.state.collectAsState()
     val settings by LocalVideoGraph.current.settings.settings.collectAsState()
-    var pinched by remember { mutableStateOf(VideoScale.FIT) }
-    val shownScale = scale ?: if (layout == PlayerLayout.FULLSCREEN && chrome) pinched else VideoScale.FIT
-    // A file on the device is shaped by the person's aspect choice, in every layout; the pinch then sets fit or fill.
+    val fullScreen = layout == PlayerLayout.FULLSCREEN || desktopFullWindow
+    val (fullFill, setFullFill) = rememberFullScreenFill()
+    // A file on the device is shaped by the person's aspect choice, in every layout; full screen's fill and pinch set fit or fill.
     val localAspect = if (LocalVideo.isLocal(state.item?.id)) LocalPlayerSession.aspect else null
+    val shownScale = when {
+        scale != null && !fullScreen -> scale
+        fullScreen && fullFill -> VideoScale.FILL
+        else -> VideoScale.FIT
+    }
     val captionSp = subtitleSp(layout, desktopFullWindow)
+    val layerLayout = layerLayoutOf(layout)
 
     Box(
         modifier
@@ -146,323 +126,142 @@ fun VideoPlayerBox(
             .background(ground)
             .onGloballyPositioned { onBoundsChanged(it.boundsInWindow()) },
     ) {
-        if (localAspect != null) surface?.Surface(Modifier.fillMaxSize(), localAspect) else surface?.Surface(Modifier.fillMaxSize(), shownScale)
+        val picture: @Composable BoxScope.(Boolean) -> Unit = { shown ->
+            if (localAspect != null) surface?.Surface(Modifier.fillMaxSize(), localAspect) else surface?.Surface(Modifier.fillMaxSize(), shownScale)
+            val failed = state.error != null || state.status == PlayerStatus.ERROR
+            if (poster != null && (failed || state.status == PlayerStatus.LOADING || state.status == PlayerStatus.IDLE)) {
+                ThumbnailFrame(poster, Modifier.matchParentSize().testTag("video:watch:poster"), RectangleShape)
+            }
+            val cues by playback.engine.cues.collectAsState()
+            SubtitleOverlay(
+                cues, captionSp, settings.captionsScale, settings.captionsBackground,
+                lift = { if (shown) 1f else 0f }, liftDp = if (layerLayout == PlayerLayerLayout.PAGE) 52.dp else bottomClearance(layerLayout, true),
+                color = Color(settings.captionsColor.argb), top = settings.captionsTop,
+            )
+        }
         if (!chrome) {
-            val cues by playback.engine.cues.collectAsState()
-            SubtitleOverlay(cues, captionSp, settings.captionsScale, settings.captionsBackground, lift = { 0f }, liftDp = 0.dp, color = Color(settings.captionsColor.argb), top = settings.captionsTop)
+            picture(false)
             return@Box
         }
-        if (!controls) {
-            PagePlayerLayer(playback, state, settings, layout, onCollapse, onToggleFullscreen, captionSp, onTap, onPinch, immediateTap, poster, hoverControls)
-            return@Box
-        }
-        PlayerChrome(playback, state, settings, layout, desktopFullWindow, title, onCollapse, onToggleFullscreen, onEnterPip, captionSp) {
-            pinched = it
-            if (localAspect != null) LocalPlayerSession.aspect = if (it == VideoScale.FILL) VideoAspect.FILL else VideoAspect.FIT
-        }
-    }
-}
-
-/**
- * The watch page's player with no controls on it (see [VideoPlayerBox]'s `controls`): the subtitles, the gestures and what they
- * show, the loading blob, the error with "Try again" over the dimmed picture, and the stats card when they are on.
- */
-@Composable
-private fun BoxScope.PagePlayerLayer(
-    playback: VideoPlayback,
-    state: PlaybackUiState,
-    settings: VideoSettings,
-    layout: PlayerLayout,
-    onCollapse: (() -> Unit)?,
-    onToggleFullscreen: () -> Unit,
-    captionSp: Float,
-    onTap: (() -> Unit)? = null,
-    onPinch: ((VideoScale) -> Unit)? = null,
-    immediateTap: Boolean,
-    poster: String? = null,
-    hoverControls: Boolean = false,
-) {
-    val feedback = remember { GestureFeedback() }
-    val platform = rememberPlayerPlatform(playback)
-    val playhead = rememberPlayhead(playback)
-    val statsShown = PlayerStatsSwitch.shown
-    RunPlayhead(playhead, if (statsShown) TickMode.SLOW else TickMode.OFF)
-    val buffering = state.status == PlayerStatus.BUFFERING || state.status == PlayerStatus.LOADING
-    val failed = state.error != null || state.status == PlayerStatus.ERROR
-    val metrics = ChromeMetrics.of(layout, false)
-    val hover = remember { HoverControls() }
-    val playing = state.playing && state.status == PlayerStatus.READY
-    LaunchedEffect(hover.stamp, hover.shown, playing) {
-        if (hover.shown && playing) {
-            delay(HOVER_HIDE_MS)
-            hover.shown = false
-        }
-    }
-    val reduced = LocalReducedMotion.current
-    val fade by animateFloatAsState(
-        targetValue = if (hoverControls && hover.shown && !failed) 1f else 0f,
-        animationSpec = if (reduced) snap() else tween(VideoMetrics.FADE_MS),
-        label = "hover",
-    )
-    // The poster is the picture until a frame is there (loading, or nothing yet) and behind the error.
-    val posterShown = poster != null && (failed || state.status == PlayerStatus.LOADING || state.status == PlayerStatus.IDLE)
-    CompositionLocalProvider(LocalCosmoColors provides rememberDarkChromeColors()) {
-        Box(Modifier.matchParentSize().then(if (hoverControls) Modifier.hoverReveal(hover, layout) else Modifier)) {
-            if (posterShown) ThumbnailFrame(poster, Modifier.matchParentSize().testTag("video:watch:poster"), RectangleShape)
-            val cues by playback.engine.cues.collectAsState()
-            SubtitleOverlay(cues, captionSp, settings.captionsScale, settings.captionsBackground, lift = { 0f }, liftDp = 0.dp, color = Color(settings.captionsColor.argb), top = settings.captionsTop)
-            Box(
-                Modifier.matchParentSize().playerGestures(
-                    playback = playback,
-                    layout = layout,
-                    platform = platform,
-                    feedback = feedback,
-                    stepSeconds = settings.doubleTapSeconds,
-                    swipeEdge = settings.swipeEdgePercent / 100f,
-                    swipeSpeed = settings.swipeSpeed,
-                    live = state.live,
-                    onTap = {
-                        when {
-                            onTap != null -> onTap()
-                            hoverControls && layout != PlayerLayout.WINDOW -> { hover.shown = !hover.shown; hover.stamp++ }
-                            else -> playback.togglePlayPause()
-                        }
-                    },
-                    onInput = {},
-                    onCollapse = onCollapse,
-                    onToggleFullscreen = onToggleFullscreen,
-                    onScale = { onPinch?.invoke(it) },
-                    immediateTap = immediateTap,
-                    windowTapPlays = onTap == null,
-                ),
-            )
-            Box(Modifier.matchParentSize()) {
-                GestureOverlays(feedback, metrics, state, layout)
-                if (buffering && !failed && fade < 0.05f) CosmoLoadingBlob(Modifier.align(Alignment.Center))
-                if (failed) {
-                    Box(Modifier.matchParentSize().background(Color(LocalCosmoColors.current.palette.scrim).copy(alpha = VideoMetrics.SCRIM_BOTTOM_ALPHA)))
-                    PlayerErrorState(state, onRetry = { state.item?.let { playback.play(it.id) } }, modifier = Modifier.align(Alignment.Center))
+        val pageColors = LocalCosmoColors.current
+        val darkColors = com.cosmotune.ui.theme.rememberDarkChromeColors()
+        val platform = rememberPlayerPlatform(playback)
+        val playhead = rememberPlayhead(playback)
+        var statsShown by PlayerStatsSwitch::shown
+        RunPlayhead(playhead, if (state.pendingSkip != null || statsShown) TickMode.SLOW else TickMode.OFF)
+        val spec = videoSpec(
+            playback, state, settings, platform, title, layout,
+            onCollapse = onCollapse.takeIf { layout == PlayerLayout.PAGE },
+            onFullScreen = onToggleFullscreen,
+            onPip = onEnterPip,
+            theatre = theatre.takeIf { !fullScreen },
+            autoplay = autoplay.takeIf { layout == PlayerLayout.WINDOW && !fullScreen },
+            fill = if (!fullScreen) null else if (localAspect != null) {
+                PlayerToggle(localAspect == VideoAspect.FILL) { LocalPlayerSession.aspect = if (it) VideoAspect.FILL else VideoAspect.FIT }
+            } else PlayerToggle(fullFill, setFullFill),
+            collapseButton = collapseButton,
+            settingsPanel = { onDismiss ->
+                // The phone's settings are a sheet over the page, in the page's colours; the desktop's menu is the player's dark one.
+                CompositionLocalProvider(LocalCosmoColors provides if (layout == PlayerLayout.WINDOW) darkColors else pageColors) {
+                    if (layout == PlayerLayout.WINDOW) PlayerSettingsMenu(playback, state, settings, PlayerStatsSwitch.shown, { PlayerStatsSwitch.shown = !PlayerStatsSwitch.shown }, onDismiss)
+                    else PlayerSettingsSheet(playback, state, settings, PlayerStatsSwitch.shown, { PlayerStatsSwitch.shown = !PlayerStatsSwitch.shown }, onDismiss)
                 }
-                if (fade > 0.01f) {
-                    Box(Modifier.matchParentSize().graphicsLayer { alpha = fade }.background(Color.Black.copy(alpha = HOVER_SCRIM_ALPHA)))
-                    CentreControls(
-                        playback, state, layout, metrics, HOVER_STEP_SECONDS, buffering, playhead, onInput = { hover.stamp++ },
-                        modifier = Modifier.align(Alignment.Center).graphicsLayer { alpha = fade },
-                    )
+            },
+        )
+        PlayerLayer(spec, layerLayout, Modifier.fillMaxSize(), fullScreen = fullScreen, picture = picture) { over ->
+            CompositionLocalProvider(LocalCosmoColors provides darkColors) {
+                state.pendingSkip?.let { segment ->
+                    SkipSegmentButton(segment, playback, playhead, onSkip = { playback.skipPending() },
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = over.endClearance - SKIP_END_DP.dp, bottom = over.bottomClearance))
                 }
-                if (statsShown) PlayerStats(playback, state, playhead, metrics, Modifier.align(Alignment.TopStart))
+                SegmentSkippedToast(state.lastSkip, onUndo = { playback.undoSkip() }, bottomDp = over.bottomClearance.value, modifier = Modifier.align(Alignment.BottomCenter))
+                if (statsShown) PlayerStats(playback, state, playhead, ChromeMetrics.of(layout, desktopFullWindow), Modifier.align(Alignment.TopStart).padding(top = 48.dp))
             }
         }
     }
 }
 
-/** How long the watch page's hover controls stay after the pointer stops, and the dim they sit on. */
-private const val HOVER_HIDE_MS = 2500L
-private const val HOVER_SCRIM_ALPHA = 0.28f
-private const val HOVER_STEP_SECONDS = 10
-
-/** Whether the hover controls show; [stamp] restarts the wait to hide them. */
-@Stable
-internal class HoverControls {
-    var shown by mutableStateOf(false)
-    var stamp by mutableLongStateOf(0L)
-}
-
 /**
- * Watches the pointer without taking it: a mouse over the video shows the controls and leaving hides them; on a touch screen a press
- * shows them in the window layout (a tap in the page layout toggles them, see the gesture's `onTap`).
+ * What the one player shows for [playback] ([PlayerSpec]): the title and channel; play, which plays an ended video again from the
+ * start; the length (a live stream's window up to its edge, with Go live when behind it); the chapters and SponsorBlock's
+ * segments (when they are on the bar); the double tap's step from the settings; captions (the settings' language first); the
+ * queue's previous and next; the speed; the desktop's volume; the storyboard frame over the seek bar; and the error with Try again.
  */
-private fun Modifier.hoverReveal(hover: HoverControls, layout: PlayerLayout): Modifier = pointerInput(hover, layout) {
-    awaitPointerEventScope {
-        while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Initial)
-            val mouse = event.changes.firstOrNull()?.type == PointerType.Mouse
-            when (event.type) {
-                PointerEventType.Move, PointerEventType.Enter -> if (mouse) { hover.shown = true; hover.stamp++ }
-                PointerEventType.Press -> if (mouse || layout == PlayerLayout.WINDOW) { hover.shown = true; hover.stamp++ }
-                PointerEventType.Exit -> if (mouse) hover.shown = false
-            }
-        }
-    }
-}
-
-/** Everything over the picture while the chrome is on (see [VideoPlayerBox]). */
 @Composable
-private fun BoxScope.PlayerChrome(
+internal fun videoSpec(
     playback: VideoPlayback,
     state: PlaybackUiState,
     settings: VideoSettings,
-    layout: PlayerLayout,
-    fullWindow: Boolean,
+    platform: PlayerPlatformControls,
     title: String?,
+    layout: PlayerLayout,
     onCollapse: (() -> Unit)?,
-    onToggleFullscreen: () -> Unit,
-    onEnterPip: (() -> Unit)?,
-    captionSp: Float,
-    onScale: (VideoScale) -> Unit,
-) {
-    val reduced = LocalReducedMotion.current
-    val controller = rememberChromeController()
-    val shown by remember(controller) { derivedStateOf { controller.state.shown } }
-    val visibility = animateFloatAsState(
-        targetValue = if (shown) 1f else 0f,
-        animationSpec = if (reduced) snap() else tween(VideoMetrics.FADE_MS),
-        label = "chrome",
-    )
-    val playing = state.playing && (state.status == PlayerStatus.READY || state.status == PlayerStatus.BUFFERING)
-    LaunchedEffect(controller, playing) { controller.send(if (playing) ChromeEvent.PLAY else ChromeEvent.PAUSE) }
-
-    var settingsOpen by remember { mutableStateOf(false) }
-    // The phone's fullscreen lock: while it is on, touches do nothing but bring back the unlock button for a moment.
-    var locked by remember { mutableStateOf(false) }
-    if (layout != PlayerLayout.FULLSCREEN && locked) locked = false
-    var statsShown by PlayerStatsSwitch::shown
-    val scrubbing = remember { mutableStateOf(false) }
-    val feedback = remember { GestureFeedback() }
-    val platform = rememberPlayerPlatform(playback)
-
-    val playhead = rememberPlayhead(playback)
-    val tickMode = when {
-        playing && (shown || scrubbing.value || state.pendingSkip != null) -> TickMode.FRAME
-        shown || statsShown || state.pendingSkip != null || (playing && layout == PlayerLayout.PAGE) -> TickMode.SLOW
-        else -> TickMode.OFF
-    }
-    RunPlayhead(playhead, tickMode)
-
-    val buffering = state.status == PlayerStatus.BUFFERING || state.status == PlayerStatus.LOADING
+    onFullScreen: (() -> Unit)?,
+    onPip: (() -> Unit)?,
+    theatre: PlayerToggle?,
+    autoplay: PlayerToggle?,
+    fill: PlayerToggle?,
+    settingsPanel: (@Composable (onDismiss: () -> Unit) -> Unit)?,
+    collapseButton: Boolean = true,
+): PlayerSpec {
+    val live = state.live
+    val duration = if (live) LiveWindow.liveEdgeMs(state.durationMs) else state.durationMs
     val failed = state.error != null || state.status == PlayerStatus.ERROR
-    val metrics = ChromeMetrics.of(layout, fullWindow)
-
-    // One box round the chrome takes the desktop's keys that reach it, from itself or a focused control (the page may take them
-    // first, spec 6.6); a click on the video gives it focus.
-    val focus = remember { FocusRequester() }
-    // The picture is on black in either theme, so its controls always take the dark theme's ink and fills.
-    CompositionLocalProvider(LocalCosmoColors provides rememberDarkChromeColors()) {
-    Box(
-        Modifier
-            .matchParentSize()
-            .onKeyEvent { event -> onPlayerKey(event, playback, state, settings, platform, fullWindow, onToggleFullscreen, onEnterPip) { controller.send(ChromeEvent.INPUT) } }
-            .focusRequester(focus)
-            .focusable(enabled = layout == PlayerLayout.WINDOW),
-    ) {
-        // The scrims: the palette's `scrim`, faded with the chrome in the draw phase.
-        ChromeScrims(metrics, visibility, Modifier.matchParentSize())
-        if (layout == PlayerLayout.PAGE) HiddenChromeLine(playback, playhead, state.durationMs, state.live, visibility, Modifier.matchParentSize())
-
-        val cues by playback.engine.cues.collectAsState()
-        SubtitleOverlay(
-            cues = cues,
-            fontSp = captionSp,
-            scale = settings.captionsScale,
-            background = settings.captionsBackground,
-            lift = { visibility.value },
-            liftDp = metrics.subtitleLiftDp.dp,
-            color = Color(settings.captionsColor.argb),
-            top = settings.captionsTop,
-        )
-
-        if (locked) {
-            PlayerLockLayer(onUnlock = { locked = false; controller.send(ChromeEvent.INPUT) }, modifier = Modifier.matchParentSize().zIndex(4f))
-        }
-        // The gestures: under the controls while they show, over them while they are hidden (so the first tap only wakes them).
-        if (!locked) Box(
-            Modifier
-                .matchParentSize()
-                .zIndex(if (shown) 0f else 2f)
-                .playerGestures(
-                    playback = playback,
-                    layout = layout,
-                    platform = platform,
-                    feedback = feedback,
-                    stepSeconds = settings.doubleTapSeconds,
-                    swipeEdge = settings.swipeEdgePercent / 100f,
-                    swipeSpeed = settings.swipeSpeed,
-                    live = state.live,
-                    onTap = {
-                        if (layout == PlayerLayout.WINDOW) {
-                            runCatching { focus.requestFocus() }
-                            controller.send(ChromeEvent.INPUT)
-                        } else {
-                            controller.send(ChromeEvent.TAP)
-                        }
-                    },
-                    onInput = { controller.send(ChromeEvent.INPUT) },
-                    onCollapse = onCollapse,
-                    onToggleFullscreen = onToggleFullscreen,
-                    onScale = onScale,
-                ),
-        )
-
-        // The controls, composed always (focus and assistive technology keep them), drawn at the chrome's opacity.
-        if (!locked) Box(Modifier.matchParentSize().zIndex(1f).graphicsLayer { alpha = visibility.value }) {
-            ChromeControls(
-                playback = playback,
-                state = state,
-                settings = settings,
-                layout = layout,
-                fullWindow = fullWindow,
-                metrics = metrics,
-                title = title,
-                failed = failed,
-                buffering = buffering,
-                playhead = playhead,
-                scrubbing = scrubbing,
-                onCollapse = onCollapse,
-                onToggleFullscreen = onToggleFullscreen,
-                onEnterPip = onEnterPip,
-                onOpenSettings = { settingsOpen = true; controller.send(ChromeEvent.SHEET_OPEN) },
-                onLock = if (layout == PlayerLayout.FULLSCREEN) ({ locked = true }) else null,
-                settingsMenu = if (layout == PlayerLayout.WINDOW && settingsOpen) {
-                    {
-                        PlayerSettingsMenu(
-                            playback = playback,
-                            state = state,
-                            settings = settings,
-                            statsShown = statsShown,
-                            onToggleStats = { statsShown = !statsShown },
-                            onDismiss = { settingsOpen = false; controller.send(ChromeEvent.SHEET_CLOSE) },
-                        )
-                    }
-                } else null,
-                onInput = { controller.send(ChromeEvent.INPUT) },
-                onScrub = { start -> scrubbing.value = start; controller.send(if (start) ChromeEvent.SCRUB_START else ChromeEvent.SCRUB_END) },
-            )
-        }
-
-        // What shows whatever the chrome does: the gesture feedback, the segment pill, toast and chip, the loading blob, the error.
-        Box(Modifier.matchParentSize().zIndex(3f)) {
-            GestureOverlays(feedback, metrics, state, layout)
-            state.pendingSkip?.let { segment ->
-                SkipSegmentButton(
-                    segment = segment,
-                    playback = playback,
-                    playhead = playhead,
-                    onSkip = { playback.skipPending() },
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = metrics.skipBottomDp.dp),
-                )
-            }
-            SegmentSkippedToast(state.lastSkip, onUndo = { playback.undoSkip() }, bottomDp = metrics.toastBottomDp, modifier = Modifier.align(Alignment.BottomCenter))
-            if (buffering && !shown && !failed) CosmoLoadingBlob(Modifier.align(Alignment.Center))
-            if (failed) {
-                // The picture that stopped, dimmed with the palette's scrim so the message reads.
-                Box(Modifier.matchParentSize().background(Color(LocalCosmoColors.current.palette.scrim).copy(alpha = VideoMetrics.SCRIM_BOTTOM_ALPHA)))
-                PlayerErrorState(state, onRetry = { state.item?.let { playback.play(it.id) } }, modifier = Modifier.align(Alignment.Center))
-            }
-            if (statsShown) PlayerStats(playback, state, playhead, metrics, Modifier.align(Alignment.TopStart))
-        }
+    val queue = state.queue.isNotEmpty() || state.autoplay
+    val chapters = remember(state.details?.chapters) { state.details?.chapters.orEmpty().map { PlayerChapter(it.startMs, it.title) } }
+    val showSegments = settings.sponsorBlock && settings.segmentsOnBar && !live
+    val segments = remember(state.segments, showSegments) {
+        if (!showSegments) emptyList() else state.segments
+            .filter { it.action != SegmentAction.FULL && it.action != SegmentAction.CHAPTER }
+            .map { PlayerSegment(it.startMs, if (it.action == SegmentAction.POI) it.startMs else it.endMs, Color(it.category.colorArgb)) }
     }
-    }
-
-    if (layout != PlayerLayout.WINDOW && settingsOpen) {
-        PlayerSettingsSheet(
-            playback = playback,
-            state = state,
-            settings = settings,
-            statsShown = statsShown,
-            onToggleStats = { statsShown = !statsShown },
-            onDismiss = { settingsOpen = false; controller.send(ChromeEvent.SHEET_CLOSE) },
+    val storyboard = state.details?.storyboard
+    val upcoming = LiveWindow.isUpcoming(state)
+    val problem = if ((failed || upcoming) && state.item != null) {
+        val message = if (upcoming) upcomingText(state) else stringResource(errorMessage(state.error ?: com.cosmotune.video.player.VideoUiError.STOPPED))
+        PlayerProblem(
+            if (upcoming) stringResource(Res.string.video_badge_upcoming) else message,
+            message.takeIf { upcoming }, onRetry = { state.item?.let { playback.play(it.id) } },
         )
-    }
+    } else null
+    return PlayerSpec(
+        title = title ?: state.item?.title.orEmpty(),
+        subtitle = state.item?.channelName,
+        playing = state.playing && (state.status == PlayerStatus.READY || state.status == PlayerStatus.BUFFERING),
+        position = playback::positionMs,
+        durationMs = if (failed || upcoming) 0L else duration,
+        onPlayPause = {
+            val item = playback.state.value.item
+            if (playback.state.value.status == PlayerStatus.ENDED && item != null) playback.play(item.id, startMs = 0L) else playback.togglePlayPause()
+        },
+        onSeek = playback::seekTo,
+        buffered = { playback.state.value.bufferedMs },
+        loading = state.status == PlayerStatus.BUFFERING || state.status == PlayerStatus.LOADING,
+        live = if (live) PlayerLive(behind = { showsGoLive(playback.positionMs(), playback.state.value.durationMs) }, onGoLive = { goToLive(playback, playback.state.value) }) else null,
+        chapters = if (live) emptyList() else chapters,
+        segments = segments,
+        skipMs = settings.doubleTapSeconds * 1000L,
+        captions = PlayerCaptions(on = state.subtitleLanguage != null, available = state.subtitles.isNotEmpty(), onToggle = {
+            val s = playback.state.value
+            playback.selectSubtitles(if (s.subtitleLanguage != null) null else preferredSubtitle(s, settings))
+        }),
+        settingsPanel = settingsPanel,
+        onPrevious = if (queue) ({ playback.playPrevious() }) else null,
+        onNext = if (queue) ({ playback.playNext() }) else null,
+        speed = if (live) null else FullScreenSpeed({ playback.state.value.speed }, playback::setSpeed),
+        onPip = onPip,
+        theatre = theatre,
+        autoplay = autoplay,
+        volume = if (layout == PlayerLayout.WINDOW) PlayerVolume(platform::volume, platform::setVolume, state.muted) { playback.setMuted(!playback.state.value.muted) } else null,
+        onFullScreen = onFullScreen,
+        onCollapse = onCollapse,
+        fill = fill,
+        seekPreview = storyboard?.let { board -> { at: Long -> StoryboardImage(board, com.cosmotune.video.player.ScrubberGeometry.storyboardFrame(board, at), Modifier.fillMaxSize()) } },
+        problem = problem,
+        collapseButton = collapseButton,
+        swipeEdge = settings.swipeEdgePercent / 100f,
+        swipeSpeed = settings.swipeSpeed,
+    )
 }
 
 /** The subtitles' size for each layout (spec 6.5): 16 sp in the phone's page, 20 in its full screen, 22 on the desktop page, 28 in the full window. */
@@ -473,106 +272,10 @@ private fun subtitleSp(layout: PlayerLayout, fullWindow: Boolean): Float = when 
     else -> VideoMetrics.SUB_SP_PHONE
 }
 
-/**
- * The two scrims (spec 6.5): the palette's `scrim` from 60 % to 0 over the top band and from 0 to 72 % over the bottom band, faded
- * with the chrome. The brushes are rebuilt only when the size or the palette changes; the fade is read while drawing.
- */
-@Composable
-private fun ChromeScrims(metrics: ChromeMetrics, visibility: State<Float>, modifier: Modifier) {
-    val colors = LocalCosmoColors.current
-    Box(
-        modifier
-            .graphicsLayer()
-            .drawWithCache {
-                val scrim = colors.live(CoverField.SCRIM)
-                val topH = metrics.scrimTopDp.dp.toPx()
-                val bottomH = metrics.scrimBottomDp.dp.toPx()
-                val top = Brush.verticalGradient(0f to scrim.copy(alpha = VideoMetrics.SCRIM_TOP_ALPHA), 1f to scrim.copy(alpha = 0f), startY = 0f, endY = topH)
-                val bottom = Brush.verticalGradient(0f to scrim.copy(alpha = 0f), 1f to scrim.copy(alpha = VideoMetrics.SCRIM_BOTTOM_ALPHA), startY = size.height - bottomH, endY = size.height)
-                onDrawBehind {
-                    val alpha = visibility.value
-                    if (alpha > 0f) {
-                        drawRect(top, size = androidx.compose.ui.geometry.Size(size.width, topH), alpha = alpha)
-                        drawRect(
-                            bottom,
-                            topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - bottomH),
-                            size = androidx.compose.ui.geometry.Size(size.width, bottomH),
-                            alpha = alpha,
-                        )
-                    }
-                }
-            },
-    )
-}
-
-/** Carries out a key of [PlayerKeyMap] that reached the box (spec 6.6); true when it was the player's. */
-private fun onPlayerKey(
-    event: KeyEvent,
-    playback: VideoPlayback,
-    state: PlaybackUiState,
-    settings: VideoSettings,
-    platform: PlayerPlatformControls,
-    fullWindow: Boolean,
-    onToggleFullscreen: () -> Unit,
-    onEnterPip: (() -> Unit)?,
-    onInput: () -> Unit,
-): Boolean {
-    if (event.type != KeyEventType.KeyDown) return false
-    val remote = remoteButtonOf(event)
-    val action = if (remote != null) {
-        com.cosmotune.video.player.RemoteButtons.keyAction(com.cosmotune.video.player.RemoteButtons.actionOf(settings.remoteButtons, remote), settings.doubleTapSeconds)
-            ?: return false
-    } else {
-        val name = playerKeyName(event) ?: return false
-        PlayerKeyMap.action(name, event.isShiftPressed, event.isCtrlPressed || event.isMetaPressed) ?: return false
-    }
-    val done = performPlayerKey(
-        action = action,
-        playback = playback,
-        state = state,
-        settings = settings,
-        platform = platform,
-        onFullWindow = onToggleFullscreen,
-        onExitFullWindow = if (fullWindow) onToggleFullscreen else null,
-        onPictureInPicture = onEnterPip,
-    )
-    if (done) onInput()
-    return done
-}
-
 // ---- the chrome's clock -------------------------------------------------------------------------------------------------------
 
 /** The milliseconds the chrome's timers count in: monotonic, so a change of the wall clock moves nothing. */
 internal fun chromeNowMs(): Long = System.nanoTime() / 1_000_000
-
-/**
- * The chrome's visibility ([ChromeVisibility]) as snapshot state, with its own timer: the state is replaced on every event, and a
- * coroutine waits until [ChromeState.hiddenAt] and sends [ChromeEvent.TICK] (a later event restarts the wait).
- */
-@Stable
-internal class ChromeController {
-    var state: ChromeState by mutableStateOf(ChromeState())
-        private set
-
-    fun send(event: ChromeEvent) {
-        val next = ChromeVisibility.next(state, event, chromeNowMs())
-        if (next != state) state = next
-    }
-}
-
-@Composable
-internal fun rememberChromeController(): ChromeController {
-    val controller = remember { ChromeController() }
-    LaunchedEffect(controller) {
-        snapshotFlow { controller.state.hiddenAt }.collectLatest { at ->
-            if (at != null) {
-                delay((at - chromeNowMs()).coerceAtLeast(0))
-                controller.send(ChromeEvent.TICK)
-            }
-        }
-    }
-    return controller
-}
 
 // ---- the playhead ticker --------------------------------------------------------------------------------------------------------
 

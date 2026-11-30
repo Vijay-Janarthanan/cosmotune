@@ -443,7 +443,7 @@ private fun WatchPagePhone(
             WatchVideoFrame(
                 playback, surface, PlayerLayout.PAGE, ground,
                 Modifier.padding(horizontal = FRAME_SIDE).fillMaxWidth().height(playerHeight),
-                onCinema = onEnterFullscreen, onBounds = onBounds, onCollapse = onCollapse, poster = info?.item?.thumbnailUrl,
+                onCinema = onEnterFullscreen, onBounds = onBounds, onCollapse = onCollapse, poster = info?.item?.thumbnailUrl, onEnterPip = onEnterPip,
             )
             LazyColumn(
                 Modifier.fillMaxWidth().weight(1f),

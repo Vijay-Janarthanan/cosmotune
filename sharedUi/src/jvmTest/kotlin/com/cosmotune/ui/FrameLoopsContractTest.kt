@@ -24,6 +24,7 @@ class FrameLoopsContractTest {
         "sharedUi/src/jvmSharedMain/kotlin/com/cosmotune/ui/nowplaying/CosmoLyricClock.kt",
         "video/src/jvmMain/kotlin/com/cosmotune/video/player/smooth/SmoothingClock.kt",
         "video/src/jvmSharedMain/kotlin/com/cosmotune/video/ui/player/VideoPlayerBox.kt",
+        "sharedUi/src/jvmSharedMain/kotlin/com/cosmotune/ui/videoplayer/PlayerLayer.kt",
         "video/src/jvmSharedMain/kotlin/com/cosmotune/video/ui/shorts/ShortsProgressLine.kt",
         "wearos/src/main/java/com/cosmotune/music/wear/ui/NowPlayingScreen.kt",
         "tv/src/main/java/com/cosmotune/music/ui/tv/player/TvNowPlayingParts.kt",

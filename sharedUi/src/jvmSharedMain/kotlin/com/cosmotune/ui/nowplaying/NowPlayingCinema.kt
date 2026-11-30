@@ -14,18 +14,22 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.cosmotune.design.VideoView
 import com.cosmotune.music.data.canvas.CanvasArtwork
-import com.cosmotune.ui.fullscreen.FullScreenPlayer
-import com.cosmotune.ui.fullscreen.FullScreenTransport
 import com.cosmotune.ui.fullscreen.FullScreenWindow
+import com.cosmotune.ui.fullscreen.rememberFullScreenFill
+import com.cosmotune.ui.videoplayer.PlayerLayer
+import com.cosmotune.ui.videoplayer.PlayerSpec
+import com.cosmotune.ui.videoplayer.PlayerToggle
+import com.cosmotune.ui.videoplayer.FullScreenLayoutBox
+import androidx.compose.foundation.background
 import com.cosmotune.ui.orbit.Disc
 import com.cosmotune.ui.orbit.OrbitRing
 
 /**
- * Cinema (the Now Playing board, V6 and C): the song's video in the one plain full-screen player ([FullScreenPlayer], the same as
- * Video's and Watch's), in the host's full window ([FullScreenWindow]: the system bars hidden, the picture into the cutout). The
- * video keeps its own shape until a pinch out fills the screen; a tap shows the title line, back / play-pause / next and the seek
- * bar, which hide after three seconds; a double tap on the left or right third skips 10 s. Back, Esc, F and the ⋯ menu's
- * "Leave full screen" leave ([onLeave]), as does turning the phone upright again when turning it sideways brought Cinema.
+ * Cinema (the Now Playing board, V6 and C): the song's video in the one player ([PlayerLayer], the same as Video's and Watch's
+ * full screen), in the host's full window ([FullScreenWindow]: the system bars hidden, the picture into the cutout). The video
+ * keeps its own shape until a pinch out fills the screen; a tap shows the controls (previous, back, play, ahead, next, the seek
+ * bar), which hide after three seconds; a double tap on a side skips 10 s. Back, Esc, F and the leave-full-screen button at the
+ * bottom right leave ([onLeave]), as does turning the phone upright again when turning it sideways brought Cinema.
  */
 @Composable
 internal fun NowPlayingCinema(
@@ -45,26 +49,36 @@ internal fun NowPlayingCinema(
     pictureInPicture: (() -> Unit)? = null,
 ) {
     FullScreenWindow(onExit = onLeave) {
-        FullScreenPlayer(
-            title = t.song.title, subtitle = t.song.artist, playing = t.isPlaying,
-            position = { t.live?.positionMs() ?: t.position.positionMs }, durationMs = t.durationMs,
-            onPlayPause = t.onPlayPause, onSeek = onSeek, onLeave = onLeave,
-            transport = FullScreenTransport.Tracks(t.onPrevious, t.onNext, hasPrevious, hasNext),
-            // The song's video follows the song, so there is no 2x here; picture in picture where the device has it.
-            actions = listOfNotNull(pictureInPicture?.let { enter -> com.cosmotune.ui.orbit.OrbitMenuItem("Picture in picture", "A small floating video, the music plays on", com.cosmotune.ui.components.CosmoIcons.Pip, onClick = enter) }),
-            picture = { fill, modifier ->
-                Box(modifier) {
-                    // Under the video until its first frame is on screen, and whenever the video has nothing to show (the song
-                    // before or past the stretch the video covers): the cover on its disc with the moon circling it, never black.
-                    CinemaStandIn(coverUrl, reveal, Modifier.fillMaxSize())
-                    NowPlayingVideo(
-                        canvas = canvas, isPlaying = isPlaying, view = if (fill) VideoView.FILL else VideoView.WHOLE, aspect = aspect, onAspect = onAspect,
-                        reveal = reveal, onRenderedChanged = onRenderedChanged, coverUrl = coverUrl, radius = 0.dp, modifier = Modifier.fillMaxSize(),
-                        glow = false,
-                    )
-                }
-            },
-        )
+        val (fill, setFill) = rememberFullScreenFill()
+        FullScreenLayoutBox { layout ->
+            PlayerLayer(
+                spec = PlayerSpec(
+                    title = t.song.title, subtitle = t.song.artist, playing = t.isPlaying,
+                    position = { t.live?.positionMs() ?: t.position.positionMs }, durationMs = t.durationMs,
+                    onPlayPause = t.onPlayPause, onSeek = onSeek,
+                    onPrevious = t.onPrevious.takeIf { hasPrevious }, onNext = t.onNext.takeIf { hasNext },
+                    // The song's video follows the song, so there is no 2x here; picture in picture where the device has it.
+                    onPip = pictureInPicture,
+                    onFullScreen = onLeave,
+                    fill = PlayerToggle(fill, setFill),
+                ),
+                layout = layout,
+                fullScreen = true,
+                modifier = Modifier.fillMaxSize().background(Color.Black),
+                picture = {
+                    Box(Modifier.fillMaxSize()) {
+                        // Under the video until its first frame is on screen, and whenever the video has nothing to show (the song
+                        // before or past the stretch the video covers): the cover on its disc with the moon circling it, never black.
+                        CinemaStandIn(coverUrl, reveal, Modifier.fillMaxSize())
+                        NowPlayingVideo(
+                            canvas = canvas, isPlaying = isPlaying, view = if (fill) VideoView.FILL else VideoView.WHOLE, aspect = aspect, onAspect = onAspect,
+                            reveal = reveal, onRenderedChanged = onRenderedChanged, coverUrl = coverUrl, radius = 0.dp, modifier = Modifier.fillMaxSize(),
+                            glow = false,
+                        )
+                    }
+                },
+            )
+        }
     }
 }
 

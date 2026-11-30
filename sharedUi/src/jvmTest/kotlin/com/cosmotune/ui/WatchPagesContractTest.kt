@@ -50,20 +50,23 @@ class WatchPagesContractTest {
         assertFalse(Regex("""CosmoIcons\.Volume, "Audio"|"Audio"[^)]*icon = CosmoIcons\.Volume""").containsMatchIn(player), "Audio never borrows the speaker")
     }
 
-    @Test fun fullScreenIsTheSharedPlayerAndKeepsTheCountdownAndSkipIntroWithTheControlsHidden() {
+    @Test fun theControlsAreOnThePictureAndKeepTheCountdownAndSkipIntroWithTheControlsHidden() {
+        // The owner approved the player-controls board on 2026-11-30: play and the seek bar moved from the film card onto the picture.
         val src = File(root, "sharedUi/src/jvmSharedMain/kotlin/com/cosmotune/ui/watch/WatchPlayerPage.kt").readText()
         val screen = SourceContract.functionBody(src, "WatchPlayerScreen").replace(Regex("""\s+"""), " ")
         assertTrue("cinema -> com.cosmotune.ui.fullscreen.FullScreenWindow({ cinema = false }, landscape = aspect >= 1f) {" in screen, "the host's full window, a wide film held sideways")
-        val full = SourceContract.functionBody(src, "WatchFullScreen").replace(Regex("""\s+"""), " ")
-        assertTrue("com.cosmotune.ui.fullscreen.FullScreenPlayer(" in full, "the one plain player Now Playing and Video use")
-        assertTrue("transport = com.cosmotune.ui.fullscreen.FullScreenTransport.Skip" in full, "back and ahead 10 s round play")
-        for (menu in listOf("\"Captions\"", "\"Audio\"", "\"Sources\"")) assertTrue(menu in full, "$menu is in the ⋯ menu")
+        assertTrue("PlayerLayer( spec(full)," in screen, "the one player, on the page and in full screen")
+        assertTrue("layer(m, r, false, if (wide) PlayerLayerLayout.DESK else PlayerLayerLayout.PAGE)" in screen && "FullScreenLayoutBox { layout -> layer(Modifier.fillMaxSize(), 0.dp, true, layout) }" in screen)
+        val spec = SourceContract.functionBody(src, "watchSpec").replace(Regex("""\s+"""), " ")
+        for (menu in listOf("\"Subtitles\"", "\"Audio\"", "\"Sources\"", "\"Picture size\"")) assertTrue(menu in spec, "$menu is in the settings")
+        assertTrue("PlayerButton(com.cosmotune.ui.components.PlayerIcons.Episodes, \"Episodes\"" in spec, "Episodes at the top right (frame 5)")
         // The overlay is drawn whether the controls show or not: the countdown and Skip intro are always a tap away.
-        val overlay = full.substringAfter("overlay = { shown ->")
+        val overlay = screen.substringAfter("{ over ->")
         assertTrue(Regex("""state\.nextEpisode != null && state\.nextEpisodeInMs != null.*NextEpisodeRow\(state, controls,""").containsMatchIn(overlay), "the countdown row with Play now and Cancel")
         assertTrue("state.skipIntervals.firstOrNull { position() in it.startMs until it.endMs }" in overlay && "controls.seekTo(skip.endMs)" in overlay, "Skip intro")
-        assertTrue("val lift = if (shown) 92.dp else 24.dp" in overlay, "above the seek bar while the controls show")
-        assertTrue("holdControls = failed" in full, "a failure keeps the controls up")
+        assertTrue("bottom = over.bottomClearance" in overlay, "above the seek bar while the controls show, by the edge when hidden")
+        val card = SourceContract.functionBody(src, "FilmCard")
+        assertFalse("OrbitPlayButton(" in card || "OrbitProgressLine(" in card, "the card keeps no play button or seek line")
     }
 
     // ---- the redesign (Video and Watch board, frames 6 to 12) ---------------------------------------------------------------
