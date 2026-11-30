@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
@@ -197,6 +198,13 @@ fun BrowseActionsSheet(
      */
     onRenameInSheet: (() -> Unit)? = null,
     startRenaming: Boolean = false,
+    /** A device playlist not yet on YouTube Music: saves it there and keeps the two the same. Null when signed out or already tied. */
+    onSaveToYouTubeMusic: (() -> Unit)? = null,
+    /** A device playlist tied to one on YouTube Music: whether it is kept in sync, and the switch. Null when signed out or not tied. */
+    keepInSync: Boolean? = null,
+    onKeepInSync: ((Boolean) -> Unit)? = null,
+    /** The last sync of this playlist did not finish: the row says so. */
+    syncProblem: Boolean = false,
 ) {
     val menu = presentation == SongActionsPresentation.Menu
     var renaming by remember { mutableStateOf(startRenaming) }
@@ -304,6 +312,13 @@ fun BrowseActionsSheet(
                         renaming = true
                     }
                 }
+            }
+            onSaveToYouTubeMusic?.let {
+                ActionRow(Icons.Rounded.Sync, stringResource(R.string.save_to_youtube_music), onClick = it)
+            }
+            if (keepInSync != null && onKeepInSync != null) {
+                ActionRow(Icons.Rounded.Sync, stringResource(R.string.keep_in_sync_youtube_music),
+                    value = if (keepInSync && syncProblem) stringResource(R.string.sync_problem_short) else stringResource(if (keepInSync) R.string.on else R.string.off), onClick = { onKeepInSync(!keepInSync) })
             }
             onChangeCover?.let {
                 ActionRow(Icons.Rounded.Image, stringResource(R.string.change_cover), onClick = it)

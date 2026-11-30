@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material3.Icon
@@ -133,6 +134,11 @@ internal fun CosmoDesktopCollectionPage(
     coverEditable: Boolean = false,
     /** An album or playlist into a playlist whole, from the card's More ("Add to playlists"); null where it cannot go. */
     onAddAllToPlaylists: ((List<Song>) -> Unit)? = null,
+    /** A playlist kept on this computer: save it to YouTube Music, or switch Keep in sync (null when signed out or not applicable). */
+    onSaveToYouTubeMusic: (() -> Unit)? = null,
+    keepInSync: Boolean? = null,
+    onKeepInSync: ((Boolean) -> Unit)? = null,
+    syncProblem: Boolean = false,
     nowPlaying: Song? = null,
     isPlaying: Boolean = LocalCosmoPlaying.current,
 ) {
@@ -205,6 +211,10 @@ internal fun CosmoDesktopCollectionPage(
                     onDelete = onDelete,
                     onReorder = onReorder,
                     onAddToPlaylists = onAddAllToPlaylists?.let { add -> { add(songs) } }?.takeIf { songs.isNotEmpty() },
+                    onSaveToYouTubeMusic = onSaveToYouTubeMusic,
+                    keepInSync = keepInSync,
+                    onKeepInSync = onKeepInSync,
+                    syncProblem = syncProblem,
                     cover = picked ?: automatic,
                     onChangeCover = { coverPicker = true }.takeIf { coverEditable },
                     onUseAutomaticCover = { com.cosmotune.music.data.covers.PlaylistCovers.clearSoon(collection.browseId); Unit }
@@ -354,6 +364,10 @@ private fun CollectionCard(
     onDelete: (() -> Unit)?,
     onReorder: (() -> Unit)?,
     onAddToPlaylists: (() -> Unit)?,
+    onSaveToYouTubeMusic: (() -> Unit)?,
+    keepInSync: Boolean?,
+    onKeepInSync: ((Boolean) -> Unit)?,
+    syncProblem: Boolean,
     cover: String?,
     onChangeCover: (() -> Unit)?,
     onUseAutomaticCover: (() -> Unit)?,
@@ -404,7 +418,7 @@ private fun CollectionCard(
         if (songs.isNotEmpty()) {
             OrbitCardButton(CosmoIcons.Download, DesktopStrings["download_all", "Download all"], colors, onDownloadAll)
         }
-        if (onShare != null || onRename != null || onReorder != null || onDelete != null || onChangeCover != null || onAddToPlaylists != null) {
+        if (onShare != null || onRename != null || onReorder != null || onDelete != null || onChangeCover != null || onAddToPlaylists != null || onSaveToYouTubeMusic != null || keepInSync != null) {
             Box {
                 OrbitCardButton(CosmoIcons.MoreVertical, DesktopStrings["more", "More"], colors, { moreOpen = true })
                 DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
@@ -416,6 +430,20 @@ private fun CollectionCard(
                                 moreOpen = false
                                 add()
                             },
+                        )
+                    }
+                    onSaveToYouTubeMusic?.let { save ->
+                        DropdownMenuItem(
+                            text = { Text("Save to YouTube Music") },
+                            leadingIcon = { Icon(Icons.Rounded.Sync, null) },
+                            onClick = { moreOpen = false; save() },
+                        )
+                    }
+                    if (keepInSync != null && onKeepInSync != null) {
+                        DropdownMenuItem(
+                            text = { Text("Keep in sync with YouTube Music · " + if (keepInSync && syncProblem) "On, couldn’t sync" else if (keepInSync) "On" else "Off") },
+                            leadingIcon = { Icon(Icons.Rounded.Sync, null) },
+                            onClick = { moreOpen = false; onKeepInSync(!keepInSync) },
                         )
                     }
                     onShare?.let { share ->

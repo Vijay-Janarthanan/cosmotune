@@ -234,6 +234,9 @@ private fun BoxScope.ReaderPages(repository: MangaRepository, chapter: MangaChap
     controls: Boolean, hasNext: Boolean, toggleControls: () -> Unit, hideControls: () -> Unit, actions: ReaderActions, onBack: () -> Unit, onNext: () -> Unit) {
     val library by repository.store.state.collectAsState()
     val initial = initialPage.coerceIn(pages.indices)
+    // The page the reader opens on is asked for before its neighbours and before any download (see MangaRepository.expedite).
+    remember(chapter.id, pages) { repository.expedite(pages[initial]) }
+    DisposableEffect(chapter.id) { onDispose { repository.expedite(null) } }
     var held by remember { mutableStateOf<Pair<File, String?>?>(null) }
     // Two pages side by side only in the paged modes and only while the window is wider than tall.
     var wide by remember { mutableStateOf(false) }
@@ -273,7 +276,7 @@ private fun BoxScope.ReaderPages(repository: MangaRepository, chapter: MangaChap
         // Fetch the next pages ahead of the reader (none on mobile data when that is asked); failures surface when the page is shown.
         kotlinx.coroutines.delay(150)
         val ahead = if (com.cosmotune.manga.data.MangaNetwork.aheadAllowed(library)) library.readerPreloadPages.coerceIn(0, 8) else 0
-        for (index in page + 1..minOf(page + ahead, pages.lastIndex)) {
+        for (index in mangaPrefetchOrder(page, pages.size, ahead)) {
             try { repository.pageFile(pages[index], chapter.sourceId).let { file -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { learnSize(index, file) } } }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { }
@@ -438,7 +441,9 @@ private fun BoxScope.ReaderPages(repository: MangaRepository, chapter: MangaChap
     // With the card hidden, a faint "6 / 22" at the foot says where the reader is (Mihon's page number).
     if (!controls && library.readerPageNumber && pages.size > 1) Text("${page + 1} / ${pages.size}", style = ReadType.caption(), color = Color.White.copy(alpha = 0.55f),
         modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 6.dp).testTag("manga:reader:page"))
-    val (fill, ink) = coverFill(book?.colourUrl(), book?.id ?: chapter.bookId)
+    val (solidFill, ink) = coverFill(book?.colourUrl(), book?.id ?: chapter.bookId)
+    // The page shows through the card and the page slider as far as the listener chose (Settings › Manga, Reader settings).
+    val fill = solidFill.copy(alpha = readerControlsAlpha(library.readerControlsOpacity))
     // Mihon 0.20's vertical navigator: in the strip and in top-to-bottom pages, a slider down the end edge goes to any page.
     if (controls && pages.size > 1 && (mode == MangaReaderMode.WEBTOON || mode == MangaReaderMode.PAGES_VERTICAL)) ReaderVerticalSeek(
         page, pages.size, ink, fill, { go(it) },
@@ -455,24 +460,24 @@ private fun BoxScope.ReaderPages(repository: MangaRepository, chapter: MangaChap
             progress = { if (pages.size <= 1) 1f else page / (pages.size - 1f) },
             fill = fill, ink = ink,
             onSeek = if (pages.size > 1) ({ fraction -> go((fraction * (pages.size - 1)).roundToInt()) }) else null,
-            leading = { OrbitReaderButton(CosmoIcons.ChevronLeft, mangaText("Back"), ink, fill, onBack) },
+            leading = { OrbitReaderButton(CosmoIcons.ChevronLeft, mangaText("Back"), ink, solidFill, onBack) },
             modifier = Modifier.testTag("manga:reader:card"),
         ) {
-            OrbitReaderButton(Icons.Rounded.SkipPrevious, mangaText("Previous"), ink, fill, ::back)
+            OrbitReaderButton(Icons.Rounded.SkipPrevious, mangaText("Previous"), ink, solidFill, ::back)
             OrbitReaderButton(if (finished) Icons.AutoMirrored.Rounded.ArrowForward else Icons.Rounded.SkipNext,
-                mangaText(if (!finished) "Next" else if (hasNext) "Next chapter" else "Finish"), ink, fill, ::advance)
+                mangaText(if (!finished) "Next" else if (hasNext) "Next chapter" else "Finish"), ink, solidFill, ::advance)
             Spacer(Modifier.weight(1f))
-            OrbitReaderButton(CosmoIcons.List, mangaText("Chapters"), ink, fill, actions.chapters, Modifier.testTag("manga:reader:chapters-button"))
-            OrbitReaderButton(Icons.Rounded.ChromeReaderMode, mangaText("Reading mode"), ink, fill, actions.mode, Modifier.testTag("manga:reader:mode"))
+            OrbitReaderButton(CosmoIcons.List, mangaText("Chapters"), ink, solidFill, actions.chapters, Modifier.testTag("manga:reader:chapters-button"))
+            OrbitReaderButton(Icons.Rounded.ChromeReaderMode, mangaText("Reading mode"), ink, solidFill, actions.mode, Modifier.testTag("manga:reader:mode"))
             if (pointer) {
-                OrbitReaderButton(Icons.Rounded.ZoomOut, mangaText("Zoom out"), ink, fill, { zoomBy(0.8f) })
-                OrbitReaderButton(Icons.Rounded.ZoomIn, mangaText("Zoom in"), ink, fill, { zoomBy(1.25f) })
+                OrbitReaderButton(Icons.Rounded.ZoomOut, mangaText("Zoom out"), ink, solidFill, { zoomBy(0.8f) })
+                OrbitReaderButton(Icons.Rounded.ZoomIn, mangaText("Zoom in"), ink, solidFill, { zoomBy(1.25f) })
             }
             actions.rotation?.let { rotation ->
-                OrbitReaderButton(Icons.Rounded.ScreenLockRotation, mangaText(if (rotation.locked) "Let the screen turn" else "Hold this orientation"), ink, fill, rotation.toggle,
+                OrbitReaderButton(Icons.Rounded.ScreenLockRotation, mangaText(if (rotation.locked) "Let the screen turn" else "Hold this orientation"), ink, solidFill, rotation.toggle,
                     Modifier.testTag("manga:reader:rotate"), on = rotation.locked)
             }
-            OrbitReaderButton(Icons.Rounded.Tune, mangaText("Reader settings"), ink, fill, actions.settings, Modifier.testTag("manga:reader:settings"))
+            OrbitReaderButton(Icons.Rounded.Tune, mangaText("Reader settings"), ink, solidFill, actions.settings, Modifier.testTag("manga:reader:settings"))
         }
     }
     }

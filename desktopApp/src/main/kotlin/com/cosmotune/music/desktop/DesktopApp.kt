@@ -809,6 +809,43 @@ fun CosmotuneDesktopApp() {
         DesktopSleepTimer.remainingMs()
     }
     var openedCollection by remember { mutableStateOf<DesktopCollection?>(null) }
+    // Computer playlists switched to Keep in sync with YouTube Music follow their playlists there, and the other way round.
+    // The edit time of a tied playlist is when this noticed it change (edits are made in many places).
+    val mirrorSeen = remember { mutableMapOf<String, Pair<List<Any?>, Long>>() }
+    val mirrorWatch = playlists.filter { it.link?.enabled == true }.map { listOf(it.id, it.title, it.songs.map(Song::videoId), it.link?.playlistId) }
+    suspend fun mirrorOne(id: String) {
+        val playlist = playlists.firstOrNull { it.id == id } ?: return
+        val link = playlist.link?.takeIf { it.enabled } ?: return
+        val seen = listOf(playlist.title, playlist.songs.map(Song::videoId))
+        val before = mirrorSeen[id]
+        val changedAt = if (before == null || before.first == seen) before?.second ?: link.localChangedMs else System.currentTimeMillis()
+        if (before == null || before.first != seen) mirrorSeen[id] = seen to changedAt
+        val localChanged = playlist.title != link.base.title || playlist.songs.map(Song::videoId).filter(com.cosmotune.music.data.ytsync.YtMirrorSync::isYouTubeId) != link.base.ids
+        val outcome = com.cosmotune.music.data.ytsync.YtMirrorSync.run(playlist.title, playlist.songs, link.copy(localChangedMs = if (localChanged) changedAt else 0), System.currentTimeMillis())
+        if (outcome.skipped != null) { com.cosmotune.music.data.ytsync.YtMirrorStatus.failed(id); return }
+        // Edited while this ran: leave it, the edit starts the next pass.
+        val current = playlists.firstOrNull { it.id == id } ?: return
+        if (current.songs != playlist.songs || current.title != playlist.title) return
+        val next = playlists.map { if (it.id == id) it.copy(title = outcome.title, songs = outcome.songs, link = outcome.link) else it }
+        if (next != playlists) { withContext(Dispatchers.IO) { persistence.savePlaylists(next) }; playlists = next }
+        mirrorSeen.remove(id)
+        com.cosmotune.music.data.ytsync.YtMirrorStatus.succeeded(id)
+    }
+    LaunchedEffect(youtubeSignedIn, mirrorWatch) {
+        if (!youtubeSignedIn) return@LaunchedEffect
+        delay(4_000)
+        while (true) {
+            for (id in playlists.filter { it.link?.enabled == true }.map { it.id }) {
+                try { mirrorOne(id) }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { com.cosmotune.music.data.ytsync.YtMirrorStatus.failed(id) }
+            }
+            delay(com.cosmotune.music.data.ytsync.YtMirrorSync.RETRY_MS)
+        }
+    }
+    LaunchedEffect(Unit) { com.cosmotune.music.data.ytsync.YtMirrorStatus.notice.collect { DesktopPlayerHost.showMessage(it) } }
+    val mirrorFailures by com.cosmotune.music.data.ytsync.YtMirrorStatus.failed.collectAsState()
+    val openedLocalPlaylist = playlists.firstOrNull { it.id == openedCollection?.browseId && openedCollection?.type == BrowseType.PLAYLIST }
     var collectionLoadingMore by remember { mutableStateOf(false) }
     var collectionError by remember { mutableStateOf<String?>(null) }
     var collectionReloads by remember { mutableStateOf(0) }
@@ -5322,6 +5359,32 @@ fun CosmotuneDesktopApp() {
                             },
                             onRemoveFromPlaylist = ::removeFromOpenPlaylist
                                 .takeIf { openedCollection?.owned == true },
+                            // A playlist kept on this computer and the YouTube Music account (signed in only).
+                            onSaveToYouTubeMusic = openedLocalPlaylist?.takeIf { youtubeSignedIn && it.link == null && it.songs.any { s -> com.cosmotune.music.data.ytsync.YtMirrorSync.isYouTubeId(s.videoId) } }?.let { lp ->
+                                {
+                                    scope.launch {
+                                        val link = com.cosmotune.music.data.ytsync.YtMirrorSync.save(lp.title, lp.songs, System.currentTimeMillis())
+                                        if (link == null) DesktopPlayerHost.showMessage("Couldn't save to YouTube Music")
+                                        else {
+                                            val next = playlists.map { if (it.id == lp.id) it.copy(link = link) else it }
+                                            withContext(Dispatchers.IO) { persistence.savePlaylists(next) }
+                                            playlists = next
+                                            DesktopPlayerHost.showMessage("Saved to YouTube Music, and kept in sync")
+                                        }
+                                    }
+                                    Unit
+                                }
+                            },
+                            keepInSync = openedLocalPlaylist?.link?.takeIf { youtubeSignedIn }?.enabled,
+                            syncProblem = openedLocalPlaylist?.id?.let { it in mirrorFailures } == true,
+                            onKeepInSync = openedLocalPlaylist?.takeIf { youtubeSignedIn && it.link != null }?.let { lp ->
+                                { on ->
+                                    val next = playlists.map { if (it.id == lp.id) it.copy(link = it.link?.copy(enabled = on)) else it }
+                                    playlists = next
+                                    persistence.savePlaylists(next)
+                                    if (!on) com.cosmotune.music.data.ytsync.YtMirrorStatus.succeeded(lp.id)
+                                }
+                            },
                             likedIds = likedIds,
                             onPlaySongs = { songs, index ->
                                 playSongs(songs, index, openedCollection?.let { collectionSource(it) })
@@ -7973,8 +8036,12 @@ private fun DesktopCollectionPage(
     contentPadding: PaddingValues,
     /** Opens the reorder dialog; only a playlist the account owns can be rearranged (BC-35). */
     onReorder: (() -> Unit)? = null,
+    onSaveToYouTubeMusic: (() -> Unit)? = null,
+    keepInSync: Boolean? = null,
+    onKeepInSync: ((Boolean) -> Unit)? = null,
+    syncProblem: Boolean = false,
 ) {
-    com.cosmotune.desktop.CosmoDesktopCollectionPage(onAddAllToPlaylists = LocalAddAllToPlaylists.current, collection = collection, loadingMore = loadingMore, onLoadMore = onLoadMore, onRename = onRename, onDelete = onDelete, onShare = onShare, onRemoveFromPlaylist = onRemoveFromPlaylist, likedIds = likedIds, onPlaySongs = onPlaySongs, onShuffle = onShuffle, onDownloadAll = onDownloadAll, animatedCanvas = animatedCanvas, onToggleLike = onToggleLike, onDownload = onDownload, onAddToPlaylist = onAddToPlaylist, downloadedIds = downloadedIds, downloadInProgress = downloadInProgress, contentPadding = contentPadding, onReorder = onReorder, coverEditable = collection.owned == true && collection.type == BrowseType.PLAYLIST, nowPlaying = LocalNowPlaying.current)
+    com.cosmotune.desktop.CosmoDesktopCollectionPage(onSaveToYouTubeMusic = onSaveToYouTubeMusic, keepInSync = keepInSync, onKeepInSync = onKeepInSync, syncProblem = syncProblem, onAddAllToPlaylists = LocalAddAllToPlaylists.current, collection = collection, loadingMore = loadingMore, onLoadMore = onLoadMore, onRename = onRename, onDelete = onDelete, onShare = onShare, onRemoveFromPlaylist = onRemoveFromPlaylist, likedIds = likedIds, onPlaySongs = onPlaySongs, onShuffle = onShuffle, onDownloadAll = onDownloadAll, animatedCanvas = animatedCanvas, onToggleLike = onToggleLike, onDownload = onDownload, onAddToPlaylist = onAddToPlaylist, downloadedIds = downloadedIds, downloadInProgress = downloadInProgress, contentPadding = contentPadding, onReorder = onReorder, coverEditable = collection.owned == true && collection.type == BrowseType.PLAYLIST, nowPlaying = LocalNowPlaying.current)
 }
 
 

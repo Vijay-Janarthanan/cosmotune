@@ -1,6 +1,7 @@
 package com.cosmotune.manga.data
 
 import java.io.IOException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -32,6 +33,31 @@ class MangaCacheTest {
             assertTrue(store.state.value.downloads.isEmpty())
             repository.clearCache()
             assertTrue(java.io.File(store.root, "cache/network").listFiles().orEmpty().isEmpty())
+        }
+    }
+
+    @Test fun thePageTheReaderOpensOnIsFetchedBeforeItsNeighbours() = runBlocking<Unit> {
+        MockWebServer().use { server ->
+            val seen = java.util.concurrent.CopyOnWriteArrayList<String>()
+            server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+                override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
+                    seen += request.path.orEmpty()
+                    return MockResponse().setBody("page").addHeader("Content-Type", "image/png")
+                }
+            }
+            val store = MangaStore(temporary.newFolder())
+            store.source(MangaSourceConfig("komga:test", "komga", "Test", baseUrl = server.url("/").toString()))
+            val repository = MangaRepository(store)
+            val first = MangaPage("a", server.url("/a").toString())
+            val opened = MangaPage("b", server.url("/b").toString())
+            val after = MangaPage("c", server.url("/c").toString())
+            repository.expedite(opened)
+            val neighbours = listOf(first, after).map { async(kotlinx.coroutines.Dispatchers.Default) { repository.pageFile(it, "komga:test") } }
+            kotlinx.coroutines.delay(100)
+            repository.pageFile(opened, "komga:test")
+            neighbours.forEach { it.await() }
+            assertEquals("/b", seen.first())
+            assertEquals(3, seen.size)
         }
     }
 

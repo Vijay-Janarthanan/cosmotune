@@ -148,6 +148,8 @@ data class MangaLibraryState(
     val lastUpdateFailures: Int = 0,
     /** The reader's page brightness, 0.3 to 1 (a dimming over the pages, under the system's own). */
     val readerBrightness: Float = 1f,
+    /** How solid the reader's card is, 0.4 to 1: lower lets the page show through it (Tsuki's transparent reader). */
+    val readerControlsOpacity: Float = 1f,
     /** Keep the screen on while a chapter is open. */
     val readerKeepScreenOn: Boolean = true,
     /** Show "6 / 22" at the foot of the page while the reader's card is hidden. */

@@ -260,6 +260,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { addonSearch.state.collect { progress -> if (progress != null) _addonResults.value = progress.asUiState() } }
         // A provider just verified (its window closed by itself): ask it again for the search that needed it, once.
         viewModelScope.launch { com.cosmotune.providers.ProviderAutoVerification.verified.collect { addonSearch.retry("sflx-$it") } }
+        // Device playlists switched to Keep in sync with YouTube Music follow their playlists there, and the other way round.
+        com.cosmotune.music.data.ytsync.YtPlaylistMirrorRunner.start(viewModelScope, signedIn)
     }
 
     /** The words typed into the Addons search before, newest first. */

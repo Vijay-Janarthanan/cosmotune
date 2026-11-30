@@ -348,3 +348,7 @@ Lokal (MIT); the WebDAV copy of automatic backups (`WebDavBackup.kt`) and Restor
 shortcuts in any app (`GlobalShortcuts.kt`), the remote's live WebSocket (`LanRemoteLive.kt`), skipping the parts of music videos that are
 not the song with SponsorBlock's data (`MusicSkips.kt`), the volume steps and the song notices follow th-ch's YouTube Music (MIT). All are
 written for Cosmotune without taking their code.
+
+## From the 30 November round (Android TV, manga reader, playlist sync)
+
+The Android TV home screen row for Continue watching follows NuvioTV and Plezy (GPL-3.0; the idea only), `tv/.../data/watchnext/`. The manga reader's see-through controls follow Tsuki (GPL-3.0) and loading the opened page before its neighbours follows Mihon (Apache-2.0), `MangaReaderLoading.kt` and `MangaRepository.expedite`. Keeping a playlist in sync with YouTube Music both ways by video id (`shared/.../data/ytsync/`) follows AETHER 3.1 (GPL-3.0). All are written for Cosmotune without taking their code.

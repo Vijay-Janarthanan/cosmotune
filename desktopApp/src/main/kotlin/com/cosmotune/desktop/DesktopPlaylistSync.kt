@@ -39,7 +39,7 @@ fun applyDesktopSyncedPlaylists(current: List<DesktopPlaylist>, records: List<Sy
                 albumName = track.album, durationText = track.duration,
                 localPath = local?.absolutePath ?: old?.localPath, localUri = local?.toURI()?.toString() ?: old?.localUri)
         }
-        val updated = DesktopPlaylist(previous?.id ?: "synced:$id", portable.title, songs)
+        val updated = DesktopPlaylist(previous?.id ?: "synced:$id", portable.title, songs, previous?.link)
         if (index >= 0) next[index] = updated else next += updated
     }
     return next

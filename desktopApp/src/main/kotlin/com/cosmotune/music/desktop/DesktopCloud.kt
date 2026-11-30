@@ -512,7 +512,7 @@ internal fun applyCloudPlaylists(current: List<DesktopPlaylist>, upserts: Map<St
                 isVideo = incoming.isVideo,
             )
         }
-        val updated = DesktopPlaylist(previous?.id ?: entryId, SyncPlaylists.title(data), songs)
+        val updated = DesktopPlaylist(previous?.id ?: entryId, SyncPlaylists.title(data), songs, previous?.link)
         if (index >= 0) next[index] = updated else next += updated
     }
     return next
