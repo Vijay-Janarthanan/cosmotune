@@ -22,8 +22,8 @@ import kotlin.math.abs
  * Two calls: an exact `get` keyed on artist + title + duration, and a fuzzy
  * `search` when that misses (YouTube Music titles carry "(From ...)" and
  * "| Official Video" noise that the exact endpoint won't match). Results are
- * line-synced `[mm:ss.xx]` LRC — LRCLIB has no word-level timing, so
- * highlighting is per line.
+ * line-synced `[mm:ss.xx]` LRC; where LRCLIB also has word timing (its `lyricsfile`
+ * field, see [Lyricsfile]) that is read instead, so the words light up as they are sung.
  */
 object LrcLib {
 
@@ -86,7 +86,7 @@ object LrcLib {
         return hits.mapNotNull { element ->
             val hit = element as? JsonObject ?: return@mapNotNull null
             fun text(key: String) = hit[key]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-            val synced = text("syncedLyrics")?.let(::parseLrc)?.takeIf { lines -> lines.count { !it.isGap } >= 2 }
+            val synced = (text("lyricsfile")?.let(::parseLyricsfile) ?: text("syncedLyrics")?.let(::parseLrc))?.takeIf { lines -> lines.count { !it.isGap } >= 2 }
             val plain = text("plainLyrics")?.lines()?.map { it.trim() }?.filter { it.isNotEmpty() }?.map { LyricLine(0L, it) }
                 ?.takeIf { it.size >= 2 }
             val lines = synced ?: plain ?: return@mapNotNull null
@@ -140,11 +140,17 @@ object LrcLib {
         fun JsonObject.verdict() = RecordingMatch.judge(title, artist, durationMs, text("trackName"), text("artistName"),
             seconds()?.times(1_000)?.toLong(), credits)
         fun JsonObject.gap() = abs((seconds() ?: 0.0) * 1_000 - durationMs)
-        hits.filter { it.text("syncedLyrics") != null && it.verdict() == RecordingMatch.Verdict.SAME }
-            .minByOrNull { it.gap() }?.let { return Hit(it.text("syncedLyrics")!!, timed = true) }
-        return hits.filter { (it.text("plainLyrics") ?: it.text("syncedLyrics")) != null && it.verdict() == RecordingMatch.Verdict.OTHER_LENGTH }
-            .minByOrNull { it.gap() }?.let { Hit(it.text("plainLyrics") ?: it.text("syncedLyrics")!!, timed = false) }
+        // Word timing (the Lyricsfile, as enhanced LRC) is preferred; a record that has only it still counts as timed.
+        fun JsonObject.timedText() = text("lyricsfile")?.let(Lyricsfile::toEnhancedLrc) ?: text("syncedLyrics")
+        hits.filter { it.timedText() != null && it.verdict() == RecordingMatch.Verdict.SAME }
+            .minByOrNull { it.gap() }?.let { return Hit(it.timedText()!!, timed = true) }
+        return hits.filter { (it.text("plainLyrics") ?: it.timedText()) != null && it.verdict() == RecordingMatch.Verdict.OTHER_LENGTH }
+            .minByOrNull { it.gap() }?.let { Hit(it.text("plainLyrics") ?: it.timedText()!!, timed = false) }
     }
+
+    /** The lines of a Lyricsfile (LRCLIB's word-synced `lyricsfile` field), word-timed; null when it is not a usable one. */
+    internal fun parseLyricsfile(yaml: String): List<LyricLine>? =
+        Lyricsfile.toEnhancedLrc(yaml)?.let(::parseLrc)?.takeIf { lines -> lines.any { !it.isGap } }
 
     /**
      * Words without timing: LRC's lines with their stamps taken off (the breaks between them dropped), or plain text line for
