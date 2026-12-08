@@ -37,6 +37,7 @@ class OldNameScanTest {
         Allowed("docs/UPSTREAM_REVIEW_2026-11-16.md", "Unchanged against their last reviewed branches:", "the pinned audit records the unchanged upstream repository by its original name for provenance"),
         Allowed("docs/UPSTREAM_IMPLEMENTATION_2026-11-21.md", null, "the per-project record of which upstream ideas were taken, naming each source for provenance"),
         Allowed("docs/UPSTREAM_REVIEW_2026-11-30.md", null, "the pinned upstream audit, naming each source repository and release for provenance"),
+        Allowed("docs/UPSTREAM_REVIEW_2026-12-08.md", "| BitChord |", "identifies the upstream project's desktop port in the comparison"),
         Allowed("docs/UPSTREAM_REVIEW_AETHER_EUTHOPIAR_2026-11-11.md", null, "the pinned AETHER audit, which records that AETHER credits its lyric and alignment ports to upstream"),
         Allowed("tools/upstream-digest.sh", null, "reads the upstream repository by name"),
         Allowed("licenses/", null, "licence texts as their authors wrote them"),

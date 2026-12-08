@@ -2,7 +2,12 @@ package com.cosmotune.manga.data
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -56,45 +61,72 @@ class MangaDownloadQueue internal constructor(private val store: MangaStore, pri
         kick()
     }
 
-    fun pause() { mutable.update { it.copy(paused = true) }; current?.cancel() }
+    @Synchronized fun pause() { mutable.update { it.copy(paused = true) }; current?.cancel() }
     fun resume() { mutable.update { it.copy(paused = false) }; kick() }
-    fun cancel(chapterId: String) {
-        if (mutable.value.running == chapterId) current?.cancel()
+    @Synchronized fun cancel(chapterId: String) {
         mutable.update { queue -> queue.copy(items = queue.items.filterNot { it.chapter.id == chapterId }) }
+        if (mutable.value.running == chapterId) current?.cancel()
         kick()
     }
-    fun cancelAll() { mutable.update { it.copy(items = emptyList()) }; current?.cancel() }
+    @Synchronized fun cancelAll() { mutable.update { it.copy(items = emptyList()) }; current?.cancel() }
     fun retry(chapterId: String) { mutable.update { queue -> queue.copy(items = queue.items.map { if (it.chapter.id == chapterId) it.copy(error = null, done = 0) else it }) }; kick() }
 
     @Synchronized private fun kick() {
-        if (worker?.isActive == true) return
-        worker = scope.launch {
+        if (worker != null || mutable.value.paused || mutable.value.waiting == 0) return
+        val nextWorker = scope.launch(start = CoroutineStart.LAZY) {
             while (true) {
-                val queue = mutable.value
-                if (queue.paused) break
-                val next = queue.items.firstOrNull { it.error == null } ?: break
-                val id = next.chapter.id
-                mutable.update { it.copy(running = id) }
-                var problem: Exception? = null
-                val job = scope.launch {
-                    try { fetch(next.chapter) { done, total -> mutable.update { q -> q.copy(items = q.items.map { if (it.chapter.id == id) it.copy(done = done, total = total) else it }) } } }
-                    catch (cancelled: CancellationException) { throw cancelled }
-                    catch (failure: Exception) { problem = failure }
+                val (id, download) = synchronized(this@MangaDownloadQueue) {
+                    val queue = mutable.value
+                    if (queue.paused) return@launch
+                    val next = queue.items.firstOrNull { it.error == null } ?: return@launch
+                    val chapterId = next.chapter.id
+                    val job = async(start = CoroutineStart.LAZY) {
+                        try {
+                            fetch(next.chapter) { done, total ->
+                                mutable.update { q ->
+                                    q.copy(items = q.items.map { if (it.chapter.id == chapterId) it.copy(done = done, total = total) else it })
+                                }
+                            }
+                            null
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (failure: Exception) {
+                            failure
+                        }
+                    }
+                    // An observer can pause as soon as "running" is published. Give it the job to cancel first.
+                    current = job
+                    mutable.update { it.copy(running = chapterId) }
+                    chapterId to job
                 }
-                current = job
-                job.join()
-                current = null
-                val error: Throwable? = problem ?: if (job.isCancelled) CancellationException() else null
-                mutable.update { q ->
-                    when {
-                        error == null -> q.copy(running = null, items = q.items.filterNot { it.chapter.id == id })
-                        // A pause or a cancel leaves the chapter as it was (waiting, or gone); its fetched pages are kept for the next try.
-                        error is CancellationException -> q.copy(running = null)
-                        else -> q.copy(running = null, items = q.items.map { if (it.chapter.id == id) it.copy(error = error.message ?: "Download failed") else it })
+                val error = try {
+                    download.await()
+                } catch (cancelled: CancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    cancelled
+                }
+                synchronized(this@MangaDownloadQueue) {
+                    current = null
+                    mutable.update { q ->
+                        when {
+                            error == null -> q.copy(running = null, items = q.items.filterNot { it.chapter.id == id })
+                            // A paused chapter keeps its partial download for the next try.
+                            error is CancellationException -> q.copy(running = null)
+                            else -> q.copy(running = null, items = q.items.map { if (it.chapter.id == id) it.copy(error = error.message ?: "Download failed") else it })
+                        }
                     }
                 }
             }
         }
+        worker = nextWorker
+        nextWorker.invokeOnCompletion { cause ->
+            synchronized(this) {
+                worker = null
+                // An enqueue or resume can arrive between the loop's last read and its completion.
+                if (cause == null && scope.isActive) kick()
+            }
+        }
+        nextWorker.start()
     }
 
     /** Starts the automatic rules; the library as it is now is the baseline. */

@@ -2,10 +2,13 @@ package com.cosmotune.manga.data
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Rule
@@ -44,11 +47,14 @@ class MangaDownloadQueueTest {
             if (chapter.id == "c2") error("Source unavailable")
             progress(1, 1); synchronized(fetched) { fetched += chapter.id }
         }, { })
+        val pausing = launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+            queue.state.first { it.running == "c1" }
+            queue.pause()
+        }
         queue.enqueue(book, listOf(chapter(1), chapter(2), chapter(3)))
         queue.enqueue(book, listOf(chapter(1)))
         assertEquals(3, queue.state.value.items.size, "a chapter is queued once")
-        waitFor { queue.state.value.running == "c1" }
-        queue.pause()
+        withTimeout(5_000) { pausing.join() }
         waitFor { queue.state.value.running == null }
         assertEquals(3, queue.state.value.items.size, "a paused chapter waits again")
         gate.complete(Unit)
