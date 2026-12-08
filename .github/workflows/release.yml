@@ -447,7 +447,9 @@ jobs:
           target: android
 
       - name: Build the signed TV APKs
-        run: ./gradlew --max-workers=1 :tv:testProdDebugUnitTest :tv:assembleProdRelease
+        run: |
+          df -h "$GITHUB_WORKSPACE"
+          ./gradlew --stacktrace --max-workers=1 :tv:testProdDebugUnitTest :tv:assembleProdRelease
 
       - uses: actions/upload-artifact@v4
         with:

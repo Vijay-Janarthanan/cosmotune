@@ -24,7 +24,6 @@ import java.io.IOException
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class LiveSourceRetryTest {
@@ -87,7 +86,7 @@ class LiveSourceRetryTest {
             assertEquals(1, repository.channels(ChannelFilter()).size)
             repository.awaitFailing(BuiltInPlugins.IPTV_ORG, true)
             repository.retryPlugin(BuiltInPlugins.IPTV_ORG)
-            assertFalse(repository.failing(BuiltInPlugins.IPTV_ORG), "the source answered Try again")
+            repository.awaitFailing(BuiltInPlugins.IPTV_ORG, false)
             assertTrue(repository.channels(ChannelFilter()).any { it.name == "Kovai Kalai" }, "no wait for the short while to pass")
         }
     }

@@ -673,7 +673,14 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
                                 if (value == null) old - name else old + (name to value)
                             } }
                         }
-                        block(runtime).also { recovery.clear(name); mutableErrors.update { it - name } }
+                        block(runtime).also {
+                            synchronized(cacheLock) {
+                                // A script can return a value as its host is being cancelled.
+                                if (closed || name in revokedNames) throw CancellationException("Provider access changed")
+                                recovery.clear(name)
+                                mutableErrors.update { it - name }
+                            }
+                        }
                     } catch (cancelled: CancellationException) { retire(name, clearHome = false); throw cancelled }
                     catch (error: Exception) {
                         recordFailure(name, error)
