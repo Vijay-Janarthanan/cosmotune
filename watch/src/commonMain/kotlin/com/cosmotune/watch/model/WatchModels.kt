@@ -289,7 +289,16 @@ data class Stream(
     val isPlayable: Boolean get() = protocol != StreamProtocol.EXTERNAL
     val isTorrent: Boolean get() = url.startsWith("magnet:?xt=urn:btih:")
     /** "4K", "1080p", "720p", "SD", from [height]. */
-    val qualityBadge: String? get() = height?.let { when { it >= 2000 -> "4K"; it >= 1400 -> "1440p"; it >= 1000 -> "1080p"; it >= 700 -> "720p"; else -> "SD" } }
+    val qualityBadge: String? get() = height?.takeIf { it > 0 }?.let {
+        when {
+            it >= 4000 -> "8K"
+            it >= 2000 -> "4K"
+            it >= 1400 -> "1440p"
+            it >= 1000 -> "1080p"
+            it >= 700 -> "720p"
+            else -> "${it}p"
+        }
+    }
     fun hint() = StreamHint(source.pluginId, label, filename, sizeBytes, durationMs, bingeGroup)
 }
 

@@ -106,7 +106,7 @@ object TrackMatcher {
 
     /** The title with the packaging taken off, version markers kept. */
     internal fun searchableTitle(title: String, artist: String = ""): String =
-        parseTitle(title, artist).let { (it.words + it.versions.map { mark -> mark.removePrefix("language:") }).joinToString(" ") }
+        parseTitle(title, artist).let { (it.words + it.versions.map { mark -> mark.removePrefix("language:").removePrefix(REMIX_NAME_PREFIX) }).joinToString(" ") }
 
     /** The first credited artist — who a catalogue is most likely to file the track under. */
     internal fun primaryArtist(artist: String): String =
@@ -540,6 +540,11 @@ object TrackMatcher {
         val marks = words.filter { it in VERSION_WORDS }
         if (marks.isNotEmpty()) {
             versions += marks
+            if (marks.any { it == "remix" || it == "rmx" }) {
+                val name = words.filterNot { it in VERSION_WORDS || it in NOISE_WORDS || it in JOINING_WORDS }
+                    .map(::foldLatin).distinct().sorted().joinToString(" ")
+                if (name.isNotBlank()) versions += REMIX_NAME_PREFIX + name
+            }
             return
         }
         context += words.filter { it.length > 2 && it !in NOISE_WORDS }
@@ -967,6 +972,7 @@ object TrackMatcher {
     )
     private val LANGUAGE_LABEL_WORDS = setOf("version", "versions", "audio", "dub", "dubbed", "original", "song", "lyrics", "lyric")
 
+    private const val REMIX_NAME_PREFIX = "remix-name:"
     private val VERSION_WORDS = setOf(
         "remix", "remixes", "rmx", "refix", "flip", "bootleg", "mashup", "medley",
         "live", "concert", "unplugged", "acoustic", "instrumental", "karaoke",

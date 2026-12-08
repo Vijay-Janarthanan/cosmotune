@@ -17,6 +17,19 @@ class JioSaavnMatcherTest {
         assertEquals(listOf(candidate), JioSaavnMatcher.ranked(listOf(candidate), composerOnly))
     }
 
+    @Test fun aNamedRemixCannotBeSwappedWithAnotherMixOfTheSameTrack() {
+        val target = TrackMatcher.Target("Moonlight (Nova Remix)", "Singer", 242)
+        val other = row("Moonlight (Aster Remix)", "Singer", duration = "4:02").copy(videoId = "other")
+        val correct = row("Moonlight (Nova Remix)", "Singer", duration = "4:02")
+        val release = correct.copy(title = "Moonlight", albumName = "Moonlight (Nova Remix)")
+
+        assertEquals(listOf(correct), JioSaavnMatcher.ranked(listOf(other, correct), target))
+        assertEquals(listOf(release), JioSaavnMatcher.ranked(listOf(other, release), target))
+        assertNull(TrackMatcher.score(other, target))
+        assertNotNull(TrackMatcher.score(correct, target))
+        assertTrue("nova" in TrackMatcher.searchableTitle(target.title))
+    }
+
     @Test fun rangolaSelectsTheOriginalAlbumInsteadOfTheLongerTeluguTitleOrRemix() {
         val target = TrackMatcher.Target("Rangola", "Sankar Mahadevan & Sujatha", 267, "Ghajini")
         val original = row("Rangola", "Sujata, Shankar Mahadevan", "Ghajini", "4:27")

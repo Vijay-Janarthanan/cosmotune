@@ -96,24 +96,44 @@ import kotlinx.coroutines.ensureActive
             ToolButton("Publish selected playlists", enabled = !busy && selected.isNotEmpty() && store != null, onClick = { run {
                 withContext(Dispatchers.IO) {
                     val transferContext = currentCoroutineContext()
-                    for (playlist in publishable.filter { it.id in selected }) {
-                        val tracks = playlist.tracks.map { track ->
-                            val local = host.library.songs.firstOrNull { it.videoId == track.id && (it.localPath != null || it.localUri != null) }
-                            if (includeFiles && local != null) {
-                                val file = host.libraryAccess.inspect(local)
-                                val head = file.open().use { input ->
-                                    val bytes = ByteArray(com.cosmotune.audio.DeliveredAudio.PROBE_BYTES)
-                                    var count = 0
-                                    while (count < bytes.size) { val read = input.read(bytes, count, bytes.size - count); if (read < 0) break; count += read }
-                                    bytes.copyOf(count)
-                                }
-                                require(com.cosmotune.audio.DeliveredAudio.inspect(head)?.audio == true) { "A selected local file was not recognized as supported audio." }
-                                val offered = store!!.offerFile("${local.title}.${local.downloadFormat?.lowercase()?.takeIf { it.matches(Regex("[a-z0-9]{2,5}")) } ?: "audio"}", file.open) { transferContext.ensureActive() }
-                                track.copy(id = if (track.id.contains("://") || track.id.startsWith('/')) "file:${offered.hash}" else track.id, fileHash = offered.hash)
-                            } else track.copy(fileHash = track.fileHash ?: store!!.records().firstOrNull { it.playlist?.id == playlist.id }
-                                ?.playlist?.tracks?.firstOrNull { it.id == track.id }?.fileHash)
+                    val localSongs = if (includeFiles) buildMap {
+                        for (song in host.library.songs) {
+                            if (song.localPath != null || song.localUri != null) putIfAbsent(song.videoId, song)
                         }
-                        store!!.publish(playlist.copy(tracks = tracks))
+                    } else emptyMap()
+                    val publishedPlaylists = store!!.records().mapNotNull { it.playlist }.associateBy { it.id }
+                    val offeredHashes = mutableMapOf<String, String>()
+                    for (playlist in publishable.filter { it.id in selected }) {
+                        val previousHashes = buildMap {
+                            for (track in publishedPlaylists[playlist.id]?.tracks.orEmpty()) {
+                                if (!containsKey(track.id)) put(track.id, track.fileHash)
+                            }
+                        }
+                        val tracks = playlist.tracks.map { track ->
+                            val local = localSongs[track.id]
+                            if (local == null) {
+                                track.copy(fileHash = track.fileHash ?: previousHashes[track.id])
+                            } else {
+                                val hash = offeredHashes.getOrPut(local.videoId) {
+                                    val file = host.libraryAccess.inspect(local)
+                                    val head = file.open().use { input ->
+                                        val bytes = ByteArray(com.cosmotune.audio.DeliveredAudio.PROBE_BYTES)
+                                        var count = 0
+                                        while (count < bytes.size) {
+                                            val read = input.read(bytes, count, bytes.size - count)
+                                            if (read < 0) break
+                                            count += read
+                                        }
+                                        bytes.copyOf(count)
+                                    }
+                                    require(com.cosmotune.audio.DeliveredAudio.inspect(head)?.audio == true) { "A selected local file was not recognized as supported audio." }
+                                    val extension = local.downloadFormat?.lowercase()?.takeIf { it.matches(Regex("[a-z0-9]{2,5}")) } ?: "audio"
+                                    store.offerFile("${local.title}.$extension", file.open) { transferContext.ensureActive() }.hash
+                                }
+                                track.copy(id = if (track.id.contains("://") || track.id.startsWith('/')) "file:$hash" else track.id, fileHash = hash)
+                            }
+                        }
+                        store.publish(playlist.copy(tracks = tracks))
                     }
                 }
                 preview = null; revision++; "Selected playlists were published to your device's shared catalogue"

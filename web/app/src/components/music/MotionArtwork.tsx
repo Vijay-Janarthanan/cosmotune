@@ -14,19 +14,52 @@ const nativeHls = () => document.createElement('video').canPlayType('application
  */
 export function MotionArtwork({ motion, className, playing = true }: { motion: AppleMotion; className?: string; playing?: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
-  const [url, setUrl] = useState(motion.url);
+  const [fallbackFor, setFallbackFor] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
+  const [inView, setInView] = useState(false);
+  const [tabVisible, setTabVisible] = useState(() => !document.hidden);
+  const [activeMotion, setActiveMotion] = useState<string | null>(null);
+  const url = fallbackFor === motion.url ? motion.fallbackUrl ?? motion.url : motion.url;
+  const started = activeMotion === motion.url;
+  const visible = inView && tabVisible;
+  const shouldPlay = playing && visible;
 
   useEffect(() => {
-    setUrl(motion.url);
+    const el = video.current;
+    if (!el) return;
+    const visibilityChanged = () => setTabVisible(!document.hidden);
+    document.addEventListener('visibilitychange', visibilityChanged);
+    if (typeof IntersectionObserver === 'undefined') {
+      setInView(true);
+      return () => document.removeEventListener('visibilitychange', visibilityChanged);
+    }
+    const observer = new IntersectionObserver((entries) => {
+      const last = entries[entries.length - 1];
+      if (last) setInView(last.isIntersecting);
+    });
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('visibilitychange', visibilityChanged);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (visible) setActiveMotion(motion.url);
+  }, [visible, motion.url]);
+
+  useEffect(() => {
     setReady(false);
   }, [motion.url]);
 
   useEffect(() => {
     const el = video.current;
-    if (!el) return;
+    if (!el || !started) return;
     const retry = () => {
-      if (motion.fallbackUrl && url !== motion.fallbackUrl) setUrl(motion.fallbackUrl);
+      if (motion.fallbackUrl && url !== motion.fallbackUrl) {
+        setReady(false);
+        setFallbackFor(motion.url);
+      }
     };
     let destroyed = false;
     let hls: import('hls.js').default | null = null;
@@ -57,14 +90,14 @@ export function MotionArtwork({ motion, className, playing = true }: { motion: A
         el.load();
       }
     };
-  }, [url, motion.fallbackUrl]);
+  }, [url, motion.url, motion.fallbackUrl, started]);
 
   useEffect(() => {
     const el = video.current;
     if (!el) return;
-    if (playing) void el.play().catch(() => undefined);
+    if (shouldPlay && started) void el.play().catch(() => undefined);
     else el.pause();
-  }, [playing, url]);
+  }, [shouldPlay, started, url]);
 
   return (
     <video
@@ -74,7 +107,7 @@ export function MotionArtwork({ motion, className, playing = true }: { motion: A
       muted
       loop
       playsInline
-      autoPlay={playing}
+      autoPlay={shouldPlay}
       disablePictureInPicture
       aria-hidden="true"
       onPlaying={() => setReady(true)}

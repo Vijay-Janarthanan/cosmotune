@@ -215,9 +215,12 @@ class MangaInteractionTest {
         }
         assertFalse(repository.store.state.value.progress.getValue(book.id).finished)
         assertFalse(book.chapters.single().id in repository.store.state.value.readChapters)
+        compose.onNodeWithTag("manga:reader").performKeyInput { pressKey(androidx.compose.ui.input.key.Key.DirectionDown) }
+        compose.waitUntil(10_000) { (repository.store.state.value.progress[book.id]?.pageOffsetPx ?: 0) > 0 }
+        val arrowOffset = repository.store.state.value.progress.getValue(book.id).pageOffsetPx
         showReaderCard()
         compose.onNodeWithContentDescription("Next").performClick()
-        compose.waitUntil(10_000) { (repository.store.state.value.progress[book.id]?.pageOffsetPx ?: 0) > 0 }
+        compose.waitUntil(10_000) { (repository.store.state.value.progress[book.id]?.pageOffsetPx ?: 0) > arrowOffset * 4 }
         val offset = repository.store.state.value.progress.getValue(book.id).pageOffsetPx
         assertFalse(repository.store.state.value.progress.getValue(book.id).finished)
         compose.onNodeWithContentDescription("Back").performClick()

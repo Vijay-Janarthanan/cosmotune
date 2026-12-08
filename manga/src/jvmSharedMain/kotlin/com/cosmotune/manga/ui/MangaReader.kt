@@ -40,6 +40,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -359,6 +362,15 @@ private fun BoxScope.ReaderPages(repository: MangaRepository, chapter: MangaChap
         val distance = direction * (scroll.layoutInfo.viewportSize.height * .85f).coerceAtLeast(100f)
         scope.launch { if (library.readerEInk) scroll.scrollBy(distance) else scroll.animateScrollBy(distance) }
     }
+    fun scrollLine(direction: Int) {
+        if (library.readerEInk) {
+            scrollScreen(direction)
+            return
+        }
+        restorePending = false
+        val distance = direction * (scroll.layoutInfo.viewportSize.height * .1f).coerceAtLeast(24f)
+        scope.launch { scroll.scrollBy(distance) }
+    }
     val finished = if (mode == MangaReaderMode.WEBTOON) webtoonFinished else lastShown
     fun advance() {
         if (mode == MangaReaderMode.WEBTOON && !webtoonFinished) scrollScreen(1)
@@ -377,7 +389,19 @@ private fun BoxScope.ReaderPages(repository: MangaRepository, chapter: MangaChap
             ReaderTap.PREVIOUS -> { hideControls(); back() }
         }
     }
-    Box(Modifier.fillMaxSize().testTag("manga:reader").focusRequester(focus).onPreviewKeyEvent { event ->
+    val wheelZoom by rememberUpdatedState(zoomBy)
+    Box(Modifier.fillMaxSize().testTag("manga:reader").pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (event.type != PointerEventType.Scroll || !event.keyboardModifiers.isCtrlPressed) continue
+                val delta = event.changes.firstOrNull()?.scrollDelta?.y ?: continue
+                if (delta == 0f) continue
+                event.changes.forEach { it.consume() }
+                wheelZoom(if (delta < 0f) 1.25f else 0.8f)
+            }
+        }
+    }.focusRequester(focus).onPreviewKeyEvent { event ->
         if (event.type != KeyEventType.KeyDown) false
         else when (event.key) {
             Key.Escape -> { if (controls) onBack() else toggleControls(); true }
@@ -389,8 +413,8 @@ private fun BoxScope.ReaderPages(repository: MangaRepository, chapter: MangaChap
             // Volume keys turn pages where the device has them, when that is on in the reader's settings.
             Key.VolumeDown -> if (!library.readerVolumeKeys) false else { advance(); true }
             Key.VolumeUp -> if (!library.readerVolumeKeys) false else { back(); true }
-            Key.DirectionDown -> when (mode) { MangaReaderMode.WEBTOON -> { scrollScreen(1); true }; MangaReaderMode.PAGES_VERTICAL -> { step(1); true }; else -> false }
-            Key.DirectionUp -> when (mode) { MangaReaderMode.WEBTOON -> { scrollScreen(-1); true }; MangaReaderMode.PAGES_VERTICAL -> { step(-1); true }; else -> false }
+            Key.DirectionDown -> when (mode) { MangaReaderMode.WEBTOON -> { scrollLine(1); true }; MangaReaderMode.PAGES_VERTICAL -> { step(1); true }; else -> false }
+            Key.DirectionUp -> when (mode) { MangaReaderMode.WEBTOON -> { scrollLine(-1); true }; MangaReaderMode.PAGES_VERTICAL -> { step(-1); true }; else -> false }
             Key.Plus, Key.Equals, Key.NumPadAdd -> { zoomBy(1.25f); true }
             Key.Minus, Key.NumPadSubtract -> { zoomBy(0.8f); true }
             Key.Zero, Key.NumPad0 -> { pages.getOrNull(page)?.let { zoom.remove(it.id) }; true }

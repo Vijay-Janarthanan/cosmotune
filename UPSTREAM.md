@@ -19,6 +19,8 @@ The [current 20-repository review](docs/UPSTREAM_REVIEW_2026-11-02.md) compares 
 
 ## Current integration audit
 
+The [8 December review](docs/UPSTREAM_REVIEW_2026-12-08.md) compares all 24 tracked references with the 30 November [pins](docs/UPSTREAM_SNAPSHOT_2026-11-30.json). The [new snapshot](docs/UPSTREAM_SNAPSHOT_2026-12-08.json) records 14 changed heads. Selected ports cover named-remix matching, Watch source quality, Manga reader input, Wear OS podcast speed, Web Player motion artwork, and device-sync publishing.
+
 The [30 November review](docs/UPSTREAM_REVIEW_2026-11-30.md) compares the 24 tracked/reference repositories against the 16 November pins, with [full commit heads](docs/UPSTREAM_SNAPSHOT_2026-11-30.json), and grades every new feature as Have, Partly or Missing against Cosmotune's code. Selected ideas are implemented for [1.0.38](docs/releases/1.0.38.md): word-timed LRCLIB lyrics, removing wrong lyrics, a radio builder, Jellyfin default subtitles and stop reports, movable and second-language subtitles, the Android TV Play next row, two-way YouTube Music playlist sync, see-through manga reader bars, an update download check and memory-only torrent streaming. GPL/Apache/MIT sources are credited in `NOTICE.md`; others were used as ideas only. This is not a blanket merge.
 
 The [16 November review](docs/UPSTREAM_REVIEW_2026-11-16.md) compares 24 tracked/reference repositories against their last reviewed pins, with [full commit heads](docs/UPSTREAM_SNAPSHOT_2026-11-16.json). Thirteen advanced. Selected compatible behaviors are implemented for [1.0.24](docs/releases/1.0.24.md), with per-area evidence linked from the review. This does not change the complete-merge baseline or claim every upstream commit was imported.

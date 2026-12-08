@@ -14,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -52,6 +53,9 @@ private data class WatchAudio(val id: String, val title: String, val detail: Str
 
 private data class WatchPlayerState(
     val title: String,
+    val id: String,
+    val episode: Boolean,
+    val speed: Float,
     val playing: Boolean,
     val seekable: Boolean,
     val failed: Boolean,
@@ -75,6 +79,8 @@ internal fun StandalonePodioScreen() {
     var shows by remember { mutableStateOf(emptyList<PodcastShow>()) }
     var controller by remember { mutableStateOf<MediaController?>(null) }
     var playerState by remember { mutableStateOf<WatchPlayerState?>(null) }
+    var episodeSpeed by rememberSaveable { mutableFloatStateOf(1f) }
+    var chooseSpeed by rememberSaveable { mutableStateOf(false) }
     var connectionFailed by remember { mutableStateOf(false) }
     var connectAttempt by remember { mutableIntStateOf(0) }
     // The episode the player was last given, so it can be saved to the watch.
@@ -90,8 +96,14 @@ internal fun StandalonePodioScreen() {
         fun updatePlayer(player: Player) {
             playerState = player.currentMediaItem?.let {
                 WatchPlayerState(
-                    it.mediaMetadata.title.toString(), player.playWhenReady, player.isCurrentMediaItemSeekable,
-                    player.playerError != null, player.playbackState == Player.STATE_BUFFERING,
+                    title = it.mediaMetadata.title.toString(),
+                    id = it.mediaId,
+                    episode = it.mediaMetadata.mediaType == MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE,
+                    speed = player.playbackParameters.speed,
+                    playing = player.playWhenReady,
+                    seekable = player.isCurrentMediaItemSeekable,
+                    failed = player.playerError != null,
+                    buffering = player.playbackState == Player.STATE_BUFFERING,
                 )
             }
         }
@@ -193,8 +205,19 @@ internal fun StandalonePodioScreen() {
                     item("rewind") { PodioCell("Back 10 seconds") { controller?.seekBack() } }
                     item("forward") { PodioCell("Forward 15 seconds") { controller?.seekForward() } }
                 }
+                if (current.episode) {
+                    item("speed") { PodioCell("Speed · ${current.speed}×", "Change episode speed") { chooseSpeed = !chooseSpeed } }
+                    if (chooseSpeed) items(listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f), key = { "rate:$it" }) { rate ->
+                        PodioCell(if (rate == 1f) "Normal speed" else "${rate}×",
+                            if (rate == current.speed) "Selected" else "") {
+                            episodeSpeed = rate
+                            controller?.setPlaybackSpeed(rate)
+                            chooseSpeed = false
+                        }
+                    }
+                }
                 // An episode playing from the internet can be kept on the watch for later, with no phone and no connection.
-                lastAudio?.takeIf { it.episode && it.title == current.title }?.let { audio ->
+                lastAudio?.takeIf { it.episode && it.id == current.id }?.let { audio ->
                     val stored = savedEpisodes.firstOrNull { it.id == audio.id }
                     val progress = saving[audio.id]
                     item("save") {
@@ -258,7 +281,9 @@ internal fun StandalonePodioScreen() {
                     PodioCell(episode.title, episode.show, mark = episode.title, enabled = controller != null) {
                         controller?.let {
                             it.setMediaItem(MediaItem.Builder().setMediaId(episode.id).setUri(android.net.Uri.fromFile(episode.file))
-                                .setMediaMetadata(MediaMetadata.Builder().setTitle(episode.title).setArtist(episode.show).build()).build())
+                                .setMediaMetadata(MediaMetadata.Builder().setTitle(episode.title).setArtist(episode.show)
+                                    .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE).build()).build())
+                            it.setPlaybackSpeed(episodeSpeed)
                             it.prepare()
                             it.play()
                         }
@@ -276,9 +301,13 @@ internal fun StandalonePodioScreen() {
                     controller?.let {
                         lastAudio = audio
                         val media = MediaItem.Builder().setMediaId(audio.id).setUri(audio.url)
-                            .setMediaMetadata(MediaMetadata.Builder().setTitle(audio.title).setArtist(audio.detail).build())
+                            .setMediaMetadata(MediaMetadata.Builder().setTitle(audio.title).setArtist(audio.detail)
+                                .setMediaType(if (audio.episode) MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE else MediaMetadata.MEDIA_TYPE_RADIO_STATION)
+                                .build())
                         if (audio.hls) media.setMimeType(MimeTypes.APPLICATION_M3U8)
                         it.setMediaItem(media.build())
+                        it.setPlaybackSpeed(if (audio.episode) episodeSpeed else 1f)
+                        chooseSpeed = false
                         it.prepare()
                         it.play()
                     }

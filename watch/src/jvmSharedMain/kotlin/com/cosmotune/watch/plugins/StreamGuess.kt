@@ -5,6 +5,9 @@ import com.cosmotune.watch.model.StreamProtocol
 
 /** Reads what a stream is from its address and its label, the way add-ons and playlists describe them. */
 object StreamGuess {
+    private val progressiveResolution = Regex("(?<![a-z0-9])(\\d{3,4})p(?:24|25|30|50|60|120)?(?![a-z0-9])")
+    private val frameDimensions = Regex("(?<![a-z0-9])\\d{3,5}\\s*[x×]\\s*(\\d{3,4})(?![a-z0-9])")
+
     fun protocol(url: String, mime: String? = null): StreamProtocol {
         val path = url.substringBefore('?').substringBefore('#').lowercase()
         val type = mime?.lowercase().orEmpty()
@@ -33,7 +36,10 @@ object StreamGuess {
     /** 2160, 1080, 720, 480 from "4K", "2160p", "1080p HEVC", "UHD"... */
     fun height(vararg texts: String?): Int? {
         val all = texts.filterNotNull().joinToString(" ").lowercase()
-        Regex("(\\d{3,4})p").find(all)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 144..4320 }?.let { return it }
+        sequenceOf(progressiveResolution, frameDimensions).flatMap { it.findAll(all) }
+            .mapNotNull { it.groupValues[1].toIntOrNull() }
+            .firstOrNull { it in 144..4320 }
+            ?.let { return it }
         return when {
             Regex("\\b(4k|uhd)\\b").containsMatchIn(all) -> 2160
             Regex("\\b(fhd|full ?hd)\\b").containsMatchIn(all) -> 1080

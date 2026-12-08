@@ -3,10 +3,21 @@ package com.cosmotune.watch
 import com.cosmotune.watch.model.Stream
 import com.cosmotune.watch.model.StreamProtocol
 import com.cosmotune.watch.model.StreamSource
+import com.cosmotune.watch.plugins.StreamGuess
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class WatchStreamListTest {
+    @Test fun pictureLabelsRequireAResolutionAndKeepSdHeightsDistinct() {
+        assertEquals(null, StreamGuess.height("film 2480pbitrate 2000kbps"))
+        assertEquals(480, StreamGuess.height("Film_480p_HDTV.mkv"))
+        assertEquals(1440, StreamGuess.height("1440p60 HEVC"))
+        assertEquals(1080, StreamGuess.height("AVC · 1920×1080"))
+        val low = stream("a", 360)
+        val high = stream("b", 480)
+        assertEquals(listOf("360p", "480p"), WatchStreamFilter.qualities(listOf(low, high)))
+        assertEquals(listOf(high), WatchStreamFilter(quality = "480p").applyTo(listOf(low, high)))
+    }
     @Test fun filteringKeepsRankAndUsesProviderIdentity() {
         val first = stream("a", 1080)
         val second = stream("b", 1080)
