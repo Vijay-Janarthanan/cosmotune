@@ -91,8 +91,10 @@ class ProviderAuthenticationInteractionTest {
                 }
             })) } }
             compose.setContent { PodioTestTheme { Column { ProviderAuthenticationEntry(manager, signed) { error("Unexpected browser") } } } }
-            compose.onNodeWithText("Provider access verified").assertExists()
+            compose.onNodeWithText("Verified until ", substring = true).assertExists()
+            compose.onNodeWithText("Renew verification").assertIsEnabled()
             compose.onNodeWithText("Verify provider access").assertDoesNotExist()
+            compose.onNodeWithText("Reconnect").assertDoesNotExist()
             compose.onNodeWithText("fixture-operator-secret", substring = true).assertDoesNotExist()
             runBlocking { manager.store.update { old ->
                 val auth = old.auth.getValue("fixture")
@@ -100,8 +102,10 @@ class ProviderAuthenticationInteractionTest {
                     ("expires_at" to JsonPrimitive("2020-01-01T00:00:00Z")))))))
             } }
             compose.onNodeWithText("Session renewal is needed.", substring = true).assertExists()
-            compose.onNodeWithText("Verify provider access").assertIsEnabled()
-            compose.onNodeWithText("Provider access verified").assertDoesNotExist()
+            compose.onNodeWithText("Verification expired ", substring = true).assertExists()
+            compose.onNodeWithText("Reconnect").assertIsEnabled()
+            compose.onNodeWithText("Renew verification").assertDoesNotExist()
+            compose.onNodeWithText("Verified until ", substring = true).assertDoesNotExist()
             assertEquals(JsonPrimitive("fixture-operator-secret"), manager.store.state.value.auth["fixture"]?.get("signedSession")?.jsonObject?.get("session_secret"),
                 "Reading expiry status must preserve the saved connection until Disconnect")
             compose.onNodeWithText("Disconnect provider account").performClick()
@@ -184,7 +188,7 @@ class ProviderAuthenticationInteractionTest {
             compose.onNodeWithText("Continue", substring = false).performClick()
             compose.waitUntil(10_000) { compose.onAllNodesWithText("Finish provider verification").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Finish provider verification").performClick()
-            compose.waitUntil(10_000) { compose.onAllNodesWithText("Provider access verified").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(10_000) { compose.onAllNodesWithText("Verified until ", substring = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("private-ui-secret", substring = true).assertDoesNotExist()
             compose.onNodeWithText("Callback URL").assertDoesNotExist()
             assertEquals(listOf("/v2/bootstrap", "/v2/session/exchange", "/v2/session/exchange"), requests.toList())
