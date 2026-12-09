@@ -20,12 +20,15 @@ sealed interface UpdateOutcome {
 class ProviderAutoUpdater(private val log: (String) -> Unit = {}, private val now: () -> Long = System::currentTimeMillis) {
     private val running = Mutex()
 
-    /** Checks every package installed from a repository; nothing when "Update automatically" is off here, unless [force]. */
-    suspend fun check(manager: ProviderManager, force: Boolean = false): Map<String, UpdateOutcome> = running.withLock {
+    /**
+     * Checks every package installed from a repository (or only [names]); nothing when "Update automatically" is off here,
+     * unless [force].
+     */
+    suspend fun check(manager: ProviderManager, force: Boolean = false, names: Set<String>? = null): Map<String, UpdateOutcome> = running.withLock {
         val state = manager.store.state.value
         if (!state.autoUpdate && !force) return@withLock emptyMap()
         val out = LinkedHashMap<String, UpdateOutcome>()
-        state.installed.filter { it.repositoryUrl != null }.groupBy { it.repositoryUrl!! }.forEach { (repository, packages) ->
+        state.installed.filter { it.repositoryUrl != null && (names == null || it.manifest.name in names) }.groupBy { it.repositoryUrl!! }.forEach { (repository, packages) ->
             val index = try { index(manager, repository) }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
