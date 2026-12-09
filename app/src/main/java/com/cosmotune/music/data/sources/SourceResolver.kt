@@ -742,9 +742,9 @@ object SourceResolver {
      *
      * Lossless always is: it is what was asked for, and the whole point.
      *
-     * Lossy bitrate comparisons require the same codec and at least
-     * [UPGRADE_MIN_GAIN_KBPS] of headroom. A larger number across different
-     * codecs does not establish better sound or an identical master.
+     * Lossy copies follow [com.cosmotune.audio.LossyUpgradePolicy]: at least
+     * [UPGRADE_MIN_GAIN_KBPS] of headroom, and across codecs only a high-bitrate
+     * copy over one at YouTube's usual ceiling.
      */
     internal fun worthSwapping(candidate: StreamFormat, playing: StreamFormat?): Boolean {
         // Never away from an immersive mix. A FLAC is a better *copy* and a

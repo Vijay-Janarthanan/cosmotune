@@ -884,13 +884,17 @@ class SourcesTest {
     /**
      * The Shaayraana case: no catalogue had a lossless copy, one had a 320kbps
      * AAC, and the track played on YouTube's 160kbps Opus because the only
-     * question being asked was "is this lossless".
+     * question being asked was "is this lossless". The owner asked on
+     * 2026-12-09 for that 320kbps AAC to win over YouTube's ~160kbps Opus.
      */
     @Test
-    fun `different lossy codec bitrates do not justify replacing the playing stream`() {
+    fun `a 320kbps catalogue copy replaces YouTube's usual Opus`() {
         val youtube = StreamFormat(codec = "opus", kbps = 160)
-        assertFalse(SourceResolver.worthSwapping(StreamFormat(codec = "aac", kbps = 320), youtube))
+        assertTrue(SourceResolver.worthSwapping(StreamFormat(codec = "aac", kbps = 320), youtube))
         assertTrue(SourceResolver.worthSwapping(StreamFormat(codec = "aac", kbps = 320), StreamFormat(codec = "aac", kbps = 128)))
+        // Across codecs a middling bitrate, or a playing copy already above YouTube's ceiling, stays.
+        assertFalse(SourceResolver.worthSwapping(StreamFormat(codec = "aac", kbps = 192), StreamFormat(codec = "opus", kbps = 64)))
+        assertFalse(SourceResolver.worthSwapping(StreamFormat(codec = "aac", kbps = 320), StreamFormat(codec = "opus", kbps = 256)))
     }
 
     /** A margin too narrow to hear does not earn a break in the audio. */
