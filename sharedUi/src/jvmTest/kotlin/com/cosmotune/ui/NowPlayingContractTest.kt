@@ -117,7 +117,7 @@ class NowPlayingContractTest {
         assertTrue(screen.contains("derivedStateOf { shell?.playerSettled != false }"), "the settled flag is read in a derived state")
         assertTrue(screen.contains("val wantVideo = musicVideo && !videoHidden && settled"))
         assertTrue(screen.contains("val wantLoop = coverLoop && !videoHidden && settled"), "the cover loop is gated the same way")
-        assertTrue(screen.contains("rememberSaveable { mutableStateOf(reduced) }"), "reduced motion: no autoplay")
+        assertTrue(screen.contains("NowPlayingVideoChoice.state(reduced)"), "reduced motion: no autoplay (until a choice is made; NowPlayingVideoChoiceTest)")
         assertTrue(screen.contains("if (wantVideo && !cinemaShown && canvas != null)"), "the page's clip is not mounted while Cinema shows its own")
     }
 
