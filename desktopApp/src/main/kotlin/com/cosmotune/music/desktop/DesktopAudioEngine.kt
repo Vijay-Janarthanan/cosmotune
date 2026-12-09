@@ -722,12 +722,25 @@ class DesktopPlaybackEngine(
         }
     }
 
+    /**
+     * What is playing, as the upgrade rule compares it: the decoder's measurement, with the source's own figures where
+     * the decoder measured none (FFmpeg gives no bit rate for a WebM stream read in windows).
+     */
+    private fun playingFormat(state: DesktopPlaybackState): DesktopStreamFormat? {
+        val measured = state.streamFormat ?: return state.streamOffer
+        val offer = state.streamOffer ?: return measured
+        return measured.copy(
+            codec = measured.codec ?: offer.codec,
+            kbps = measured.kbps?.takeIf { it > 0 } ?: offer.kbps,
+        )
+    }
+
     /** Swaps [better] in when it is worth the break, and says whether the question is settled. */
     private suspend fun take(song: Song, better: DesktopStream?): Boolean {
         if (better == null) return false
         val current = _state.value
         if (current.song?.videoId != song.videoId) return true
-        if (!DesktopMusicSources.worthSwapping(better.format, current.streamFormat)) {
+        if (!DesktopMusicSources.worthSwapping(better.format, playingFormat(current))) {
             DesktopTrackLog.log(
                 "keeping '${song.title}' on what is playing — " +
                     "${DesktopMusicSources.sourceNameFor(better)} offered nothing better",

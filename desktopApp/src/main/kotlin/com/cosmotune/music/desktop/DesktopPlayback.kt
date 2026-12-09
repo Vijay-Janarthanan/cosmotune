@@ -197,7 +197,7 @@ internal object DesktopStreamClient {
         DesktopStream(
             url = url,
             format = DesktopStreamFormat(
-                codec = mimeOf(url),
+                codec = youTubeCodecOf(url),
                 kbps = NerdStats.pickedBitrateKbps(song.videoId),
             ),
             headers = StreamResolver.mediaHeadersFor(url),
@@ -217,6 +217,17 @@ internal object DesktopStreamClient {
     internal val ceiling = ThreadLocal<Int>()
 
     /** `mime=audio/webm` off a googlevideo URL: the container, which is what FFmpeg is told. */
+    /**
+     * The codec of a YouTube audio stream from its address. The address names only the container ("mime=audio/webm"),
+     * and YouTube's audio streams carry Opus in WebM and AAC in MP4, so the container stands for the codec: without
+     * this the upgrade rule could not tell what is playing and no catalogue copy ever replaced it.
+     */
+    internal fun youTubeCodecOf(url: String): String? = when (val container = mimeOf(url)) {
+        "webm" -> "opus"
+        "mp4" -> "aac"
+        else -> container
+    }
+
     private fun mimeOf(url: String): String? =
         runCatching { java.net.URI(url).rawQuery }.getOrNull()
             ?.split('&')
