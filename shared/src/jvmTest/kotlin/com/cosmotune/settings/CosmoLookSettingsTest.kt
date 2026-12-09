@@ -30,6 +30,15 @@ class CosmoLookSettingsTest {
         assertEquals(false, CosmoLookSettings(store).coverColours.value)
     }
 
+    @Test fun nowPlayingVideoOffIsUnsetUntilChosenAndKeptAcrossRestarts() {
+        val store = MapStore()
+        assertEquals(null, CosmoLookSettings(store).nowPlayingVideoOff.value, "unset: Now Playing follows reduced motion")
+        CosmoLookSettings(store).setNowPlayingVideoOff(true)
+        assertEquals(true, CosmoLookSettings(store).nowPlayingVideoOff.value)
+        CosmoLookSettings(store).setNowPlayingVideoOff(false)
+        assertEquals(false, CosmoLookSettings(store).nowPlayingVideoOff.value)
+    }
+
     @Test fun longTitlesScrollUntilTheListenerStopsThemAndThatIsRemembered() {
         val store = MapStore()
         assertTrue(CosmoLookSettings(store).scrollTitles.value, "scrolling is the default")

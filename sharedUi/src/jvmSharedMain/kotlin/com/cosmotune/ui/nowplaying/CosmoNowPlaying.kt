@@ -266,9 +266,10 @@ fun CosmoNowPlaying(
     val lyricShare = rememberCosmoLyricShare(song, lyricLines, lyricsTranslation.subLines, remoteArt, haptics)
 
     // ---- the video: whether it is wanted, how it is shown, and the one number that follows it -----------------------------
-    // Reduced motion: the video does not start by itself; the person turns it on. Kept outside the screen, so "Off" holds when
-    // Now Playing is closed and opened again.
-    var videoHidden by NowPlayingVideoChoice.state(reduced)
+    // Reduced motion: the video does not start by itself; the person turns it on. Kept outside the screen and in the look
+    // settings, so "Off" holds when Now Playing is closed and opened again, and after a restart.
+    val keptVideoOff = shell?.settings?.nowPlayingVideoOff?.collectAsStateWithLifecycle()?.value
+    var videoHidden by NowPlayingVideoChoice.state(reduced, keptVideoOff) { shell?.settings?.setNowPlayingVideoOff(it) }
     // The video is wanted when a canvas exists, the person has not hidden it, and the player's morph has settled. Read in
     // a derived state: the progress moves every frame of the morph, the answer changes once.
     val settled by remember(shell) { derivedStateOf { shell?.playerSettled != false } }

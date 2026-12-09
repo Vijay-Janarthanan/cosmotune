@@ -35,6 +35,7 @@ class CosmoLookSettings(private val store: KeyValueStore) {
     private val fullScreenFillFlow = MutableStateFlow(store.getBoolean(KEY_FULL_SCREEN_FILL, false))
     private val musicVideoFillFlow = MutableStateFlow(store.getBoolean(KEY_MUSIC_VIDEO_FILL, false))
     private val compactRowsFlow = MutableStateFlow(store.getBoolean(KEY_COMPACT_ROWS, false))
+    private val npVideoOffFlow = MutableStateFlow(when (store.getInt(KEY_NP_VIDEO_OFF, -1)) { 1 -> true; 0 -> false; else -> null })
     val coverColours: StateFlow<Boolean> = coverColoursFlow.asStateFlow()
 
     /** How much colour the cover brings: 0 Calm, 1 Balanced (the default), 2 Rich. See [Intensity.multiplier]. */
@@ -245,6 +246,14 @@ class CosmoLookSettings(private val store: KeyValueStore) {
     /** At most the last [MAX_SET] entries: a preferences value has a length limit on the desktop (8 KiB). */
     private fun writeSet(key: String, value: Set<String>) = store.putString(key, value.toList().takeLast(MAX_SET).joinToString(SET_SEPARATOR))
 
+    /**
+     * Whether Now Playing's video was turned off (its menu's Off) or back on, kept across restarts; null until the person
+     * chooses, when the video follows reduced motion.
+     */
+    val nowPlayingVideoOff: StateFlow<Boolean?> = npVideoOffFlow.asStateFlow()
+
+    fun setNowPlayingVideoOff(off: Boolean) { store.putInt(KEY_NP_VIDEO_OFF, if (off) 1 else 0); npVideoOffFlow.value = off }
+
     fun setVideoView(view: VideoView) {
         val kept = VideoView.kept(view.ordinal)
         store.putInt(KEY_VIDEO_VIEW, kept.ordinal)
@@ -296,6 +305,7 @@ class CosmoLookSettings(private val store: KeyValueStore) {
         const val KEY_NP_CONTROLS_MINIMIZED = "np_controls_minimized"
         const val KEY_AMOLED = "amoled"
         const val KEY_VIDEO_VIEW = "np_video_view"
+        const val KEY_NP_VIDEO_OFF = "np_video_off"
         const val KEY_FULL_SCREEN_FILL = "full_screen_fill"
         const val KEY_MUSIC_VIDEO_FILL = "music_video_fill"
         const val KEY_COMPACT_ROWS = "compact_rows"
