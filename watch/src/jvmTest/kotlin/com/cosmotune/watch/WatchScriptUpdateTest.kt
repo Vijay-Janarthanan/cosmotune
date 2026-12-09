@@ -65,6 +65,21 @@ class WatchScriptUpdateTest {
         }
     }
 
+    @Test fun scriptsUpdateThemselves() {
+        val upstream = Upstream(first)
+        repository(upstream) { repository, store, root ->
+            assertIs<AddSourceResult.Added>(repository.addUserSource(UserSourceSpec.NuvioScript(address, listOf("cdn.example.org"), "Provider")))
+            val id = store.state.value.sources.single().id
+            assertEquals(0, repository.updateScripts())
+            upstream.code = second
+            assertEquals(1, repository.updateScripts())
+            assertEquals(NuvioPackages.sha256(second), spec(store).sha256)
+            assertEquals(listOf("cdn.example.org"), spec(store).domains)
+            assertEquals(second, root.resolve("scripts/$id.js").readText())
+            assertEquals(0, repository.updateScripts())
+        }
+    }
+
     @Test fun installRejectsQueriesCredentialsAndPlainHttpBeforeAnyDownload() {
         val upstream = Upstream(first)
         repository(upstream) { repository, store, _ ->

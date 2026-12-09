@@ -355,6 +355,26 @@ class DefaultWatchRepository(
         return true
     }
 
+    /**
+     * Takes each Watch script author's current copy, by itself: a script only ever reaches the websites it was added with, so a
+     * new copy cannot ask for more. The new pin travels to the account's other devices through `watchplugins` sync. Returns how
+     * many scripts changed; one that cannot be read is logged and left as it is.
+     */
+    suspend fun updateScripts(log: (String) -> Unit = {}): Int {
+        var changed = 0
+        for (source in store.state.value.sources.filter { it.spec is UserSourceSpec.NuvioScript }) {
+            try {
+                val offer = checkScriptUpdate(source.id) ?: continue
+                if (offer.available && applyScriptUpdate(source.id, offer.availableSha256)) {
+                    changed++
+                    log("watch script update: ${source.id} took its author's new copy")
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (error: Exception) { log("watch script update: ${source.id} failed (${error.javaClass.simpleName})") }
+        }
+        return changed
+    }
+
     /** Plugins that are switched on, in rank order: built-ins in page order, then the user's sources. */
     fun activePlugins(): List<WatchPlugin> {
         val state = store.state.value
