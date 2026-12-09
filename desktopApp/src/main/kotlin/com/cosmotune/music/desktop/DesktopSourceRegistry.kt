@@ -178,10 +178,21 @@ internal object DesktopSourceRegistry {
         override suspend fun standIns(song: Song): List<Song> = matches(song, { rows, wanted -> standInRank(rows, wanted) }, StandInMatcher.FILM_TOLERANCE_SEC)
 
         private suspend fun matches(song: Song, rank: (List<Song>, Song) -> List<Song>, withinSec: Int, explain: Boolean = false): List<Song> {
-            if (song.title.isBlank() || song.isVideo) return emptyList()
-            val manager = com.cosmotune.providers.ProviderHub.state.value.manager ?: return emptyList()
+            fun skipped(why: String): List<Song> {
+                if (explain) DesktopTrackLog.log("  ${config.label}: not asked — $why")
+                return emptyList()
+            }
+            if (song.title.isBlank()) return skipped("the song has no title")
+            if (song.isVideo) return skipped("the queue's copy is a video upload, not a song")
+            val manager = com.cosmotune.providers.ProviderHub.state.value.manager ?: return skipped("provider packages are not loaded yet")
             for (query in DesktopTrackMatcher.queries(song)) {
-                val rows = manager.search(install.manifest.name, query, 25).map { it.song() }
+                val rows = try {
+                    manager.search(install.manifest.name, query, 25).map { it.song() }
+                } catch (error: Exception) {
+                    if (error is kotlinx.coroutines.CancellationException) throw error
+                    if (explain) DesktopTrackLog.log("  ${config.label}: '$query' failed: ${error.javaClass.simpleName}")
+                    throw error
+                }
                 val ranked = rank(rows, song)
                 val tried = ranked.take(STREAM_ATTEMPTS).map { candidate ->
                     if (candidate.durationText != null) candidate else {
