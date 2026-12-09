@@ -697,10 +697,12 @@ class DesktopPlaybackEngine(
         }
         upgradeJob = scope.launch {
             try {
-                if (take(song, runCatching { pending.await() }.getOrNull())) return@launch
+                take(song, runCatching { pending.await() }.getOrNull())
                 // The live race takes the first copy that beats YouTube, so a slower lossless
                 // source can still be searching when a lossy one wins — and a source that failed
-                // that minute may answer properly now. Android asks again; so does this.
+                // that minute may answer properly now. Android asks again; so does this, also after
+                // a lossy copy was swapped in (the checks below stop once the song is lossless,
+                // has moved on, or the ceiling is below lossless).
                 repeat(LOSSLESS_FOLLOW_UPS) {
                     val current = _state.value
                     if (current.song?.videoId != song.videoId) return@launch
