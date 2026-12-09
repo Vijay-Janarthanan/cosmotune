@@ -82,7 +82,7 @@ object VideoMatcher {
         val artistMatches = isCreditedArtistChannel(candidate, artist)
         val channel = compact(candidate.channelTitle)
         if (!artistMatches && listOf("dance", "fitness", "choreo", "reaction", "fan", "edits", "status").any { channel.contains(it) }) return "fan, dance or reaction channel"
-        val publisherRole = PUBLISHER_ROLES.any { channel.contains(it) }
+        val publisherRole = PUBLISHER_ROLES.any { channel.contains(it) } || LABEL_NAMES.any { channel.startsWith(it) }
         return if (artistMatches || publisherRole || candidate.isVerifiedChannel && !candidate.isOfficialMusicVideo && filmMatches) null
             else "verified channel is neither the artist, a label nor tied to the film"
     }
@@ -90,6 +90,13 @@ object VideoMatcher {
     /** Channel-name words of the labels, studios and TV channels that publish film songs ("Sun TV", "T-Series", "Sun Pictures"). */
     private val PUBLISHER_ROLES = listOf("music", "records", "labels", "films", "movies", "vevo", "entertainment",
         "tv", "series", "pictures", "studios", "cinemas")
+
+    /**
+     * Labels whose channels carry only the label's name and a language ("Saregama Tamil", "Lahari Telugu", "Aditya
+     * Hindi"), so no role word above marks them. Matched at the start of the channel name.
+     */
+    private val LABEL_NAMES = listOf("saregama", "lahari", "aditya", "tipsofficial", "tipstamil", "tipstelugu", "divo",
+        "hmv", "pyramidglitz", "junglee", "venus", "anandaudio", "mangomusic", "muzik247")
 
     /**
      * The song's name without its last word, for a title of four words or more: catalogue tags carry a stray word at the end

@@ -24,7 +24,7 @@ class FilmSongVideoEligibilityTest {
         assertTrue(VideoMatcher.hasPublisherEvidence(sunTv, "Hangova", artist, "DC"))
         // Without the film, a TV channel or a label is still a publisher of the song it names.
         assertTrue(VideoMatcher.hasPublisherEvidence(sunTv, "Hangova", artist, null))
-        for (label in listOf("T-Series", "Sony Music South", "Sun TV", "Sun Pictures")) {
+        for (label in listOf("T-Series", "Sony Music South", "Sun TV", "Sun Pictures", "Saregama Tamil", "Lahari Telugu")) {
             assertTrue(VideoMatcher.hasPublisherEvidence(VideoCandidate("LABELVIDEO1", "Song Name - Music Video | Film", label, 250, false, true),
                 "Song Name", "Some Singer", null), label)
         }
