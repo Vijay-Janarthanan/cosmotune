@@ -38,6 +38,14 @@ class DesktopSourceMatchTest {
     }
 
     @Test
+    fun `a song started from search takes the length the player measured`() {
+        val fromSearch = song("s", "Shayar", "Prabhakar Raj", "").copy(durationText = null)
+        assertEquals("3:53", DesktopTrackMatcher.withKnownLength(fromSearch, 233_400L).durationText)
+        assertEquals("4:08", DesktopTrackMatcher.withKnownLength(target, 233_400L).durationText)
+        assertEquals(null, DesktopTrackMatcher.withKnownLength(fromSearch, 0L).durationText)
+    }
+
+    @Test
     fun `a miss lists the nearest rows first with their reasons`() {
         val rows = listOf(
             song("a", "Something Else", "Prabhakar Raj", "3:00"),

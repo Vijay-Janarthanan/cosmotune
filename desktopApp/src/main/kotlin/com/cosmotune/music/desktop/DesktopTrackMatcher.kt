@@ -68,6 +68,14 @@ internal object DesktopTrackMatcher {
         return "${rows.size} row(s), none taken — $reasons$more"
     }
 
+    /**
+     * [song] with the length the player measured when its queue copy carries none (a song started from Search), so a
+     * catalogue that needs the length to know a row is the same recording can still match it. A copy that has a length
+     * keeps it.
+     */
+    fun withKnownLength(song: Song, measuredMs: Long): Song =
+        if (song.durationMillis() > 0L || measuredMs <= 0L) song else song.copy(durationText = clock(measuredMs))
+
     private class Judgement(val score: Int?, val reason: String?)
 
     private fun refused(reason: String) = Judgement(null, reason)
