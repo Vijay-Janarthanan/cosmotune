@@ -175,7 +175,14 @@ fun PlayerLayer(
     val device = if (layout == PlayerLayerLayout.FULL) rememberFullScreenDevice() else null
     val focus = remember { FocusRequester() }
     val currentSpec by rememberUpdatedState(spec)
-    LaunchedEffect(fullScreen) { if (fullScreen) runCatching { focus.requestFocus() } }
+    val windowFocused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(fullScreen, windowFocused) {
+        if (fullScreen && windowFocused) {
+            // Native desktop full screen can reactivate the window after the layer is drawn.
+            androidx.compose.animation.core.withInfiniteAnimationFrameNanos { }
+            focus.requestFocus()
+        }
+    }
     val menus = remember { mutableStateOf(0) }
     val onMenu: (Boolean) -> Unit = { open ->
         menus.value = (menus.value + if (open) 1 else -1).coerceAtLeast(0)

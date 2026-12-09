@@ -943,7 +943,7 @@ object AudioCache {
      * is left alone, and a different one replaces it outright, since on a run
      * of skips only wherever the listener actually lands is worth chasing.
      */
-    fun prefetchQueue(upcoming: List<Upcoming>) {
+    fun prefetchQueue(upcoming: List<Upcoming>, warmWholeTrack: Boolean = true) {
         val mediaIds = upcoming.map { it.mediaId }
         if (mediaIds == pendingQueue) return
         android.util.Log.d("BCFetchDebug", "prefetchQueue: head ${pendingQueue.firstOrNull()} -> ${mediaIds.firstOrNull()}")
@@ -1026,7 +1026,7 @@ object AudioCache {
                     launch(TrackLog.about(next)) {
                         delay(PREFETCH_DELAY_MS)
                         fetch(next, 0, PRELOAD_BYTES)
-                        fetchWhole(next)
+                        if (warmWholeTrack) fetchWhole(next)
                     }
                 }
                 launch {

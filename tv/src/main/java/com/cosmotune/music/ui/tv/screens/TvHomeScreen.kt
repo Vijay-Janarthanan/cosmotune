@@ -64,11 +64,24 @@ fun TvHomeScreen(
     modifier: Modifier = Modifier,
 ) {
     val homeState by viewModel.home.collectAsState()
+    val explore by viewModel.explore.collectAsState()
+    val library by viewModel.library.collectAsState()
+    val region by com.cosmotune.music.data.recommendations.DiscoveryPreferences.state.collectAsState()
+    val moodMixes = com.cosmotune.ui.home.rememberMoodMixes(explore, region)
+    val pins by com.cosmotune.music.data.settings.AppSettings.pinnedPlaylists.collectAsState()
+    val libraryItems = (library as? UiState.Success)?.data?.shelves.orEmpty().flatMap { it.items }.associateBy { it.browseId }
+    val pinned = pins.mapNotNull(libraryItems::get)
+    val local = listOfNotNull(
+        pinned.takeIf { it.isNotEmpty() }?.let { HomeShelf("Pinned playlists", it) },
+        moodMixes.takeIf { it.isNotEmpty() }?.let { HomeShelf("Mood mixes", it) },
+    )
     val loadingMore by viewModel.homeLoadingMore.collectAsState()
     val scope = rememberCoroutineScope()
     var menuSong by remember { mutableStateOf<Song?>(null) }
 
-    when (val state = homeState) {
+    val stateWithShortcuts = if (local.isEmpty()) homeState else
+        UiState.Success((homeState as? UiState.Success)?.data.orEmpty() + local)
+    when (val state = stateWithShortcuts) {
         is UiState.Loading -> TvShelvesLoading(modifier)
         is UiState.Error -> TvErrorState(
             message = state.message,

@@ -607,6 +607,13 @@ class WearCommandService : WearableListenerService() {
         WearBridge.onWatchSeen(this)
 
         when (command) {
+            P.CMD_RECOGNIZE_MUSIC -> {
+                if (runCatching { java.util.UUID.fromString(arg) }.isFailure) return
+                val sent = com.cosmotune.music.widget.requestRecognitionFromWatch(this)
+                Wearable.getMessageClient(this).sendMessage(event.sourceNodeId, P.PATH_RECOGNITION_RESULT,
+                    "$arg:$sent".toByteArray(Charsets.UTF_8))
+                return
+            }
             P.CMD_SYNC -> {
                 WearBridge.sync(this)
                 return

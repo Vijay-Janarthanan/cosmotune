@@ -21,6 +21,7 @@ class ProviderAccessStateTest {
             put("session_id", "id"); put("session_secret", "secret"); put("expires_at", "2026-11-02T00:00:00Z")
         } }
         assertEquals(ProviderAccessState.CONNECTED, providerAccessState(signed, auth, 1))
+        assertEquals(java.time.Instant.parse("2026-11-02T00:00:00Z"), signedProviderExpiry(auth))
         assertEquals(ProviderAccessState.RENEWAL_REQUIRED, providerAccessState(signed, auth, Long.MAX_VALUE))
         val blocked = JsonObject(auth + ("signedSession" to JsonObject(auth.getValue("signedSession").jsonObject + ("blocked" to JsonPrimitive(true)))))
         assertEquals(ProviderAccessState.VERIFICATION_REQUIRED, providerAccessState(signed, blocked, 1))

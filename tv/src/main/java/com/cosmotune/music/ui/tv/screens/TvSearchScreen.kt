@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -89,6 +90,32 @@ fun TvSearchScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
     var menuSong by remember { mutableStateOf<Song?>(null) }
+    var recognitionOpen by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val hasMic = remember(context) { context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_MICROPHONE) }
+    var micAnswer by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
+    val micLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { granted -> micAnswer?.invoke(granted); micAnswer = null }
+    if (recognitionOpen) {
+        com.cosmotune.ui.theme.CosmoLookTheme(dark = true, legacy = { it() }) {
+            com.cosmotune.ui.settings.SongRecognitionDialog(
+                onClose = { recognitionOpen = false },
+                onPlay = { songs, index ->
+                    scope.launch {
+                        val player = mediaController ?: return@launch
+                        player.playSongs(songs, index)
+                        recognitionOpen = false
+                        onNavigateToNowPlaying()
+                    }
+                },
+                ensureMicrophone = { answer ->
+                    if (com.cosmotune.music.data.room.voice.MicPermission.isGranted(context)) answer(true)
+                    else { micAnswer = answer; micLauncher.launch(android.Manifest.permission.RECORD_AUDIO) }
+                },
+            )
+        }
+    }
 
     val listState = rememberLazyListState()
     TvChromeScrollEffect(listState)
@@ -164,6 +191,7 @@ fun TvSearchScreen(
                     },
                     modifier = Modifier.widthIn(max = 576.dp),
                 )
+                if (hasMic) TvButton("Recognize music", { keyboard?.hide(); recognitionOpen = true }, Modifier.padding(top = 10.dp))
                 if (resultsState != null) {
                     Spacer(modifier = Modifier.height(14.dp))
                     TvSegmented(

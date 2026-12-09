@@ -1,5 +1,11 @@
 package com.cosmotune.podio.ui
 
+import com.cosmotune.listening.SavedTranscriptIndex
+import com.cosmotune.listening.TranscriptExcerpt
+import com.cosmotune.podio.item
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -68,12 +74,31 @@ private fun PodcastEpisode.hasChapterSource(localPath: String?) = chaptersUrl !=
     var cues by remember(episode.id) { mutableStateOf<List<PodcastCue>?>(null) }
     var cueError by remember(episode.id) { mutableStateOf(false) }
     var attempt by remember(episode.id) { mutableIntStateOf(0) }
+    var search by remember(episode.id) { mutableStateOf("") }
+    var repeat by remember(episode.id) { mutableStateOf<PodcastCue?>(null) }
+    val key = episode.item().id
+    val scope = rememberCoroutineScope()
+    val stored by SavedTranscriptIndex.state.collectAsState()
     LaunchedEffect(episode.id, tab == ExtrasTab.TRANSCRIPT, attempt) {
         if (tab != ExtrasTab.TRANSCRIPT || cues != null) return@LaunchedEffect
         cueError = false
-        try { cues = catalogue.transcript(episode.transcripts.first()) }
+        val cached = SavedTranscriptIndex.cached(key)
+        if (cached != null) cues = cached.map { PodcastCue(it.positionMs, it.endMs, it.text) }
+        if (cached != null && com.cosmotune.music.data.NetworkPolicy.offline) return@LaunchedEffect
+        try {
+            val lines = catalogue.transcript(episode.transcripts.first())
+            cues = lines
+            SavedTranscriptIndex.save(key, episode.title, lines.map { cue ->
+                TranscriptExcerpt(cue.startMs.takeIf { cue.timed } ?: -1, cue.text, cue.endMs)
+            })
+        }
         catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { cueError = true }
+        catch (_: Exception) { cueError = cached == null }
+    }
+    LaunchedEffect(positionMs, repeat, tab) {
+        val cue = repeat
+        if (tab != ExtrasTab.TRANSCRIPT || positionMs == null) repeat = null
+        else if (cue != null && positionMs >= maxOf(cue.endMs, cue.startMs + 750)) onSeek(cue.startMs)
     }
     if (tabs.isEmpty()) {
         Row(modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { Spacer(Modifier.weight(1f)); trailing() }
@@ -86,6 +111,10 @@ private fun PodcastEpisode.hasChapterSource(localPath: String?) = chaptersUrl !=
             }
             trailing()
         }
+        if (tab == ExtrasTab.TRANSCRIPT && cues != null) {
+            com.cosmotune.ui.orbit.OrbitTextField(search, { search = it }, "Find in transcript", fonts, look, Modifier.fillMaxWidth())
+            if (repeat != null) androidx.compose.material3.TextButton(onClick = { repeat = null }) { Text("Stop repeating") }
+        }
         val list = rememberLazyListState()
         val current = when (tab) {
             ExtrasTab.CHAPTERS -> positionMs?.let { PodioFormat.chapterAt(chapterState?.list.orEmpty(), it) } ?: -1
@@ -93,7 +122,7 @@ private fun PodcastEpisode.hasChapterSource(localPath: String?) = chaptersUrl !=
             else -> -1
         }
         // The transcript keeps the line being spoken in view while it plays.
-        LaunchedEffect(tab, current) { if (tab == ExtrasTab.TRANSCRIPT && current > 0) runCatching { list.animateScrollToItem((current - 1).coerceAtLeast(0)) } }
+        LaunchedEffect(tab, current) { if (tab == ExtrasTab.TRANSCRIPT && current > 0 && search.isBlank()) list.animateScrollToItem((current - 1).coerceAtLeast(0)) }
         Box(Modifier.fillMaxWidth().height(listHeight).padding(top = 10.dp)) {
             when (tab) {
                 ExtrasTab.NOTES -> LazyColumn(state = list) {
@@ -117,9 +146,18 @@ private fun PodcastEpisode.hasChapterSource(localPath: String?) = chaptersUrl !=
                     cues == null -> PodioSkeletonRows(4, look, 0.dp)
                     cues.orEmpty().isEmpty() -> Text("The publisher's transcript is empty.", style = fonts.body, color = look.dim, modifier = Modifier.padding(4.dp))
                     else -> LazyColumn(state = list) {
-                        itemsIndexed(cues.orEmpty()) { index, cue ->
+                        itemsIndexed(cues.orEmpty().withIndex().filter { it.value.text.contains(search, ignoreCase = true) }) { _, (index, cue) ->
                             ExtrasLine(listOfNotNull(PodioFormat.clock(cue.startMs).takeIf { cue.timed }, cue.speaker).joinToString(" · "), cue.text, index == current,
-                                onClick = if (cue.timed) ({ onSeek(cue.startMs) }) else null)
+                                onClick = if (cue.timed) ({ repeat = null; onSeek(cue.startMs) }) else null)
+                            if (index == current && cue.timed && positionMs != null) {
+                                val marked = stored.firstOrNull { it.key == key }?.excerpts?.any { it.positionMs == cue.startMs && it.text == cue.text.take(300) && it.marked } == true
+                                androidx.compose.foundation.layout.FlowRow {
+                                    androidx.compose.material3.TextButton(onClick = { repeat = cue; onSeek(cue.startMs) }) { Text("Repeat line") }
+                                    androidx.compose.material3.TextButton(onClick = { scope.launch { SavedTranscriptIndex.toggleMark(key, cue.startMs, cue.text) } }) {
+                                        Text(if (marked) "Remove saved line" else "Save line")
+                                    }
+                                }
+                            }
                         }
                     }
                 }

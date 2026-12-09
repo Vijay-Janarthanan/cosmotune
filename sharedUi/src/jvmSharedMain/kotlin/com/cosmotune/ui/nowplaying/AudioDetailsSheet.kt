@@ -19,6 +19,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +58,8 @@ fun AudioDetailsSheet(song: Song, hazeState: HazeState, onDismiss: () -> Unit, o
     val reports by AudioSourceComparisons.state.collectAsStateWithLifecycle()
     val hub by ProviderHub.state.collectAsStateWithLifecycle()
     val installed = hub.manager?.store?.state?.collectAsStateWithLifecycle()?.value?.installed.orEmpty()
+    val scope = rememberCoroutineScope()
+    val checks = remember(song.videoId) { androidx.compose.runtime.mutableStateMapOf<String, String>() }
     val report = reports[AudioSourceComparisons.key(TrackMatcher.targetOf(song))]
     val source = stats?.sourceName
     val current = AudioSourceComparisons.playingOffer(report, stats?.sourceId, source)
@@ -101,6 +105,31 @@ fun AudioDetailsSheet(song: Song, hazeState: HazeState, onDismiss: () -> Unit, o
                             else -> null
                         }
                         if (recovery != null) Text(recovery, style = small, color = look.dim)
+                        val providerName = offer.id.takeIf { it.startsWith("sflx-") }?.removePrefix("sflx-")
+                        val provider = installed.firstOrNull { it.enabled && it.manifest.name == providerName }
+                        if (provider != null && offer.status == AudioSourceComparisons.Status.ACCESS_REQUIRED) {
+                            OrbitSheetButton("Reconnect", {
+                                com.cosmotune.providers.ProviderAutoVerification.retry(provider.manifest.name)
+                                onDismiss()
+                            })
+                        } else if (provider != null && offer.status in setOf(
+                                AudioSourceComparisons.Status.REQUEST_FAILED, AudioSourceComparisons.Status.TIMEOUT,
+                                AudioSourceComparisons.Status.SERVICE_UNAVAILABLE, AudioSourceComparisons.Status.UNAVAILABLE,
+                                AudioSourceComparisons.Status.PLAYBACK_FAILED,
+                            )
+                        ) {
+                            OrbitSheetButton("Check provider again", {
+                                checks[offer.id] = "Checking provider access…"
+                                scope.launch {
+                                    checks[offer.id] = try {
+                                        requireNotNull(hub.manager).retryProvider(provider.manifest.name)
+                                        "Provider is ready to try on the next playback."
+                                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                                    catch (_: Exception) { "The provider is still unavailable." }
+                                }
+                            }, enabled = checks[offer.id] != "Checking provider access…")
+                        }
+                        checks[offer.id]?.let { Text(it, style = small, color = look.ink) }
                         offer.formats.forEach { Text("Offered: ${it.summary}", style = small, color = look.ink) }
                         if (offer.status == AudioSourceComparisons.Status.AVAILABLE && offer != current) {
                             Text("Alternative found; the playing stream is shown above. An offer does not confirm successful decoding or justify an audible switch. Compare its values with the decoder input above.", style = small, color = look.dim)

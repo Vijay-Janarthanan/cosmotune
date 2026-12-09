@@ -60,8 +60,8 @@ internal class ReadAlong(private val host: ReadingAudioHost, private val page: R
         }
     }
 
-    /** [book] (paired with this one) from the place matching the page, [share] of the way through its chapter. */
-    fun startAudiobook(book: ReadingAudiobook, share: Double, fresh: suspend (ReadingAudiobook) -> ReadingAudiobook) {
+    /** Plays the confirmed audiobook chapter from its published start time. */
+    fun startAudiobook(book: ReadingAudiobook, fresh: suspend (ReadingAudiobook) -> ReadingAudiobook) {
         if (book.tracks.isEmpty()) { onError("This audiobook has nothing to play."); return }
         audiobook = book
         active = true
@@ -71,13 +71,10 @@ internal class ReadAlong(private val host: ReadingAudioHost, private val page: R
                 val ready = fresh(book)
                 audiobook = ready
                 val chapters = ReadingAudioMath.chapters(ready)
-                val pairs = ReadingAlongMatch.chapters(document.spine.map { it.title }, chapters.map { it.title })
-                section = document.spine.indexOfFirst { it.href == page.href }.coerceAtLeast(0)
-                val chapter = pairs.getOrElse(section) { 0 }
-                val start = chapters.getOrNull(chapter)?.startMs ?: 0L
-                val end = chapters.getOrNull(chapter + 1)?.startMs ?: ready.durationMs
-                // Within the chapter, the page's share of it gives the share of the recording's chapter.
-                host.playBook(ready, start + ((end - start) * share.coerceIn(0.0, 1.0)).toLong())
+                val pairs = ReadingAlongMatch.confirmedChapters(document.spine.map { it.title }, chapters.map { it.title })
+                section = document.spine.indexOfFirst { it.href == page.href }
+                val chapter = pairs.getOrNull(section) ?: error("This chapter could not be matched to the audiobook. Open the audiobook to choose its chapter.")
+                host.playBook(ready, chapters[chapter].startMs)
                 follow(ready, pairs)
             } catch (e: CancellationException) { throw e } catch (e: Exception) { onError(e.message ?: "Listening along stopped."); stop() }
         }
@@ -148,7 +145,7 @@ internal class ReadAlong(private val host: ReadingAudioHost, private val page: R
     }
 
     /** Follows the paired audiobook: when the recording reaches another chapter, the page turns to the book's matching one. */
-    private suspend fun follow(book: ReadingAudiobook, pairs: List<Int>) {
+    private suspend fun follow(book: ReadingAudiobook, pairs: List<Int?>) {
         withTimeoutOrNull(10_000) { snapshotFlow { ReadingAudioHost.parse(host.nowId)?.first }.first { it == book.id } } ?: error("The audiobook could not start.")
         val chapters = ReadingAudioMath.chapters(book)
         var heard = -1
@@ -162,7 +159,7 @@ internal class ReadAlong(private val host: ReadingAudioHost, private val page: R
             label = chapters.getOrNull(chapter)?.title.orEmpty()
             if (chapter != heard) {
                 // The first chapter heard is the page's own; later ones turn the page.
-                if (heard >= 0) ReadingAlongMatch.section(pairs, chapter)?.takeIf { it != section }?.let { target ->
+                if (heard >= 0) pairs.indexOfFirst { it == chapter }.takeIf { it >= 0 && it != section }?.let { target ->
                     section = target
                     turnTo(document.spine[target].href)
                 }

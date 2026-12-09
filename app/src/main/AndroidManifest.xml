@@ -455,6 +455,21 @@
                 android:resource="@xml/widget_lyrics" />
         </receiver>
 
+        <activity android:name=".playback.LockScreenLyricsActivity" android:exported="false"
+            android:excludeFromRecents="true" android:showWhenLocked="true" />
+        <activity android:name=".widget.RecognizeMusicActivity" android:exported="false"
+            android:excludeFromRecents="true" />
+        <service
+            android:name=".widget.RecognizeMusicTile"
+            android:exported="true"
+            android:icon="@drawable/ic_notification_logo"
+            android:label="@string/recognize_music"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <!-- Quick Settings tile: play or pause the last queue. See PlaybackTile. -->
         <service
             android:name=".widget.PlaybackTile"

@@ -663,7 +663,10 @@ class DesktopPlaybackEngine(
                     return
                 }
             }
-            PlaybackFailureKind.OTHER -> Unit
+            PlaybackFailureKind.OTHER -> stream.sourceId?.let {
+                com.cosmotune.music.data.sources.AudioSourceComparisons.playbackFailed(
+                    com.cosmotune.music.data.sources.TrackMatcher.targetOf(song), it)
+            }
         }
         if (retryingSongId != song.videoId) {
             retryingSongId = song.videoId

@@ -1,4 +1,5 @@
 <resources>
+    <string name="recognize_music">Recognize music</string>
     <string name="app_name">Cosmotune</string>
     <string name="playback_channel_name">Now playing</string>
     <string name="voice_channel_name">Room voice</string>

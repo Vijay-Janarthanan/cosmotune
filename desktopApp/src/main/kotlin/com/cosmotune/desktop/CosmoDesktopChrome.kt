@@ -152,8 +152,13 @@ private fun DesktopLiveNowPill() {
             // Put away in the tray the window still composes: the pill stops asking until it is back.
             shown = com.cosmotune.music.desktop.DesktopWindowVisibility.visible,
             detail = { event -> DesktopWatch.repository.matchDetail(event) },
+            following = {
+                com.cosmotune.ui.live.spotlightFollowing(desktopListeningFile(), com.cosmotune.podio.PodioLibrary.desktopFile(),
+                    DesktopWatch.repository, look)
+            },
         )
     }
+    com.cosmotune.ui.live.LiveNowReminders(host)
     androidx.compose.runtime.CompositionLocalProvider(com.cosmotune.ui.live.LocalLiveNow provides host) {
         com.cosmotune.ui.live.LiveNowTopBarPill(Modifier.padding(end = 8.dp))
     }

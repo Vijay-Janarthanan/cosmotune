@@ -33,6 +33,7 @@ class CosmoLookSettings(private val store: KeyValueStore) {
     private val amoledFlow = MutableStateFlow(store.getBoolean(KEY_AMOLED, false))
     private val videoViewFlow = MutableStateFlow(VideoView.kept(store.getInt(KEY_VIDEO_VIEW, VideoView.WHOLE.ordinal)))
     private val fullScreenFillFlow = MutableStateFlow(store.getBoolean(KEY_FULL_SCREEN_FILL, false))
+    private val musicVideoFillFlow = MutableStateFlow(store.getBoolean(KEY_MUSIC_VIDEO_FILL, false))
     private val compactRowsFlow = MutableStateFlow(store.getBoolean(KEY_COMPACT_ROWS, false))
     val coverColours: StateFlow<Boolean> = coverColoursFlow.asStateFlow()
 
@@ -255,6 +256,12 @@ class CosmoLookSettings(private val store: KeyValueStore) {
      * bottom (a pinch out), or shows the picture at its own shape (a pinch in; the default). One choice for all three.
      */
     val fullScreenFill: StateFlow<Boolean> = fullScreenFillFlow.asStateFlow()
+    val musicVideoFill: StateFlow<Boolean> = musicVideoFillFlow.asStateFlow()
+
+    fun setMusicVideoFill(fill: Boolean) {
+        store.putBoolean(KEY_MUSIC_VIDEO_FILL, fill)
+        musicVideoFillFlow.value = fill
+    }
 
     fun setFullScreenFill(fill: Boolean) {
         store.putBoolean(KEY_FULL_SCREEN_FILL, fill)
@@ -290,6 +297,7 @@ class CosmoLookSettings(private val store: KeyValueStore) {
         const val KEY_AMOLED = "amoled"
         const val KEY_VIDEO_VIEW = "np_video_view"
         const val KEY_FULL_SCREEN_FILL = "full_screen_fill"
+        const val KEY_MUSIC_VIDEO_FILL = "music_video_fill"
         const val KEY_COMPACT_ROWS = "compact_rows"
         const val KEY_SCROLL_TITLES = "scroll_titles"
         const val KEY_INTERFACE_SIZE = "interface_size_percent"

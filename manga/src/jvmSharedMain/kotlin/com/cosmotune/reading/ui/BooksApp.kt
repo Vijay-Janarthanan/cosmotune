@@ -108,11 +108,11 @@ private val resumeBook = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 
 /** Cross-mode resumes use the reader's normal document and saved-location path. */
 @Composable
-fun bookContinueEntries(openRead: () -> Unit): List<com.cosmotune.ui.home.ContinueEntry> {
+fun bookContinueEntries(includeAll: Boolean = false, openRead: () -> Unit): List<com.cosmotune.ui.home.ContinueEntry> {
     val repository = rememberReadingRepository().getOrNull() ?: return emptyList()
     val state = repository.state.collectAsUiState().value
-    return state.books.asSequence().filter { it.id in state.progress && it.id !in state.finished }
-        .sortedByDescending { state.progress[it.id]?.updatedAtMs ?: 0L }.take(2)
+    return state.books.asSequence().filter { includeAll || (it.id in state.progress && it.id !in state.finished) }
+        .sortedByDescending { state.progress[it.id]?.updatedAtMs ?: 0L }.take(if (includeAll) 100 else 2)
         .map { book ->
             com.cosmotune.ui.home.ContinueEntry(book.title, listOf("Read", book.authors.joinToString(", ")).filter { it.isNotBlank() }.joinToString(" · ")) {
                 resumeBook.value = book.id

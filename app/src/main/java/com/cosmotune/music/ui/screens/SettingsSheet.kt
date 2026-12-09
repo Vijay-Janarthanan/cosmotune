@@ -1266,6 +1266,25 @@ fun SettingsScreen(
                 )
             }
             if (syncedLyrics) {
+                val lockScreenLyrics by AppSettings.lockScreenLyrics.collectAsStateWithLifecycle()
+                val lyricsNotifications = androidx.activity.compose.rememberLauncherForActivityResult(
+                    androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+                ) { allowed -> AppSettings.setLockScreenLyrics(allowed) }
+                val lyricsContext = androidx.compose.ui.platform.LocalContext.current
+                row("Lock screen lyrics", "lock screen", "lyrics notification", divided = false) {
+                    SettingsSubRow(
+                        title = "Lock screen lyrics",
+                        checked = lockScreenLyrics,
+                        onCheckedChange = { enabled ->
+                            if (enabled && android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(
+                                    lyricsContext, android.Manifest.permission.POST_NOTIFICATIONS,
+                                ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                            ) lyricsNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                            else AppSettings.setLockScreenLyrics(enabled)
+                        },
+                        subtitle = "Show the current line in a quiet notification. Tap it for lyrics and playback controls.",
+                    )
+                }
                 val statusBarLyrics by AppSettings.statusBarLyrics.collectAsStateWithLifecycle()
                 row(STATUS_BAR_LYRICS, "status bar", "meizu", "flyme", "lyric getter", divided = false) {
                     SettingsSubRow(

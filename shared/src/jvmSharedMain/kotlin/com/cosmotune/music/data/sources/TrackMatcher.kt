@@ -54,6 +54,7 @@ object TrackMatcher {
         val isVideo: Boolean = false,
         /** Original YouTube ID, used only to fill missing recording metadata, never to search another catalogue. */
         val videoId: String? = null,
+        val recordingIsrc: String? = null,
     )
 
     fun targetOf(song: Song) = Target(
@@ -64,6 +65,7 @@ object TrackMatcher {
         song.isExplicit,
         song.isVideo,
         song.videoId.takeIf { it.matches(Regex("[A-Za-z0-9_-]{11}")) },
+        song.recordingIsrc,
     )
 
     // ── Asking ──────────────────────────────────────────────────────────────
@@ -210,6 +212,10 @@ object TrackMatcher {
      * track — still plays what the user asked for.
      */
     fun score(candidate: Song, target: Target): Int? {
+        val wantedIsrc = normalizeIsrc(target.recordingIsrc)
+        val candidateIsrc = normalizeIsrc(candidate.recordingIsrc)
+        if (wantedIsrc != null && candidateIsrc != null && wantedIsrc != candidateIsrc) return null
+        val sameIsrc = wantedIsrc != null && wantedIsrc == candidateIsrc
         val wanted = parseTitle(target.title, target.artist).let { parts ->
             parts.copy(versions = parts.versions + albumVersionMarkers(target.album).filter { it.startsWith("language:") })
         }
@@ -228,7 +234,7 @@ object TrackMatcher {
             wanted.core.length <= 3 || got.core.length <= 3 -> false
             else -> wanted.core.contains(got.core) || got.core.contains(wanted.core)
         }
-        if (!isTitleMatch) return null
+        if (!isTitleMatch && !sameIsrc) return null
         // Direction matters both ways round: asking for the album cut must not
         // land on the live take, and asking for the live take must not land on
         // the album cut. Markers living on the release rather than the row come
@@ -287,13 +293,18 @@ object TrackMatcher {
         // people. This exact exception is what admitted the 3:30 Lovely
         // track for Yo Yo Honey Singh's 3:31 "Brown Rang" video.
             ?: CREDITS_DISAGREE.takeIf {
-                !target.isVideo && withinSeconds(candidate, target, CREDIT_OVERRIDE_SEC)
+                !target.isVideo && (sameIsrc || withinSeconds(candidate, target, CREDIT_OVERRIDE_SEC))
             }
             ?: return null
         val explicit = explicitScore(target.isExplicit, candidate.isExplicit) ?: return null
         return BASE + artist + duration + albumScore(target.album, candidate.albumName) + explicit +
-                contextScore(wanted, got)
+                contextScore(wanted, got) + if (sameIsrc) 100 else 0
     }
+
+    private val isrcPattern = Regex("[A-Z]{2}[A-Z0-9]{3}[0-9]{7}")
+
+    fun normalizeIsrc(value: String?): String? = value?.trim()?.replace("-", "")?.uppercase(Locale.ROOT)
+        ?.takeIf { isrcPattern.matches(it) }
 
     /**
      * Whether otherwise valid rows describe more than one release while the

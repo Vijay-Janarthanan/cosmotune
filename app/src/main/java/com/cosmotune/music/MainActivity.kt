@@ -3376,6 +3376,8 @@ private fun CosmotuneApp(
                                     com.cosmotune.reading.ui.bookContinueEntries { cosmoShell.settings.setMode(AppMode.READ) }
                                 } else emptyList()),
                             discoveryHistory = listeningHistory,
+                            playlistShortcuts = localPlaylistItems + listeningLibraryPage?.shelves.orEmpty().flatMap { it.items },
+                            onShortcutClick = onLibraryItemClick,
                             discoveryLikedIds = likeStatuses.filterValues { it == LikeStatus.LIKE }.keys + listeningLibraryPage?.likedSongs.orEmpty().map { it.videoId },
                             followedArtists = com.cosmotune.ui.home.rememberFollowedMusicArtists(java.io.File(context.filesDir, "cosmotune-listening.json"), listeningToolsOpen),
                             playlistSongs = remember(listeningLibraryPage, listeningHistory, localPlaylists, player.queue) {
@@ -3509,6 +3511,49 @@ private fun CosmotuneApp(
                             refreshKey = listeningToolsOpen,
                         )
                         TAB_SEARCH -> com.cosmotune.ui.search.SearchSwitch(
+                            mediaFinder = { initial, close ->
+                                val saved by Downloads.saved.collectAsStateWithLifecycle()
+                                val active by Downloads.active.collectAsStateWithLifecycle()
+                                val local by androidx.compose.runtime.produceState(emptyList<Song>(), localMusicFolderUri) {
+                                    value = if (LocalMediaRepository.hasStoragePermission(context)) LocalMediaRepository.getLocalMusic(context) else emptyList()
+                                }
+                                val files by androidx.compose.runtime.produceState(emptyList<Song>(), saved) {
+                                    value = Downloads.getDownloadedSongs(context)
+                                }
+                                val watchEnabled = com.cosmotune.design.AppModes.available(AppMode.WATCH)
+                                val watch = remember(context, watchEnabled) { if (watchEnabled) com.cosmotune.music.watch.AndroidWatch.repository(context) else null }
+                                val watchFiles = remember(context, watchEnabled) { if (watchEnabled) com.cosmotune.music.watch.AndroidWatch.downloads(context) else null }
+                                com.cosmotune.ui.search.MediaFinder(
+                                    initial, close,
+                                    songs = local + listeningHistory + localPlaylists.flatMap { it.songs } + listeningLibraryPage?.likedSongs.orEmpty(),
+                                    downloads = files,
+                                    busyIds = active.filterValues { it is com.cosmotune.music.download.DownloadState.Running || it == com.cosmotune.music.download.DownloadState.Queued }.keys,
+                                    playSong = { song ->
+                                        if (!controlsLocked) scope.launch { controller?.playSongs(listOf(song), 0) }
+                                    },
+                                    enqueueAudio = { song ->
+                                        if (!AppSettings.downloadsAllowedNow) false else { startDownload(listOf(song), null); true }
+                                    },
+                                    podcastStorage = com.cosmotune.podio.PodioRefreshWorker.libraryFile(context)
+                                        .takeIf { com.cosmotune.design.AppModes.available(AppMode.PODIO) },
+                                    openPodcast = { episode, ms ->
+                                        if (!controlsLocked) scope.launch {
+                                            val player = controller ?: return@launch
+                                            player.playSongs(listOf(episode.song()), 0, ms)
+                                            cosmoShell.settings.setMode(AppMode.PODIO)
+                                        }
+                                    },
+                                    watch = watch, watchDownloads = watchFiles, openWatch = { cosmoShell.settings.setMode(AppMode.WATCH) },
+                                    books = if (com.cosmotune.design.AppModes.available(AppMode.READ))
+                                        com.cosmotune.reading.ui.bookContinueEntries(includeAll = true) { cosmoShell.settings.setMode(AppMode.READ) } else emptyList(),
+                                    mangaDownloads = if (com.cosmotune.design.AppModes.available(AppMode.MANGA))
+                                        com.cosmotune.manga.ui.mangaTripDownloads() else emptyList(),
+                                    sample = { song -> com.cosmotune.music.playback.smart.localRecordingSample(context, song) },
+                                )
+                            },
+                            ensureRecognitionMic = { answer ->
+                                scope.launch { answer(com.cosmotune.music.data.room.voice.MicPermission.ensure()) }
+                            },
                             query = query,
                             onQueryChange = viewModel::onQueryChange,
                             filter = filter,

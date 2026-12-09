@@ -33,6 +33,8 @@ class HomeContractTest {
             "discoveryHistory: List<Song> = emptyList()",
             "discoveryLikedIds: Set<String> = emptySet()",
             "followedArtists: List<com.cosmotune.listening.WatchedArtist> = emptyList()",
+            "playlistShortcuts: List<ShelfItem> = emptyList()",
+            "onShortcutClick: (ShelfItem) -> Unit = { onItemClick(it, \"Library\") }",
             "quickLinks: List<HomeQuickLink> = emptyList()",
             "continueEntries: List<ContinueEntry> = emptyList()",
             "onPlayPause: (() -> Unit)? = null",
@@ -48,6 +50,7 @@ class HomeContractTest {
         // State is deliberately transformed once and the result is what the screen gets.
         val names = SourceContract.names(SourceContract.parameters(src, "HomeSwitch")) - setOf(
             "state", "playlistSongs", "saveGeneratedPlaylist", "discoveryHistory", "discoveryLikedIds", "followedArtists", "quickLinks",
+            "playlistShortcuts", "onShortcutClick",
         )
         val body = SourceContract.functionBody(src, "HomeSwitch")
         assertTrue(body.contains("HomeDiscoveryControls(onRetry,"), "changing discovery resets old regional shelves")
@@ -72,6 +75,8 @@ class HomeContractTest {
         assertTrue("state = shownState" in statement, "the screen receives the enriched feed")
         assertTrue(statement.contains("discoveryControls = controls"))
         assertTrue("quickLinks = quickLinks" in statement, "the screen draws the host's links")
+        assertTrue("libraryLinks = pinned.map" in statement && "onShortcutClick(item)" in statement)
+        assertTrue("moodMixes = moodMixes" in statement && "rememberMoodMixes(browse?.state, region)" in body)
     }
 
     // ---- the call sites -----------------------------------------------------------------------------------------------------------

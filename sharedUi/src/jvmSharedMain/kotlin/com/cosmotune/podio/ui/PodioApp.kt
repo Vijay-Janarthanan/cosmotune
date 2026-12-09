@@ -227,6 +227,13 @@ fun PodioApp(storage: File, playback: PodioPlayback, onPlay: (PodioItem, Long) -
     }
     // A station link opened from outside (a browser, the file manager, the desktop) opens Add a station, filled in.
     val outside by PodioLinks.pending.collectAsUiState()
+    val followedRelease by com.cosmotune.ui.live.SpotlightPodcast.pending.collectAsUiState()
+    LaunchedEffect(followedRelease) {
+        followedRelease?.let {
+            m.open(it)
+            com.cosmotune.ui.live.SpotlightPodcast.pending.compareAndSet(it, null)
+        }
+    }
     LaunchedEffect(outside) {
         val link = outside ?: return@LaunchedEffect
         chooseSection(PodioSection.RADIO)

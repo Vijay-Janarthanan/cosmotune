@@ -310,13 +310,24 @@ fun SongRecognitionRows(
     settings: ExtrasSettings = Extras.settings,
     onPlay: ((List<Song>, Int) -> Unit)? = null,
     ensureMicrophone: ((Boolean) -> Unit) -> Unit = { it(true) },
+    showRecents: Boolean = false,
+    listenOnOpen: Boolean = false,
 ) {
     val fonts = orbitFonts()
     val look = orbitLook()
     val enabled by settings.songRecognition.collectAsState()
     val state by SongRecognition.state.collectAsState()
+    val recent by SongRecognition.recent.collectAsState()
     val scope = rememberCoroutineScope()
     val uri = LocalUriHandler.current
+    fun listen() {
+        ensureMicrophone { allowed ->
+            if (allowed) scope.launch { SongRecognition.identify() }
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (listenOnOpen && enabled && state !is SongRecognition.State.Listening && state !is SongRecognition.State.Asking) listen()
+    }
     Column(Modifier.fillMaxWidth()) {
         SwitchRow(Icons.Rounded.Mic, SoundExtrasText.RECOGNITION, SoundExtrasText.RECOGNITION_LINE, enabled, settings::setSongRecognition)
         if (!enabled) return@Column
@@ -325,11 +336,7 @@ fun SongRecognitionRows(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OrbitPillButton(
                     label = if (busy) "Listening…" else "Listen",
-                    onClick = {
-                        ensureMicrophone { allowed ->
-                            if (allowed) scope.launch { SongRecognition.identify() }
-                        }
-                    },
+                    onClick = ::listen,
                     fonts = fonts,
                     look = look,
                     primary = true,
@@ -362,6 +369,25 @@ fun SongRecognitionRows(
                     } else if (song == null) {
                         Text("Not found on YouTube Music as this exact recording.", style = fonts.body, color = look.dim, modifier = Modifier.weight(1f))
                     }
+                }
+            }
+            if (showRecents && recent.isNotEmpty()) {
+                Text("Recent matches", style = fonts.title, color = look.ink)
+                recent.forEach { entry ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("${entry.match.title} · ${entry.match.artist}", style = fonts.body,
+                            color = look.ink, modifier = Modifier.weight(1f))
+                        val track = entry.song
+                        if (track != null && onPlay != null) {
+                            OrbitPillButton("Play", { onPlay(listOf(track), 0) }, fonts, look)
+                        }
+                        androidx.compose.material3.TextButton(onClick = { scope.launch { SongRecognition.removeRecent(entry) } }) {
+                            Text("Remove")
+                        }
+                    }
+                }
+                androidx.compose.material3.TextButton(onClick = { scope.launch { SongRecognition.clearRecent() } }) {
+                    Text("Clear recent matches")
                 }
             }
         }

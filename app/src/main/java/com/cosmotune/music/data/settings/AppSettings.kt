@@ -545,6 +545,7 @@ object AppSettings {
 
     /** The line being sung in the status bar (Meizu phones, status bar lyric modules); see [com.cosmotune.music.playback.StatusBarLyrics]. */
     val statusBarLyrics = MutableStateFlow(false)
+    val lockScreenLyrics = MutableStateFlow(false)
 
     /** The databases [syncedLyrics] may ask. Empty is the same as off. */
     val lyricsSources = MutableStateFlow(LyricsSource.offered.toSet())
@@ -948,6 +949,7 @@ object AppSettings {
         }.getOrDefault(LastPlayerScreen.MAIN)
         syncedLyrics.value = prefs.getBoolean(KEY_SYNCED_LYRICS, true)
         statusBarLyrics.value = prefs.getBoolean(KEY_STATUS_BAR_LYRICS, false)
+        lockScreenLyrics.value = prefs.getBoolean(KEY_LOCK_SCREEN_LYRICS, false)
         floatingLyrics.value = prefs.getBoolean("floating_lyrics", false)
         lyricsSources.value = readLyricsSources()
         lyricsSourceOrder.value = readLyricsSourceOrder()
@@ -1410,6 +1412,11 @@ object AppSettings {
     fun setStatusBarLyrics(value: Boolean) {
         statusBarLyrics.value = value
         prefs.edit().putBoolean(KEY_STATUS_BAR_LYRICS, value).apply()
+    }
+
+    fun setLockScreenLyrics(value: Boolean) {
+        lockScreenLyrics.value = value
+        prefs.edit().putBoolean(KEY_LOCK_SCREEN_LYRICS, value).apply()
     }
 
     fun setSyncedLyrics(value: Boolean) {
@@ -2167,6 +2174,7 @@ object AppSettings {
     private const val KEY_LAST_PLAYER_SCREEN = "last_player_screen"
     private const val KEY_SYNCED_LYRICS = "synced_lyrics"
     private const val KEY_STATUS_BAR_LYRICS = "status_bar_lyrics"
+    private const val KEY_LOCK_SCREEN_LYRICS = "lock_screen_lyrics"
     private const val KEY_LYRICS_SOURCES = "lyrics_sources"
     private const val KEY_LYRICS_SOURCES_SEEN = "lyrics_sources_seen"
     private const val KEY_LYRICS_SOURCE_ORDER = "lyrics_source_order"

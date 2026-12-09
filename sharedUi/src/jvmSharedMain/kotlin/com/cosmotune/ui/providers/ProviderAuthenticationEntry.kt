@@ -12,6 +12,9 @@ import com.cosmotune.ui.sheets.CosmoDialogQuietButton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 /** Browser sign-in uses only this package's protected pending state and authorization code. */
 @Composable
@@ -22,7 +25,8 @@ fun ProviderAuthenticationEntry(manager: ProviderManager, installed: ProviderIns
     val auth = state.auth[installed.manifest.name] ?: JsonObject(emptyMap())
     if (!signedProvider && auth.isEmpty()) return
     val signed = auth["signedSession"] as? JsonObject
-    val access = providerAccessState(installed.copy(enabled = true), auth)
+    var clock by remember(installed.manifest.name) { mutableLongStateOf(System.currentTimeMillis()) }
+    val access = providerAccessState(installed.copy(enabled = true), auth, clock)
     val pending = (auth["pending"] as? JsonObject)?.takeUnless { access == ProviderAccessState.CONFIGURATION_CHANGED }
     val authenticated = access == ProviderAccessState.CONNECTED
     val hasCredentials = (auth["access_token"] as? JsonPrimitive)?.contentOrNull?.isNotBlank() == true ||
@@ -36,13 +40,17 @@ fun ProviderAuthenticationEntry(manager: ProviderManager, installed: ProviderIns
     var browserError by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var automatic by remember(installed.manifest.name) { mutableStateOf(false) }
+    var renewalNote by remember(installed.manifest.name) { mutableStateOf<String?>(null) }
     val platformBrowser = rememberProviderAuthOpen(manager, installed) { error = true; browserError = true }
     val launchBrowser = openBrowser ?: platformBrowser
     val scope = rememberCoroutineScope()
     val completedGrant = pending?.get("kind") == JsonPrimitive("signed-grant") && pending["completed"] == JsonPrimitive(true)
-    var clock by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(pending) {
-        while (pending != null) { clock = System.currentTimeMillis(); kotlinx.coroutines.delay(1_000) }
+    val sessionExpiry = signedProviderExpiry(auth)
+    LaunchedEffect(pending, sessionExpiry) {
+        while (pending != null || sessionExpiry != null) {
+            clock = System.currentTimeMillis()
+            kotlinx.coroutines.delay(if (pending != null) 1_000L else 30_000L)
+        }
     }
     val expired = pending != null && clock - ((pending["createdAt"] as? JsonPrimitive)?.longOrNull ?: 0L) >=
         if (pending["kind"] == JsonPrimitive("signed-grant")) 180_000L else 600_000L
@@ -59,8 +67,29 @@ fun ProviderAuthenticationEntry(manager: ProviderManager, installed: ProviderIns
     if (signedProvider) {
         val operator = runCatching { java.net.URI(installed.manifest.signedSession?.get("baseUrl")?.jsonPrimitive?.content).host }.getOrNull()
         ProviderNote("Verification service: ${operator ?: "Configured provider"}")
-        if (authenticated) ProviderNote("Provider access verified")
-        if (!authenticated && (pending == null || expired || completedGrant)) ProviderButton(when { expired -> "Restart provider verification"; completedGrant -> "Finish provider verification"; else -> "Verify provider access" },
+        val deadline = remember(sessionExpiry) {
+            sessionExpiry?.let { DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withZone(ZoneId.systemDefault()).format(it) }
+        }
+        if (authenticated) ProviderNote(deadline?.let { "Verified until $it" } ?: "Provider access verified")
+        val renewSoon = authenticated && sessionExpiry?.toEpochMilli()?.minus(clock)?.let { it in 1L..3_600_000L } == true
+        if (renewSoon) ProviderButton("Renew verification", enabled = !busy && installed.enabled, onClick = {
+            scope.launch {
+                busy = true
+                renewalNote = null
+                try {
+                    val renewed = manager.refreshSignedSessions(installed.manifest.name).isNotEmpty()
+                    renewalNote = if (renewed) "Verification renewed." else "Could not renew yet. The saved connection is still valid until its expiry."
+                } finally { busy = false }
+            }
+        })
+        renewalNote?.let { ProviderNote(it) }
+        if (access == ProviderAccessState.RENEWAL_REQUIRED) deadline?.let { ProviderNote("Verification expired $it") }
+        if (!authenticated && (pending == null || expired || completedGrant)) ProviderButton(when {
+            expired -> "Restart provider verification"
+            completedGrant -> "Finish provider verification"
+            hasCredentials -> "Reconnect"
+            else -> "Verify provider access"
+        },
             enabled = !busy && installed.enabled && installed.manifest.permissions.storage,
             onClick = { scope.launch {
                 busy = true; error = false

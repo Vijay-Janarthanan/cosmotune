@@ -48,6 +48,7 @@ class SpotlightLists(
     private val teams: List<String>,
     private val competitions: List<String>,
     private val nowMs: Long,
+    private val lead: SpotlightLead = SpotlightLead.LIVE,
 ) {
     fun followed(e: LiveEvent): Boolean = e.followedBy(teams, competitions)
 
@@ -102,7 +103,16 @@ class SpotlightLists(
      * The one thing the strip shows: a followed match in play, else the biggest world story, else a big match in play, else the
      * next big match.
      */
-    fun headline(): LiveEvent? = live().firstOrNull(::followed) ?: world.firstOrNull() ?: topMatches.firstOrNull() ?: upcoming().firstOrNull { it.major }
+    fun headline(): LiveEvent? {
+        val majorLive = topMatches.firstOrNull() ?: shows.firstOrNull()
+        val preferred = when (lead) {
+            SpotlightLead.LIVE -> majorLive
+            SpotlightLead.NEWS -> world.firstOrNull()
+            SpotlightLead.LOCAL -> country.firstOrNull()
+        }
+        return live().firstOrNull(::followed) ?: preferred ?: majorLive ?: world.firstOrNull()
+            ?: country.firstOrNull() ?: upcoming().firstOrNull { it.major }
+    }
 
     /** How many more the sheet has beyond the strip's one: Top's others (at least the stories it would show). */
     fun moreThan(item: LiveEvent?): Int = (top.count { it.id != item?.id }).coerceAtLeast(0)
@@ -164,7 +174,10 @@ fun stripLine(item: LiveEvent, nowMs: Long): StripLine = when {
     item.kind == LiveEventKind.CRICKET && item.isLive ->
         StripLine(SpotlightClock.pill(item, nowMs) ?: "Live", scoreLine(item) + (item.statusText?.let { " · $it" } ?: ""), SpotlightClock.inPlay(item))
     item.isMatch -> StripLine(if (item.status == LiveEventStatus.UPCOMING) inText(item.startMs, nowMs) ?: "Soon" else "Result", scoreLine(item), false)
-    item.kind == LiveEventKind.NEWS -> StripLine(if (item.local) (item.competition ?: "News") else "World", item.title, false)
+    item.kind == LiveEventKind.NEWS -> StripLine(
+        (listOf(item.source) + listOfNotNull(item.startMs?.let { agoText(it, nowMs) })).joinToString(" · "),
+        item.title, false,
+    )
     item.kind == LiveEventKind.EVENT -> StripLine("Coming", item.title, false)
     else -> StripLine(if (item.isLive) "Live" else "Show", item.title, item.isLive)
 }

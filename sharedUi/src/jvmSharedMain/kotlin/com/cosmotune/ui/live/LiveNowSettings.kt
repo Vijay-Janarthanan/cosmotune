@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /** A match the person asked to be told about before it starts ("Remind" on a "Coming up" row). */
 data class LiveReminder(val id: String, val title: String, val startMs: Long)
+enum class SpotlightLead(val label: String) { LIVE("Live events"), NEWS("World news"), LOCAL("Local news") }
 
 /** A side the Spotlight has seen, offered in Settings to follow: its name, short name, crest and competition. */
 data class KnownTeam(val name: String, val shortName: String?, val logoUrl: String?, val competition: String?, val kind: LiveEventKind)
@@ -26,6 +27,12 @@ data class KnownCompetition(val id: String, val name: String, val kind: LiveEven
  */
 class LiveNowSettings(private val store: KeyValueStore) {
     private val pillFlow = MutableStateFlow(store.getBoolean(KEY_PILL, true))
+    private val leadFlow = MutableStateFlow(SpotlightLead.entries.firstOrNull { it.name == store.getString("spotlight_lead", "") } ?: SpotlightLead.LIVE)
+    val lead = leadFlow.asStateFlow()
+    fun setLead(lead: SpotlightLead) {
+        store.putString("spotlight_lead", lead.name)
+        leadFlow.value = lead
+    }
     private val sportsFlow = MutableStateFlow(readSports())
     private val teamsFlow = MutableStateFlow(readList(KEY_TEAMS))
     private val competitionsFlow = MutableStateFlow(readList(KEY_COMPETITIONS))
@@ -100,6 +107,7 @@ class LiveNowSettings(private val store: KeyValueStore) {
     fun isReminded(id: String): Boolean = remindersFlow.value.any { it.id == id }
 
     /** Sets or clears the reminder for [event] (a "Coming up" row's Remind). */
+    @Synchronized
     fun toggleReminder(event: LiveEvent) {
         val start = event.startMs ?: return
         val now = remindersFlow.value
@@ -108,8 +116,9 @@ class LiveNowSettings(private val store: KeyValueStore) {
     }
 
     /** Takes out the reminders that are due by [nowMs] (five minutes before the start) and returns them. */
-    fun takeDue(nowMs: Long): List<LiveReminder> {
-        val (due, later) = remindersFlow.value.partition { it.startMs - REMIND_BEFORE_MS <= nowMs }
+    @Synchronized
+    fun takeDue(nowMs: Long, include: (LiveReminder) -> Boolean = { true }): List<LiveReminder> {
+        val (due, later) = remindersFlow.value.partition { it.startMs - REMIND_BEFORE_MS <= nowMs && include(it) }
         if (due.isNotEmpty()) writeReminders(later)
         return due
     }

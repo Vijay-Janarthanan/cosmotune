@@ -36,6 +36,8 @@ internal object DesktopExtras {
         com.cosmotune.ui.search.CosmoRecentSearches.install(Store(Preferences.userRoot().node("com.cosmotune.desktop").node("search")))
         com.cosmotune.lyrics.autosync.LyricsAutoOffset.configure(DesktopMediaCache.directory.resolve("lyrics").toFile())
         com.cosmotune.music.data.recognition.SongRecognition.microphone = DesktopMicrophone
+        com.cosmotune.music.data.recognition.SongRecognition.configureHistory(DesktopMediaCache.directory.resolveSibling("recognized-songs.json").toFile())
+        com.cosmotune.listening.SavedTranscriptIndex.configure(DesktopMediaCache.directory.resolve("transcript-index.json").toFile())
     }
 
     /**

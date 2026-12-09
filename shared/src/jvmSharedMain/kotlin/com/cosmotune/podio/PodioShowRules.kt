@@ -157,7 +157,7 @@ class PodioSkipper {
 object PodioRetention {
     fun toRemove(downloads: List<PodioItem>, saved: PodioSaved, playingId: String?, queue: PodioQueueState? = null): List<PodioItem> {
         val started = { id: String -> (saved.progress[id] ?: 0) > 0 && id !in saved.completedEpisodes }
-        val shown = downloads.filter { it.id != playingId && it.id.startsWith("podio:episode:") }
+        val shown = downloads.filter { it.id != playingId && it.id.startsWith("podio:episode:") && it.id !in saved.keptOfflineEpisodes }
         val showOf = shown.associate { it.id to PodioShowRules.showOf(it.id, saved, queue, it.author) }
         val played = shown.filter { it.id in saved.completedEpisodes && PodioShowRules.deletePlayed(saved, showOf[it.id]) }
         val beyond = shown.filter { showOf[it.id] != null && !started(it.id) }.groupBy { showOf.getValue(it.id)!! }.flatMap { (show, items) ->

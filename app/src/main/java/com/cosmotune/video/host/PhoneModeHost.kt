@@ -130,6 +130,8 @@ fun PhoneModeHost(windowWidth: Dp, windowHeight: Dp, music: @Composable () -> Un
     // The Spotlight, around every mode: the strip under each page's top bar, its sheet, the reminders and goals.
     val liveContext = LocalContext.current
     val liveSettings = com.cosmotune.ui.live.rememberLiveNowSettings()
+    val notificationPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
     val live = remember(shell, liveSettings, liveContext) {
         shell?.let {
             com.cosmotune.ui.live.LiveNowHost(
@@ -137,6 +139,18 @@ fun PhoneModeHost(windowWidth: Dp, windowHeight: Dp, music: @Composable () -> Un
                 settings = liveSettings,
                 play = com.cosmotune.ui.live.watchModePlay(it.settings),
                 detail = { event -> com.cosmotune.music.watch.AndroidWatch.repository(liveContext).matchDetail(event) },
+                following = {
+                    com.cosmotune.ui.live.spotlightFollowing(java.io.File(liveContext.filesDir, "cosmotune-listening.json"),
+                        com.cosmotune.podio.PodioRefreshWorker.libraryFile(liveContext),
+                        com.cosmotune.music.watch.AndroidWatch.repository(liveContext), it.settings)
+                },
+                scheduleProgramme = { event, enabled ->
+                    com.cosmotune.music.watch.ProgrammeReminderWorker.schedule(liveContext, event, enabled)
+                    if (enabled && android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(liveContext,
+                            android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                },
             )
         }
     }

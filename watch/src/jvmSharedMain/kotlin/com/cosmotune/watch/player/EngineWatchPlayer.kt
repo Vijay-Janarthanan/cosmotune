@@ -226,7 +226,7 @@ class EngineWatchPlayer(
         }
     }
 
-    private fun play(stream: Stream, startMs: Long) {
+    private fun play(stream: Stream, startMs: Long, directLive: Boolean = false) {
         val current = state.value
         val target = current.target ?: return
         val attempt = releasePlayback()
@@ -237,12 +237,15 @@ class EngineWatchPlayer(
         stoppedReportedFor = null
         lastSavedAt = now()
         mutable.update { it.copy(status = WatchPlayerStatus.LOADING, stream = stream, error = null, durationMs = stream.durationMs ?: 0, isLive = stream.isLive || target is PlayTarget.Live) }
-        if (stream.isTorrent) {
+        val rewind = !directLive && target is PlayTarget.Live && stream.protocol == StreamProtocol.HLS &&
+            stream.isPublic && stream.headers.isEmpty() && repository.preferences.value.localLiveRewind
+        if (stream.isTorrent || rewind) {
             stopOthers()
             engine.unload()
             val resolve = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
                 val lease = try {
-                    repository.openPlayback(stream)
+                    if (rewind) repository.openLiveRewind(stream) ?: WatchPlaybackLease(stream.url) {}
+                    else repository.openPlayback(stream)
                 } catch (error: kotlinx.coroutines.CancellationException) {
                     throw error
                 } catch (error: Exception) {
@@ -414,6 +417,11 @@ class EngineWatchPlayer(
     /** The next copy not tried yet, or the error. */
     private fun failover(reason: String) = synchronized(playbackLock) {
         val s = state.value
+        if (playbackLease?.buffered == true && s.stream != null) {
+            mutable.update { it.copy(failover = "Reconnecting to the live stream") }
+            play(s.stream, 0, directLive = true)
+            return@synchronized
+        }
         val next = s.streams.firstOrNull { it.isPlayable && (it.url to it.torrentFileIndex) !in tried }
         if (next == null) {
             ticker?.cancel()

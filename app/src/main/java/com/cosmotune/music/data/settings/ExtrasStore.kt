@@ -27,5 +27,7 @@ object ExtrasStore {
         com.cosmotune.ui.search.CosmoRecentSearches.install(Store(context.getSharedPreferences("cosmotune_search", Context.MODE_PRIVATE)))
         com.cosmotune.lyrics.autosync.LyricsAutoOffset.configure(java.io.File(context.filesDir, "lyrics"))
         com.cosmotune.music.data.recognition.SongRecognition.microphone = AndroidMicrophone(context.applicationContext)
+        com.cosmotune.music.data.recognition.SongRecognition.configureHistory(java.io.File(context.filesDir, "recognized-songs.json"))
+        com.cosmotune.listening.SavedTranscriptIndex.configure(java.io.File(context.filesDir, "transcript-index.json"))
     }
 }

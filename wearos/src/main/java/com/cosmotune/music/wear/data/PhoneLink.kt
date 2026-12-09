@@ -19,6 +19,7 @@ import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.PutDataRequest
 import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -92,6 +93,7 @@ class PhoneLink(context: Context, private val scope: CoroutineScope) :
     private val podioIds = java.util.concurrent.atomic.AtomicLong(System.nanoTime())
     @Volatile private var podioRequestId = 0L
     @Volatile private var podioActionId = 0L
+    @Volatile private var recognitionReply: Pair<String, CompletableDeferred<Boolean>>? = null
     private var podioJob: Job? = null
     private var podioActionJob: Job? = null
 
@@ -216,6 +218,22 @@ class PhoneLink(context: Context, private val scope: CoroutineScope) :
 
     fun requestQueue() = send(P.CMD_QUEUE)
 
+    suspend fun recognizeOnPhone(): String {
+        val requestId = java.util.UUID.randomUUID().toString()
+        val reply = CompletableDeferred<Boolean>()
+        recognitionReply = requestId to reply
+        return try {
+            if (!sendNow(P.CMD_RECOGNIZE_MUSIC, requestId)) "Connect to your phone first"
+            else when (withTimeoutOrNull(6_000L) { reply.await() }) {
+                true -> "Tap the recognition notification on your phone"
+                false -> "Allow Cosmotune notifications on your phone"
+                null -> "The phone did not answer. Check that Cosmotune is up to date."
+            }
+        } finally {
+            if (recognitionReply?.first == requestId) recognitionReply = null
+        }
+    }
+
     fun browsePodio(kind: W.Kind, parent: String = "", offset: Int = 0, refresh: Boolean = false) {
         val request = W.Request(podioIds.incrementAndGet(), kind, parent, offset, refresh)
         val key = "${kind}:$parent:$offset"
@@ -318,6 +336,14 @@ class PhoneLink(context: Context, private val scope: CoroutineScope) :
     }
 
     override fun onMessageReceived(event: MessageEvent) {
+        if (event.path == P.PATH_RECOGNITION_RESULT && event.sourceNodeId == phoneNode) {
+            val (requestId, reply) = recognitionReply ?: return
+            val response = WearWire.argOf(event.data)
+            if (response.substringBefore(':') == requestId) {
+                response.substringAfter(':').toBooleanStrictOrNull()?.let { reply.complete(it) }
+            }
+            return
+        }
         if (event.path != P.PATH_PODIO_ACTION || phoneNode != null && event.sourceNodeId != phoneNode) return
         val action = runCatching { W.decodeAction(event.data) }.getOrNull() ?: return
         if (action.id != podioActionId) return

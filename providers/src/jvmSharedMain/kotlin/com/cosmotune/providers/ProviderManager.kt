@@ -47,6 +47,12 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
     init {
         recoveryJob.launch {
             while (kotlinx.coroutines.currentCoroutineContext().isActive) {
+                kotlinx.coroutines.delay(10 * 60_000L)
+                refreshSignedSessions()
+            }
+        }
+        recoveryJob.launch {
+            while (kotlinx.coroutines.currentCoroutineContext().isActive) {
                 kotlinx.coroutines.delay(30_000)
                 for (name in recovery.due()) {
                     try { retryProvider(name, resetBackoff = false) }
@@ -326,11 +332,14 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
     }
     /**
      * Renews, without any window, every enabled signed-session provider whose saved session is still usable but expires within
-     * the hour (run when the app starts). A provider whose renewal fails keeps its current session; nothing is opened here.
+     * the hour. A provider whose renewal fails keeps its current session; nothing is opened here.
      * Returns the providers whose session was renewed.
      */
-    suspend fun refreshSignedSessions(): List<String> = withContext(Dispatchers.IO) {
-        store.state.value.installed.filter { it.enabled && it.manifest.signedSession != null && it.manifest.permissions.storage && it.manifest.name !in revokedNames }
+    suspend fun refreshSignedSessions(only: String? = null): List<String> = withContext(Dispatchers.IO) {
+        store.state.value.installed.filter {
+            (only == null || it.manifest.name == only) && it.enabled && it.manifest.signedSession != null &&
+                it.manifest.permissions.storage && it.manifest.name !in revokedNames
+        }
             .mapNotNull { installed ->
                 val name = installed.manifest.name
                 if (closed) return@mapNotNull null

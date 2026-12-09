@@ -112,8 +112,7 @@ object ProviderHub {
             if (!accepted || result.isFailure) { result.getOrNull()?.close(); images?.close() }
             // Closing VMs and their sockets can block. Never hold the UI configuration lock here.
             if (accepted) { oldManager?.close(); oldImages?.close() }
-            // Renew sessions that are about to lapse while the app starts, so a search does not run into an operator check.
-            if (accepted) result.getOrNull()?.let { manager -> scope.launch { runCatching { manager.refreshSignedSessions() } } }
+            if (accepted) result.getOrNull()?.let { manager -> scope.launch { manager.refreshSignedSessions() } }
             if (accepted) synchronized(lock) {
                 if (generation == revision) {
                     libraryObserver?.cancel()

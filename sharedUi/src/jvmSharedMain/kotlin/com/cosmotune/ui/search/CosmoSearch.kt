@@ -1,5 +1,7 @@
 package com.cosmotune.ui.search
 
+import androidx.compose.material.icons.rounded.Mic
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -168,6 +170,8 @@ fun CosmoSearch(
     searchIn: com.cosmotune.ui.search.SearchInState? = null,
     myLibrary: MyLibraryScope? = null,
     browse: CosmoBrowse? = null,
+    ensureRecognitionMic: ((Boolean) -> Unit) -> Unit = { it(true) },
+    mediaFinder: (@Composable (String, () -> Unit) -> Unit)? = null,
 ) {
     val searchFocus = rememberCosmoSearchFocus(focusOnOpen = false)
     val focusManager = LocalFocusManager.current
@@ -175,6 +179,16 @@ fun CosmoSearch(
     val focusRequester = searchFocus.requester
     val fonts = orbitFonts()
     val look = orbitLook()
+    var recognitionOpen by remember { mutableStateOf(false) }
+    var finderOpen by remember { mutableStateOf(false) }
+    if (finderOpen) mediaFinder?.invoke(query) { finderOpen = false }
+    if (recognitionOpen) {
+        com.cosmotune.ui.settings.SongRecognitionDialog(
+            onClose = { recognitionOpen = false },
+            onPlay = { songs, index -> recognitionOpen = false; onSongClick(songs, index) },
+            ensureMicrophone = ensureRecognitionMic,
+        )
+    }
 
     // The three effects and the two flags that follow are the old screen's (`com.cosmotune.music.ui.screens.SearchScreen`), copied
     // as they are: what they do is the page's behaviour, and the new look only changes how it is drawn.
@@ -274,10 +288,22 @@ fun CosmoSearch(
             kinds = if (youtube) FILTER_ENTRIES.map { CosmoSearchChoice(it.name, it.label, if (inMyLibrary) null else counts[it]) } else emptyList(),
             kind = filter.name,
             onKind = { name -> SearchFilter.entries.firstOrNull { it.name == name }?.let(onFilterChange) },
-            extraChips = libraryScope?.let { scope -> {
-                OrbitSelectChip("In my library", scope.on, fonts, look, { scope.onToggle(!scope.on) }, icon = CosmoIcons.Library,
-                    modifier = Modifier.testTag("search:in-my-library"))
-            } },
+            extraChips = {
+                if (mediaFinder != null) OrbitSelectChip("Search everywhere", false, fonts, look, {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                    finderOpen = true
+                }, icon = CosmoIcons.Library)
+                libraryScope?.let { scope ->
+                    OrbitSelectChip("In my library", scope.on, fonts, look, { scope.onToggle(!scope.on) }, icon = CosmoIcons.Library,
+                        modifier = Modifier.testTag("search:in-my-library"))
+                }
+                OrbitSelectChip("Recognize music", false, fonts, look, {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                    recognitionOpen = true
+                }, icon = androidx.compose.material.icons.Icons.Rounded.Mic)
+            },
             trailingChips = if (searchIn != null && !searchingLibrary) ({ SearchInChipsInRow(searchIn) }) else null,
             recents = if (searchingAddons) {
                 CosmoSearchRecents(addonHistory.map { CosmoRecent(it, it) }, onPick = { onAddonHistoryClick(it.title) },

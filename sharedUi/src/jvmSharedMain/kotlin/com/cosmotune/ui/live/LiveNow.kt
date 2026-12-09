@@ -124,6 +124,8 @@ class LiveNowHost(
     val clock: () -> Long = System::currentTimeMillis,
     val shown: Flow<Boolean> = flowOf(true),
     val detail: (suspend (LiveEvent) -> MatchDetail?)? = null,
+    val following: (suspend () -> List<SpotlightUpdate>)? = null,
+    val scheduleProgramme: ((LiveEvent, Boolean) -> Unit)? = null,
 ) {
     private val focuses = MutableStateFlow<Map<Any, LiveFocus>>(emptyMap())
     private val refreshes = MutableStateFlow(0)
@@ -224,12 +226,13 @@ private fun ticking(host: LiveNowHost, stepMs: Long = 1_000): Long {
 
 @Composable
 private fun rememberLists(host: LiveNowHost, events: List<LiveEvent>, now: Long): SpotlightLists {
+    val lead by host.settings.lead.collectAsState()
     val sports by host.settings.sports.collectAsState()
     val teams by host.settings.teams.collectAsState()
     val competitions by host.settings.competitions.collectAsState()
     // Kept by the minute: a list's windows move with the clock, not with every tick.
     val minute = now / 60_000L
-    return remember(events, sports, teams, competitions, minute) { SpotlightLists(events, sports, teams, competitions, now) }
+    return remember(events, sports, teams, competitions, minute, lead) { SpotlightLists(events, sports, teams, competitions, now, lead) }
 }
 
 // ---- the strip --------------------------------------------------------------------------------------------------------------
@@ -357,6 +360,11 @@ fun LiveNowPanel(
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     val opened = openId?.let { id -> events.firstOrNull { it.id == id } }
     val play = host.play
+    val following by androidx.compose.runtime.produceState(emptyList<SpotlightUpdate>(), host) {
+        value = try { host.following?.invoke().orEmpty() }
+        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (_: Exception) { emptyList() }
+    }
     val watch: (LiveEvent) -> (() -> Unit)? = { e -> if (play == null) null else firstWatch(e)?.let { o -> { play(e, o); onPlayed() } } }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (opened != null) {
@@ -367,7 +375,7 @@ fun LiveNowPanel(
         val tabs = lists.tabs()
         var tab by rememberSaveable { mutableStateOf(SpotlightTab.TOP) }
         val shownTab = tab.takeIf { it in tabs } ?: SpotlightTab.TOP
-        if (tabs.isEmpty()) {
+        if (tabs.isEmpty() && following.isEmpty()) {
             WatchMessage("Spotlight", "Nothing to show yet", "Live scores and the world's news come here. Check your connection, or try again in a minute.", fonts, look, Modifier.fillMaxWidth())
             return@Column
         }
@@ -382,6 +390,19 @@ fun LiveNowPanel(
             SpotlightTab.TOP -> {
                 MatchCards(lists.topMatches.take(6), now, fonts, look, open, watch)
                 lists.shows.forEach { e -> SpotlightShowRow(e, fonts, look, onWatch = watch(e)) }
+                if (following.isNotEmpty()) {
+                    Section("Following", fonts, look)
+                    following.forEach { update ->
+                        val time = update.time?.let { agoText(it, now) }.orEmpty()
+                        val detail = listOf(update.detail, time).filter(String::isNotEmpty).joinToString(" · ")
+                        val click = update.open ?: update.link?.let { address -> { runCatching { uri.openUri(address) }; Unit } }
+                        if (click != null) {
+                            androidx.compose.material3.TextButton(onClick = { click(); onPlayed() }) {
+                                Column { Text(update.title, color = look.ink); Text(detail, color = look.dim) }
+                            }
+                        } else Column(Modifier.padding(horizontal = 12.dp)) { Text(update.title, color = look.ink); Text(detail, color = look.dim) }
+                    }
+                }
                 if (lists.world.isNotEmpty()) {
                     if (lists.topMatches.isNotEmpty() || lists.shows.isNotEmpty()) Section("World", fonts, look)
                     lists.world.take(5).forEach { e -> key(e.id) { SpotlightNewsRow(e, now, fonts, look, onClick = { open(e) }) } }
@@ -546,7 +567,7 @@ fun LiveNowReminders(host: LiveNowHost) {
     var due by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(host) {
         while (true) {
-            host.settings.takeDue(host.clock()).forEach { r ->
+            host.settings.takeDue(host.clock()) { r -> !r.id.startsWith("programme:") || host.scheduleProgramme == null }.forEach { r ->
                 val text = "Starts ${startText(r.startMs, host.clock()).lowercase().replace("starting", "now")}"
                 val told = runCatching { host.notify?.invoke(r.title, text) == true }.getOrDefault(false)
                 if (!told) due = "${r.title} starts ${startText(r.startMs, host.clock()).lowercase().replace("starting", "now")}"
@@ -581,6 +602,7 @@ fun LiveNowSettingsSection(settings: LiveNowSettings = rememberLiveNowSettings()
     val fonts = orbitFonts()
     val look = orbitLook()
     val on by settings.pillOn.collectAsState()
+    val lead by settings.lead.collectAsState()
     val sports by settings.sports.collectAsState()
     val teams by settings.teams.collectAsState()
     val competitions by settings.competitions.collectAsState()
@@ -594,6 +616,11 @@ fun LiveNowSettingsSection(settings: LiveNowSettings = rememberLiveNowSettings()
                 Text("Live scores and the world's main stories at the top of every mode.", style = fonts.body.copy(fontSize = 12.5.sp, lineHeight = 16.sp), color = look.dim)
             }
             OrbitSwitch(on, settings::setPillOn, look, "Spotlight")
+        }
+        OrbitLabel("Headline priority", fonts, look.dim, Modifier.padding(top = 8.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SpotlightLead.entries.forEach { choice -> OrbitSelectChip(choice.label, lead == choice, fonts, look,
+                onClick = { settings.setLead(choice) }, haptic = false) }
         }
         OrbitLabel("Sports", fonts, look.dim, Modifier.padding(top = 8.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

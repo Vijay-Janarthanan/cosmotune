@@ -18,10 +18,15 @@ private class LiveSharedPreferencesStore(private val preferences: SharedPreferen
 
 private var processWide: LiveNowSettings? = null
 
+@Synchronized
+fun androidLiveNowSettings(context: Context): LiveNowSettings = processWide
+    ?: LiveNowSettings(LiveSharedPreferencesStore(context.applicationContext.getSharedPreferences("cosmotune_live", Context.MODE_PRIVATE)))
+        .also { processWide = it }
+
 @Composable
 actual fun rememberLiveNowSettings(): LiveNowSettings {
     val appContext = LocalContext.current.applicationContext
     return remember(appContext) {
-        processWide ?: LiveNowSettings(LiveSharedPreferencesStore(appContext.getSharedPreferences("cosmotune_live", Context.MODE_PRIVATE))).also { processWide = it }
+        androidLiveNowSettings(appContext)
     }
 }

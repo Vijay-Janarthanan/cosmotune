@@ -148,6 +148,10 @@ fun WatchSettingsContent(onPlugins: () -> Unit) {
                     onClick = { dialog = WatchSettingsDialog.MPV })
                 CosmoSettingsRow(CosmoIcons.Clock, "Continue watching keeps", subtitle = com.cosmotune.watch.WatchContinueCutoff.label(preferences.continueDays),
                     onClick = { dialog = WatchSettingsDialog.CONTINUE })
+                CosmoSettingsRow(CosmoIcons.Replay, "Local Live TV rewind", subtitle = "Keeps up to 12 minutes on supported channels while they play",
+                    trailing = {
+                        OrbitSwitch(preferences.localLiveRewind, { on -> scope.launch { repository.setPreferences(preferences.copy(localLiveRewind = on)) } }, look, "Local Live TV rewind")
+                    })
                 CosmoSettingsRow(Icons.Rounded.SkipNext, "Skip intros, recaps and credits", subtitle = "A button shows when the times are known",
                     trailing = {
                         OrbitSwitch(preferences.animeSkips, { on -> scope.launch { repository.setPreferences(preferences.copy(animeSkips = on)) } }, look,

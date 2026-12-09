@@ -660,7 +660,8 @@ private class AnonymousSpotifyCookies : CookieJar {
     /** Save an episode whole as it starts streaming, so it plays on with no connection. */
     val keepStreamed: Boolean = false,
     /** Scrobble the songs stations name ([PodioRadioScrobble]) to the listener's Last.fm or ListenBrainz. */
-    val scrobbleRadio: Boolean = false)
+    val scrobbleRadio: Boolean = false,
+    val keptOfflineEpisodes: Set<String> = emptySet())
 class PodioLibrary(private val file: File) {
     companion object {
         private class Store(file: File) {

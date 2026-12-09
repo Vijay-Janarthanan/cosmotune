@@ -307,6 +307,9 @@ private fun GuideGrid(
     actions: WatchActions, played: String?, playedFocus: FocusRequester, playChannel: (Channel) -> Unit,
 ) {
     // A channel that keeps a catch-up archive: its programme on now opens the choice of live, from the start, or earlier today.
+    val reminders = com.cosmotune.ui.live.LocalLiveNow.current
+    var remind by remember { mutableStateOf<com.cosmotune.watch.model.LiveEvent?>(null) }
+    remind?.let { ProgrammeReminderDialog(it) { remind = null } }
     var archive by remember { mutableStateOf<Channel?>(null) }
     archive?.let { channel -> WatchCatchupDialog(channel, now, actions, fonts, look, onLive = { archive = null; playChannel(channel) }) { archive = null } }
     val perMinute = if (wide) 8.5.dp else 5.dp
@@ -354,6 +357,7 @@ private fun GuideGrid(
                                 ProgrammeCell(p, p.title.substringAfter(": "), if (on) "${hm(p.startMs)} – ${hm(p.stopMs)}" else hm(p.startMs), on, w, x, fonts, look) {
                                     if (on && row.channel.keepsArchive) archive = row.channel
                                     else if (on || p.startMs <= now) playChannel(row.channel)
+                                    else if (reminders != null) remind = programmeReminder(row.channel, p)
                                 }
                             }
                         }
@@ -468,13 +472,49 @@ private fun GuideOrList(asList: Boolean, onChange: (Boolean) -> Unit, look: Orbi
 /** The guide as a list (the phone's List): each channel with what is on now and how far through it is; a tap plays it. */
 @Composable
 private fun GuideList(window: GuideWindow, now: Long, fonts: OrbitFonts, look: OrbitLook, clock: () -> Long, playChannel: (Channel) -> Unit) {
+    val host = com.cosmotune.ui.live.LocalLiveNow.current
+    val reminders = host?.settings?.reminders?.collectAsState()?.value.orEmpty()
+    var remind by remember { mutableStateOf<com.cosmotune.watch.model.LiveEvent?>(null) }
+    remind?.let { ProgrammeReminderDialog(it) { remind = null } }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         window.rows.forEach { row ->
             val on = row.programmes.firstOrNull { it.isOnAt(now) }
             val next = row.programmes.firstOrNull { it.startMs >= (on?.stopMs ?: now) }
             LiveRow(com.cosmotune.watch.LiveNowItem(row.channel, on, next), fonts, look, clock) { playChannel(row.channel) }
+            if (next != null && host != null) {
+                val event = programmeReminder(row.channel, next)
+                val label = if (reminders.any { it.id == event.id }) "Reminder set" else "Remind me · ${hm(next.startMs)}"
+                WatchCardChip(label, look.ink, fonts, onClick = { remind = event }, icon = CosmoIcons.Clock)
+            }
         }
     }
+}
+
+private fun programmeReminder(channel: Channel, programme: EpgProgramme) = com.cosmotune.watch.model.LiveEvent(
+    id = "programme:${channel.key.value}:${programme.startMs}",
+    kind = com.cosmotune.watch.model.LiveEventKind.SHOW,
+    title = programme.title,
+    status = com.cosmotune.watch.model.LiveEventStatus.UPCOMING,
+    startMs = programme.startMs,
+    source = channel.name,
+)
+
+@Composable
+private fun ProgrammeReminderDialog(event: com.cosmotune.watch.model.LiveEvent, close: () -> Unit) {
+    val host = com.cosmotune.ui.live.LocalLiveNow.current ?: return
+    val saved = host.settings.isReminded(event.id)
+    val delivery = if (host.scheduleProgramme != null) "Delivery depends on your notification settings."
+        else "Reminders appear while Cosmotune is running."
+    com.cosmotune.ui.sheets.CosmoAlertDialog(
+        onDismissRequest = close, title = event.title,
+        message = event.startMs?.let { "Starts at ${hm(it)} on ${event.source}. $delivery" },
+        confirmLabel = if (saved) "Remove reminder" else "Remind me",
+        onConfirm = {
+            host.settings.toggleReminder(event)
+            host.scheduleProgramme?.invoke(event, !saved)
+            close()
+        }, dismissLabel = "Close",
+    )
 }
 
 /** Whether this channel (or another source's copy of it) keeps a catch-up archive. */

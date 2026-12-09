@@ -186,6 +186,8 @@ fun OrbitHome(
     discoveryControls: (@Composable () -> Unit)? = null,
     browse: CosmoBrowse? = null,
     quickLinks: List<HomeQuickLink> = emptyList(),
+    libraryLinks: List<HomeQuickLink> = emptyList(),
+    moodMixes: List<ShelfItem> = emptyList(),
     onPlayPause: (() -> Unit)? = null,
     playbackTime: (() -> Pair<Long, Long>)? = null,
     /** Another device's song to offer in the top card; the desktop provides it as [LocalElsewhere]. */
@@ -242,6 +244,19 @@ fun OrbitHome(
 
                 if ((quickLinks.isNotEmpty() || moods.isNotEmpty()) && com.cosmotune.settings.CosmoLookSettings.HOME_CHIPS !in hiddenHome) {
                     item(key = "orbit:chips") { OrbitChips(quickLinks, moods, browse, fonts, look, side) }
+                }
+                if (libraryLinks.isNotEmpty() && com.cosmotune.settings.CosmoLookSettings.HOME_CHIPS !in hiddenHome) {
+                    item(key = "orbit:library-links") { OrbitChips(libraryLinks, emptyList(), null, fonts, look, side) }
+                }
+                if (moodMixes.isNotEmpty() && com.cosmotune.settings.CosmoLookSettings.HOME_CHIPS !in hiddenHome) {
+                    item(key = "orbit:mood-mixes") {
+                        val shelf = HomeShelf("Mood mixes", moodMixes)
+                        Column {
+                            OrbitSectionHeader(shelf.title, "", fonts, look, Modifier.padding(horizontal = side + 4.dp)
+                                .padding(top = OrbitSpace.section, bottom = OrbitSpace.sectionToContent))
+                            OrbitCardRow(shelf, fonts, side, { onItemClick(it, shelf.title) }, onItemLongPress)
+                        }
+                    }
                 }
                 if (resume.isNotEmpty()) item(key = "orbit:continue") {
                     ContinueShelf(resume, fonts, look, Modifier.padding(horizontal = side).padding(top = 18.dp))
@@ -423,7 +438,7 @@ private fun PickUpCard(pick: PickUp, elsewhere: ElsewhereOffer?, onItemClick: (S
 @Composable
 private fun OrbitChips(links: List<HomeQuickLink>, moods: List<MoodGenre>, browse: CosmoBrowse?, fonts: OrbitFonts, look: OrbitLook, side: Dp) {
     LazyRow(Modifier.padding(top = 16.dp), contentPadding = PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        itemsIndexed(links, key = { _, l -> "link:" + l.title }) { _, link ->
+        itemsIndexed(links, key = { index, l -> "link:$index:${l.title}" }) { _, link ->
             OrbitChip(link.title, fonts, look, onClick = link.onClick) { Icon(link.icon, null, tint = look.accent, modifier = Modifier.size(18.dp)) }
         }
         if (browse != null) itemsIndexed(moods, key = { _, m -> "mood:" + m.browseId + m.params }) { _, mood ->

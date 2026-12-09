@@ -34,6 +34,7 @@ object WearProtocol {
     const val PATH_OUTPUTS = "/cosmotune/outputs"
     const val PATH_PODIO = "/cosmotune/podio"
     const val PATH_PODIO_ACTION = "/cosmotune/podio_action"
+    const val PATH_RECOGNITION_RESULT = "/cosmotune/recognition_result"
     const val KEY_PODIO_PAYLOAD = "podio_payload"
 
     /**
@@ -100,6 +101,7 @@ object WearProtocol {
 
     /** Ask for a fresh [PATH_NOW_PLAYING]. Wakes the phone's player if it has to. */
     const val CMD_SYNC = "sync"
+    const val CMD_RECOGNIZE_MUSIC = "recognize-music"
     const val CMD_TOGGLE = "toggle"
     const val CMD_NEXT = "next"
     const val CMD_PREVIOUS = "previous"

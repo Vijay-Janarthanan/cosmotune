@@ -426,7 +426,7 @@ fun BookReader(repository: ReadingRepository, document: ReadingDocument, onBack:
         "Along" -> if (along != null && epub != null) ReadAlongSheet(state, book, hasNarration = epub.overlays.isNotEmpty(),
             onNarration = { aloud?.stop(); tools = false; along.startNarration() },
             onPair = { audio -> scope.launch { try { repository.pairAudio(book.id, audio?.id) } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.message } } },
-            onListen = { audio -> aloud?.stop(); tools = false; along.startAudiobook(audio, locator.progression) { repository.audio.ready(it) } },
+            onListen = { audio -> aloud?.stop(); tools = false; along.startAudiobook(audio) { repository.audio.ready(it) } },
             onDismiss = { panel = "" })
         "Voice" -> speech?.let { VoiceSheet(it, preferences, book.language, onChange = ::updatePreferences, onDismiss = { panel = "" }) }
         "Appearance" -> ReaderAppearance(preferences, document is ReadingDocument.Epub, onChange = ::updatePreferences, onDismiss = { panel = "" },

@@ -44,9 +44,13 @@ fun FullScreenWindow(onExit: () -> Unit, landscape: Boolean = false, content: @C
  * look settings ([com.cosmotune.settings.CosmoLookSettings.fullScreenFill]) for all three players; without them, for this visit.
  */
 @Composable
-fun rememberFullScreenFill(): Pair<Boolean, (Boolean) -> Unit> {
+fun rememberFullScreenFill(musicVideo: Boolean = false): Pair<Boolean, (Boolean) -> Unit> {
     val settings = LocalCosmoShell.current?.settings
     if (settings != null) {
+        if (musicVideo) {
+            val fill by settings.musicVideoFill.collectAsState()
+            return fill to settings::setMusicVideoFill
+        }
         val fill by settings.fullScreenFill.collectAsState()
         return fill to settings::setFullScreenFill
     }

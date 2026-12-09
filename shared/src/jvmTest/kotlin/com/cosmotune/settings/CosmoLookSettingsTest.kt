@@ -69,6 +69,18 @@ class CosmoLookSettingsTest {
         assertEquals(0, CosmoLookSettings(store).intensity.value)
     }
 
+    @Test fun cinemaRemembersFillSeparatelyFromTheOtherFullScreenPlayers() {
+        val store = MapStore()
+        val settings = CosmoLookSettings(store)
+        settings.setFullScreenFill(true)
+        assertEquals(false, settings.musicVideoFill.value)
+        settings.setMusicVideoFill(true)
+        settings.setFullScreenFill(false)
+        val restored = CosmoLookSettings(store)
+        assertTrue(restored.musicVideoFill.value)
+        assertEquals(false, restored.fullScreenFill.value)
+    }
+
     @Test fun anIntensityOutsideTheThreeIsHeldInsideThem() {
         val store = MapStore()
         val settings = CosmoLookSettings(store)

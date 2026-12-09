@@ -5444,6 +5444,7 @@ fun CosmotuneDesktopApp() {
                                     com.cosmotune.reading.ui.bookContinueEntries { cosmoShell.settings.setMode(AppMode.READ) }
                                 } else emptyList()),
                             discoveryHistory = history,
+                            playlistShortcuts = listeningLibraryPage?.shelves.orEmpty().flatMap { it.items },
                             discoveryLikedIds = likedIds + listeningLibraryPage?.likedSongs.orEmpty().map { it.videoId },
                             followedArtists = com.cosmotune.ui.home.rememberFollowedMusicArtists(com.cosmotune.desktop.desktopListeningFile(), listeningToolsOpen),
                             playlistSongs = remember(downloads, localSongs, listeningLibraryPage, history, playlists) {
@@ -5541,6 +5542,37 @@ fun CosmotuneDesktopApp() {
                             }
                         }
                         destination == DesktopDestination.SEARCH -> { val searchUndo = com.cosmotune.ui.orbit.LocalOrbitUndo.current; com.cosmotune.ui.search.SearchSwitch(
+                            mediaFinder = { initial, close ->
+                                val shell = cosmoShell
+                                val watchEnabled = shell != null && com.cosmotune.design.AppModes.available(AppMode.WATCH)
+                                com.cosmotune.ui.search.MediaFinder(
+                                    initial, close,
+                                    songs = localSongs + history + listeningLibraryPage?.likedSongs.orEmpty(),
+                                    downloads = downloads, busyIds = downloadInProgress,
+                                    playSong = { song -> playSong(song) },
+                                    enqueueAudio = { song -> DesktopDownloadQueue.enqueue(song, null) },
+                                    podcastStorage = com.cosmotune.podio.PodioLibrary.desktopFile()
+                                        .takeIf { shell != null && com.cosmotune.design.AppModes.available(AppMode.PODIO) },
+                                    openPodcast = { episode, ms ->
+                                        if (shell != null && !partyTrackChangeBlocked()) {
+                                            val song = com.cosmotune.podio.PodioDownloads.withOfflinePath(
+                                                episode.song(), downloads.firstOrNull { it.videoId == episode.id })
+                                            liveQueue = DesktopQueue(listOf(song), index = 0)
+                                            preShuffleOrder = emptyList()
+                                            playCurrent(startAtMs = ms)
+                                            shell.settings.setMode(AppMode.PODIO)
+                                        }
+                                    },
+                                    watch = if (watchEnabled) com.cosmotune.desktop.DesktopWatch.repository else null,
+                                    watchDownloads = if (watchEnabled) com.cosmotune.desktop.DesktopWatch.downloads else null,
+                                    openWatch = { shell?.settings?.setMode(AppMode.WATCH) },
+                                    books = if (shell != null && com.cosmotune.design.AppModes.available(AppMode.READ))
+                                        com.cosmotune.reading.ui.bookContinueEntries(includeAll = true) { shell.settings.setMode(AppMode.READ) } else emptyList(),
+                                    mangaDownloads = if (shell != null && com.cosmotune.design.AppModes.available(AppMode.MANGA))
+                                        com.cosmotune.manga.ui.mangaTripDownloads() else emptyList(),
+                                    sample = ::localRecordingSample,
+                                )
+                            },
                             query = query,
                             onQueryChange = ::editQuery,
                             filter = searchFilter,
@@ -6408,7 +6440,7 @@ private fun DesktopSettingsScreen(
     }
     val settingsQuery = query
     val searching = settingsQuery.isNotBlank()
-    val settingsVersion = remember { System.getProperty("cosmotune.version") ?: "1.0.39" }
+    val settingsVersion = remember { System.getProperty("cosmotune.version") ?: "1.0.40" }
     val highlight = remember { com.cosmotune.ui.settings.SettingsHighlight() }
     // The pages the desktop has: a category with none of its settings here (backup is the phone's) is left out of the list.
     val pages = remember {
@@ -7741,7 +7773,7 @@ private fun DesktopSettingsScreen(
 /** The line at the foot of the settings sheet, as Android has it. */
 @Composable
 private fun DesktopSettingsFooter(onLicenses: () -> Unit) {
-    val version = remember { System.getProperty("cosmotune.version") ?: "1.0.39" }
+    val version = remember { System.getProperty("cosmotune.version") ?: "1.0.40" }
     val linkStyles = TextLinkStyles(
         style = SpanStyle(color = DesktopAccent, textDecoration = TextDecoration.Underline),
     )

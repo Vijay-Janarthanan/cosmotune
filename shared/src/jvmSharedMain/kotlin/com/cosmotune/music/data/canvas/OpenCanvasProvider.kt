@@ -11,6 +11,9 @@ import com.opencanvas.core.stream.MusicVideoQuery
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * Dynamic OpenCanvas provider for Cosmotune.
@@ -29,6 +32,20 @@ import java.io.File
  * Attribution: Powered by OpenCanvas (Created by Vijay).
  */
 object OpenCanvasProvider {
+    enum class Lookup(val message: String) {
+        SEARCHING("Looking for an eligible music video and checking its timing."),
+        NO_PLAYABLE_VIDEO("Search did not return a playable candidate for this recording."),
+        ALIGNMENT_UNCONFIRMED("A candidate was found, but its timing could not be verified against this recording."),
+        MATCHED("A music video was aligned to this recording."),
+    }
+
+    private val lookups = MutableStateFlow<Map<String, Lookup>>(emptyMap())
+    val status = lookups.asStateFlow()
+    fun lookupKey(title: String, artist: String) = CanvasVideoPicks.key(title, artist)
+    private fun report(title: String, artist: String, lookup: Lookup) {
+        val key = lookupKey(title, artist) ?: return
+        lookups.update { old -> ((old - key).toList() + (key to lookup)).takeLast(48).toMap() }
+    }
 
     private const val TAG = "OpenCanvas"
 
@@ -108,6 +125,8 @@ object OpenCanvasProvider {
         val query = MusicVideoQuery.from(title, album)
         val resolution = OpenCanvasResolution.fromLabel(resolutionLabel)
         val began = System.currentTimeMillis()
+        if (!background) report(title, artist, Lookup.SEARCHING)
+        var candidateSeen = false
 
         val track = OpenCanvas.resolveFlow(
             title = query.title,
@@ -119,7 +138,13 @@ object OpenCanvasProvider {
             videoId = picked,
             album = query.album,
             background = background,
-        ).resolvedCanvas(LOOKUP_TIMEOUT_MS) ?: return@withContext null
+        ).resolvedCanvas(LOOKUP_TIMEOUT_MS) { candidateSeen = true }
+        if (!background) report(title, artist, when {
+            track != null -> Lookup.MATCHED
+            candidateSeen -> Lookup.ALIGNMENT_UNCONFIRMED
+            else -> Lookup.NO_PLAYABLE_VIDEO
+        })
+        if (track == null) return@withContext null
 
         if (track.syncStage != SyncStage.MEASURED) return@withContext null
         DebugLog.d(TAG, "search for '$title' done in ${System.currentTimeMillis() - began} ms")
@@ -186,6 +211,8 @@ object CanvasVideoPicks {
         val key = key(title, artist) ?: return null
         return synchronized(lock) { picks.getProperty(key) }
     }
+
+    fun retryLookup() = revisionFlow.update { it + 1 }
 
     /** Keeps [videoId] (a video id, [NO_VIDEO], or null for "look it up as usual") as the song's pick. */
     fun set(title: String, artist: String, videoId: String?) {

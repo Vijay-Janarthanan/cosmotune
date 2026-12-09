@@ -378,6 +378,7 @@ fun CosmoNowPlaying(
     }
     val openCanvasOn by PlayerSettings.openCanvasEnabled.collectAsStateWithLifecycle()
     var chooseVideoOpen by remember { mutableStateOf(false) }
+    var videoHelp by remember(song.videoId) { mutableStateOf(false) }
     PlayerBackHandler(enabled = chooseVideoOpen) { chooseVideoOpen = false }
     val picks by com.cosmotune.music.data.canvas.CanvasVideoPicks.revision.collectAsStateWithLifecycle()
     val chosenVideoLine = remember(song.title, song.artist, picks, musicVideo) {
@@ -406,6 +407,7 @@ fun CosmoNowPlaying(
         buildList {
             // Choosing the song's video by hand (board E1), first: which video is in use, and the sheet of the ones found.
             if (openCanvasOn) add(OrbitMenuItem("Choose the video", chosenVideoLine, CosmoIcons.Video) { chooseVideoOpen = true })
+            if (!musicVideo) add(OrbitMenuItem("Why no music video?", null, CosmoIcons.Video) { videoHelp = true })
             add(OrbitMenuItem("Player options", "Lyrics, song speed and playback behavior", CosmoIcons.Equaliser) { playerOptionsOpen = true })
             add(OrbitMenuItem("Song options", "Playlists, sharing, quality and the rest", CosmoIcons.MoreVertical, onClick = onOpenMenu))
             if (canMark) add(OrbitMenuItem("Bookmarks", if (looping) "Repeating a part" else "Mark moments and repeat a part", CosmoIcons.Repeat, selected = looping) { marksOpen = true })
@@ -642,6 +644,31 @@ fun CosmoNowPlaying(
                 )
             }
             if (chooseVideoOpen) ChooseVideoSheet(song, canvas?.takeIf { musicVideo }?.videoId, playerHaze) { chooseVideoOpen = false }
+            if (videoHelp) {
+                val provider = com.cosmotune.music.data.canvas.OpenCanvasProvider
+                val lookups by provider.status.collectAsStateWithLifecycle()
+                val manualPick = com.cosmotune.music.data.canvas.CanvasVideoPicks.pick(song.title, song.artist)
+                val reason = when {
+                    !openCanvasOn -> "OpenCanvas is off."
+                    blockedByMobileData -> "Music video playback is disabled on this metered connection."
+                    manualPick == com.cosmotune.music.data.canvas.CanvasVideoPicks.NO_VIDEO -> "You chose to keep this song on its cover."
+                    else -> lookups[provider.lookupKey(song.title, song.artist)]?.message ?: "Video lookup has not provided a result for this version."
+                }
+                com.cosmotune.ui.sheets.CosmoAlertDialog(onDismissRequest = { videoHelp = false },
+                    title = "Music video", message = reason,
+                    confirmLabel = "Choose video".takeIf { openCanvasOn }, onConfirm = { videoHelp = false; chooseVideoOpen = true },
+                    dismissLabel = "Close",
+                    content = {
+                        if (openCanvasOn && !blockedByMobileData && manualPick != com.cosmotune.music.data.canvas.CanvasVideoPicks.NO_VIDEO) {
+                            androidx.compose.material3.TextButton(onClick = {
+                                PlayerPlatform.host.forgetCanvas(song)
+                                com.cosmotune.music.data.canvas.CanvasVideoPicks.retryLookup()
+                                videoHelp = false
+                            }) { androidx.compose.material3.Text("Retry lookup") }
+                        }
+                    },
+                )
+            }
             NowPlayingSheets(
                 song = song, flags = sheets, hazeState = playerHaze, accountName = accountName, isPlaying = isPlaying,
                 lyricsSource = lyricSource, lyricsProviderStates = lyricsProviderStates, onSelectLyricsProvider = onSelectLyricsProvider,

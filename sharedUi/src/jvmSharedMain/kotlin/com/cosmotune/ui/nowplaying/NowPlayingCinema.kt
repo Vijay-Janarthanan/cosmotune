@@ -49,7 +49,7 @@ internal fun NowPlayingCinema(
     pictureInPicture: (() -> Unit)? = null,
 ) {
     FullScreenWindow(onExit = onLeave) {
-        val (fill, setFill) = rememberFullScreenFill()
+        val (fill, setFill) = rememberFullScreenFill(musicVideo = true)
         FullScreenLayoutBox { layout ->
             PlayerLayer(
                 spec = PlayerSpec(

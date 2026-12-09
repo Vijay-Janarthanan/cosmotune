@@ -941,5 +941,5 @@ internal class PipUpdater(private val pip: PictureInPictureState) {
 private fun rememberTranscriptIf(open: Boolean, view: WatchView): TranscriptState {
     var opened by rememberSaveable(view.videoId) { mutableStateOf(false) }
     if (open) opened = true
-    return if (opened) rememberTranscript(view.videoId, view.subtitles) else remember(view.videoId) { TranscriptState() }
+    return if (opened) rememberTranscript(view.videoId, view.subtitles, view.title) else remember(view.videoId) { TranscriptState() }
 }

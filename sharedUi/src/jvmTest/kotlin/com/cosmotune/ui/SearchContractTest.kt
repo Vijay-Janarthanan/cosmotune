@@ -36,10 +36,11 @@ class SearchContractTest {
 
     // ---- the seams: the parameter lists ----
 
-    @Test fun searchSwitchKeepsSearchScreensListAndBrowseLast() {
+    @Test fun searchSwitchKeepsTheExistingListAndAcceptsTheRecognitionPermissionHandler() {
         val switch = params(search("SearchSwitch"), "SearchSwitch")
-        assertEquals(47, switch.size, "upstream's SearchScreen list (37, the seven of the Add-ons source, BC-31, Search in and In my library), then browse: $switch")
-        assertEquals("browse: CosmoBrowse? = null", switch.last())
+        assertEquals(49, switch.size)
+        assertEquals(listOf("browse: CosmoBrowse? = null", "ensureRecognitionMic: ((Boolean) -> Unit) -> Unit = { it(true) }",
+            "mediaFinder: (@Composable (String, () -> Unit) -> Unit)? = null"), switch.takeLast(3))
         assertEquals(listOf("query", "onQueryChange", "filter"), SourceContract.names(switch).take(3), "in upstream's order")
     }
 

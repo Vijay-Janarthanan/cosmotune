@@ -31,7 +31,9 @@ data class WatchPreferences(val density: WatchDensity = WatchDensity.BALANCED, v
     /** On computers: the player's own options, written as in an mpv.conf. */
     val mpvOptions: String = "",
     /** How the player draws the picture: as made, brighter, vivid, softer or sharper. */
-    val picture: com.cosmotune.video.player.PictureFilter = com.cosmotune.video.player.PictureFilter.NORMAL)
+    val picture: com.cosmotune.video.player.PictureFilter = com.cosmotune.video.player.PictureFilter.NORMAL,
+    /** Cache a short rewind window for compatible live channels on this device. */
+    val localLiveRewind: Boolean = false)
 
 /** A picture look the player's Picture menu offers, in its words. */
 data class WatchPictureChoice(val filter: com.cosmotune.video.player.PictureFilter, val label: String, val detail: String?) {

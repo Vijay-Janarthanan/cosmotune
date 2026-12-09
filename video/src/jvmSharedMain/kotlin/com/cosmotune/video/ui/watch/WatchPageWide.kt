@@ -353,7 +353,7 @@ private fun WideSideColumn(view: WatchView, segment: WideSegment, callbacks: Wat
                 }
             }
             WideSegment.TRANSCRIPT -> TranscriptPanel(
-                rememberTranscript(view.videoId, view.subtitles), callbacks.onSeek, Modifier.fillMaxWidth().weight(1f).padding(top = CosmoSpacing.s1),
+                rememberTranscript(view.videoId, view.subtitles, view.title), callbacks.onSeek, Modifier.fillMaxWidth().weight(1f).padding(top = CosmoSpacing.s1),
             )
             WideSegment.CHAT -> LiveChatPanel(view.videoId, Modifier.fillMaxWidth().weight(1f).padding(top = CosmoSpacing.s1))
             WideSegment.COMMENTS -> CommentsPanel(

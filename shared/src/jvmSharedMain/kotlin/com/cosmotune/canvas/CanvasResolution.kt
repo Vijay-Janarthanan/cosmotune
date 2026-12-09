@@ -6,10 +6,13 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Keep listening for the requested rendition, retaining a synced fallback if resolution times out. */
-internal suspend fun Flow<OpenCanvasTrack>.resolvedCanvas(timeoutMs: Long): OpenCanvasTrack? {
+internal suspend fun Flow<OpenCanvasTrack>.resolvedCanvas(timeoutMs: Long, onCandidate: () -> Unit = {}): OpenCanvasTrack? {
     var measured: OpenCanvasTrack? = null
     withTimeoutOrNull(timeoutMs) {
-        collect { if (it.syncStage == SyncStage.MEASURED) measured = it }
+        collect {
+            onCandidate()
+            if (it.syncStage == SyncStage.MEASURED) measured = it
+        }
     }
     return measured
 }

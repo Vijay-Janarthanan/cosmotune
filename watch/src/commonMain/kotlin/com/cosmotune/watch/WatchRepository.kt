@@ -219,6 +219,7 @@ data class DirectoryLink(val title: String, val description: String, val url: St
  */
 class WatchPlaybackLease(val url: String, val close: () -> Unit) {
     var resolvedBy: String? = null
+    var buffered: Boolean = false
 }
 
 interface WatchRepository {
@@ -274,6 +275,7 @@ interface WatchRepository {
     suspend fun setPreferences(preferences: WatchPreferences) {}
     /** Opens a playback-only address and owns any resources it needs until the player closes it. */
     suspend fun openPlayback(stream: Stream): WatchPlaybackLease = WatchPlaybackLease(stream.url) {}
+    suspend fun openLiveRewind(stream: Stream): WatchPlaybackLease? = null
 
     /** Every plugin, built in first (in the Plugins page order), then the user's own. */
     val plugins: StateFlow<List<PluginInfo>>

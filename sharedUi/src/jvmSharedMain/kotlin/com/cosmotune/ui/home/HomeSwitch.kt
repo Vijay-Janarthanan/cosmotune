@@ -20,6 +20,11 @@ import com.cosmotune.music.data.model.HomeShelf
 import com.cosmotune.music.data.model.ShelfItem
 import com.cosmotune.music.data.model.Song
 import com.cosmotune.music.data.model.UiState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Person
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.cosmotune.music.ui.AppUi
+import com.cosmotune.ui.components.CosmoIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -58,6 +63,8 @@ fun HomeSwitch(
     discoveryHistory: List<Song> = emptyList(),
     discoveryLikedIds: Set<String> = emptySet(),
     followedArtists: List<com.cosmotune.listening.WatchedArtist> = emptyList(),
+    playlistShortcuts: List<ShelfItem> = emptyList(),
+    onShortcutClick: (ShelfItem) -> Unit = { onItemClick(it, "Library") },
     quickLinks: List<HomeQuickLink> = emptyList(),
     continueEntries: List<ContinueEntry> = emptyList(),
     onPlayPause: (() -> Unit)? = null,
@@ -68,6 +75,15 @@ fun HomeSwitch(
     val pickedYear by com.cosmotune.music.data.recommendations.HomeMixes.pickedYear.collectAsState()
     val region by com.cosmotune.music.data.recommendations.DiscoveryPreferences.state.collectAsState()
     val learning by com.cosmotune.music.data.recommendations.LocalPreferenceLearning.status.collectAsState()
+    val pinnedPlaylists by AppUi.host.pinnedPlaylists.collectAsStateWithLifecycle()
+    val pinned = remember(playlistShortcuts, pinnedPlaylists) {
+        val byId = playlistShortcuts.associateBy { it.browseId }
+        pinnedPlaylists.mapNotNull(byId::get)
+    }
+    val artistLinks = remember(followedArtists) {
+        followedArtists.take(5).map { ShelfItem(it.name, "Artist", null, null, it.id) }
+    }
+    val moodMixes = rememberMoodMixes(browse?.state, region)
     val personalShelves by produceState<List<HomeShelf>>(emptyList(), playlistSongs, discoveryHistory, discoveryLikedIds, followedArtists, region, state, learning.revision, pickedYear) {
         value = withContext(Dispatchers.Default) {
             com.cosmotune.music.data.recommendations.MusicCandidateService.updateContext(
@@ -116,6 +132,12 @@ fun HomeSwitch(
         discoveryControls = controls,
         browse = browse,
         quickLinks = quickLinks,
+        libraryLinks = pinned.map { item ->
+            HomeQuickLink(item.title, CosmoIcons.Library) { onShortcutClick(item) }
+        } + artistLinks.map { item ->
+            HomeQuickLink(item.title, Icons.Rounded.Person) { onShortcutClick(item) }
+        },
+        moodMixes = moodMixes,
         onPlayPause = onPlayPause,
         playbackTime = playbackTime,
         continueEntries = continueEntries,

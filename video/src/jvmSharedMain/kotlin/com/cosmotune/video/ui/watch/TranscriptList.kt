@@ -1,5 +1,8 @@
 package com.cosmotune.video.ui.watch
 
+import com.cosmotune.listening.SavedTranscriptIndex
+import com.cosmotune.listening.TranscriptExcerpt
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
@@ -15,6 +18,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -40,14 +44,17 @@ import com.cosmotune.video.transcript.Transcript
 import com.cosmotune.video.transcript.TranscriptLine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 /** A transcript as the tab shows it: loading, the lines, or failed. [current] is the line playing now (-1 before the first). */
 @Stable
-internal class TranscriptState {
+internal class TranscriptState(val cacheKey: String = "") {
     var lines by mutableStateOf<List<TranscriptLine>?>(null)
     var failed by mutableStateOf(false)
     var current by mutableIntStateOf(-1)
+    var query by mutableStateOf("")
+    var practice by mutableStateOf<LongRange?>(null)
 }
 
 /**
@@ -55,20 +62,39 @@ internal class TranscriptState {
  * once the tab opens; the line playing is followed twice a second.
  */
 @Composable
-internal fun rememberTranscript(videoId: String, tracks: List<SubtitleTrack>): TranscriptState {
+internal fun rememberTranscript(videoId: String, tracks: List<SubtitleTrack>, title: String): TranscriptState {
     val graph = LocalVideoGraph.current
-    val state = remember(videoId) { TranscriptState() }
+    val state = remember(videoId) { TranscriptState("video:$videoId") }
     val track = remember(tracks) { Transcript.pick(tracks, graph.settings.settings.value.captionsLanguage ?: java.util.Locale.getDefault().language) }
     LaunchedEffect(videoId, track) {
-        if (track == null || state.lines != null) return@LaunchedEffect
+        val key = "video:$videoId"
+        val cached = SavedTranscriptIndex.cached(key)
+        if (cached != null) {
+            state.lines = cached.map { TranscriptLine(it.positionMs, it.text) }
+            if (track == null || com.cosmotune.music.data.NetworkPolicy.offline) return@LaunchedEffect
+        }
+        if (track == null) return@LaunchedEffect
         state.failed = false
         state.lines = try {
-            Transcript.parse(SubtitleFetcher().vtt(track))
+            Transcript.parse(SubtitleFetcher().vtt(track)).also { lines ->
+                SavedTranscriptIndex.save(key, title.ifBlank { videoId }, lines.map { TranscriptExcerpt(it.startMs, it.text) })
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            state.failed = true
-            null
+            state.failed = cached == null
+            state.lines
+        }
+    }
+    LaunchedEffect(videoId, state.practice) {
+        val loop = state.practice ?: return@LaunchedEffect
+        while (true) {
+            if (graph.playback.state.value.item?.id != videoId) {
+                state.practice = null
+                break
+            }
+            if (graph.playback.positionMs() >= loop.last) graph.playback.seekTo(loop.first)
+            delay(100)
         }
     }
     LaunchedEffect(videoId, state.lines) {
@@ -85,11 +111,23 @@ internal fun rememberTranscript(videoId: String, tracks: List<SubtitleTrack>): T
 /** The transcript's rows for a list that holds other things too (the phone's page). */
 internal fun LazyListScope.transcriptItems(state: TranscriptState, onSeek: (Long) -> Unit) {
     val lines = state.lines
+    if (lines != null) item(key = "transcript:search") {
+        val fonts = orbitFonts()
+        val look = orbitLook()
+        com.cosmotune.ui.orbit.OrbitTextField(state.query, { state.query = it }, "Find in transcript", fonts, look,
+            Modifier.fillMaxWidth().padding(horizontal = CosmoSpacing.margin))
+        if (state.practice != null) TextButton(onClick = { state.practice = null }) { Text("Stop repeating") }
+    }
     when {
         state.failed -> item(key = "transcript:failed") { TranscriptNote(stringResource(Res.string.video_transcript_failed)) }
         lines == null -> item(key = "transcript:loading") { TranscriptNote(stringResource(Res.string.video_transcript_loading)) }
-        else -> itemsIndexed(lines, key = { index, line -> "transcript:$index:${line.startMs}" }) { index, line ->
-            TranscriptRow(line, index == state.current, onSeek)
+        else -> itemsIndexed(lines.withIndex().filter { it.value.text.contains(state.query, ignoreCase = true) },
+            key = { _, row -> "transcript:${row.index}:${row.value.startMs}" }) { _, (index, line) ->
+            TranscriptRow(line, index == state.current, state.cacheKey, { state.practice = null; onSeek(it) }, repeat = {
+                val until = (lines.getOrNull(index + 1)?.startMs ?: (line.startMs + 3_000L)).coerceIn(line.startMs + 750, line.startMs + 15_000L)
+                onSeek(line.startMs)
+                state.practice = line.startMs..until
+            })
         }
     }
 }
@@ -99,8 +137,8 @@ internal fun LazyListScope.transcriptItems(state: TranscriptState, onSeek: (Long
 internal fun TranscriptPanel(state: TranscriptState, onSeek: (Long) -> Unit, modifier: Modifier) {
     val list = rememberLazyListState()
     LaunchedEffect(state.current) {
-        val at = state.current
-        if (at < 0) return@LaunchedEffect
+        if (state.current < 0 || state.query.isNotBlank()) return@LaunchedEffect
+        val at = state.current + 1
         val visible = list.layoutInfo.visibleItemsInfo
         val shown = visible.any { it.index == at } && visible.lastOrNull()?.index != at
         if (!shown && !list.isScrollInProgress) list.animateScrollToItem((at - 2).coerceAtLeast(0))
@@ -109,7 +147,7 @@ internal fun TranscriptPanel(state: TranscriptState, onSeek: (Long) -> Unit, mod
 }
 
 @Composable
-private fun TranscriptRow(line: TranscriptLine, current: Boolean, onSeek: (Long) -> Unit) {
+private fun TranscriptRow(line: TranscriptLine, current: Boolean, key: String, onSeek: (Long) -> Unit, repeat: () -> Unit) {
     val fonts = orbitFonts()
     val look = orbitLook()
     Row(
@@ -123,7 +161,20 @@ private fun TranscriptRow(line: TranscriptLine, current: Boolean, onSeek: (Long)
     ) {
         Text(VideoText.duration(line.startMs / 1000), style = fonts.label, color = if (current) look.accent else look.dim, modifier = Modifier.widthIn(min = 44.dp).padding(top = 3.dp))
         Spacer(Modifier.width(12.dp))
-        Text(line.text, style = fonts.body, color = look.ink, modifier = Modifier.weight(1f))
+        androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+            Text(line.text, style = fonts.body, color = look.ink)
+            if (current) {
+                val scope = androidx.compose.runtime.rememberCoroutineScope()
+                val index = SavedTranscriptIndex.state.collectAsState().value
+                val marked = index.firstOrNull { it.key == key }?.excerpts?.any { it.positionMs == line.startMs && it.text == line.text.take(300) && it.marked } == true
+                androidx.compose.foundation.layout.FlowRow {
+                    TextButton(onClick = repeat) { Text("Repeat line") }
+                    TextButton(onClick = { scope.launch { SavedTranscriptIndex.toggleMark(key, line.startMs, line.text) } }) {
+                        Text(if (marked) "Remove saved line" else "Save line")
+                    }
+                }
+            }
+        }
     }
 }
 

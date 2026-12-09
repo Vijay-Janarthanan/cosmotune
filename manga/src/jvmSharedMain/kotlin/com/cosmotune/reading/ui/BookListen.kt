@@ -285,7 +285,21 @@ private fun AudiobookPage(scope: ReadScope, book: ReadingAudiobook, onBack: () -
                         scope.repository.pairAudio(ebook.id, book.id)
                         scope.open(ebook)
                     } }, Modifier.testTag("books:audiobook:ebook"), icon = CosmoIcons.Library)
-                    pairedBook?.let { paired -> ReadChip("Read along", false, { scope.open(paired) }, Modifier.testTag("books:audiobook:along"), icon = CosmoIcons.Library) }
+                    pairedBook?.let { paired ->
+                        ReadChip("Read this chapter", false, {
+                            scope.action {
+                                val document = scope.repository.openDocument(paired.id) as? com.cosmotune.reading.data.ReadingDocument.Epub
+                                    ?: error("This book does not have an EPUB chapter list. Open the ebook to choose a page.")
+                                val matched = com.cosmotune.reading.data.ReadingAlongMatch.confirmedChapters(
+                                    document.spine.map { it.title }, chapters.map { it.title }).indexOfFirst { it == current }
+                                val section = document.spine.getOrNull(matched)
+                                    ?: error("This chapter could not be matched to the ebook. Open the ebook to choose a chapter.")
+                                scope.repository.saveLocator(paired.id, com.cosmotune.reading.data.ReadingLocator(resourceHref = section.href))
+                                scope.open(paired)
+                            }
+                        }, Modifier.testTag("books:audiobook:along"), icon = CosmoIcons.Library)
+                        ReadChip("Open ebook", false, { scope.open(paired) }, icon = CosmoIcons.Library)
+                    }
                     ReadChip("Remove", false, { scope.action { scope.repository.audio.remove(book.id); onBack() } }, Modifier.testTag("books:audiobook:remove"), icon = CosmoIcons.Close)
                 }
                 if (book.description.isNotBlank()) androidx.compose.material3.Text(book.description, style = ReadType.body(), color = look.dim, maxLines = 6, overflow = TextOverflow.Ellipsis)

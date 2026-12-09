@@ -15,6 +15,10 @@ data class ProviderTrack(val provider: String, val id: String, val title: String
         artistId = artists.firstOrNull()?.browseId,
         durationText = durationMs?.takeIf { it > 0 }?.let { val seconds = it / 1000; "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}" },
         sourceQuality = quality,
+        recordingIsrc = com.cosmotune.music.data.sources.TrackMatcher.normalizeIsrc(
+            ((raw["isrc"] ?: raw["ISRC"] ?: raw["external_isrc"] ?: (raw["externalIds"] as? JsonObject)?.get("isrc"))
+                as? JsonPrimitive)?.contentOrNull,
+        ),
         isExplicit = ((raw["isExplicit"] ?: raw["is_explicit"] ?: raw["explicit"]) as? JsonPrimitive)?.booleanOrNull,
     )
 }

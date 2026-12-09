@@ -1040,6 +1040,7 @@ class PlaybackService : MediaLibraryService() {
     private var lastPublishedSubtitle: String? = null
     private var lyricsTickerJob: Job? = null
     private val statusBarLyrics by lazy { StatusBarLyrics(this) }
+    private val lockScreenLyrics by lazy { LockScreenLyrics(this) }
     private val floatingLyrics by lazy { FloatingLyricsOverlay(this) }
 
     /**
@@ -4186,6 +4187,12 @@ class PlaybackService : MediaLibraryService() {
             // the retry below resolves a fresh link.
             TrackLog.w("Cosmotune", "$mediaId's stream link has expired; resolving it again", about = mediaId)
         }
+        if (failure == PlaybackFailureKind.OTHER) {
+            com.cosmotune.music.data.NerdStats.current.value?.takeIf { it.mediaId == mediaId }?.sourceId?.let { sourceId ->
+                com.cosmotune.music.data.sources.AudioSourceComparisons.playbackFailed(
+                    com.cosmotune.music.data.sources.TrackMatcher.targetOf(item.toSong()), sourceId)
+            }
+        }
         if (!networkGaveUp && fallbackFailedAlternativeToYouTube(item, uri, position, error)) return
         // Giving up on the *retry*, not on everything below it.
         //
@@ -6726,8 +6733,14 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun prefetchAround(player: ExoPlayer) {
         val nextIndex = player.nextMediaItemIndex
+        val qualityFirst = AppSettings.playbackStartPolicy.value == com.cosmotune.audio.PlaybackStartPolicy.BEST_QUALITY_FIRST
+        if (qualityFirst && (player.duration <= 0 || player.duration - player.currentPosition > 30_000L)) {
+            if (preferredPrefetchRequest != null) cancelPrefetch()
+            return
+        }
+        val depth = if (qualityFirst) 1 else AudioCache.QUEUE_DEPTH
         val upcomingSongs = if (nextIndex != C.INDEX_UNSET) {
-            val end = (nextIndex + AudioCache.QUEUE_DEPTH - 1).coerceAtMost(player.mediaItemCount - 1)
+            val end = (nextIndex + depth - 1).coerceAtMost(player.mediaItemCount - 1)
             (nextIndex..end).map { index -> player.getMediaItemAt(index).toSong() }
         } else {
             emptyList()
@@ -6752,6 +6765,7 @@ class PlaybackService : MediaLibraryService() {
                         target = TrackMatcher.targetOf(song),
                     )
                 },
+                warmWholeTrack = !qualityFirst,
             )
         }
 
@@ -6810,6 +6824,7 @@ class PlaybackService : MediaLibraryService() {
                 // even if the timer's own wait has not come round yet.
                 SleepTimerWatcher.checkDue()
                 if (player != null && player.isPlaying) {
+                    if (AppSettings.playbackStartPolicy.value == com.cosmotune.audio.PlaybackStartPolicy.BEST_QUALITY_FIRST) prefetchAround(player)
                     lastPositionSeconds = player.currentPosition / 1000
                     player.currentMediaItem?.mediaId?.takeUnless(com.cosmotune.podio.PodioPlaybackPolicy::isPodio)?.let {
                         PlaybackTracker.onProgress(it, lastPositionSeconds)
@@ -7539,11 +7554,12 @@ class PlaybackService : MediaLibraryService() {
                 AppSettings.lyricsSourceOrder,
                 AppSettings.prioritizeSyllableSync,
             ) { synced, sources, order, prio ->
-                synced to sources
+                listOf(synced, sources, order, prio)
             }.distinctUntilChanged().collect {
                 loadLyricsForCurrentTrack()
             }
         }
+        scope.launch { AppSettings.lockScreenLyrics.collect { updateLyricSubtitle() } }
         scope.launch {
             AppSettings.spatialAudio.collect { applySpatialAudioEnabled() }
         }
@@ -8136,6 +8152,7 @@ class PlaybackService : MediaLibraryService() {
         serviceLyricsJob = null
         serviceLyrics = null
         statusBarLyrics.clear()
+        lockScreenLyrics.show(null)
         floatingLyrics.clear()
         SleepTimerWatcher.removePauser(sleepPauser)
         SleepTimerWatcher.removeFader(sleepFader)
@@ -8213,6 +8230,8 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun loadLyricsForCurrentTrack() {
+        serviceLyricsJob?.cancel()
+        serviceLyrics = null
         if (com.cosmotune.podio.PodioPlaybackPolicy.isPodio(player?.currentMediaItem?.mediaId)) {
             serviceLyricsJob?.cancel()
             serviceLyrics = null
@@ -8323,7 +8342,10 @@ class PlaybackService : MediaLibraryService() {
 
     private fun updateLyricSubtitle() {
         val exoPlayer = player ?: return
-        val currentSong = exoPlayer.currentMediaItem?.toSong() ?: return statusBarLyrics.clear().also { floatingLyrics.clear() }
+        val currentSong = exoPlayer.currentMediaItem?.toSong() ?: return statusBarLyrics.clear().also {
+            floatingLyrics.clear()
+            lockScreenLyrics.show(null)
+        }
         val lines = serviceLyrics
         val pos = exoPlayer.currentPosition
         // The lyrics widget follows the same line (it draws nothing unless one is placed).
@@ -8333,6 +8355,10 @@ class PlaybackService : MediaLibraryService() {
         } else null
         statusBarLyrics.show(sung?.takeIf { AppSettings.statusBarLyrics.value && exoPlayer.isPlaying })
         floatingLyrics.show(sung?.takeIf { AppSettings.floatingLyrics.value && exoPlayer.isPlaying })
+        val lockCard = if (AppSettings.lockScreenLyrics.value && com.cosmotune.lyrics.SungFraction.isSynced(lines.orEmpty())) {
+            LockScreenLyricCard(currentSong, sung)
+        } else null
+        lockScreenLyrics.show(lockCard)
         val subtitleText = if (sung != null) "♪ $sung" else currentSong.artist
 
         if (subtitleText != lastPublishedSubtitle) {

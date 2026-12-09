@@ -11,6 +11,7 @@ object AudioSourceComparisons {
         ACCESS_REQUIRED("Sign-in, verification or provider access required"),
         UNSUPPORTED("Required provider feature is not available"), QUALITY_LIMIT("No stream within the requested quality limit"),
         REQUEST_FAILED("Provider request failed"), UNAVAILABLE("Could not obtain a playable stream"), TIMEOUT("Lookup timed out"),
+        PLAYBACK_FAILED("Stream could not play"),
         RATE_LIMITED("Provider asked us to slow down"), SERVICE_UNAVAILABLE("Provider service is unavailable"), CANCELLED("Lookup stopped"),
     }
     data class Offer(val id: String, val name: String, val status: Status, val formats: List<StreamFormat> = emptyList(), val httpStatus: Int? = null)
@@ -30,7 +31,7 @@ object AudioSourceComparisons {
     }
 
     fun key(target: TrackMatcher.Target): String = listOf(target.title, target.artist, target.album.orEmpty(),
-        target.isExplicit?.toString().orEmpty(), target.isVideo.toString()).joinToString("\u001f") {
+        target.isExplicit?.toString().orEmpty(), target.isVideo.toString(), TrackMatcher.normalizeIsrc(target.recordingIsrc).orEmpty()).joinToString("\u001f") {
         it.trim().lowercase(Locale.ROOT).take(2_000)
     }
 
@@ -60,6 +61,15 @@ object AudioSourceComparisons {
             else -> Status.REQUEST_FAILED
         }
         finish(ticket, status, httpStatus = httpStatus)
+    }
+
+    fun playbackFailed(target: TrackMatcher.Target, sourceId: String) = synchronized(lock) {
+        val key = key(target)
+        val report = reports.value[key] ?: return@synchronized
+        if (report.offers.none { it.id == sourceId && it.status == Status.AVAILABLE }) return@synchronized
+        reports.value = reports.value + (key to report.copy(offers = report.offers.map {
+            if (it.id == sourceId) it.copy(status = Status.PLAYBACK_FAILED) else it
+        }))
     }
 
     fun finish(ticket: Ticket, status: Status, formats: List<StreamFormat> = emptyList(), httpStatus: Int? = null) = synchronized(lock) {

@@ -5,6 +5,21 @@ package com.cosmotune.reading.data
  * "III", "Three", "3."), by the same name, and otherwise by their place in the book.
  */
 object ReadingAlongMatch {
+    /** Only unambiguous and in-order matches may move the playhead between different editions. */
+    fun confirmedChapters(sections: List<String>, audio: List<String>): List<Int?> {
+        val index = audio.mapIndexed { i, title -> Triple(i, number(title), name(title)) }
+        val sectionNumbers = sections.map(::number)
+        val sectionNames = sections.map(::name)
+        var last = -1
+        return sections.indices.map { i ->
+            val number = sectionNumbers[i]
+            val name = sectionNames[i]
+            val byName = index.filter { name.length >= 3 && it.third == name && sectionNames.count { key -> key == name } == 1 }.singleOrNull()
+            val byNumber = index.filter { number != null && it.second == number && sectionNumbers.count { n -> n == number } == 1 }.singleOrNull()
+            val match = if (byName != null && byNumber != null && byName.first != byNumber.first) null else byName ?: byNumber
+            match?.first?.takeIf { it > last }?.also { last = it }
+        }
+    }
     /** For each of the book's chapters ([sections], their titles in reading order), the audiobook chapter it goes with. */
     fun chapters(sections: List<String>, audio: List<String>): List<Int> {
         if (sections.isEmpty() || audio.isEmpty()) return sections.map { 0 }

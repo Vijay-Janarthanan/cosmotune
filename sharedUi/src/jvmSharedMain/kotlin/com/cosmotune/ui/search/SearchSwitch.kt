@@ -69,6 +69,8 @@ fun SearchSwitch(
     searchIn: com.cosmotune.ui.search.SearchInState? = null,
     myLibrary: MyLibraryScope? = null,
     browse: CosmoBrowse? = null,
+    ensureRecognitionMic: ((Boolean) -> Unit) -> Unit = { it(true) },
+    mediaFinder: (@Composable (String, () -> Unit) -> Unit)? = null,
 ) {
     CosmoSearch(
         query = query, onQueryChange = onQueryChange, filter = filter, currentSong = currentSong, isPlaying = isPlaying,
@@ -85,5 +87,7 @@ fun SearchSwitch(
         addonResults = addonResults, addonHistory = addonHistory, onAddonHistoryClick = onAddonHistoryClick,
         onAddonHistoryRemove = onAddonHistoryRemove, onAddonHistoryClear = onAddonHistoryClear,
         onAddonSongClick = onAddonSongClick, browse = browse, searchIn = searchIn, myLibrary = myLibrary,
+        ensureRecognitionMic = ensureRecognitionMic,
+        mediaFinder = mediaFinder,
     )
 }

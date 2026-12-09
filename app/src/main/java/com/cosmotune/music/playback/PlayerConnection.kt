@@ -481,6 +481,7 @@ fun MediaItem.toSong() = Song(
     localPath = mediaMetadata.extras?.getString(EXTRA_LOCAL_PATH),
     podcastSkipSilence = podcastSkipSilenceOverride,
     podcastChaptersUrl = mediaMetadata.extras?.getString("podcastChaptersUrl"),
+    recordingIsrc = mediaMetadata.extras?.getString("cosmotune.recordingIsrc"),
 )
 
 internal val MediaItem.podcastSkipSilenceOverride: Boolean?
@@ -649,6 +650,7 @@ private fun Song.matchQuery(): String = buildString {
     TrackMatcher.secondsOf(durationText)?.let { append("&d=").append(it) }
     albumName?.takeIf { it.isNotBlank() }?.let { append("&l=").append(Uri.encode(it)) }
     isExplicit?.let { append("&e=").append(if (it) "1" else "0") }
+    TrackMatcher.normalizeIsrc(recordingIsrc)?.let { append("&isrc=").append(it) }
     // `m` controls source routing, not player policy. A converted catalogue
     // track keeps [isVideoOrigin] for AutoMix, but is intentionally audio here
     // so the normal source-quality upgrade path can improve it.
@@ -796,6 +798,7 @@ fun Song.toMediaItem(): MediaItem {
                             EXTRA_IS_VIDEO to isVideo,
                             EXTRA_VIDEO_ORIGIN to isVideoOrigin,
                             EXTRA_SOURCE_QUALITY to sourceQuality,
+                            "cosmotune.recordingIsrc" to recordingIsrc,
                             EXTRA_SOURCE_HI_RES to sourceHiRes,
                         ).apply { podcastSkipSilence?.let { putBoolean(EXTRA_PODCAST_SKIP_SILENCE, it) }; putString("podcastChaptersUrl", podcastChaptersUrl) },
                     )

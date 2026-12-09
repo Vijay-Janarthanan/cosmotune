@@ -208,6 +208,10 @@ class DefaultWatchRepository(
         }
         return torrentPlayback.open(stream)
     }
+    override suspend fun openLiveRewind(stream: Stream): WatchPlaybackLease? {
+        if (!preferences.value.localLiveRewind || stream.protocol != com.cosmotune.watch.model.StreamProtocol.HLS) return null
+        return LocalLiveRewind.open(config.client, File(config.cacheDir ?: config.dataDir, "live-rewind"), stream)
+    }
     private val guideCache = GuideCache(http, config.now)
     private val metadata: MetadataProvider = config.tmdbKey?.trim()?.takeIf { it.isNotEmpty() }
         ?.let { TmdbMetadata(http, it, config.language, config.region.uppercase(), config.endpoints.tmdb) }

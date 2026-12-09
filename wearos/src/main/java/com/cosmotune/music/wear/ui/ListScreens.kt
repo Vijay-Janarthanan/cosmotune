@@ -46,6 +46,7 @@ import com.cosmotune.music.wear.R
 import com.cosmotune.music.wear.data.Link
 import com.cosmotune.music.wear.data.NowPlaying
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.cosmotune.music.wear.data.PhoneOutput
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.platform.LocalContext
@@ -138,10 +139,20 @@ private fun QueueCell(row: QueueRow, isCurrent: Boolean, isPast: Boolean, onClic
 fun MoreScreen(np: NowPlaying?, link: PhoneLink, onOpenOutput: () -> Unit, onOpenPodio: () -> Unit) {
     val state = rememberScalingLazyListState(initialCenterItemIndex = 1)
     val onWatch by link.watchSpeaker.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     ScreenScaffold(scrollState = state) { padding ->
         WearList(state = state, padding = padding) {
             item(key = "header") { Header(stringResource(R.string.more)) }
             item(key = "podio") { ToggleCell(icon = R.drawable.ic_speaker, label = "Podio", value = null, active = false, onClick = onOpenPodio) }
+            item(key = "recognize") {
+                ToggleCell(icon = R.drawable.ic_phone, label = "Recognize music", value = "On your phone", active = false, onClick = {
+                    scope.launch {
+                        val message = link.recognizeOnPhone()
+                        android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                })
+            }
             item(key = "output") {
                 ToggleCell(
                     icon = if (onWatch) R.drawable.ic_watch else R.drawable.ic_phone,

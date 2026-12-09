@@ -9,10 +9,14 @@ import com.cosmotune.music.data.model.Song
 import com.cosmotune.music.data.sources.TrackMatcher
 import com.cosmotune.settings.Extras
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -28,6 +32,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.TimeZone
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import java.io.File
 import kotlin.random.Random
 
 /**
@@ -41,6 +46,7 @@ import kotlin.random.Random
  */
 object SongRecognition {
 
+    @Serializable
     data class Match(
         val title: String,
         val artist: String,
@@ -55,6 +61,7 @@ object SongRecognition {
         data object Idle : State
         data object Listening : State
         data object Asking : State
+        @Serializable
         data class Found(val match: Match, val song: Song?) : State
         data object NoMatch : State
         data class Failed(val reason: String) : State
@@ -72,15 +79,52 @@ object SongRecognition {
 
     private val stateFlow = MutableStateFlow<State>(State.Idle)
     val state: StateFlow<State> = stateFlow.asStateFlow()
+    private val recentFlow = MutableStateFlow<List<State.Found>>(emptyList())
+    val recent: StateFlow<List<State.Found>> = recentFlow.asStateFlow()
+    private val capture = Mutex()
+    private val historyLock = Mutex()
+    private var historyFile: File? = null
+
+    fun configureHistory(file: File) {
+        historyFile = file
+        recentFlow.value = runCatching { Json.decodeFromString<List<State.Found>>(file.readText()) }.getOrDefault(emptyList())
+    }
+
+    suspend fun removeRecent(entry: State.Found) = changeHistory { entries -> entries.filterNot { it.match == entry.match } }
+    suspend fun clearRecent() = changeHistory { emptyList() }
+
+    private suspend fun changeHistory(edit: (List<State.Found>) -> List<State.Found>) = withContext(Dispatchers.IO) {
+        historyLock.withLock {
+            val next = edit(recentFlow.value)
+            recentFlow.value = next
+            val file = historyFile ?: return@withLock
+            runCatching {
+                val staged = File(file.parentFile, "${file.name}.tmp")
+                staged.writeText(Json.encodeToString(next))
+                java.nio.file.Files.move(staged.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
+            Unit
+        }
+    }
 
     fun reset() {
         stateFlow.value = State.Idle
     }
 
-    suspend fun identify(): State {
-        val result = runCatching { identifyOnce() }.getOrElse { State.Failed(it.message ?: "Recognition failed") }
-        stateFlow.value = result
-        return result
+    suspend fun identify(): State = capture.withLock {
+        try {
+            val result = identifyOnce()
+            if (result is State.Found) changeHistory { entries ->
+                (listOf(result) + entries.filterNot { it.match == result.match }).take(20)
+            }
+            stateFlow.value = result
+            result
+        } catch (cancelled: CancellationException) {
+            reset()
+            throw cancelled
+        } catch (error: Exception) {
+            State.Failed(error.message ?: "Recognition failed").also { stateFlow.value = it }
+        }
     }
 
     private suspend fun identifyOnce(): State {
@@ -96,7 +140,9 @@ object SongRecognition {
         val durationMs = pcm.size * 1_000L / ShazamSignatureGenerator.SAMPLE_RATE_HZ
         val body = withContext(Dispatchers.IO) { ask(signature, durationMs) } ?: return State.NoMatch
         val match = parse(body) ?: return State.NoMatch
-        val song = runCatching { findOnYouTubeMusic(match) }.getOrNull()
+        val song = try { findOnYouTubeMusic(match) }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { null }
         return State.Found(match, song)
     }
 
