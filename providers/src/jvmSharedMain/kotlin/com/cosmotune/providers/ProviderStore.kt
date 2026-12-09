@@ -25,7 +25,22 @@ import kotlinx.serialization.json.JsonObject
 @Serializable data class ProviderState(val version: Int = 1, val installed: List<ProviderInstall> = emptyList(),
     val repositories: List<ProviderRepositoryConfig> = emptyList(), val settings: Map<String, JsonObject> = emptyMap(),
     val storage: Map<String, JsonObject> = emptyMap(), val credentials: Map<String, JsonObject> = emptyMap(),
-    val auth: Map<String, JsonObject> = emptyMap(), val cookies: Map<String, List<StoredProviderCookie>> = emptyMap())
+    val auth: Map<String, JsonObject> = emptyMap(), val cookies: Map<String, List<StoredProviderCookie>> = emptyMap(),
+    /** Updates found that ask for more than the installed copy, by package name; they wait for the owner's OK. */
+    val held: Map<String, ProviderHeldUpdate> = emptyMap(),
+    /** This device's "Update automatically" switch. */
+    val autoUpdate: Boolean = true,
+    val updateStatus: Map<String, ProviderUpdateStatus> = emptyMap(),
+    /** Fingerprints of held updates this device has already announced, so each is announced once. */
+    val noticed: Set<String> = emptySet())
+
+/** A copy of a package that asks for more than the installed one: what it asks for, in plain words, and its permissions. */
+@Serializable data class ProviderHeldUpdate(val version: String, val sha256: String, val asks: List<String>,
+    val network: List<String>, val http: Boolean = false, val storage: Boolean = false, val file: Boolean = false, val heldAtMs: Long = 0)
+
+/** When this device last checked a package for updates, when it last updated it and why the last check failed. */
+@Serializable data class ProviderUpdateStatus(val checkedAtMs: Long = 0, val updatedAtMs: Long = 0, val updatedTo: String? = null,
+    val failure: String? = null)
 
 /** Provider tokens and settings stay in protected app data and outside portable configuration exports. */
 class ProviderStore(val root: File, internal val protection: ProviderFileProtection = providerFileProtection()) {
@@ -109,7 +124,7 @@ class ProviderStore(val root: File, internal val protection: ProviderFileProtect
     } }
 
     private fun validate(state: ProviderState) {
-        require(state.version == 1 && state.installed.size <= 100 && state.repositories.size <= 30)
+        require(state.version == 1 && state.installed.size <= 100 && state.repositories.size <= 30 && state.held.size <= 100 && state.noticed.size <= 500)
         require(state.installed.map { it.manifest.name }.distinct().size == state.installed.size)
         require(state.cookies.size <= 100 && state.cookies.values.all { values -> values.size <= 512 &&
             values.sumOf { it.origin.length.toLong() + it.value.length } <= 512 * 1024 && values.all { it.origin.length <= 512 && it.value.length <= 8_192 } })
