@@ -140,6 +140,9 @@ class CosmotuneApplication : Application(), SingletonImageLoader.Factory {
             java.io.File(cacheDir, "recommendations"), java.io.File(filesDir, "recommendations"))
         com.cosmotune.providers.ProviderAuthCallbackBridge.configure(this)
         com.cosmotune.providers.ProviderHub.configure(java.io.File(filesDir, "providers"), cache = java.io.File(cacheDir, "provider-artwork"))
+        // Provider packages and Watch scripts keep themselves current: soon after start, then every 12 hours while online.
+        com.cosmotune.providers.ProviderAutoUpdates.configureLog { android.util.Log.i("Cosmotune", it) }
+        runCatching { com.cosmotune.music.providers.ProviderUpdateWorker.schedule(this) }
         // PlaybackService shares this process, so seeding the cookie here means
         // stream resolution is authenticated from the first play onwards.
         authStore = AuthStore(this)

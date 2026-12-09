@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -149,6 +150,8 @@ internal object DesktopCloud {
                     // Manga: series, read chapters, places and collections; never source keys, reading-list sessions or local comics.
                     com.cosmotune.manga.data.SyncMangaLibrary.KIND ->
                         com.cosmotune.manga.data.SyncMangaLibrary.snapshot(com.cosmotune.manga.ui.DesktopMangaLibrary.repository.store.state.value)
+                    // Provider packages from a repository, their repositories and switches; never settings or sign-ins.
+                    com.cosmotune.providers.SyncProviderPackages.KIND -> com.cosmotune.providers.ProviderAutoUpdates.sync.snapshot()
                     else -> emptyMap()
                 }
             }
@@ -179,6 +182,7 @@ internal object DesktopCloud {
                         com.cosmotune.podio.SyncPodio.KIND -> podioLibrary.update { com.cosmotune.podio.SyncPodio.apply(it, upserts, deletes) }
                         com.cosmotune.manga.data.SyncMangaLibrary.KIND ->
                             com.cosmotune.manga.ui.DesktopMangaLibrary.repository.store.update { com.cosmotune.manga.data.SyncMangaLibrary.apply(it, upserts, deletes) }
+                        com.cosmotune.providers.SyncProviderPackages.KIND -> com.cosmotune.providers.ProviderAutoUpdates.sync.write(upserts, deletes)
                     }
                 }
             }
@@ -219,6 +223,7 @@ internal object DesktopCloud {
             listOf(
                 SyncPlaylists.KIND, SyncLikes.KIND, SyncArtists.KIND, com.cosmotune.watch.SyncWatchPlugins.KIND, com.cosmotune.watch.SyncWatchLibrary.KIND,
                 SyncPlaylistCovers.KIND, com.cosmotune.podio.SyncPodio.KIND, com.cosmotune.manga.data.SyncMangaLibrary.KIND,
+                com.cosmotune.providers.SyncProviderPackages.KIND,
             ),
             scope,
             log = { DesktopTrackLog.log(it) },
@@ -270,6 +275,18 @@ internal object DesktopCloud {
             }
         }
         scope.launch { com.cosmotune.watch.WatchSyncSignals.changes.collect { autoSync.changed() } }
+        // A provider package added, updated, removed or switched here (the sync's own install of another device's included, which
+        // then reads as already sent).
+        scope.launch {
+            var previous: Map<String, JsonObject>? = null
+            com.cosmotune.providers.ProviderHub.state.collectLatest { hub ->
+                hub.manager?.store?.state?.collect { state ->
+                    val current = com.cosmotune.providers.SyncProviderPackages.snapshot(state)
+                    if (previous != null && previous != current) autoSync.changed()
+                    previous = current
+                }
+            }
+        }
         scope.launch {
             var previous: Map<String, JsonObject>? = null
             podioLibrary.state.collect { saved ->

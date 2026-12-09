@@ -206,6 +206,11 @@ private fun runDesktop() {
         if (!DesktopAwtTray.notify("Downloads finished", summary)) DesktopPlayerHost.showMessage(summary)
     }
     com.cosmotune.providers.ProviderHub.configure(java.io.File(desktopRecommendationData().parentFile, "providers"), cache = DesktopMediaCache.directory.resolve("provider-artwork").toFile())
+    // Provider packages and Watch scripts keep themselves current: two minutes after start, then every six hours.
+    com.cosmotune.providers.ProviderAutoUpdates.configureLog { DesktopTrackLog.log(it) }
+    com.cosmotune.providers.ProviderAutoUpdates.startTimer(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO),
+        scripts = { com.cosmotune.desktop.DesktopWatch.repository.updateScripts { DesktopTrackLog.log(it) } },
+        notify = { title, text -> if (!DesktopAwtTray.notify(title, text)) DesktopPlayerHost.showMessage(text) })
     // Where cloud sync remembers how far it got; the session itself is in the credential store.
     DesktopCloud.configure(java.io.File(desktopRecommendationData().parentFile, "cloud"))
     // The Spotify library both apps share, on the tokens the web player mints in JavaFX.
