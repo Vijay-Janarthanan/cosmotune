@@ -47,6 +47,20 @@ class SnapshotJournalTest {
         assertEquals(7_000L, journal.reconcile("playlists", emptyMap()).single().updatedAt, "the delete keeps the time it happened")
     }
 
+    @Test fun anEntryTheStoreKeptAsItsOwnIsSentBackAsALocalEdit() = runBlocking<Unit> {
+        val store = object : JournalSyncSource(SnapshotJournal(null) { clock }) {
+            val data = mutableMapOf("p1" to playlist("Newer here", "a"))
+            override suspend fun snapshot(kind: String): Map<String, JsonObject> = data.toMap()
+            override suspend fun write(kind: String, upserts: Map<String, JsonObject>, deletes: Set<String>) { keepLocal(upserts.keys) }
+        }
+        store.entries("playlists")
+        clock = 8_000
+        store.apply("playlists", listOf(SyncEntry("p1", 3_000, false, playlist("Older there", "b"))))
+        val sent = store.entries("playlists").single()
+        assertEquals(8_000L, sent.updatedAt, "stamped now, so the next sync sends it instead of taking the cloud's again")
+        assertEquals(playlist("Newer here", "a"), sent.data)
+    }
+
     @Test fun whatTheCloudWroteIsNotMistakenForALocalEdit() = runBlocking<Unit> {
         val store = MapStore()
         val remote = SyncEntry("p9", 3_000, false, playlist("From cloud", "z"))

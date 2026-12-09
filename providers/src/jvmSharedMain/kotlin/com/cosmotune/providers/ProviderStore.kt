@@ -32,11 +32,15 @@ import kotlinx.serialization.json.JsonObject
     val autoUpdate: Boolean = true,
     val updateStatus: Map<String, ProviderUpdateStatus> = emptyMap(),
     /** Fingerprints of held updates this device has already announced, so each is announced once. */
-    val noticed: Set<String> = emptySet())
+    val noticed: Set<String> = emptySet(),
+    /** Package records from cloud sync that could not be applied yet (repository down, say), by record id; retried by the update check. */
+    val syncPending: Map<String, JsonObject> = emptyMap())
 
 /** A copy of a package that asks for more than the installed one: what it asks for, in plain words, and its permissions. */
 @Serializable data class ProviderHeldUpdate(val version: String, val sha256: String, val asks: List<String>,
-    val network: List<String>, val http: Boolean = false, val storage: Boolean = false, val file: Boolean = false, val heldAtMs: Long = 0)
+    val network: List<String>, val http: Boolean = false, val storage: Boolean = false, val file: Boolean = false, val heldAtMs: Long = 0,
+    /** Keys of its settings that let the owner type in websites for it to reach. */
+    val settingsReach: List<String> = emptyList())
 
 /** When this device last checked a package for updates, when it last updated it and why the last check failed. */
 @Serializable data class ProviderUpdateStatus(val checkedAtMs: Long = 0, val updatedAtMs: Long = 0, val updatedTo: String? = null,
@@ -124,7 +128,7 @@ class ProviderStore(val root: File, internal val protection: ProviderFileProtect
     } }
 
     private fun validate(state: ProviderState) {
-        require(state.version == 1 && state.installed.size <= 100 && state.repositories.size <= 30 && state.held.size <= 100 && state.noticed.size <= 500)
+        require(state.version == 1 && state.installed.size <= 100 && state.repositories.size <= 30 && state.held.size <= 100 && state.noticed.size <= 500 && state.syncPending.size <= 200)
         require(state.installed.map { it.manifest.name }.distinct().size == state.installed.size)
         require(state.cookies.size <= 100 && state.cookies.values.all { values -> values.size <= 512 &&
             values.sumOf { it.origin.length.toLong() + it.value.length } <= 512 * 1024 && values.all { it.origin.length <= 512 && it.value.length <= 8_192 } })

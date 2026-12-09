@@ -83,6 +83,24 @@ class CloudSyncTest {
         assertEquals(setOf("a", "b", "c"), b.ids("likes"))
     }
 
+    @Test fun aKindThatCannotBeReadDoesNotStopTheOthers() = runBlocking<Unit> {
+        val a = FakeLibrary(mapOf("likes" to listOf(entry("x", 1000)), "packages" to listOf(entry("p", 1000))))
+        device(a, { 5000 }, listOf("likes", "packages")).run()
+        var readable = false
+        val b = object : SyncSource {
+            val inner = FakeLibrary()
+            override suspend fun entries(kind: String) = if (kind == "packages" && !readable) error("not loaded yet") else inner.entries(kind)
+            override suspend fun apply(kind: String, entries: List<SyncEntry>) = inner.apply(kind, entries)
+        }
+        val syncB = CloudSync(docs, { "user-1" }, b, InMemorySyncMarks(), listOf("likes", "packages")) { 6000 }
+        syncB.run()
+        assertEquals(setOf("x"), b.inner.ids("likes"))
+        assertTrue(b.inner.ids("packages").isEmpty())
+        readable = true
+        syncB.run()
+        assertEquals(setOf("p"), b.inner.ids("packages"), "the unreadable kind's changes are read again once it can be read")
+    }
+
     @Test fun theNewerChangeWins() = runBlocking<Unit> {
         val a = FakeLibrary(mapOf("likes" to listOf(entry("x", 1000, n = 1))))
         val b = FakeLibrary(mapOf("likes" to listOf(entry("x", 2000, n = 2))))

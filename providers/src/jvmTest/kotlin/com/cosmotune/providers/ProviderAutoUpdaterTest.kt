@@ -69,6 +69,44 @@ class ProviderAutoUpdaterTest {
         }
     }
 
+    @Test fun heldIsClearedWhenNoLongerOffered() = withFixture { f ->
+        val v1 = f.publish(version = "1.0.0"); val registry = f.list(entries = arrayOf(v1))
+        f.manager().use { manager ->
+            f.install(manager, registry, v1)
+            f.list(entries = arrayOf(f.publish(version = "2.0.0", http = true)))
+            val updater = ProviderAutoUpdater()
+            updater.check(manager)
+            assertTrue("fixture" in manager.store.state.value.held)
+            f.list(entries = arrayOf(v1))
+            updater.check(manager)
+            assertTrue(manager.store.state.value.held.isEmpty())
+        }
+    }
+
+    @Test fun removingAPackageClearsItsHeldUpdate() = withFixture { f ->
+        val v1 = f.publish(version = "1.0.0"); val registry = f.list(entries = arrayOf(v1))
+        f.manager().use { manager ->
+            f.install(manager, registry, v1)
+            f.list(entries = arrayOf(f.publish(version = "2.0.0", http = true)))
+            ProviderAutoUpdater().check(manager)
+            manager.remove("fixture")
+            assertTrue(manager.store.state.value.held.isEmpty())
+        }
+    }
+
+    @Test fun anUpdateDoesNotReviveAPackageRemovedMeanwhile() = withFixture { f ->
+        val v1 = f.publish(version = "1.0.0"); val registry = f.list(entries = arrayOf(v1))
+        f.manager().use { manager ->
+            f.install(manager, registry, v1)
+            val v2 = f.publish(version = "2.0.0"); f.list(entries = arrayOf(v2))
+            val review = manager.repositories.download(v2)
+            manager.remove("fixture")
+            assertFailsWith<IllegalStateException> { manager.trust(review, registry, expectedSha = v1.sha256) }
+            assertTrue(manager.store.state.value.installed.isEmpty())
+            assertTrue(java.io.File(manager.store.root, "staging").listFiles().orEmpty().none { it.name.startsWith("review-") })
+        }
+    }
+
     @Test fun approvingHeldClearsIt() = withFixture { f ->
         val v1 = f.publish(version = "1.0.0"); val registry = f.list(entries = arrayOf(v1))
         f.manager().use { manager ->

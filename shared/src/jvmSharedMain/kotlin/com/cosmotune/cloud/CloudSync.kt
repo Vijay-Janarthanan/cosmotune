@@ -58,11 +58,18 @@ class CloudSync(
         var sent = 0
         var received = 0
 
-        val changed = docs.changedSince(root, COLLECTION, marks.pulledMs).filter { kindOf(bucketOf(it.path)) in kinds }
+        // A kind whose store cannot be read this time (not loaded yet, unreadable) sits this sync out; the others still sync.
+        val local = kinds.mapNotNull { kind ->
+            try { kind to source.entries(kind).associateBy(SyncEntry::id) }
+            catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (_: Exception) { null }
+        }.toMap()
+        val skipped = kinds.filterNot { it in local }
+
+        val changed = docs.changedSince(root, COLLECTION, marks.pulledMs).filter { kindOf(bucketOf(it.path)) in local }
         read += changed.size
         val remoteDocs = changed.associateBy { bucketOf(it.path) }.toMutableMap()
 
-        val local = kinds.associateWith { kind -> source.entries(kind).associateBy(SyncEntry::id) }
         val dirty = buildSet {
             for ((kind, entries) in local) for (entry in entries.values) if (entry.updatedAt > marks.pushedMs) add(bucketName(kind, entry.id))
         }
@@ -102,7 +109,8 @@ class CloudSync(
         }
 
         for ((kind, entries) in toApply) if (entries.isNotEmpty()) source.apply(kind, entries)
-        marks.pulledMs = maxOf(marks.pulledMs, changed.maxOfOrNull { it.syncedAtMs } ?: 0L)
+        // With a kind skipped, its remote changes must be read again next time, so the mark stays where it was.
+        if (skipped.isEmpty()) marks.pulledMs = maxOf(marks.pulledMs, changed.maxOfOrNull { it.syncedAtMs } ?: 0L)
         marks.pushedMs = startedAt
         return SyncReport(sent, received, read, written)
     }

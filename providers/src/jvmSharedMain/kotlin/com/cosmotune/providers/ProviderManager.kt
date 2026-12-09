@@ -117,8 +117,17 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
     }
 
     /** The UI must show identity/hash/network permissions and obtain the user's trust before calling this. */
-    suspend fun trust(review: ProviderPackageReview, repositoryUrl: String? = null, allowArtwork: Boolean? = null): ProviderInstall = installation.withLock {
+    /**
+     * With [expectedSha], installs only while that copy is still the one installed (an automatic update decided against it); a
+     * package removed or changed meanwhile is left as it is and the reviewed file is discarded.
+     */
+    suspend fun trust(review: ProviderPackageReview, repositoryUrl: String? = null, allowArtwork: Boolean? = null,
+        expectedSha: String? = null): ProviderInstall = installation.withLock {
         withContext(Dispatchers.IO) {
+            if (expectedSha != null && store.state.value.installed.find { it.manifest.name == review.manifest.name }?.sha256 != expectedSha) {
+                discard(review)
+                throw IllegalStateException("The package changed while its update was being checked")
+            }
             val verified = packages.verify(review)
             check(!closed) { "Provider manager is closed" }
             providerLocks.computeIfAbsent(verified.manifest.name) { Mutex() }.withLock {
@@ -214,6 +223,7 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
             if (forgetConnection) ProviderCookieJar.clear(store, name)
             store.update { old -> old.copy(installed = old.installed.filterNot { it.manifest.name == name },
                 settings = old.settings - name, storage = old.storage - name,
+                held = old.held - name, updateStatus = old.updateStatus - name,
                 credentials = if (forgetConnection) old.credentials - name else old.credentials,
                 auth = if (forgetConnection) old.auth - name else old.auth) }
             revokedNames.remove(name); enableIntents.remove(name)

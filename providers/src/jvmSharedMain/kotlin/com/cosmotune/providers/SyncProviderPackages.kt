@@ -11,7 +11,8 @@ import kotlinx.serialization.json.put
 
 /** One installed package as cloud sync carries it: the approved copy, what it may reach, its switches and any update waiting for an OK. */
 data class PackageRecord(val repository: String, val name: String, val version: String, val sha256: String,
-    val approved: ProviderPermissions, val enabled: Boolean, val localNetwork: Boolean, val artwork: Boolean, val waiting: ProviderHeldUpdate?)
+    val approved: ProviderPermissions, val enabled: Boolean, val localNetwork: Boolean, val artwork: Boolean, val waiting: ProviderHeldUpdate?,
+    val settingsReach: List<String> = emptyList())
 
 /**
  * Provider packages as cloud sync carries them (kind `providerpackages`): the repositories added, and each package installed from a
@@ -39,13 +40,19 @@ object SyncProviderPackages {
         return out
     }
 
-    /** Whether [candidate] stays within permissions approved earlier (on any device). */
-    fun fits(approved: ProviderPermissions, candidate: ProviderManifest): Boolean {
+    /**
+     * Whether [candidate] stays within permissions approved earlier (on any device): its hosts, switches and the settings that let
+     * the owner type in websites ([approvedReach], their keys).
+     */
+    fun fits(approved: ProviderPermissions, candidate: ProviderManifest, approvedReach: Collection<String>): Boolean {
         val known = approved.network.map { it.trim().lowercase() }.toSet()
         val p = candidate.permissions
         return p.network.all { it.trim().lowercase() in known } && (!p.allowHttp || approved.allowHttp) &&
-            (!p.storage || approved.storage) && (!p.file || approved.file)
+            (!p.storage || approved.storage) && (!p.file || approved.file) && settingsReach(candidate).all { it in approvedReach }
     }
+
+    /** The keys of [manifest]'s settings that let the owner type in websites for it to reach, sorted. */
+    fun settingsReach(manifest: ProviderManifest): List<String> = manifest.settings.filter { it.grantsNetwork }.map { it.key }.distinct().sorted()
 
     fun repositoryId(url: String): String = "repo-" + MessageDigest.getInstance("SHA-256").digest(url.toByteArray())
         .joinToString("") { "%02x".format(it) }.take(10)
@@ -64,11 +71,13 @@ object SyncProviderPackages {
                 put("kind", "package"); put("repository", repository); put("name", item.manifest.name)
                 put("version", item.manifest.version); put("sha256", item.sha256.lowercase())
                 put("network", hosts(p.network)); put("http", p.allowHttp); put("storage", p.storage); put("file", p.file)
+                put("settingsReach", JsonArray(settingsReach(item.manifest).map(::JsonPrimitive)))
                 put("enabled", item.enabled); put("localNetwork", item.allowLocalNetwork); put("artwork", item.allowArtwork)
                 state.held[item.manifest.name]?.let { held ->
                     put("waiting", buildJsonObject {
                         put("version", held.version); put("sha256", held.sha256); put("asks", JsonArray(held.asks.map(::JsonPrimitive)))
                         put("network", hosts(held.network)); put("http", held.http); put("storage", held.storage); put("file", held.file)
+                        put("settingsReach", JsonArray(held.settingsReach.distinct().sorted().map(::JsonPrimitive)))
                     })
                 }
             }
@@ -91,11 +100,13 @@ object SyncProviderPackages {
         val network = list(data["network"]) ?: return null
         val waiting = (data["waiting"] as? JsonObject)?.let { w ->
             ProviderHeldUpdate(text(w, "version", 64) ?: return null, text(w, "sha256")?.takeIf { it.matches(SHA) } ?: return null,
-                list(w["asks"]) ?: return null, list(w["network"]) ?: return null, flag(w, "http"), flag(w, "storage"), flag(w, "file"))
+                list(w["asks"]) ?: return null, list(w["network"]) ?: return null, flag(w, "http"), flag(w, "storage"), flag(w, "file"),
+                settingsReach = (if (w["settingsReach"] == null) emptyList() else list(w["settingsReach"]) ?: return null).sorted())
         }
+        val reach = if (data["settingsReach"] == null) emptyList() else list(data["settingsReach"]) ?: return null
         return PackageRecord(repository, name, version, sha, ProviderPermissions(network, storage = flag(data, "storage"),
             file = flag(data, "file"), allowHttp = flag(data, "http")), flag(data, "enabled", true), flag(data, "localNetwork"),
-            flag(data, "artwork"), waiting)
+            flag(data, "artwork"), waiting, reach.sorted())
     }
 
     private fun hosts(values: List<String>) = JsonArray(values.map { it.trim().lowercase() }.distinct().sorted().map(::JsonPrimitive))

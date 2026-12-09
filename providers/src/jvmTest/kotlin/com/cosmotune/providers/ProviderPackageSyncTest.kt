@@ -62,15 +62,56 @@ class ProviderPackageSyncTest {
         }
     }
 
-    @Test fun olderRecordIsIgnored() = withFixture { f ->
+    @Test fun olderRecordKeepsThisCopyButTakesItsSwitchesAndIsSentBack() = withFixture { f ->
         val v1 = f.publish(version = "1.0.0"); val v2 = f.publish(version = "2.0.0")
         val registry = f.list(entries = arrayOf(v1))
-        val old = recordsFrom(f, registry, v1)
+        val old = recordsFrom(f, registry, v1) { s -> s.copy(installed = s.installed.map { it.copy(enabled = false) }) }
         f.list(entries = arrayOf(v2))
         f.manager().use { manager ->
             f.install(manager, registry, v2)
-            sync(manager).write(old, emptySet())
-            assertEquals("2.0.0", manager.store.state.value.installed.single().manifest.version)
+            val kept = sync(manager).write(old, emptySet())
+            val installed = manager.store.state.value.installed.single()
+            assertEquals("2.0.0", installed.manifest.version); assertFalse(installed.enabled)
+            assertEquals(setOf("pkg-fixture"), kept)
+        }
+    }
+
+    @Test fun aRecordThatFailedIsRetried() = withFixture { f ->
+        val v1 = f.publish(version = "1.0.0"); val registry = f.list(entries = arrayOf(v1))
+        val records = recordsFrom(f, registry, v1)
+        f.manager().use { manager ->
+            val sync = sync(manager)
+            f.failing += "/registry.json"
+            sync.write(records, emptySet())
+            assertTrue(manager.store.state.value.installed.isEmpty())
+            assertEquals(setOf("pkg-fixture"), manager.store.state.value.syncPending.keys)
+            f.failing.clear()
+            sync.retryPending()
+            assertEquals(v1.sha256, manager.store.state.value.installed.single().sha256)
+            assertTrue(manager.store.state.value.syncPending.isEmpty())
+        }
+    }
+
+    @Test fun aCopyNoRecordNamesNeedsApprovalForSettingsThatReachWebsites() = withFixture { f ->
+        val v2 = f.publish(version = "2.0.0"); val registry = f.list(entries = arrayOf(v2))
+        val records = recordsFrom(f, registry, v2)
+        f.list(entries = arrayOf(f.publish(version = "3.0.0", grantsNetworkSetting = true)))
+        f.manager().use { manager ->
+            sync(manager).write(records, emptySet())
+            assertTrue(manager.store.state.value.installed.isEmpty())
+        }
+    }
+
+    @Test fun anOlderWaitingCopyDoesNotReplaceANewerHeldOne() = withFixture { f ->
+        val v1 = f.publish(version = "1.0.0"); val registry = f.list(entries = arrayOf(v1))
+        val older = ProviderHeldUpdate("2.0.0", "b".repeat(64), listOf("reach b.example"), listOf("a.example", "b.example"))
+        val records = recordsFrom(f, registry, v1) { it.copy(held = mapOf("fixture" to older)) }
+        f.manager().use { manager ->
+            f.install(manager, registry, v1)
+            val newer = ProviderHeldUpdate("3.0.0", "c".repeat(64), listOf("reach c.example"), listOf("a.example", "c.example"))
+            manager.store.update { it.copy(held = mapOf("fixture" to newer)) }
+            sync(manager).write(records, emptySet())
+            assertEquals("3.0.0", manager.store.state.value.held.getValue("fixture").version)
         }
     }
 

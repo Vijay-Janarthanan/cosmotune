@@ -182,7 +182,7 @@ internal object DesktopCloud {
                         com.cosmotune.podio.SyncPodio.KIND -> podioLibrary.update { com.cosmotune.podio.SyncPodio.apply(it, upserts, deletes) }
                         com.cosmotune.manga.data.SyncMangaLibrary.KIND ->
                             com.cosmotune.manga.ui.DesktopMangaLibrary.repository.store.update { com.cosmotune.manga.data.SyncMangaLibrary.apply(it, upserts, deletes) }
-                        com.cosmotune.providers.SyncProviderPackages.KIND -> com.cosmotune.providers.ProviderAutoUpdates.sync.write(upserts, deletes)
+                        com.cosmotune.providers.SyncProviderPackages.KIND -> keepLocal(com.cosmotune.providers.ProviderAutoUpdates.sync.write(upserts, deletes))
                     }
                 }
             }

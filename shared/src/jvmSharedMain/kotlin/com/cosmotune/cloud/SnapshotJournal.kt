@@ -63,6 +63,15 @@ class SnapshotJournal(private val file: File?, private val now: () -> Long = Sys
         save()
     }
 
+    /** Records [ids] as edited on this device now, so the next sync sends this device's copy. */
+    @Synchronized
+    fun touch(kind: String, ids: Collection<String>, after: Map<String, JsonObject>) {
+        val known = records.getOrPut(kind) { mutableMapOf() }
+        val stamp = now()
+        for (id in ids) after[id]?.let { known[id] = Record(hash(it), stamp, false) }
+        save()
+    }
+
     private fun hash(data: JsonObject): String =
         MessageDigest.getInstance("SHA-256").digest(data.toString().toByteArray()).joinToString("") { "%02x".format(it) }
 }
@@ -80,11 +89,21 @@ abstract class JournalSyncSource(private val journal: SnapshotJournal) : SyncSou
 
     override suspend fun entries(kind: String): List<SyncEntry> = journal.reconcile(kind, snapshot(kind))
 
+    private val kept = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+    /**
+     * Called from [write] for cloud entries the store kept its own, newer copy of instead of taking them: they are recorded as
+     * edited here now, so the next sync sends this device's copy rather than taking the cloud's again.
+     */
+    protected fun keepLocal(ids: Collection<String>) { kept += ids }
+
     override suspend fun apply(kind: String, entries: List<SyncEntry>) {
         write(kind, entries.filter { !it.deleted }.associate { it.id to it.data }, entries.filter { it.deleted }.map { it.id }.toSet())
         val after = snapshot(kind)
         // Only what the store really took is recorded. A cloud entry the store refused (a full list, a store not open yet) recorded as
         // applied would read as removed on this device at the next sync, and that delete would travel to every other device.
-        journal.accept(kind, entries.filter { if (it.deleted) it.id !in after else it.id in after }, after)
+        val keptHere = synchronized(kept) { kept.toSet().also { kept.clear() } }
+        journal.accept(kind, entries.filter { if (it.deleted) it.id !in after else it.id in after && it.id !in keptHere }, after)
+        if (keptHere.isNotEmpty()) journal.touch(kind, keptHere, after)
     }
 }

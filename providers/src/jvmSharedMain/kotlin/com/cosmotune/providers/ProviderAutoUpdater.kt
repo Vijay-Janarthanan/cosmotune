@@ -42,7 +42,9 @@ class ProviderAutoUpdater(private val log: (String) -> Unit = {}, private val no
         }
         val checkedAt = now()
         manager.store.update { old ->
-            old.copy(updateStatus = old.updateStatus.filterKeys { name -> old.installed.any { it.manifest.name == name } } +
+            // A hold the repository no longer offers (withdrawn, or settled by an install) cannot be approved: it goes.
+            old.copy(held = old.held - out.filterValues { it == UpdateOutcome.Current }.keys,
+                updateStatus = old.updateStatus.filterKeys { name -> old.installed.any { it.manifest.name == name } } +
                 out.mapValues { (name, outcome) ->
                     val before = old.updateStatus[name] ?: ProviderUpdateStatus()
                     when (outcome) {
@@ -66,16 +68,17 @@ class ProviderAutoUpdater(private val log: (String) -> Unit = {}, private val no
             val review = manager.repositories.download(entry)
             val asks = SyncProviderPackages.asks(item.manifest, review.manifest)
             if (asks.isEmpty()) {
-                manager.trust(review, repository)
+                try { manager.trust(review, repository, expectedSha = item.sha256) } catch (error: Exception) { manager.discard(review); throw error }
                 log("provider update: $name ${item.manifest.version} -> ${review.manifest.version}")
                 UpdateOutcome.Updated(item.manifest.version, review.manifest.version)
             } else {
                 manager.discard(review)
                 val p = review.manifest.permissions
+                val reach = SyncProviderPackages.settingsReach(review.manifest)
                 manager.store.update { old ->
                     if (old.held[name]?.sha256 == review.sha256) old
                     else old.copy(held = old.held + (name to ProviderHeldUpdate(review.manifest.version, review.sha256, asks,
-                        p.network.map { it.trim().lowercase() }.distinct().sorted(), p.allowHttp, p.storage, p.file, now())))
+                         p.network.map { it.trim().lowercase() }.distinct().sorted(), p.allowHttp, p.storage, p.file, now(), reach)))
                 }
                 log("provider update: $name ${review.manifest.version} held: ${asks.joinToString(", ")}")
                 UpdateOutcome.Held(review.manifest.version, asks)
@@ -92,15 +95,17 @@ class ProviderAutoUpdater(private val log: (String) -> Unit = {}, private val no
      * [approved]; then applies the switches. False when the listing has no such copy or the copy asks for more than was approved.
      */
     suspend fun installListed(manager: ProviderManager, repository: String, name: String, sha256: String, approved: ProviderPermissions,
-        enabled: Boolean?, localNetwork: Boolean?, artwork: Boolean?): Boolean {
+        enabled: Boolean?, localNetwork: Boolean?, artwork: Boolean?, approvedReach: Collection<String> = emptyList()): Boolean {
+        val before = manager.store.state.value.installed.find { it.manifest.name == name }?.sha256
         val entry = index(manager, repository).extensions.firstOrNull { it.identity == name && it.sha256.equals(sha256, true) } ?: return false
         val review = manager.repositories.download(entry)
-        if (!SyncProviderPackages.fits(approved, review.manifest)) {
+        if (!SyncProviderPackages.fits(approved, review.manifest, approvedReach)) {
             manager.discard(review)
             log("provider sync: $name ${review.manifest.version} asks for more than was approved; not installed")
             return false
         }
-        val installed = manager.trust(review, repository, allowArtwork = artwork)
+        val installed = try { manager.trust(review, repository, allowArtwork = artwork, expectedSha = before) }
+            catch (error: Exception) { manager.discard(review); throw error }
         manager.saveSwitches(name, enabled ?: installed.enabled, localNetwork ?: installed.allowLocalNetwork, artwork ?: installed.allowArtwork)
         log("provider sync: installed $name ${review.manifest.version}")
         return true

@@ -25,6 +25,7 @@ object ProviderAutoUpdates {
     /** One check of everything; a failing part is logged and the rest still run. */
     suspend fun runOnce(manager: ProviderManager, updater: ProviderAutoUpdater = this.updater, scripts: suspend () -> Unit,
         notify: (title: String, text: String) -> Unit) {
+        guarded("sync records") { ProviderPackageSync({ manager }, updater) { logger(it) }.retryPending() }
         guarded("packages") { updater.check(manager) }
         if (manager.store.state.value.autoUpdate) guarded("watch scripts") { scripts() }
         guarded("notice") { announce(manager, notify) }
