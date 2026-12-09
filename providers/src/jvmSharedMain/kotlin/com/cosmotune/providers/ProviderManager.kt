@@ -23,9 +23,10 @@ import kotlinx.serialization.json.*
 /** Pinned package lifecycle and provider metadata, independent of platform UI and audio decoders. */
 class ProviderManager(val store: ProviderStore, private val artwork: CatalogueArtwork? = null,
     private val httpClient: okhttp3.OkHttpClient = com.cosmotune.music.data.Http.client,
-    private val remember: (com.cosmotune.music.data.model.Song) -> Unit = {}) : AutoCloseable {
+    private val remember: (com.cosmotune.music.data.model.Song) -> Unit = {},
+    repositoryClient: okhttp3.OkHttpClient? = null) : AutoCloseable {
     val packages = ProviderPackages(File(store.root, "staging"))
-    val repositories = ProviderRepositories(packages)
+    val repositories = repositoryClient?.let { ProviderRepositories(packages, it) } ?: ProviderRepositories(packages)
     val serviceHealth = ProviderServiceHealth(httpClient)
     private val archiveRoot = File(store.root, "packages").apply { check(isDirectory || mkdirs()); ownerOnly() }
     private val installation = Mutex()
@@ -143,7 +144,10 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
             try { store.update { old ->
                 val latest = old.installed.find { it.manifest.name == installed.manifest.name }
                 accepted = installed.copy(enabled = (latest?.enabled ?: installed.enabled) && installed.manifest.name !in revokedNames)
-                old.copy(installed = old.installed.filterNot { it.manifest.name == installed.manifest.name } + accepted)
+                // A held update is settled once this copy is at least as new as it.
+                val held = old.held[installed.manifest.name]?.takeIf { compareVersions(installed.manifest.version, it.version) < 0 }
+                old.copy(installed = old.installed.filterNot { it.manifest.name == installed.manifest.name } + accepted,
+                    held = if (held == null) old.held - installed.manifest.name else old.held)
             } }
             catch (error: Throwable) { if (created) removeUnusedArchive(verified.sha256); throw error }
             verified.file.takeIf { it != target }?.delete()
@@ -177,6 +181,14 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
             synchronized(cacheLock) { if (enableIntents[name] === intent) revokedNames.remove(name) }
             retire(name, onlyIf = intent)
         }
+    }
+
+    /** The switches that travel with cloud sync: on/off, local network and artwork. Settings and sign-ins stay as they are. */
+    suspend fun saveSwitches(name: String, enabled: Boolean, localNetwork: Boolean, artwork: Boolean) {
+        val installed = store.state.value.installed.find { it.manifest.name == name } ?: return
+        if (installed.allowLocalNetwork != localNetwork || installed.allowArtwork != artwork)
+            saveSettings(name, store.state.value.settings[name] ?: JsonObject(emptyMap()), localNetwork, artwork)
+        if (installed.enabled != enabled) setEnabled(name, enabled)
     }
 
     suspend fun saveSettings(name: String, values: JsonObject, allowLocal: Boolean? = null, allowArtwork: Boolean? = null) {
