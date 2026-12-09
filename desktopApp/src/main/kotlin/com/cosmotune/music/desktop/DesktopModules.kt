@@ -548,6 +548,7 @@ internal object DesktopModuleSource {
         config: DesktopSourceConfig,
         song: Song,
         rank: (List<Song>, Song) -> List<Song> = DesktopTrackMatcher::ranked,
+        explainAs: String? = null,
     ): List<Song> {
         if (!configured(config) || song.title.isBlank() || song.isVideo) return emptyList()
         val indexUrl = config.baseUrl.trim().takeIf(String::isNotBlank) ?: return emptyList()
@@ -558,6 +559,7 @@ internal object DesktopModuleSource {
                 val candidates = searchModule(module, config.id, indexUrl, query, 25)
                     .mapNotNull { (it as? SearchResult.Track)?.song }
                 rank(candidates, song).ifEmpty { null }?.let { return it }
+                explainAs?.let { DesktopTrackLog.log("  $it (${module.id}): '$query' gave ${DesktopTrackMatcher.missSummary(candidates, song)}") }
             }
         }
         return emptyList()

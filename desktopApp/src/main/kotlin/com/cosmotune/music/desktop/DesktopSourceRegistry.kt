@@ -3,6 +3,7 @@ package com.cosmotune.music.desktop
 import com.cosmotune.music.data.model.SearchFilter
 import com.cosmotune.music.data.model.SearchResult
 import com.cosmotune.music.data.model.Song
+import com.cosmotune.music.data.model.durationMillis
 import com.cosmotune.music.data.innertube.RemovedUpload
 import com.cosmotune.music.data.innertube.StreamResolver
 import com.cosmotune.music.data.sources.StandInMatcher
@@ -76,7 +77,7 @@ internal object DesktopSourceRegistry {
         override suspend fun resolveOwned(song: Song, quality: String?): Result<DesktopStream?> =
             DesktopAddonSource.stream(config, song, quality, picked = true)
 
-        override suspend fun matches(song: Song): List<Song> = DesktopAddonSource.matches(config, song)
+        override suspend fun matches(song: Song): List<Song> = DesktopAddonSource.matches(config, song, explainAs = config.label)
 
         override suspend fun standIns(song: Song): List<Song> = DesktopAddonSource.matches(config, song, { rows, wanted -> standInRank(rows, wanted) })
     }
@@ -95,7 +96,7 @@ internal object DesktopSourceRegistry {
         override suspend fun resolve(song: Song, quality: String?): Result<DesktopStream?> =
             DesktopModuleSource.stream(config, song, quality)
 
-        override suspend fun matches(song: Song): List<Song> = DesktopModuleSource.matches(config, song)
+        override suspend fun matches(song: Song): List<Song> = DesktopModuleSource.matches(config, song, explainAs = config.label)
 
         override suspend fun standIns(song: Song): List<Song> = DesktopModuleSource.matches(config, song, { rows, wanted -> standInRank(rows, wanted) })
     }
@@ -172,26 +173,44 @@ internal object DesktopSourceRegistry {
             DesktopStream(stream.url, DesktopStreamFormat(stream.codec, stream.kbps, stream.sampleRateHz, stream.bitDepth),
                 sourceId = config.id, durationSec = stream.durationMs?.div(1000)?.toInt())
         }
-        override suspend fun matches(song: Song): List<Song> = matches(song, DesktopTrackMatcher::ranked, SAME_RECORDING_SEC)
+        override suspend fun matches(song: Song): List<Song> = matches(song, DesktopTrackMatcher::ranked, SAME_RECORDING_SEC, explain = true)
 
         override suspend fun standIns(song: Song): List<Song> = matches(song, { rows, wanted -> standInRank(rows, wanted) }, StandInMatcher.FILM_TOLERANCE_SEC)
 
-        private suspend fun matches(song: Song, rank: (List<Song>, Song) -> List<Song>, withinSec: Int): List<Song> {
+        private suspend fun matches(song: Song, rank: (List<Song>, Song) -> List<Song>, withinSec: Int, explain: Boolean = false): List<Song> {
             if (song.title.isBlank() || song.isVideo) return emptyList()
             val manager = com.cosmotune.providers.ProviderHub.state.value.manager ?: return emptyList()
             for (query in DesktopTrackMatcher.queries(song)) {
                 val rows = manager.search(install.manifest.name, query, 25).map { it.song() }
                 val ranked = rank(rows, song)
-                val matches = ranked.take(STREAM_ATTEMPTS).map { candidate ->
+                val tried = ranked.take(STREAM_ATTEMPTS).map { candidate ->
                     if (candidate.durationText != null) candidate else {
                         val id = com.cosmotune.music.data.sources.SourceTrackKeys.parse(candidate.videoId)?.second
                         id?.let { manager.track(install.manifest.name, it)?.song() } ?: candidate
                     }
-                }.filter { DesktopTrackMatcher.withinSeconds(it, song, withinSec) }
+                }
+                val matches = tried.filter { DesktopTrackMatcher.withinSeconds(it, song, withinSec) }
                 if (matches.isNotEmpty()) return matches
+                if (explain && currentCoroutineContext().isActive) {
+                    val looked = tried.associateBy { it.videoId }
+                    DesktopTrackLog.log(
+                        "  ${config.label}: '$query' gave " +
+                            DesktopTrackMatcher.missSummary(rows.map { looked[it.videoId] ?: it }, song, extra = { row ->
+                                sameRecordingLength(row, song, withinSec)
+                            }),
+                    )
+                }
             }
             return emptyList()
         }
+    }
+
+    /** Why [row]'s runtime keeps it from standing in for [song] at [withinSec], or null when it may. */
+    private fun sameRecordingLength(row: Song, song: Song, withinSec: Int): String? {
+        val got = row.durationMillis().takeIf { it > 0L } ?: return "no length given"
+        val wanted = song.durationMillis().takeIf { it > 0L } ?: return "the queue's copy has no length"
+        if (kotlin.math.abs(got - wanted) <= withinSec * 1_000L) return null
+        return "length ${DesktopTrackMatcher.clock(got)}, wanted ${DesktopTrackMatcher.clock(wanted)} (within $withinSec s)"
     }
 
     private class YouTubeAdapter(

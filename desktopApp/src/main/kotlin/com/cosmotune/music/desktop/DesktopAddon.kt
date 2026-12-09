@@ -743,12 +743,14 @@ internal object DesktopAddonSource {
         config: DesktopSourceConfig,
         song: Song,
         rank: (List<Song>, Song) -> List<Song> = DesktopTrackMatcher::ranked,
+        explainAs: String? = null,
     ): List<Song> {
         if (song.title.isBlank() || song.isVideo) return emptyList()
         for (query in DesktopTrackMatcher.queries(song)) {
             val candidates = search(config, query, 25).getOrDefault(emptyList())
                 .mapNotNull { (it as? SearchResult.Track)?.song }
             rank(candidates, song).ifEmpty { null }?.let { return it }
+            explainAs?.let { DesktopTrackLog.log("  $it: '$query' gave ${DesktopTrackMatcher.missSummary(candidates, song)}") }
         }
         return emptyList()
     }

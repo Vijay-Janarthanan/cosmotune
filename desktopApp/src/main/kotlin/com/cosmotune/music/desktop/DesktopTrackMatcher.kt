@@ -46,26 +46,55 @@ internal object DesktopTrackMatcher {
     internal fun primaryArtist(artist: String): String =
         com.cosmotune.music.data.model.ArtistIdentity.split(artist.lowercase(Locale.ROOT), ARTIST_SEPARATOR, keepEmpty = true).first()
 
-    private fun score(candidate: Song, target: Song): Int? {
+    private fun score(candidate: Song, target: Song): Int? = judge(candidate, target).score
+
+    /** Why [candidate] is not the same recording as [target], in a few words, or null when it is. */
+    fun whyNot(candidate: Song, target: Song): String? = judge(candidate, target).reason
+
+    /**
+     * For the log: what a catalogue answered for one query when none of it was taken, the nearest
+     * rows first, each with the reason it was turned down. [extra] adds a later check's reason for
+     * a row the title, singers and length let through.
+     */
+    fun missSummary(rows: List<Song>, target: Song, extra: (Song) -> String? = { null }, limit: Int = 4): String {
+        if (rows.isEmpty()) return "no rows"
+        val wantedCore = parseTitle(target.title, target.artist).core
+        val nearest = rows.sortedByDescending { parseTitle(it.title, it.artist).core == wantedCore }.take(limit)
+        val reasons = nearest.joinToString("; ") { row ->
+            val reason = whyNot(row, target) ?: extra(row) ?: "not taken"
+            "'${row.title}' by '${row.artist}'" + (row.durationText?.let { " ($it)" } ?: "") + ": $reason"
+        }
+        val more = (rows.size - nearest.size).takeIf { it > 0 }?.let { "; and $it more" }.orEmpty()
+        return "${rows.size} row(s), none taken — $reasons$more"
+    }
+
+    private class Judgement(val score: Int?, val reason: String?)
+
+    private fun refused(reason: String) = Judgement(null, reason)
+
+    private fun judge(candidate: Song, target: Song): Judgement {
         val wanted = parseTitle(target.title, target.artist)
         val got = parseTitle(candidate.title, candidate.artist)
-        if (wanted.core.isEmpty() || got.core.isEmpty()) return null
-        if (wanted.core != got.core) return null
+        if (wanted.core.isEmpty() || got.core.isEmpty()) return refused("no title to compare")
+        if (wanted.core != got.core) return refused("another title")
         // Direction matters both ways round: asking for the album cut must not land on the live
         // take, and asking for the live take must not land on the album cut.
-        if (wanted.versions != got.versions) return null
+        if (wanted.versions != got.versions) {
+            val label = (got.versions - wanted.versions).ifEmpty { wanted.versions - got.versions }.joinToString(" ")
+            return refused("another version ($label)")
+        }
 
         val targetArtists = artistNames(target.artist)
         val candidateArtists = artistNames(candidate.artist)
         if (targetArtists.isNotEmpty() && candidateArtists.isNotEmpty() &&
             targetArtists.none { wanted -> candidateArtists.any { got -> sameArtist(wanted, got) } }
-        ) return null
+        ) return refused("other singers")
 
         val wantedDuration = target.durationMillis().takeIf { it > 0L }
         val candidateDuration = candidate.durationMillis().takeIf { it > 0L }
         if (wantedDuration != null && candidateDuration != null &&
             abs(wantedDuration - candidateDuration) > DURATION_TOLERANCE_MS
-        ) return null
+        ) return refused("length ${clock(candidateDuration)}, wanted ${clock(wantedDuration)}")
 
         val artistScore = when {
             targetArtists.isEmpty() || candidateArtists.isEmpty() -> 0
@@ -76,7 +105,13 @@ internal object DesktopTrackMatcher {
             wantedDuration == null || candidateDuration == null -> 0
             else -> (20 - (abs(wantedDuration - candidateDuration) / 1_000L).toInt()).coerceAtLeast(0)
         }
-        return 100 + artistScore + durationScore
+        return Judgement(100 + artistScore + durationScore, null)
+    }
+
+    /** `m:ss` for a log line. */
+    internal fun clock(millis: Long): String {
+        val seconds = millis / 1_000L
+        return "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
     }
 
     /** A title split into its core words and the qualifiers around them. */

@@ -29,6 +29,32 @@ class DesktopSourceMatchTest {
     private val target = song("yt1", "Shayar", "Prabhakar Raj", "4:08")
 
     @Test
+    fun `each turned-down row says why`() {
+        assertEquals("another title", DesktopTrackMatcher.whyNot(song("a", "Shayar Shayar", "Prabhakar Raj", "4:08"), target))
+        assertEquals("other singers", DesktopTrackMatcher.whyNot(song("b", "Shayar", "Lata Rao", "4:08"), target))
+        assertEquals("another version (live)", DesktopTrackMatcher.whyNot(song("c", "Shayar (Live)", "Prabhakar Raj", "4:08"), target))
+        assertEquals("length 5:10, wanted 4:08", DesktopTrackMatcher.whyNot(song("d", "Shayar", "Prabhakar Raj", "5:10"), target))
+        assertEquals(null, DesktopTrackMatcher.whyNot(song("e", "Shayar", "Prabhakar Raj", "4:07"), target))
+    }
+
+    @Test
+    fun `a miss lists the nearest rows first with their reasons`() {
+        val rows = listOf(
+            song("a", "Something Else", "Prabhakar Raj", "3:00"),
+            song("b", "Shayar", "Lata Rao", "4:08"),
+        )
+        val line = DesktopTrackMatcher.missSummary(rows, target)
+        assertEquals(
+            "2 row(s), none taken — 'Shayar' by 'Lata Rao' (4:08): other singers; " +
+                "'Something Else' by 'Prabhakar Raj' (3:00): another title",
+            line,
+        )
+        assertEquals("no rows", DesktopTrackMatcher.missSummary(emptyList(), target))
+        val late = DesktopTrackMatcher.missSummary(listOf(song("e", "Shayar", "Prabhakar Raj", "4:07")), target, extra = { "length 4:07, wanted 4:08 (within 0 s)" })
+        assertTrue(late.endsWith("length 4:07, wanted 4:08 (within 0 s)"), late)
+    }
+
+    @Test
     fun `every copy of the recording is ranked, not just the best one`() {
         val candidates = listOf(
             song("a", "Shayar", "Prabhakar Raj", "4:08"),
