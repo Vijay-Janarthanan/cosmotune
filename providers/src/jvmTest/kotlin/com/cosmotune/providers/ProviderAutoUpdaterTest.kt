@@ -9,7 +9,7 @@ import kotlin.test.*
 class ProviderAutoUpdaterTest {
     @get:Rule val temporary = TemporaryFolder()
 
-    private fun <T> withFixture(block: suspend (ProviderUpdateFixture) -> T): T =
+    private fun withFixture(block: suspend (ProviderUpdateFixture) -> Unit) =
         ProviderUpdateFixture(temporary.newFolder()).use { runBlocking { block(it) } }
 
     @Test fun updateAskingNothingNewInstalls() = withFixture { f ->
@@ -50,6 +50,22 @@ class ProviderAutoUpdaterTest {
             val first = manager.store.state.value.held.getValue("fixture")
             updater.check(manager)
             assertEquals(first, manager.store.state.value.held.getValue("fixture"))
+        }
+    }
+
+    @Test fun heldUpdateDownloadsExactlyTheHeldCopy() = withFixture { f ->
+        val v1 = f.publish(version = "1.0.0"); val registry = f.list(entries = arrayOf(v1))
+        f.manager().use { manager ->
+            f.install(manager, registry, v1)
+            val v2 = f.publish(version = "2.0.0", http = true); f.list(entries = arrayOf(v2))
+            val updater = ProviderAutoUpdater()
+            updater.check(manager)
+            val review = updater.downloadHeld(manager, "fixture")
+            assertEquals(v2.sha256, review.sha256); manager.discard(review)
+            // The repository moved on: the held copy is no longer offered, so nothing else is reviewed in its place.
+            f.list(entries = arrayOf(f.publish(version = "3.0.0", http = true)))
+            manager.store.update { s -> s.copy(repositories = s.repositories.map { it.copy(index = null) }) }
+            assertFailsWith<IllegalStateException> { updater.downloadHeld(manager, "fixture") }
         }
     }
 

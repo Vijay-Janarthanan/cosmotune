@@ -106,6 +106,20 @@ class ProviderAutoUpdater(private val log: (String) -> Unit = {}, private val no
         return true
     }
 
+    /**
+     * The held update of [name], downloaded and checked against its fingerprint, for the owner to review. Throws when the repository
+     * no longer offers that copy: something else is never reviewed in its place.
+     */
+    suspend fun downloadHeld(manager: ProviderManager, name: String): ProviderPackageReview {
+        val state = manager.store.state.value
+        val held = checkNotNull(state.held[name]) { "No update is waiting for $name" }
+        val repository = checkNotNull(state.installed.find { it.manifest.name == name }?.repositoryUrl) { "$name was not installed from a repository" }
+        fun listed(index: ProviderRepositoryIndex?) = index?.extensions?.firstOrNull { it.identity == name && it.sha256.equals(held.sha256, true) }
+        val entry = listed(state.repositories.find { it.address == repository }?.index) ?: listed(index(manager, repository))
+            ?: error("This update is no longer offered. The next check finds the current one.")
+        return manager.repositories.download(entry)
+    }
+
     /** A saved repository is refreshed (Sources shows the new listing); one that was removed is only read. */
     private suspend fun index(manager: ProviderManager, repository: String): ProviderRepositoryIndex =
         if (manager.store.state.value.repositories.any { it.address == repository }) manager.refreshRepository(repository)

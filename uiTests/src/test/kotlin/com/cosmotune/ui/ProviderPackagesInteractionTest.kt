@@ -127,6 +127,42 @@ class ProviderPackagesInteractionTest {
         }
     }
 
+    @Test fun heldUpdateShowsWhatItWantsAndAReviewButton() {
+        manager().use { manager ->
+            runBlocking { manager.store.update { it.copy(held = mapOf("fixture" to
+                ProviderHeldUpdate("2.0.0", "b".repeat(64), listOf("reach b.example", "use plain web connections"), listOf("b.example"), http = true))) } }
+            compose.setContent { PodioTestTheme { ProviderPackagesDialog(onDismiss = {}, manager = manager) } }
+            compose.onNodeWithText("Waiting for your OK").assertIsDisplayed()
+            compose.onNodeWithTag("provider:fixture:held")
+                .assertTextContains("Fixture provider 2.0.0 wants to reach b.example, use plain web connections.")
+            compose.onNodeWithTag("provider:fixture:held:review").assertIsDisplayed().assertHasClickAction()
+        }
+    }
+
+    @Test fun autoUpdateSwitchSavesPerDevice() {
+        manager().use { manager ->
+            compose.setContent { PodioTestTheme { ProviderPackagesDialog(onDismiss = {}, manager = manager) } }
+            compose.onNodeWithText("Update automatically").assertIsDisplayed()
+            assertTrue(manager.store.state.value.autoUpdate)
+            compose.onNodeWithTag("providers:auto-update").performClick()
+            compose.waitUntil(10_000) { !manager.store.state.value.autoUpdate }
+        }
+    }
+
+    @Test fun rowShowsUpdateStatus() {
+        manager().use { manager ->
+            val now = System.currentTimeMillis()
+            runBlocking { manager.store.update { it.copy(updateStatus = mapOf("fixture" to ProviderUpdateStatus(now, now, "1.0.0"))) } }
+            compose.setContent { PodioTestTheme { ProviderPackagesDialog(onDismiss = {}, manager = manager) } }
+            compose.onNodeWithTag("provider:fixture:update").assertTextEquals("Updated to 1.0.0 today")
+            runBlocking { manager.store.update { it.copy(updateStatus = mapOf("fixture" to
+                ProviderUpdateStatus(now - 2 * 3_600_000L, failure = "Couldn't reach the repository"))) } }
+            compose.waitUntil(10_000) { compose.onAllNodesWithText("Couldn't reach the repository", substring = true).fetchSemanticsNodes().isNotEmpty() }
+            runBlocking { manager.store.update { it.copy(updateStatus = mapOf("fixture" to ProviderUpdateStatus(now - 2 * 3_600_000L))) } }
+            compose.waitUntil(10_000) { compose.onAllNodesWithText("Up to date · checked 2 hours ago").fetchSemanticsNodes().isNotEmpty() }
+        }
+    }
+
     @Test fun settingsPersistAndTheProviderSwitchActuallyDisablesItsRuntime() {
         manager().use { manager ->
             compose.setContent { PodioTestTheme { ProviderPackagesDialog(onDismiss = {}, manager = manager) } }

@@ -67,6 +67,10 @@ fun ProviderPackagesEntry(onPlay: ((List<com.cosmotune.music.data.model.Song>, I
             state?.installed?.takeIf { it.isNotEmpty() }?.let { installed ->
                 OrbitLabel("${installed.count { it.enabled }} enabled · ${installed.size} installed on this device", fonts, look.dim, Modifier.padding(top = 4.dp))
             }
+            state?.held?.size?.takeIf { it > 0 }?.let { waiting ->
+                OrbitLabel(if (waiting == 1) "1 update waiting for your OK" else "$waiting updates waiting for your OK", fonts, look.accent,
+                    Modifier.padding(top = 2.dp).testTag("providers:entry:held"))
+            }
         }
         Icon(CosmoIcons.ChevronRight, contentDescription = null, tint = look.dim, modifier = Modifier.size(20.dp))
     }
@@ -185,6 +189,10 @@ private fun ColumnScope.ProviderPackageContent(manager: ProviderManager,
         OrbitSwitchRow("Open verification automatically", autoVerify, { ProviderAutoVerification.setAutoOpen(it) }, Modifier.padding(top = 14.dp),
             detail = "When a search or song needs a provider's human check, its page opens once, in front, and closes by itself when done.",
             switchModifier = Modifier.testTag("providers:auto-verify"))
+        OrbitSwitchRow("Update automatically", state.autoUpdate, { on -> scope.launch { runCatching { manager.store.update { it.copy(autoUpdate = on) } } } },
+            Modifier.padding(top = 8.dp),
+            detail = "Checks every few hours and installs updates that ask for nothing new. Updates that want more wait for your OK.",
+            switchModifier = Modifier.testTag("providers:auto-update"))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 12.dp)) {
             OrbitPillButton("Browse Mornye providers", enabled = !busy, onClick = {
                 val url = "https://raw.githubusercontent.com/mornyeapp/Mornye-Extension/refs/heads/main/registry.json"
@@ -206,8 +214,21 @@ private fun ColumnScope.ProviderPackageContent(manager: ProviderManager,
                 if (state.installed.isEmpty()) item {
                     OrbitFormCard(gap = 8.dp) {
                         Text("Add your first provider", style = fonts.title, color = look.ink)
-                        Text("Browse the Mornye repository above, review a package, then install it. Packages installed on another device are not added here automatically.",
+                        Text("Browse the Mornye repository above, review a package, then install it. Packages you add here are added on your other signed-in devices too.",
                             color = look.dim)
+                    }
+                }
+                if (state.held.isNotEmpty()) item { ProviderSection("Waiting for your OK") }
+                items(state.held.entries.toList(), key = { "held:" + it.key }) { (name, held) ->
+                    val title = state.installed.find { it.manifest.name == name }?.manifest?.title ?: name
+                    OrbitFormCard(gap = 8.dp) {
+                        Text("$title ${held.version} wants to ${held.asks.joinToString(", ")}.", style = fonts.body, color = look.ink,
+                            modifier = Modifier.testTag("provider:$name:held"))
+                        ProviderNote("Approving it here installs it on your other signed-in devices too.")
+                        ProviderButton("Review update", enabled = !busy, primary = true, modifier = Modifier.testTag("provider:$name:held:review"), onClick = { run {
+                            repositoryAddress = state.installed.find { it.manifest.name == name }?.repositoryUrl
+                            review = ProviderAutoUpdates.updater.downloadHeld(manager, name)
+                        } })
                     }
                 }
                 items(state.installed, key = { it.manifest.name }) { installed ->
@@ -229,6 +250,12 @@ private fun ColumnScope.ProviderPackageContent(manager: ProviderManager,
                                     ProviderAccessState.READY -> "Enabled · ready"
                                 }, style = fonts.body.copy(fontSize = 12.5.sp), color = look.dim,
                                     modifier = Modifier.testTag("provider:${installed.manifest.name}:access"))
+                                val update = state.updateStatus[installed.manifest.name]
+                                if (update?.failure != null) OrbitErrorText(update.failure!!, Modifier.padding(top = 2.dp).testTag("provider:${installed.manifest.name}:update"))
+                                else providerUpdateLine(update, installed.manifest.name in state.held)?.let { line ->
+                                    Text(line, style = fonts.body.copy(fontSize = 12.5.sp), color = look.dim,
+                                        modifier = Modifier.padding(top = 2.dp).testTag("provider:${installed.manifest.name}:update"))
+                                }
                             }
                             Spacer(Modifier.width(12.dp))
                             OrbitSwitch(installed.enabled, { enabled -> run { manager.setEnabled(installed.manifest.name, enabled) } }, look,
@@ -399,4 +426,27 @@ private fun ProviderSettingsEditor(manager: ProviderManager, installed: Provider
         dismissLabel = "Cancel",
         onDismiss = onDismiss,
     )
+}
+
+/** The quiet line under an installed package: a recent update, a waiting one, or when it was last checked; null before any check. */
+internal fun providerUpdateLine(status: ProviderUpdateStatus?, waiting: Boolean, now: Long = System.currentTimeMillis()): String? {
+    if (waiting) return "Update waiting for your OK"
+    if (status == null) return null
+    val day = 24 * 3_600_000L
+    status.updatedTo?.takeIf { status.updatedAtMs > 0 && now - status.updatedAtMs < 7 * day }?.let { version ->
+        val zone = java.time.ZoneId.systemDefault()
+        val updated = java.time.Instant.ofEpochMilli(status.updatedAtMs).atZone(zone).toLocalDate()
+        val today = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        return if (updated == today) "Updated to $version today"
+        else "Updated to $version on " + updated.format(java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH))
+    }
+    if (status.checkedAtMs <= 0) return null
+    val minutes = ((now - status.checkedAtMs).coerceAtLeast(0) / 60_000).toInt()
+    val ago = when {
+        minutes < 1 -> "just now"
+        minutes < 60 -> if (minutes == 1) "1 minute ago" else "$minutes minutes ago"
+        minutes < 24 * 60 -> (minutes / 60).let { if (it == 1) "1 hour ago" else "$it hours ago" }
+        else -> (minutes / (24 * 60)).let { if (it == 1) "1 day ago" else "$it days ago" }
+    }
+    return "Up to date · checked $ago"
 }

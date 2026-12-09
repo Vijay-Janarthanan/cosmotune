@@ -10,7 +10,7 @@ import kotlin.test.*
 class ProviderPackageSyncTest {
     @get:Rule val temporary = TemporaryFolder()
 
-    private fun <T> withFixture(block: suspend (ProviderUpdateFixture) -> T): T =
+    private fun withFixture(block: suspend (ProviderUpdateFixture) -> Unit) =
         ProviderUpdateFixture(temporary.newFolder()).use { runBlocking { block(it) } }
 
     private fun sync(manager: ProviderManager) = ProviderPackageSync({ manager }, ProviderAutoUpdater())
