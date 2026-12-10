@@ -39,7 +39,7 @@ Source-comparison details, country/language discovery controls and locally ranke
 
 [Dedicated provider verification windows](docs/PROVIDER_VERIFICATION_BROWSER.md) handle a service's grant automatically after its check, with manual recovery when needed. Windows Qobuz verification has live proof; audio preparation and other platform/device checks remain separately documented.
 
-Visit the [Cosmotune website](https://cosmotune.shutterisland.in/), [OpenCanvas website](https://opencanvas.shutterisland.in/) and [Shutter Island project portfolio](https://www.shutterisland.in/). [Hosting and website maintenance](docs/LIVE_WEBSITES.md).
+Visit the [Cosmotune website](https://cosmotune.shutterisland.in/), [official downloads and install guide](https://cosmotune.shutterisland.in/download.html), [OpenCanvas website](https://opencanvas.shutterisland.in/) and [Shutter Island project portfolio](https://www.shutterisland.in/). [Hosting and website maintenance](docs/LIVE_WEBSITES.md).
 
 ## Screenshots
 
@@ -141,7 +141,7 @@ Visit the [Cosmotune website](https://cosmotune.shutterisland.in/), [OpenCanvas 
       Off. Cinema gives the window to the video, with the card floating at the foot; press F or double-click to enter it and Esc
       to leave, or turn the phone sideways. The app keeps subject tracking disabled; the separate library's face/person policy
       remains available for integration and validation.
-      <a href="https://vijay-janarthanan.github.io/OpenCanvas/#smart-framing">Try the framing-policy comparison</a>.
+      <a href="https://opencanvas.shutterisland.in/lab.html#smart-framing">Try the framing-policy comparison</a>.
       You choose the video quality, or switch the video off. On Android the video is not looked up on mobile data unless you
       allow it. "Watch the music video" opens the video itself in Video mode.</p>
       <h3>Sleep timer</h3>
