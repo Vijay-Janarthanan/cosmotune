@@ -71,6 +71,24 @@ class AndroidEngineStructureTest {
         assertTrue(File(root, "video/src/androidMain/res/drawable/ic_video_notification.xml").isFile)
     }
 
+    /** The notification's Close: whoever plays on the engine (Video or Watch) stops, so its notification and lock-screen player go. */
+    @Test fun theNotificationsCloseStopsWhateverPlays() {
+        val text = flat(service)
+        assertTrue("const val ACTION_CLOSE = \"com.cosmotune.video.CLOSE\"" in text)
+        assertTrue(".add(CLOSE_COMMAND)" in after(service, "override fun onConnect(", 500), "the notification may send it")
+        val button = after(service, "CommandButton.Builder(CommandButton.ICON_UNDEFINED)", 400)
+        assertTrue("setCustomIconResId(R.drawable.ic_video_notification_close)" in button && "setSessionCommand(CLOSE_COMMAND)" in button)
+        assertTrue("getString(R.string.video_notification_close)" in button)
+        assertTrue("ACTION_CLOSE -> closer?.invoke()" in text)
+        val graph = flat(read("video/src/androidMain/kotlin/com/cosmotune/video/graph/VideoGraphFactory.android.kt"))
+        assertTrue("VideoPlaybackService.closer = {" in graph && "playback.stop()" in after(graph, "VideoPlaybackService.closer = {", 300))
+        val watch = flat(read("app/src/main/java/com/cosmotune/music/watch/AndroidWatch.kt"))
+        assertTrue("VideoPlaybackService.closer" in watch, "Watch's player stops on Close too")
+        val strings = read("video/src/androidMain/res/values/strings.xml")
+        assertTrue("<string name=\"video_notification_close\">Close</string>" in strings)
+        assertTrue(File(root, "video/src/androidMain/res/drawable/ic_video_notification_close.xml").isFile)
+    }
+
     @Test fun theSurfaceIsContentFrameOnASurfaceViewWithTheViewFallbackReady() {
         val surface = after(engine, "override fun Surface(modifier: Modifier, scale: VideoScale)", 700)
         assertTrue("ContentFrame(" in surface && "surfaceType = SURFACE_TYPE_SURFACE_VIEW" in surface)

@@ -65,6 +65,13 @@ object AndroidWatch {
         EngineWatchPlayer(repository(context), graph.playback.engine, onYouTube = { id, at -> graph.playback.play(id, at) },
             stopOthers = { runCatching { graph.playback.stop() } }, speech = AndroidSpeechSampler(context.applicationContext),
             frames = AndroidFrameGrabber, previewDir = File(File(context.applicationContext.cacheDir, "watch"), "previews"))
+            .also { watch ->
+                // The notification's Close stops whichever holds the shared player: a Watch title (its player page closes too,
+                // so the app does not reopen on a stopped player), or else Video's.
+                com.cosmotune.video.player.android.VideoPlaybackService.closer = {
+                    if (watch.state.value.target != null) { watch.stop(); com.cosmotune.ui.watch.WatchNav.closePlayer() } else graph.playback.stop()
+                }
+            }
     }.also { playerRef = it }
 
     /** A `stremio://` or `cosmotune://watch/...` link opened from another app: the Install sheet shows it. */

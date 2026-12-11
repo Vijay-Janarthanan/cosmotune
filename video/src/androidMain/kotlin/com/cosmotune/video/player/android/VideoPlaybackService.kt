@@ -78,7 +78,7 @@ class VideoPlaybackService : MediaSessionService() {
     /**
      * Previous and next in the notification (and on the lock screen): the player holds one video and the queue is the controller's
      * (plan task Y-10), so the two buttons are custom commands in the back and forward slots, which [QueueButtonsCallback] hands
-     * to [queueButtons].
+     * to [queueButtons]. Beside them Close, which [QueueButtonsCallback] hands to [closer].
      */
     private fun queueButtonPreferences(): List<CommandButton> = listOf(
         CommandButton.Builder(CommandButton.ICON_PREVIOUS)
@@ -91,6 +91,13 @@ class VideoPlaybackService : MediaSessionService() {
             .setSessionCommand(NEXT_COMMAND)
             .setSlots(CommandButton.SLOT_FORWARD)
             .build(),
+        // Close: whatever plays stops (Video's or Watch's), and the notification and the lock-screen player go with it.
+        CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+            .setCustomIconResId(R.drawable.ic_video_notification_close)
+            .setDisplayName(getString(R.string.video_notification_close))
+            .setSessionCommand(CLOSE_COMMAND)
+            .setSlots(CommandButton.SLOT_OVERFLOW)
+            .build(),
     )
 
     /**
@@ -101,7 +108,7 @@ class VideoPlaybackService : MediaSessionService() {
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
             val accepted = MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
             if (!session.isMediaNotificationController(controller)) return accepted.build()
-            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(PREVIOUS_COMMAND).add(NEXT_COMMAND).build()
+            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(PREVIOUS_COMMAND).add(NEXT_COMMAND).add(CLOSE_COMMAND).build()
             return accepted.setAvailableSessionCommands(commands).build()
         }
 
@@ -114,6 +121,7 @@ class VideoPlaybackService : MediaSessionService() {
             when (customCommand.customAction) {
                 ACTION_PREVIOUS -> queueButtons?.previous()
                 ACTION_NEXT -> queueButtons?.next()
+                ACTION_CLOSE -> closer?.invoke()
                 else -> return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
             }
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
@@ -198,6 +206,18 @@ class VideoPlaybackService : MediaSessionService() {
         const val ACTION_NEXT = "com.cosmotune.video.NEXT"
         private val PREVIOUS_COMMAND = SessionCommand(ACTION_PREVIOUS, Bundle.EMPTY)
         private val NEXT_COMMAND = SessionCommand(ACTION_NEXT, Bundle.EMPTY)
+
+        /** The custom command of the notification's Close. */
+        const val ACTION_CLOSE = "com.cosmotune.video.CLOSE"
+        private val CLOSE_COMMAND = SessionCommand(ACTION_CLOSE, Bundle.EMPTY)
+
+        /**
+         * What the notification's Close stops: Video's controller (set by the graph), or, once Watch has a player, whichever of the
+         * two holds something. Stopping unloads the engine, and the idle service then removes its notification and stops. Called on
+         * the main thread; null (Close does nothing) until the graph is built.
+         */
+        @Volatile
+        var closer: (() -> Unit)? = null
 
         /** The queue the buttons and the headset's previous and next keys drive; null (the buttons do nothing) until the graph is built. */
         @Volatile

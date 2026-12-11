@@ -5,11 +5,12 @@ import androidx.media3.session.MediaConstants
 
 /**
  * The two buttons of Cosmotune's own on the phone's notification and lock screen, next to back, play and next. Android
- * (13 and later) draws at most two; a third only fits by giving up back or next. Like and Repeat, with Shuffle standing in
- * for Like when the song cannot be liked (signed out, a file on the phone, radio). An idea from LastWave Native.
+ * (13 and later) draws at most two; a third only fits by giving up back or next. Like and Close, with Shuffle standing in
+ * for Like when the song cannot be liked (signed out, a file on the phone, radio). Close stops what plays and takes the
+ * notification away, so it is always there; Repeat stays in the app. An idea from LastWave Native.
  */
 internal object NotificationButtons {
-    enum class Kind { LIKE, SHUFFLE, REPEAT, NEXT_CHAPTER, SLEEP }
+    enum class Kind { LIKE, SHUFFLE, REPEAT, NEXT_CHAPTER, SLEEP, CLOSE }
 
     /**
      * The session extras that keep Back and Next in their places while there is nowhere to go. Without them Media3 moves the first
@@ -20,12 +21,12 @@ internal object NotificationButtons {
     val reservedSlots = listOf(MediaConstants.EXTRAS_KEY_SLOT_RESERVATION_SEEK_TO_PREV, MediaConstants.EXTRAS_KEY_SLOT_RESERVATION_SEEK_TO_NEXT)
 
     /**
-     * A podcast episode with [chapters] has Next chapter where Repeat would be; otherwise, with [sleepButton] (Settings, Player) the
-     * sleep timer takes Repeat's place; see [com.cosmotune.listening.SleepButtonCycle].
+     * A podcast episode with [chapters] has Next chapter where Like would be; otherwise, with [sleepButton] (Settings, Player) the
+     * sleep timer takes Like's place; see [com.cosmotune.listening.SleepButtonCycle]. The second is always Close.
      */
     fun pick(canLike: Boolean, chapters: Boolean = false, sleepButton: Boolean = false): List<Kind> = listOf(
-        if (canLike) Kind.LIKE else Kind.SHUFFLE,
-        when { chapters -> Kind.NEXT_CHAPTER; sleepButton -> Kind.SLEEP; else -> Kind.REPEAT },
+        when { chapters -> Kind.NEXT_CHAPTER; sleepButton -> Kind.SLEEP; canLike -> Kind.LIKE; else -> Kind.SHUFFLE },
+        Kind.CLOSE,
     )
 
     /** Off → all → one → off: the same order as the app's own Repeat button. */

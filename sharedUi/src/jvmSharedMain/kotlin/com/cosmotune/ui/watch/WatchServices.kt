@@ -176,6 +176,9 @@ object WatchNav {
         return true
     }
 
+    /** The notification's Close stopped what was playing: its player pages go too, leaving the pages they were opened from. */
+    fun closePlayer() { stack.value = stack.value.filterNot { it is WatchRoute.Play } }
+
     /**
      * The room opened [target] in this device's Watch player: its player page comes up over whatever is shown (replacing a player
      * page that was already on top), attached to what is playing.

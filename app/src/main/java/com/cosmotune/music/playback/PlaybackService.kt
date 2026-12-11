@@ -198,6 +198,9 @@ import java.util.UUID
 /** Session command used by both the player UI and the media notification. */
 const val ACTION_TOGGLE_AUTOPLAY = "com.cosmotune.music.action.TOGGLE_AUTOPLAY"
 
+/** The notification's Close: everything stops and the notification goes. See [NotificationButtons]. */
+const val ACTION_CLOSE = "com.cosmotune.music.action.CLOSE"
+
 /** Backoff before each retry of a failed bounded continuation page. */
 private val BOUNDED_CONTINUATION_RETRIES_MS = longArrayOf(2_000L, 5_000L, 15_000L)
 
@@ -981,6 +984,7 @@ class PlaybackService : MediaLibraryService() {
     private val upgradeQualityCommand = SessionCommand(ACTION_UPGRADE_QUALITY, Bundle.EMPTY)
     private val swapVersionCommand = SessionCommand(ACTION_SWAP_VERSION, Bundle.EMPTY)
     private val queueDragCommand = SessionCommand(ACTION_QUEUE_DRAG, Bundle.EMPTY)
+    private val closeCommand = SessionCommand(ACTION_CLOSE, Bundle.EMPTY)
 
     private var favoriteActionJob: Job? = null
     private var stationActionJob: Job? = null
@@ -1294,6 +1298,12 @@ class PlaybackService : MediaLibraryService() {
         // Nothing follows the last track, so there is no transition to
         // pause on — the queue simply runs out and the timer is spent.
         override fun onPlaybackStateChanged(state: Int) {
+            // Playing again after the notification's Close: an idle player keeps its notification again (a stream that
+            // fails stays in the shade, to retry from), as Media3 does by default.
+            if (closedFromNotification && state != Player.STATE_IDLE) {
+                closedFromNotification = false
+                setShowNotificationForIdlePlayer(SHOW_NOTIFICATION_FOR_IDLE_PLAYER_AFTER_STOP_OR_ERROR)
+            }
             // The player this fired on, which is by definition the one the
             // session is currently pointed at.
             val exoPlayer = player ?: return
@@ -2253,8 +2263,30 @@ class PlaybackService : MediaLibraryService() {
                         .setDisplayName(NotificationButtons.repeatLabel(mode))
                         .build()
                 }
+                NotificationButtons.Kind.CLOSE -> CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                    .setCustomIconResId(R.drawable.ic_notification_close)
+                    .setSessionCommand(closeCommand)
+                    .setDisplayName("Close")
+                    .build()
             }
         }
+
+    /** Set by the notification's Close until something plays again: only then is an idle player left without a notification. */
+    private var closedFromNotification = false
+
+    /**
+     * The notification's Close: everything stops (the outgoing side of a blend too), a Cast receiver is let go, and the service
+     * stops, which takes the notification and the lock-screen player away. Stopped, not paused: Media3 keeps a notification up
+     * for any prepared player, and hides an idle one only when told to. The queue and position stay, so the app opens where it
+     * was and Play carries on from there.
+     */
+    private fun closeFromNotification() {
+        if (castPlayback.active) CastController.disconnect(resumeHere = false)
+        closedFromNotification = true
+        setShowNotificationForIdlePlayer(SHOW_NOTIFICATION_FOR_IDLE_PLAYER_NEVER)
+        eachPlayer { it.stop() }
+        stopSelf()
+    }
 
     private fun bookmarkFromHeadset(library: com.cosmotune.podio.PodioLibrary, item: MediaItem) {
         val position = player?.currentPosition ?: return
@@ -8926,6 +8958,7 @@ class PlaybackService : MediaLibraryService() {
                 .add(upgradeQualityCommand)
                 .add(swapVersionCommand)
                 .add(queueDragCommand)
+                .add(closeCommand)
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailablePlayerCommands(MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)
@@ -8958,6 +8991,7 @@ class PlaybackService : MediaLibraryService() {
                 ACTION_CYCLE_REPEAT -> cycleRepeatFromSession()
                 ACTION_NEXT_CHAPTER -> podioChapterMedia.nextChapterStart()?.let { start -> player?.seekTo(start) }
                 ACTION_CYCLE_SLEEP -> cycleSleepFromSession()
+                ACTION_CLOSE -> closeFromNotification()
                 ACTION_START_STATION -> startStationFromSession()
                 ACTION_REVERT_TO_ORIGINAL -> revertCurrentToOriginal()
                 ACTION_SWAP_TO_VERSION -> swapCurrentToVersion(args)
@@ -9001,8 +9035,11 @@ class PlaybackService : MediaLibraryService() {
             val isRecent = params?.isRecent == true ||
                 params?.extras?.getBoolean("android.service.media.extra.RECENT") == true ||
                 params?.extras?.getBoolean("androidx.media.MediaBrowserCompat.EXTRA_RECENT") == true
+            // Android keeps a "resume" player in the quick settings, after the notification is closed or swiped away, for an app
+            // that answers this: once closed, nothing of the player is to stay. Cars and the app browse from the main root.
+            if (isRecent) return Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_NOT_SUPPORTED))
 
-            val rootId = if (isRecent) MEDIA_RECENTS_ID else MEDIA_ROOT_ID
+            val rootId = MEDIA_ROOT_ID
             val rootExtras = buildContentStyleBundle(
                 CONTENT_STYLE_GRID_ITEM_HINT_VALUE,
                 CONTENT_STYLE_LIST_ITEM_HINT_VALUE,

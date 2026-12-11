@@ -383,7 +383,7 @@ class ExtrasSettings(private val store: KeyValueStore) {
 
     private val notificationSleepFlow = MutableStateFlow(store.getBoolean(KEY_NOTIFICATION_SLEEP, false))
 
-    /** The phone notification's second button is the sleep timer instead of Repeat. Off until turned on. */
+    /** The phone notification's first button is the sleep timer instead of Like (the second is Close). Off until turned on. */
     val notificationSleep: StateFlow<Boolean> = notificationSleepFlow.asStateFlow()
     fun setNotificationSleep(value: Boolean) { notificationSleepFlow.value = value; store.putBoolean(KEY_NOTIFICATION_SLEEP, value) }
 

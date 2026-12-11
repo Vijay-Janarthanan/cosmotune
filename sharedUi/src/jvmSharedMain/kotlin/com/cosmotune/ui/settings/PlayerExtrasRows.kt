@@ -36,7 +36,7 @@ object PlayerExtrasText {
     const val BEST_PART = "Best part button"
     const val BEST_PART_LINE = "A button on the player that skips to the part of the song people replay most, or else to the chorus in its lyrics."
     const val NOTIFICATION_SLEEP = "Sleep timer on the notification"
-    const val NOTIFICATION_SLEEP_LINE = "The notification's second button sets the sleep timer instead of Repeat: each tap goes 15, 30, 60 minutes, then off."
+    const val NOTIFICATION_SLEEP_LINE = "The notification's first button sets the sleep timer instead of Like: each tap goes 15, 30, 60 minutes, then off."
     const val WAVEFORM = "Waveform seek line"
     const val MUSIC_SKIPS = "Skip the talking in music videos"
     const val MUSIC_SKIPS_LINE = "Jumps over the parts of a music video that are not the song, a sponsor read or a plug, as SponsorBlock's listeners marked them."
@@ -68,7 +68,7 @@ fun BestPartRow(settings: ExtrasSettings = Extras.settings) {
     ExtrasSwitchRow(Icons.Rounded.Whatshot, PlayerExtrasText.BEST_PART, PlayerExtrasText.BEST_PART_LINE, on, settings::setBestPart)
 }
 
-/** The sleep timer in place of Repeat on the phone notification ([ExtrasSettings.notificationSleep]); off until turned on. */
+/** The sleep timer in place of Like on the phone notification ([ExtrasSettings.notificationSleep]); off until turned on. */
 @Composable
 fun NotificationSleepRow(settings: ExtrasSettings = Extras.settings) {
     val on by settings.notificationSleep.collectAsState()

@@ -6,17 +6,32 @@ import com.cosmotune.music.playback.NotificationButtons.Kind
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** The notification always has two buttons of its own: Like and Repeat, or Shuffle and Repeat. */
+/** The notification always has two buttons of its own: Like (or Shuffle, Next chapter, the sleep timer) and Close. */
 class NotificationButtonsTest {
     @Test
-    fun likeAndRepeatWhenTheSongCanBeLiked() {
-        assertEquals(listOf(Kind.LIKE, Kind.REPEAT), NotificationButtons.pick(canLike = true))
+    fun likeAndCloseWhenTheSongCanBeLiked() {
+        assertEquals(listOf(Kind.LIKE, Kind.CLOSE), NotificationButtons.pick(canLike = true))
     }
 
     @Test
     fun shuffleStandsInForLikeWhenItCannotBeUsed() {
-        assertEquals(listOf(Kind.SHUFFLE, Kind.REPEAT), NotificationButtons.pick(canLike = false))
-        assertEquals(listOf(Kind.SHUFFLE, Kind.NEXT_CHAPTER), NotificationButtons.pick(canLike = false, chapters = true))
+        assertEquals(listOf(Kind.SHUFFLE, Kind.CLOSE), NotificationButtons.pick(canLike = false))
+    }
+
+    @Test
+    fun chaptersAndTheSleepButtonTakeTheFirstPlace() {
+        assertEquals(listOf(Kind.NEXT_CHAPTER, Kind.CLOSE), NotificationButtons.pick(canLike = true, chapters = true))
+        assertEquals(listOf(Kind.SLEEP, Kind.CLOSE), NotificationButtons.pick(canLike = true, sleepButton = true))
+        assertEquals(listOf(Kind.NEXT_CHAPTER, Kind.CLOSE), NotificationButtons.pick(canLike = false, chapters = true, sleepButton = true))
+    }
+
+    @Test
+    fun closeIsAlwaysTheSecondButton() {
+        for (like in listOf(true, false)) for (chapters in listOf(true, false)) for (sleep in listOf(true, false)) {
+            val picked = NotificationButtons.pick(like, chapters, sleep)
+            assertEquals(2, picked.size)
+            assertEquals(Kind.CLOSE, picked.last())
+        }
     }
 
     @Test

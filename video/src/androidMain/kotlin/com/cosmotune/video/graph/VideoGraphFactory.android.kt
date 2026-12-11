@@ -151,6 +151,7 @@ private object AndroidVideoProcess {
                 playback.seekBy(if (forward) step else -step)
             }
         }
+        VideoPlaybackService.closer = { playback.stop() }
         audio = ModeAudio(playback, scope)
     }
 

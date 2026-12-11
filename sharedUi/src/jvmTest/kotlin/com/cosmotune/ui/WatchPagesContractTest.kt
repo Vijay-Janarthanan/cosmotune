@@ -33,6 +33,23 @@ class WatchPagesContractTest {
         }
     }
 
+    @Test fun closingFromTheNotificationTakesThePlayerPagesAway() {
+        val channel = Channel(WatchKey.channel("test", "first"), "test", "First")
+        try {
+            WatchNav.go(WatchTab.LIVE)
+            WatchNav.openTitle(channel.asSummary())
+            WatchNav.playChannel(PlayTarget.Live(channel), channel.asSummary())
+            WatchNav.closePlayer()
+            assertEquals(1, WatchNav.stack.value.size)
+            assertTrue(WatchNav.stack.value.none { it is com.cosmotune.ui.watch.WatchRoute.Play })
+            assertEquals(WatchTab.LIVE, WatchNav.tab.value)
+        } finally {
+            WatchNav.go(WatchTab.HOME)
+        }
+        val watch = read("app/src/main/java/com/cosmotune/music/watch/AndroidWatch.kt")
+        assertTrue("WatchNav.closePlayer()" in watch, "the notification's Close also takes Watch's player page away")
+    }
+
     @Test fun theCastArePicturesNotButtonsThatDoNothing() {
         val title = read("sharedUi/src/jvmSharedMain/kotlin/com/cosmotune/ui/watch/WatchTitlePage.kt")
         assertTrue("OrbitPortrait(person.name, person.photoUrl, 96.dp, fonts, look, onClick = null)" in title, "a cast portrait has no click")
