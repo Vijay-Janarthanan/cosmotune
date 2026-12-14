@@ -233,7 +233,7 @@ fun TvSongActionMenuDialog(
             }
             item {
                 TvListRow(
-                    title = "Equalizer",
+                    title = "Equaliser",
                     trailingIcon = Icons.Rounded.Equalizer,
                     onClick = { sheet = SongSheet.Equalizer },
                 )

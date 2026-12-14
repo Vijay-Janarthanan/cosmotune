@@ -104,4 +104,10 @@ class SettingsIndexTest {
         }
         assertTrue(SettingsCategory.pages.map { it.tile }.distinct().size >= 6, "the tiles use the palette, not one colour")
     }
+
+    @Test fun eitherSpellingFindsASetting() {
+        val item = SettingsItem(id = "PLAYBACK:Equaliser", title = "Equaliser", category = SettingsCategory.PLAYBACK)
+        for (typed in listOf("equaliz", "Equalizer", "equaliser")) assertTrue(SettingsIndex.matches(item, typed), typed)
+        assertTrue(SettingsIndex.matches(SettingsItem(id = "LOOK:Colours", title = "Cover colours", category = SettingsCategory.PLAYBACK), "color"))
+    }
 }

@@ -83,7 +83,8 @@ private class Sky(colors: CosmoColors, wash: Float, private val page: Size, dens
     private val dark = colors.dark
     private val tint = coverWash(colors, wash)
     private val ink = colors.live(CoverField.TEXT_PRIMARY)
-    private val moon = if (dark) com.cosmotune.ui.orbit.PEACH else com.cosmotune.ui.orbit.PEACH_INK
+    // As quiet as the lines: in the accent it read as a badge on whatever scrolled past it.
+    private val moon = ink.copy(alpha = if (dark) 0.30f else 0.22f)
     private val dp = density
     private val reach = minOf(page.height * SKY_REACH, 620f * dp)
     private val veil = tint.copy(alpha = if (dark) 0.22f else 0.30f)

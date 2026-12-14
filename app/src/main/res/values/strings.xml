@@ -143,7 +143,7 @@
     <string name="login_failed">Login failed</string>
     <string name="song_cache_cleared">Song cache cleared</string>
     <string name="image_cache_cleared">Image cache cleared</string>
-    <string name="no_equalizer">No system equalizer on this device</string>
+    <string name="no_equalizer">No system equaliser on this device</string>
     <string name="no_dolby_atmos">No Dolby Atmos panel on this device</string>
     <string name="dolby_atmos_open_failed">Couldn’t open Dolby Atmos settings</string>
     <string name="update_available">Update available: v%1$s</string>
@@ -286,7 +286,7 @@
     <string name="prefer_music_only_subtitle">For music videos, show the video details while finding and loading the catalogue audio version</string>
     <string name="smart_version_alignment">Smart audio alignment</string>
     <string name="smart_version_alignment_subtitle">Analyze audio waveforms to match the exact corresponding playback moment</string>
-    <string name="equalizer">Equalizer</string>
+    <string name="equalizer">Equaliser</string>
     <string name="equalizer_subtitle">Tone, seven bands and balance</string>
     <string name="equalizer_footer">Shapes the sound inside Cosmotune, before it reaches the system.</string>
     <string name="equalizer_dynamic">Dynamic</string>
@@ -309,7 +309,7 @@
     <string name="equalizer_bitstream_title">Not running right now</string>
     <string name="equalizer_bitstream_subtitle">This track is sent to the output undecoded</string>
     <string name="equalizer_bitstream_footer">The equaliser works on decoded audio. This track is passed through as a bitstream for your device to decode, so there are no samples here to filter.</string>
-    <string name="system_equalizer">System equalizer</string>
+    <string name="system_equalizer">System equaliser</string>
     <string name="system_equalizer_subtitle">Your device\'s own panel</string>
     <string name="system_equalizer_footer">Runs after Cosmotune\'s, on the whole audio session. Using both applies both.</string>
     <string name="eq_preset_flat">Flat</string>

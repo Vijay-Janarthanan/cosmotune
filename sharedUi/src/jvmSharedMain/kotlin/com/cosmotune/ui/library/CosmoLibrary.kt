@@ -755,7 +755,7 @@ private fun LazyListScope.downloadedSegment(
             val logo = link.logo?.let { painterResource(it) }
             OrbitSongRow(
                 title = link.item.title,
-                subtitle = link.item.subtitle,
+                subtitle = com.cosmotune.music.ui.screens.localizeCardSubtitle(link.item.subtitle),
                 cover = null,
                 fonts = page.fonts,
                 look = page.look,

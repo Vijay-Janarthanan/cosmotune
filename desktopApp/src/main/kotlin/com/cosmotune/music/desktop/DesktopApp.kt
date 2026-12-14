@@ -4317,7 +4317,7 @@ fun CosmotuneDesktopApp() {
                             // History's only other way in is the sidebar, which a narrow window does not draw.
                             com.cosmotune.ui.chrome.CosmoDrawerEntry(com.cosmotune.ui.components.CosmoIcons.Clock, DesktopStrings["history", "History"], onClick = { showInMusic(); selectDestination(DesktopDestination.HISTORY) }),
                             com.cosmotune.ui.chrome.CosmoDrawerEntry(com.cosmotune.ui.components.CosmoIcons.Download, DesktopStrings["downloads", "Downloads"], onClick = { showInMusic(); selectDestination(DesktopDestination.DOWNLOADS) }),
-                            com.cosmotune.ui.chrome.CosmoDrawerEntry(com.cosmotune.ui.components.CosmoIcons.Equaliser, DesktopStrings["equalizer", "Equalizer"], onClick = { showInMusic(); overlays.settingsPage = DesktopSettingsPage.EQUALIZER }),
+                            com.cosmotune.ui.chrome.CosmoDrawerEntry(com.cosmotune.ui.components.CosmoIcons.Equaliser, DesktopStrings["equalizer", "Equaliser"], onClick = { showInMusic(); overlays.settingsPage = DesktopSettingsPage.EQUALIZER }),
                             com.cosmotune.ui.chrome.CosmoDrawerEntry(com.cosmotune.ui.components.CosmoIcons.Settings, DesktopStrings["settings", "Settings"], onClick = { openSettings() }),
                         ),
                     )
@@ -6674,7 +6674,7 @@ private fun DesktopSettingsScreen(
                         { if (DesktopCodecs.supportsDolbyAtmos) onDolbyAtmosChange(it) },
                     )
                     if (searching) SettingsNavigationRow(
-                        title = DesktopStrings["equalizer", "Equalizer"],
+                        title = DesktopStrings["equalizer", "Equaliser"],
                         subtitle = if (eqOn) {
                             DesktopStrings["equalizer_subtitle", "Tone, seven bands and balance"]
                         } else {

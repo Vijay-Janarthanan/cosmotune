@@ -510,7 +510,7 @@ fun SettingsPageHeader(
         if (onBack != null) {
             OrbitRoundButton(CosmoIcons.ArrowLeft, SettingsText.BACK.text(), look.ink, onBack, Modifier.padding(top = 4.dp, bottom = 8.dp).testTag("settings:back"))
         }
-        OrbitLabel("Settings", fonts, look.dim, Modifier.padding(start = 2.dp))
+        OrbitLabel("Settings", fonts, look.dim, Modifier.padding(start = 2.dp, top = if (onBack == null) 12.dp else 0.dp))
         Text(
             buildAnnotatedString {
                 append(title)

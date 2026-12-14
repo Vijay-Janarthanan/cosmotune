@@ -280,7 +280,7 @@ fun TvSettingsScreen(
             item { TvListHeader("Sound") }
             item {
                 TvListRow(
-                    title = "Equalizer",
+                    title = "Equaliser",
                     value = onOff(eqEnabled),
                     onFocused = { blurb = "Shape the sound with presets or seven bands of your own." },
                     onClick = { sheet = SettingsSheet.Equalizer },

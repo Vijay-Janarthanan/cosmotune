@@ -471,7 +471,7 @@ private fun OrbitQuickPicks(
                     Column(Modifier.width(pageWidth)) {
                         items.forEach { item ->
                             OrbitSongRow(
-                                item.title, item.subtitle, item.thumbnailUrl, fonts, look, onClick = { onClick(item) }, modifier = Modifier.fillMaxWidth(),
+                                item.title, com.cosmotune.music.ui.screens.localizeCardSubtitle(item.subtitle), item.thumbnailUrl, fonts, look, onClick = { onClick(item) }, modifier = Modifier.fillMaxWidth(),
                                 now = isPlaying(item), playing = playing, onLongClick = onLongPress?.let { { it(item) } },
                                 trailing = { if (onLongPress != null) OrbitRoundButton(CosmoIcons.More, "More", look.dim, { onLongPress(item) }, bare = true, size = 40.dp, onInk = look.ground) },
                             )
@@ -540,7 +540,7 @@ private fun OrbitRanked(shelf: HomeShelf, wide: Boolean, side: Dp, fonts: OrbitF
     val rows: @Composable (List<IndexedValue<ShelfItem>>, Modifier) -> Unit = { part, m ->
         Column(m) {
             part.forEach { (i, item) ->
-                OrbitRankedRow(i + 1, item.title, item.subtitle, item.thumbnailUrl, fonts, look, onClick = { onClick(item) }, onLongClick = onLongPress?.let { { it(item) } })
+                OrbitRankedRow(i + 1, item.title, com.cosmotune.music.ui.screens.localizeCardSubtitle(item.subtitle), item.thumbnailUrl, fonts, look, onClick = { onClick(item) }, onLongClick = onLongPress?.let { { it(item) } })
             }
         }
     }

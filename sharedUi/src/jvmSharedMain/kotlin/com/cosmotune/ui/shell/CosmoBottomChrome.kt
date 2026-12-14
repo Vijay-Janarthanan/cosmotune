@@ -272,7 +272,8 @@ fun rememberDockClearance(fallback: Dp = 0.dp, gap: Dp = 8.dp): Dp {
 // ---- The tab bar ----
 
 /**
- * The tab bar in Orbit. Labels remain visible, and the bar can scroll when the labels need more room.
+ * The tab bar in Orbit. Every tab and its name stays in view: with larger text the names grow only as far as all of them still fit.
+ * The bar scrolls only where the window is too narrow for the tabs themselves.
  */
 @Composable
 private fun FloatingTabBar(tabs: List<CosmoTab>, selectedIndex: Int, onTabSelected: (Int) -> Unit, modifier: Modifier = Modifier) {
@@ -292,13 +293,14 @@ private fun FloatingTabBar(tabs: List<CosmoTab>, selectedIndex: Int, onTabSelect
             .padding(OrbitDockMetrics.PAD_DP.dp)
             .selectableGroup(),
     ) {
-        val minWidth = (50 * fontScale).dp
-        val tabWidth = (maxWidth / tabs.size.coerceAtLeast(1)).coerceAtLeast(minWidth)
-        Row(Modifier.horizontalScroll(scroll).orbitGlide(selectedIndex, tabs.size, orbitActionFill(look)), verticalAlignment = Alignment.CenterVertically) {
+        val tabWidth = (maxWidth / tabs.size.coerceAtLeast(1)).coerceAtLeast(50.dp)
+        val scale = minOf(fontScale, (tabWidth / 50.dp).coerceAtLeast(1f))
+        val density = LocalDensity.current
+        androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides androidx.compose.ui.unit.Density(density.density, scale)) { Row(Modifier.horizontalScroll(scroll).orbitGlide(selectedIndex, tabs.size, orbitActionFill(look)), verticalAlignment = Alignment.CenterVertically) {
             tabs.forEachIndexed { index, tab ->
-                TabPill(tab, selected = index == selectedIndex, onClick = { onTabSelected(index) }, fonts = fonts, look = look, modifier = Modifier.width(tabWidth), small = tabWidth < SMALL_TAB * fontScale)
+                TabPill(tab, selected = index == selectedIndex, onClick = { onTabSelected(index) }, fonts = fonts, look = look, modifier = Modifier.width(tabWidth), small = tabWidth < SMALL_TAB * scale)
             }
-        }
+        } }
     }
 }
 

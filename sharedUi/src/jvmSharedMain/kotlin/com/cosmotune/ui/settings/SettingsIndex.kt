@@ -35,6 +35,8 @@ object SettingsIndex {
     /** [text] in the form the search compares: lower case, without accents, trimmed. */
     fun normalize(text: String): String =
         MARKS.replace(Normalizer.normalize(text, Normalizer.Form.NFD), "").lowercase(Locale.ROOT).trim()
+            // Either spelling finds it, as far as it has been typed.
+            .replace("equaliz", "equalis").replace("color", "colour")
 
     /** The words of [query], normalized. */
     fun tokens(query: String): List<String> = normalize(query).split(SPACE).filter { it.isNotEmpty() }

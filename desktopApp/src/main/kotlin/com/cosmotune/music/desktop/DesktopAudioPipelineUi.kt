@@ -81,7 +81,7 @@ internal fun DesktopAudioPipelineDialog(
                 if (pipeline.dsdOverPcm) PipelineRow("DSD transport", "DoP, all software DSP bypassed; DAC support confirmed by you")
                 if (pipeline.nativeDsd) PipelineRow("DSD transport", "Native DSD, all software DSP bypassed")
                 PipelineRow(
-                    DesktopStrings["equalizer", "Equalizer"],
+                    DesktopStrings["equalizer", "Equaliser"],
                     if (pipeline.equalizerEnabled) DesktopStrings["on", "On"] else DesktopStrings["off", "Off"],
                 )
                 PipelineRow(

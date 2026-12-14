@@ -108,7 +108,7 @@ internal fun DesktopEqualizerDialog(onDismiss: () -> Unit) {
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    DesktopStrings["equalizer", "Equalizer"],
+                    DesktopStrings["equalizer", "Equaliser"],
                     style = MaterialTheme.typography.titleLarge,
                     color = inkColor,
                 )
@@ -118,7 +118,7 @@ internal fun DesktopEqualizerDialog(onDismiss: () -> Unit) {
                     color = dimColor,
                 )
             }
-            OrbitSwitch(enabled, DesktopEqualizerSettings::setEnabled, orbitLook(), DesktopStrings["equalizer", "Equalizer"])
+            OrbitSwitch(enabled, DesktopEqualizerSettings::setEnabled, orbitLook(), DesktopStrings["equalizer", "Equaliser"])
         }
 
         // Off, the apparatus below reads as unavailable rather than merely idle: dimmed, and it

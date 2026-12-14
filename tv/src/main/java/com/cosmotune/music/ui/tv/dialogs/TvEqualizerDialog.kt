@@ -124,9 +124,9 @@ fun TvEqualizerDialog(
         )
     }
 
-    TvDialog(title = "Equalizer", width = 512.dp, onDismissRequest = onDismiss) {
+    TvDialog(title = "Equaliser", width = 512.dp, onDismissRequest = onDismiss) {
         TvListRow(
-            title = "Equalizer",
+            title = "Equaliser",
             value = if (enabled) "On" else "Off",
             modifier = Modifier.tvInitialFocus(),
             onClick = { AppSettings.setEqualizerEnabled(!enabled) },
