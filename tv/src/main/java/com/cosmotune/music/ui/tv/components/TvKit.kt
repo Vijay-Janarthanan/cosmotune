@@ -50,6 +50,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -87,11 +89,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
+import com.cosmotune.music.ui.screens.factsWithCommas
 import com.cosmotune.music.data.model.MoodGenre
 import com.cosmotune.music.data.model.Song
 import com.cosmotune.music.data.model.artworkAt
-import com.cosmotune.music.ui.screens.MOOD_CARD_ASPECT
-import com.cosmotune.music.ui.screens.MoodGenreSleeve
+import com.cosmotune.ui.orbit.vivid
 import com.cosmotune.music.ui.tv.theme.TvDimensions
 import com.cosmotune.music.ui.tv.theme.TvGlass
 import com.cosmotune.music.ui.tv.theme.TvType
@@ -501,7 +503,7 @@ fun TvLockup(
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
-                    text = subtitle,
+                    text = subtitle.factsWithCommas(),
                     style = TvType.Caption,
                     color = TvGlass.TextSecondary,
                     maxLines = 1,
@@ -537,7 +539,7 @@ fun TvShelfTitle(
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
-                    text = subtitle,
+                    text = subtitle.factsWithCommas(),
                     style = TvType.Callout,
                     color = TvGlass.TextSecondary,
                     maxLines = 1,
@@ -755,7 +757,7 @@ fun TvListRow(
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
-                    text = subtitle,
+                    text = subtitle.factsWithCommas(),
                     style = TvType.Caption,
                     color = secondaryColor,
                     maxLines = 2,
@@ -865,9 +867,12 @@ fun TvSongRow(
     }
 }
 
+/** A mood tile's width over its height; its picture is a disc, most of the tile high, leaving by the bottom-end corner. */
+const val MOOD_CARD_ASPECT = 2f
+
 /**
- * A mood or genre card — the phone's own sleeve ([MoodGenreSleeve]: colour stripe,
- * duotone cover, title), lifted on focus.
+ * A mood or genre as the phone's tile draws it: the deep form of YouTube's colour with the name on it, and the category's picture as a
+ * disc leaving by the corner, clear of the name. Lifted on focus.
  */
 @Composable
 fun TvMoodCard(
@@ -876,14 +881,30 @@ fun TvMoodCard(
     modifier: Modifier = Modifier,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    MoodGenreSleeve(
-        item = item,
-        titleStyle = TvType.Body.copy(fontSize = 14.sp),
-        modifier = modifier
+    val tint = remember(item.stripeColor, item.title) { vivid((item.stripeColor ?: item.title.hashCode().toLong()).toInt()) }
+    val shape = RoundedCornerShape(20.dp)
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        modifier
             .aspectRatio(MOOD_CARD_ASPECT)
-            .tvLift(interaction, RoundedCornerShape(13.dp), focusedScale = 1.04f)
+            .tvLift(interaction, shape, focusedScale = 1.04f)
+            .clip(shape)
+            .background(tint.fill)
             .tvClick(interaction, onClick = onClick),
-    )
+    ) {
+        val disc = maxHeight * 0.72f
+        val off = disc * 0.18f
+        val place = Modifier.align(Alignment.BottomEnd).offset(x = off, y = off).size(disc).clip(CircleShape)
+        if (item.thumbnailUrl != null) AsyncImage(model = item.thumbnailUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = place)
+        else Box(place.background(tint.ink.copy(alpha = 0.16f)))
+        Text(
+            text = item.title,
+            style = TvType.Body.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
+            color = tint.ink,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 14.dp).width(maxWidth * 0.6f),
+        )
+    }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

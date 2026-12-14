@@ -563,7 +563,7 @@ private fun TvProfileSettingsButton(
     ) {
         Icon(
             imageVector = Icons.Rounded.Settings,
-            contentDescription = "Account Settings",
+            contentDescription = "Account settings",
             tint = if (focused) TvGlass.OnPlatter else TvGlass.TextPrimary,
             modifier = Modifier.size(18.dp),
         )
@@ -622,7 +622,7 @@ private fun TvAccountSettingsDialog(
         }
         PinMode.Remove -> {
             TvPinDialog(
-                title = "Turn Off App Lock",
+                title = "Turn off app lock",
                 message = "Enter current 4-digit PIN to remove lock",
                 errorMessage = pinError,
                 throttleKey = profile.profileId,
@@ -643,7 +643,7 @@ private fun TvAccountSettingsDialog(
         }
         PinMode.SignOut -> {
             TvPinDialog(
-                title = "Sign Out",
+                title = "Sign out",
                 message = "Enter 4-digit PIN to sign out ${profile.name}",
                 errorMessage = pinError,
                 throttleKey = profile.profileId,
@@ -669,7 +669,7 @@ private fun TvAccountSettingsDialog(
                 account.profiles.isEmpty()
 
             TvDialog(
-                title = profile.name.ifBlank { account.name.ifBlank { "Account Settings" } },
+                title = profile.name.ifBlank { account.name.ifBlank { "Account settings" } },
                 message = profile.handle.ifBlank { account.email.ifBlank { null } },
                 onDismissRequest = onDismiss,
             ) {
@@ -687,8 +687,8 @@ private fun TvAccountSettingsDialog(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     TvListRow(
-                        title = "App Lock (4-Digit PIN)",
-                        subtitle = if (isLocked) "Profile lock is On" else "Profile lock is Off",
+                        title = "App lock (4-digit PIN)",
+                        subtitle = if (isLocked) "Profile lock is on" else "Profile lock is off",
                         value = if (isLocked) "On" else "Off",
                         leadingIcon = if (isLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
                         onClick = {
@@ -699,7 +699,7 @@ private fun TvAccountSettingsDialog(
 
                     if (isFirstProfile) {
                         TvListRow(
-                            title = "Sign Out",
+                            title = "Sign out",
                             subtitle = "Remove this account from TV",
                             destructive = true,
                             leadingIcon = Icons.AutoMirrored.Rounded.Logout,
@@ -1061,7 +1061,7 @@ private fun TvGoogleSignIn(viewModel: MainViewModel, onBack: () -> Unit, onSigne
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Sign In to YouTube Music",
+                        text = "Sign in to YouTube Music",
                         style = TvType.Headline,
                         color = TvGlass.TextPrimary,
                     )
@@ -1110,12 +1110,12 @@ fun TvDiscordDialog(onDismiss: () -> Unit) {
         TvTextField(
             value = token,
             onValueChange = { token = it },
-            placeholder = "Discord Token",
+            placeholder = "Discord token",
             modifier = Modifier.tvInitialFocus(),
         )
         Spacer(modifier = Modifier.height(16.dp))
         TvDialogButton(
-            text = if (enabled) "Turn Off" else "Turn On",
+            text = if (enabled) "Turn off" else "Turn on",
             enabled = enabled || token.isNotBlank(),
             onClick = {
                 AppSettings.setDiscordToken(token)
@@ -1143,13 +1143,13 @@ fun TvScrobbleDialog(onDismiss: () -> Unit) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             TvListRow(
                 title = "Last.fm",
-                value = if (lastfmEnabled && lastfmUser.isNotBlank()) lastfmUser else "Not Connected",
+                value = if (lastfmEnabled && lastfmUser.isNotBlank()) lastfmUser else "Not connected",
                 enabled = false,
                 onClick = {},
             )
             TvListRow(
                 title = "ListenBrainz",
-                value = if (listenBrainzEnabled && listenBrainzToken.isNotBlank()) "Connected" else "Not Connected",
+                value = if (listenBrainzEnabled && listenBrainzToken.isNotBlank()) "Connected" else "Not connected",
                 enabled = false,
                 onClick = {},
             )
@@ -1186,7 +1186,7 @@ fun TvRefreshRateDialog(onDismiss: () -> Unit) {
     val current by TvRefreshRateController.preference.collectAsState()
 
     TvDialog(
-        title = "Refresh Rate",
+        title = "Refresh rate",
         message = "Now ${capabilities.currentPhysicalWidth} × ${capabilities.currentPhysicalHeight} at " +
             String.format(java.util.Locale.US, "%.0f Hz", capabilities.actualRefreshRateHz),
         onDismissRequest = onDismiss,
@@ -1246,7 +1246,7 @@ fun TvLyricsSourcesDialog(onDismiss: () -> Unit) {
     val order = remember(savedOrder) { LyricsSource.ordered(savedOrder) }
 
     TvDialog(
-        title = "Lyrics Sources",
+        title = "Lyrics sources",
         message = "Select to turn a source on or off. Press Left or Right to move it up or down; the first is asked first.",
         width = 512.dp,
         onDismissRequest = onDismiss,
@@ -1288,7 +1288,7 @@ fun TvLyricsSourcesDialog(onDismiss: () -> Unit) {
             }
             item(key = "wordFirst") {
                 TvListRow(
-                    title = "Prefer Word-Synced",
+                    title = "Prefer word-synced",
                     subtitle = "Hold out for word-by-word lyrics before settling for line-by-line.",
                     value = if (wordFirst) "On" else "Off",
                     onClick = { AppSettings.setPrioritizeSyllableSync(!wordFirst) },
@@ -1296,7 +1296,7 @@ fun TvLyricsSourcesDialog(onDismiss: () -> Unit) {
             }
         }
         Spacer(modifier = Modifier.height(14.dp))
-        TvDialogButton(text = "Reset to Default", onClick = AppSettings::resetLyricsSourceSettings)
+        TvDialogButton(text = "Reset to default", onClick = AppSettings::resetLyricsSourceSettings)
         Spacer(modifier = Modifier.height(6.dp))
         TvDialogButton(text = "Done", onClick = onDismiss)
     }

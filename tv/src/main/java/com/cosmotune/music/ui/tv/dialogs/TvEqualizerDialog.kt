@@ -107,20 +107,20 @@ fun TvEqualizerDialog(
         listOf(
             EqualizerPreset.FLAT to "Flat",
             EqualizerPreset.ACOUSTIC to "Acoustic",
-            EqualizerPreset.BASS_BOOST to "Bass Booster",
-            EqualizerPreset.BASS_CUT to "Bass Reducer",
+            EqualizerPreset.BASS_BOOST to "Bass booster",
+            EqualizerPreset.BASS_CUT to "Bass reducer",
             EqualizerPreset.CLASSICAL to "Classical",
             EqualizerPreset.ELECTRONIC to "Electronic",
             EqualizerPreset.HIP_HOP to "Hip-Hop",
             EqualizerPreset.JAZZ to "Jazz",
             EqualizerPreset.LOUDNESS to "Loudness",
             EqualizerPreset.ROCK to "Rock",
-            EqualizerPreset.SPOKEN_WORD to "Spoken Word",
-            EqualizerPreset.TREBLE_BOOST to "Treble Booster",
-            EqualizerPreset.TREBLE_CUT to "Treble Reducer",
-            EqualizerPreset.VOCAL to "Vocal Booster",
-            EqualizerPreset.SMALL_SPEAKERS to "Small Speakers",
-            EqualizerPreset.LATE_NIGHT to "Late Night",
+            EqualizerPreset.SPOKEN_WORD to "Spoken word",
+            EqualizerPreset.TREBLE_BOOST to "Treble booster",
+            EqualizerPreset.TREBLE_CUT to "Treble reducer",
+            EqualizerPreset.VOCAL to "Vocal booster",
+            EqualizerPreset.SMALL_SPEAKERS to "Small speakers",
+            EqualizerPreset.LATE_NIGHT to "Late night",
         )
     }
 
@@ -175,7 +175,7 @@ fun TvEqualizerDialog(
                 )
                 Spacer(modifier = Modifier.height(14.dp))
                 TvButton(
-                    text = "Reset All",
+                    text = "Reset all",
                     onClick = {
                         AppSettings.setEqualizerBands(List(EqLayout.MANUAL_COUNT) { 0f })
                         AppSettings.setEqualizerPreset(EqualizerPreset.FLAT)

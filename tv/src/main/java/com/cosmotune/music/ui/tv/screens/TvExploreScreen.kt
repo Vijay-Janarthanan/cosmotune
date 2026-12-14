@@ -46,7 +46,7 @@ import com.cosmotune.music.data.model.Song
 import com.cosmotune.music.data.model.UiState
 import com.cosmotune.music.playback.playSongs
 import com.cosmotune.music.ui.MainViewModel
-import com.cosmotune.music.ui.screens.MOOD_CARD_ASPECT
+import com.cosmotune.music.ui.tv.components.MOOD_CARD_ASPECT
 import com.cosmotune.music.ui.tv.components.TvChromeScrollEffect
 import com.cosmotune.music.ui.tv.components.TvErrorState
 import com.cosmotune.music.ui.tv.components.TvMoodCard

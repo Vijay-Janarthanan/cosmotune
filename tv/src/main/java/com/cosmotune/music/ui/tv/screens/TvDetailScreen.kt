@@ -221,14 +221,14 @@ private fun TvReleaseContent(
                 is UiState.Error -> item(key = "error") {
                     if (songsState.message.contains("permission", ignoreCase = true)) {
                         TvEmptyState(
-                            title = "Allow Access to Music",
+                            title = "Allow access to music",
                             message = "Cosmotune needs permission to read music on this TV and on connected USB drives.",
                             modifier = Modifier.height(224.dp),
-                            action = { TvButton(text = "Allow Access", onClick = onRequestPermission) },
+                            action = { TvButton(text = "Allow access", onClick = onRequestPermission) },
                         )
                     } else if (page?.browseId?.startsWith("local:") == true) {
                         // A list on this TV with nothing in it (no downloads yet) is empty, not a failure: no Try Again.
-                        TvEmptyState(title = "Nothing Here Yet", message = songsState.message, modifier = Modifier.height(224.dp))
+                        TvEmptyState(title = "Nothing here yet", message = songsState.message, modifier = Modifier.height(224.dp))
                     } else {
                         TvErrorState(message = songsState.message, onRetry = onRetry, modifier = Modifier.height(224.dp))
                     }
@@ -236,7 +236,7 @@ private fun TvReleaseContent(
                 is UiState.Success -> if (songs.isEmpty()) {
                     item(key = "empty") {
                         TvEmptyState(
-                            title = "No Songs",
+                            title = "No songs",
                             message = "There's nothing to play here yet.",
                             modifier = Modifier.height(208.dp),
                         )

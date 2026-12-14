@@ -25,7 +25,7 @@ enum class AppThemeOption(
     ),
     PURE_BLACK(
         id = "pure_black",
-        title = "Pure Black",
+        title = "Pure black",
         description = "True black, for OLED screens.",
     );
 

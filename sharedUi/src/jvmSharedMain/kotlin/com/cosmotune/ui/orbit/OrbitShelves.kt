@@ -153,7 +153,7 @@ internal fun OrbitRecordRow(
 ) {
     OrbitShelfRow(side, 14.dp) {
         itemsIndexed(items, key = { i, it -> shelfItemKey(it, i) }) { _, item ->
-            OrbitRecord(item.title, item.subtitle, item.thumbnailUrl, fonts, look, onClick = { onClick(item) }, onPlay = { onPlay(item) },
+            OrbitRecord(item.title, com.cosmotune.music.ui.screens.localizeCardSubtitle(item.subtitle), item.thumbnailUrl, fonts, look, onClick = { onClick(item) }, onPlay = { onPlay(item) },
                 onLongClick = onLongClick?.let { { it(item) } }, size = size)
         }
     }
@@ -183,7 +183,7 @@ internal fun OrbitColourCardRow(items: List<ShelfItem>, fonts: OrbitFonts, side:
     OrbitShelfRow(side, 12.dp) {
         itemsIndexed(items, key = { i, it -> shelfItemKey(it, i) }) { _, item ->
             OrbitColourTile(
-                item.title, item.subtitle, item.thumbnailUrl, OrbitTile.CARD, fonts, onClick = { onClick(item) },
+                item.title, com.cosmotune.music.ui.screens.localizeCardSubtitle(item.subtitle), item.thumbnailUrl, OrbitTile.CARD, fonts, onClick = { onClick(item) },
                 onLongClick = onLongClick?.let { { it(item) } }, modifier = Modifier.width(172.dp),
             )
         }
@@ -265,7 +265,7 @@ internal fun OrbitVideoRow(
 ) {
     OrbitShelfRow(side, 18.dp) {
         itemsIndexed(items, key = { i, it -> shelfItemKey(it, i) }) { _, item ->
-            val meta = listOfNotNull(item.song?.durationText, item.subtitle.takeIf { it.isNotBlank() }).joinToString(", ")
+            val meta = listOfNotNull(item.song?.durationText, com.cosmotune.music.ui.screens.localizeCardSubtitle(item.subtitle).takeIf { it.isNotBlank() }).joinToString(", ")
             OrbitVideoCard(item.title, meta, item.thumbnailUrl, live, fonts, look, onClick = { onClick(item) },
                 onLongClick = onLongClick?.let { { it(item) } }, width = width)
         }

@@ -508,7 +508,7 @@ internal fun TvTransport(
                         if (lyricStyle != null) {
                             TvCardButton(CosmoIcons.Waveform, "Lyric style: " + lyricStyle.title, ink, enabled = lyricsOn, onClick = onNextLyricStyle)
                         }
-                        TvCardButton(CosmoIcons.Queue, "Up Next", ink, on = upNextOpen, onClick = onToggleUpNext)
+                        TvCardButton(CosmoIcons.Queue, "Up next", ink, on = upNextOpen, onClick = onToggleUpNext)
                         TvCardButton(CosmoIcons.Timer, "Sleep timer", ink, on = sleep != null, onClick = onSleepTimer)
                         TvCardButton(CosmoIcons.More, "More", ink, onClick = onMore)
                     }
@@ -823,9 +823,9 @@ internal fun TvUpNext(
                 TvCardButton(
                     if (repeatMode == Player.REPEAT_MODE_ONE) CosmoIcons.RepeatOne else CosmoIcons.Repeat,
                     when (repeatMode) {
-                        Player.REPEAT_MODE_ONE -> "Repeat One"
-                        Player.REPEAT_MODE_ALL -> "Repeat All"
-                        else -> "Repeat Off"
+                        Player.REPEAT_MODE_ONE -> "Repeat one"
+                        Player.REPEAT_MODE_ALL -> "Repeat all"
+                        else -> "Repeat off"
                     },
                     TvGlass.Ink,
                     on = repeatMode != Player.REPEAT_MODE_OFF,

@@ -706,6 +706,9 @@ internal fun sentenceCase(line: String): String {
     return line.lowercase(Locale.ROOT).replaceFirstChar { it.titlecase(Locale.ROOT) }
 }
 
+/** YouTube's line of facts ("Chart • YouTube Charts") with commas, as the rest of the app writes one. For showing only: pages are opened with the line as it came. */
+fun String.factsWithCommas(): String = replace(" • ", ", ")
+
 @Composable
 internal fun localizeCardSubtitle(subtitle: String): String {
     if (subtitle.isBlank()) return subtitle

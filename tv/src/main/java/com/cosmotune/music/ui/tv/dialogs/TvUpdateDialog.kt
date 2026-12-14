@@ -53,7 +53,7 @@ private val TV_DIALOG = DialogProperties(dismissOnBackPress = true, dismissOnCli
  * showing the TV's ring. Update now downloads the APK and hands it to the system installer without leaving the app, as the
  * phone's update sheet does.
  *
- * Closing the card mid-download only hides it: the download keeps going, and Settings' "Software Update" row reopens the card
+ * Closing the card mid-download only hides it: the download keeps going, and Settings' "Software update" row reopens the card
  * onto wherever it got to. A TV has no browser to send anyone to, so "Full release notes" shows the release page as a code to
  * scan with a phone in the rows' place, and a release with no TV APK on it offers the same code to get the update with a phone.
  */

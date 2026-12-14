@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -55,7 +54,6 @@ import com.cosmotune.ui.live.outletsLine
 import com.cosmotune.ui.live.outletsTag
 import com.cosmotune.ui.live.scorerLines
 import com.cosmotune.ui.live.stripDescription
-import com.cosmotune.ui.live.stripLine
 import com.cosmotune.ui.live.surname
 import com.cosmotune.ui.live.watchLine
 import com.cosmotune.watch.live.SpotlightClock
@@ -97,62 +95,18 @@ fun SpotlightLiveDot(look: OrbitLook, modifier: Modifier = Modifier) {
     Box(modifier.size(7.dp).clip(CircleShape).background(spotlightRed(look)))
 }
 
-// ---- the strip ---------------------------------------------------------------------------------------------------------------
-
-/**
- * The strip (board `.strip`): one line of the single most important thing now: a match in play with its minute and latest scorer
- * ("● 67' Arsenal 2–1 Chelsea · Saka 54'"), else the biggest world story ("WORLD Climate talks end without a deal"), and "+n" for
- * the rest of the sheet. In the accent's tint with its edge; the dot only while a match is in play. [stretch] fills the width it is
- * given (the phone, under its top bar); the desktop's sits in its top bar at [maxWidth].
- */
-@Composable
-fun OrbitSpotlightStrip(
-    item: LiveEvent?,
-    more: Int,
-    nowMs: Long,
-    fonts: OrbitFonts,
-    look: OrbitLook,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    stretch: Boolean = false,
-    height: Dp = 40.dp,
-    maxWidth: Dp = 460.dp,
-    interactionSource: MutableInteractionSource? = null,
-) {
-    val interaction = interactionSource ?: remember { MutableInteractionSource() }
-    val line = item?.let { stripLine(it, nowMs) }
-    val accent = look.accent
-    Row(
-        modifier.height(height).then(if (stretch) Modifier.fillMaxWidth() else Modifier.widthIn(max = maxWidth))
-            .then(if (interactionSource == null) Modifier.cosmoFocusRing(interaction, height / 2) else Modifier)
-            .clip(CircleShape).background(accent.copy(alpha = 0.10f)).border(1.5.dp, accent.copy(alpha = 0.55f), CircleShape)
-            .clickable(interactionSource = interaction, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = stripDescription(item, more, nowMs) }
-            .padding(start = 12.dp, end = if (more > 0) 8.dp else 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (line?.inPlay == true) SpotlightLiveDot(look)
-        Text((line?.label ?: "Spotlight").asLabel(), style = fonts.label.copy(fontSize = 10.5.sp), color = accent, maxLines = 1)
-        Text(line?.text ?: "News and scores", style = fonts.chip.copy(fontSize = 13.sp, fontWeight = FontWeight(600)), color = look.ink, maxLines = 1,
-            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = stretch))
-        if (more > 0) {
-            Box(Modifier.clip(CircleShape).background(accent.copy(alpha = 0.20f)).padding(horizontal = 8.dp, vertical = 3.dp)) {
-                Text("+$more", style = fonts.label.copy(fontSize = 11.sp, letterSpacing = 0.5.sp), color = accent, maxLines = 1)
-            }
-        }
-    }
-}
+// ---- the chip ----------------------------------------------------------------------------------------------------------------
 
 /**
  * A heading's live chip: 36 dp, "3 live" with the red dot while [live] matches are on, else "News". A screen reader hears the whole
- * headline ([item]), as the desktop's strip says it.
+ * headline ([item]). [interactionSource]: a host that draws its own focus (the TV) gives its own, and the chip leaves its ring out.
  */
 @Composable
-fun OrbitLiveChip(live: Int, item: LiveEvent?, more: Int, nowMs: Long, fonts: OrbitFonts, look: OrbitLook, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val interaction = remember { MutableInteractionSource() }
+fun OrbitLiveChip(live: Int, item: LiveEvent?, more: Int, nowMs: Long, fonts: OrbitFonts, look: OrbitLook, onClick: () -> Unit, modifier: Modifier = Modifier,
+    height: Dp = 36.dp, interactionSource: MutableInteractionSource? = null) {
+    val interaction = interactionSource ?: remember { MutableInteractionSource() }
     Row(
-        modifier.height(36.dp).cosmoFocusRing(interaction, 18.dp).clip(CircleShape).background(look.chip)
+        modifier.height(height).then(if (interactionSource == null) Modifier.cosmoFocusRing(interaction, height / 2) else Modifier).clip(CircleShape).background(look.chip)
             .clickable(interactionSource = interaction, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = stripDescription(item, more, nowMs) }
             .testTag("live:chip")

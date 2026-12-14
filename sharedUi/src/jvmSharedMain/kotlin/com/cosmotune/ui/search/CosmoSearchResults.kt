@@ -1,6 +1,7 @@
 package com.cosmotune.ui.search
 
 import androidx.compose.ui.platform.testTag
+import com.cosmotune.music.ui.screens.factsWithCommas
 import com.cosmotune.ui.orbit.OrbitSpace
 import com.cosmotune.ui.orbit.OrbitHeaderSize
 import com.cosmotune.ui.orbit.OrbitPageHeader
@@ -262,7 +263,7 @@ private fun SearchRecord(item: BrowseItem, actions: SearchRowActions, page: Sear
     }
     OrbitRecord(
         title = item.title,
-        subtitle = item.subtitle.ifBlank { typeLabel(item.type.name) },
+        subtitle = item.subtitle.factsWithCommas().ifBlank { typeLabel(item.type.name) },
         cover = item.thumbnailUrl,
         size = size,
         fonts = page.fonts,
@@ -320,7 +321,7 @@ private fun SearchSongRow(song: Song, tracks: List<Song>, actions: SearchRowActi
 internal fun BrowseListRow(item: BrowseItem, onClick: () -> Unit, onLongPress: (() -> Unit)?, page: SearchPage, modifier: Modifier = Modifier) {
     OrbitSongRow(
         title = item.title,
-        subtitle = item.subtitle.ifBlank { typeLabel(item.type.name) },
+        subtitle = item.subtitle.factsWithCommas().ifBlank { typeLabel(item.type.name) },
         cover = item.thumbnailUrl,
         fonts = page.fonts,
         look = page.look,
@@ -398,7 +399,7 @@ private fun TopResultCard(top: SearchResult, actions: SearchRowActions, page: Se
     val item = (top as? SearchResult.Browse)?.item
     val title = song?.title ?: item?.title.orEmpty()
     val subtitle = song?.let { listOfNotNull(it.artist.takeIf(String::isNotBlank), it.durationText).joinToString(", ") }
-        ?: item?.let { it.subtitle.ifBlank { typeLabel(it.type.name) } }.orEmpty()
+        ?: item?.let { it.subtitle.factsWithCommas().ifBlank { typeLabel(it.type.name) } }.orEmpty()
     val cover = song?.thumbnailUrl ?: item?.thumbnailUrl
     val kind = when {
         song != null -> if (song.isVideo) "Video" else "Song"

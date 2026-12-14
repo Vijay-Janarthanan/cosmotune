@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.cosmotune.music.ui.screens.factsWithCommas
 import com.cosmotune.music.ui.tv.theme.TvType
 import com.cosmotune.music.ui.tv.theme.tvOrbitLook
 import com.cosmotune.ui.orbit.Disc
@@ -155,7 +156,7 @@ private fun TvColourCardContent(
                 )
                 if (!subtitle.isNullOrBlank()) {
                     Text(
-                        subtitle,
+                        subtitle.factsWithCommas(),
                         style = TvType.Body.copy(fontSize = 16.sp, fontWeight = FontWeight(600)),
                         color = ink.copy(alpha = 0.85f),
                         maxLines = 1,

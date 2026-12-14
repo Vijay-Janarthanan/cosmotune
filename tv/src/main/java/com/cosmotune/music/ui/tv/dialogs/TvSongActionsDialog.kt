@@ -160,7 +160,7 @@ fun TvSongActionMenuDialog(
         ) {
             item {
                 TvListRow(
-                    title = "Play Next",
+                    title = "Play next",
                     trailingIcon = Icons.AutoMirrored.Rounded.QueueMusic,
                     modifier = Modifier.tvInitialFocus(),
                     onClick = {
@@ -171,7 +171,7 @@ fun TvSongActionMenuDialog(
             }
             item {
                 TvListRow(
-                    title = "Play Last",
+                    title = "Play last",
                     trailingIcon = Icons.Rounded.PlaylistPlay,
                     onClick = {
                         mediaController?.addMediaItem(song.toMediaItem())
@@ -181,7 +181,7 @@ fun TvSongActionMenuDialog(
             }
             item {
                 TvListRow(
-                    title = "Start Station",
+                    title = "Start station",
                     trailingIcon = Icons.Rounded.Radio,
                     onClick = {
                         val controller = mediaController
@@ -202,7 +202,7 @@ fun TvSongActionMenuDialog(
             }
             item {
                 TvListRow(
-                    title = "Add to Playlist…",
+                    title = "Add to playlist…",
                     trailingIcon = Icons.AutoMirrored.Rounded.PlaylistAdd,
                     onClick = { sheet = SongSheet.Playlist },
                 )
@@ -210,7 +210,7 @@ fun TvSongActionMenuDialog(
             if (onOpenAlbum != null) {
                 item {
                     TvListRow(
-                        title = "Go to Album",
+                        title = "Go to album",
                         trailingIcon = Icons.Rounded.Album,
                         onClick = {
                             onDismiss()
@@ -222,7 +222,7 @@ fun TvSongActionMenuDialog(
             if (onOpenArtist != null) {
                 item {
                     TvListRow(
-                        title = "Go to Artist",
+                        title = "Go to artist",
                         trailingIcon = Icons.Rounded.Person,
                         onClick = {
                             onDismiss()
@@ -240,7 +240,7 @@ fun TvSongActionMenuDialog(
             }
             item {
                 TvListRow(
-                    title = "Sleep Timer",
+                    title = "Sleep timer",
                     // What is left while one runs, rather than a bare "On".
                     value = com.cosmotune.ui.sleep.rememberSleepTimer()?.line("After this song")
                         ?: if (sleepDeadline != null || sleepAfterTrack) "On" else "Off",
@@ -250,7 +250,7 @@ fun TvSongActionMenuDialog(
             }
             item {
                 TvListRow(
-                    title = "Stats for Nerds",
+                    title = "Stats for nerds",
                     value = if (nerdStats) "On" else "Off",
                     trailingIcon = Icons.Rounded.Info,
                     onClick = { AppSettings.setShowNerdStats(!nerdStats) },
@@ -303,7 +303,7 @@ fun TvAddToPlaylistDialog(
             TvDialogButton(text = "OK", onClick = onDismiss, initialFocus = true)
         }
         creating -> TvDialog(
-            title = "New Playlist",
+            title = "New playlist",
             message = "It will be private, with this song in it.",
             onDismissRequest = { creating = false },
         ) {
@@ -316,7 +316,7 @@ fun TvAddToPlaylistDialog(
             TvTextField(
                 value = name,
                 onValueChange = { name = it },
-                placeholder = "Playlist Name",
+                placeholder = "Playlist name",
                 capitalization = KeyboardCapitalization.Words,
                 imeAction = ImeAction.Done,
                 onImeAction = create,
@@ -327,7 +327,7 @@ fun TvAddToPlaylistDialog(
             Spacer(modifier = Modifier.size(6.dp))
             TvDialogButton(text = "Cancel", onClick = { creating = false })
         }
-        else -> TvDialog(title = "Add to Playlist", message = song.title, onDismissRequest = onDismiss) {
+        else -> TvDialog(title = "Add to playlist", message = song.title, onDismissRequest = onDismiss) {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -338,7 +338,7 @@ fun TvAddToPlaylistDialog(
             ) {
                 item {
                     TvListRow(
-                        title = "New Playlist…",
+                        title = "New playlist…",
                         trailingIcon = Icons.AutoMirrored.Rounded.PlaylistAdd,
                         modifier = Modifier.tvInitialFocus(),
                         onClick = { creating = true },
@@ -381,7 +381,7 @@ fun TvSleepTimerDialog(onDismiss: () -> Unit) {
     val message = running?.let { if (it.afterTrack) "Pausing when this song ends" else "${it.line()} before playback pauses" }
         ?: "Stop playing music after"
 
-    TvDialog(title = "Sleep Timer", message = message, onDismissRequest = onDismiss) {
+    TvDialog(title = "Sleep timer", message = message, onDismissRequest = onDismiss) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (active) {
                 TvListRow(
@@ -392,7 +392,7 @@ fun TvSleepTimerDialog(onDismiss: () -> Unit) {
             }
             listOf(15, 30, 45, 60).forEachIndexed { index, minutes ->
                 TvListRow(
-                    title = "$minutes Minutes",
+                    title = "$minutes minutes",
                     modifier = if (index == 0 && !active) Modifier.tvInitialFocus() else Modifier,
                     onClick = {
                         SleepTimer.start(minutes)
@@ -401,7 +401,7 @@ fun TvSleepTimerDialog(onDismiss: () -> Unit) {
                 )
             }
             TvListRow(
-                title = "End of Current Song",
+                title = "End of current song",
                 trailingIcon = if (afterTrack) Icons.Rounded.Check else null,
                 onClick = {
                     SleepTimer.startAfterTrack()
@@ -410,7 +410,7 @@ fun TvSleepTimerDialog(onDismiss: () -> Unit) {
             )
             if (active) {
                 TvListRow(
-                    title = "Turn Off Timer",
+                    title = "Turn off timer",
                     destructive = true,
                     onClick = {
                         SleepTimer.cancel()

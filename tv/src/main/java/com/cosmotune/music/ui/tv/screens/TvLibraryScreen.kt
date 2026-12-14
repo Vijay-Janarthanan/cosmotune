@@ -56,8 +56,8 @@ import kotlinx.coroutines.launch
 
 /** One entry in Library's sidebar. [key] survives the library reloading under it. */
 private sealed class LibraryCategory(val key: String, val title: String) {
-    data object RecentlyPlayed : LibraryCategory("recent", "Recently Played")
-    data object Liked : LibraryCategory("liked", "Liked Songs")
+    data object RecentlyPlayed : LibraryCategory("recent", "Recently played")
+    data object Liked : LibraryCategory("liked", "Liked songs")
     data object Songs : LibraryCategory("songs", "Songs")
     class Collection(val shelf: HomeShelf) : LibraryCategory("shelf:${shelf.title}", shelf.title)
 }
@@ -132,16 +132,16 @@ fun TvLibraryScreen(
             }
             item(key = "device") {
                 TvListRow(
-                    title = "On This Device",
+                    title = "On this device",
                     resting = Color.Transparent,
                     trailingIcon = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    onClick = { onNavigateToDetail("local:all", "On This Device", "", null, BrowseType.PLAYLIST) },
+                    onClick = { onNavigateToDetail("local:all", "On this device", "", null, BrowseType.PLAYLIST) },
                 )
             }
             if (!signedIn) {
                 item(key = "signin") {
                     TvListRow(
-                        title = "Sign In…",
+                        title = "Sign in…",
                         resting = Color.Transparent,
                         onClick = onOpenAccount,
                     )
@@ -221,9 +221,9 @@ private fun TvRecentlyPlayed(
     // Signed out, the account's history is not there to load: that is not a failure, so it asks for the account instead.
     if (!signedIn && (state is UiState.Error || (state is UiState.Success && state.data.isEmpty()))) {
         TvEmptyState(
-            title = "Sign In to See Your Library",
+            title = "Sign in to see your library",
             message = "What you play, love and save comes from your account. Downloaded songs and music on this device are here without one.",
-            action = { TvButton(text = "Sign In", onClick = onSignIn, isPrimary = true) },
+            action = { TvButton(text = "Sign in", onClick = onSignIn, isPrimary = true) },
         )
         return
     }
@@ -231,7 +231,7 @@ private fun TvRecentlyPlayed(
         UiState.Loading -> TvPaneLoading()
         is UiState.Error -> TvErrorState(message = state.message, onRetry = { viewModel.loadHistory() })
         is UiState.Success -> if (state.data.isEmpty()) {
-            TvEmptyState(title = "Nothing Played Yet", message = "Songs you play show up here.")
+            TvEmptyState(title = "Nothing played yet", message = "Songs you play show up here.")
         } else {
             TvLibrarySongs(state.data, playingId, isPlaying, onPlay, onSongMenu)
         }
@@ -247,7 +247,7 @@ private fun TvLibrarySongs(
     onSongMenu: (Song) -> Unit,
 ) {
     if (songs.isEmpty()) {
-        TvEmptyState(title = "No Songs", message = "There's nothing here yet.")
+        TvEmptyState(title = "No songs", message = "There's nothing here yet.")
         return
     }
     LazyColumn(
@@ -313,7 +313,7 @@ private fun TvLibraryBanner(message: String, onRetry: () -> Unit) {
                 color = TvGlass.TextSecondary,
                 maxLines = 1,
             )
-            TvButton(text = "Reload Library", onClick = onRetry)
+            TvButton(text = "Reload library", onClick = onRetry)
         }
     }
 }

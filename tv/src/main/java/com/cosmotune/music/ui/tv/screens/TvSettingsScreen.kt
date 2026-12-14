@@ -217,7 +217,7 @@ fun TvSettingsScreen(
             item {
                 TvListRow(
                     title = "YouTube Music",
-                    value = if (signedIn) account?.name ?: "Signed In" else "Sign In",
+                    value = if (signedIn) account?.name ?: "Signed in" else "Sign in",
                     onFocused = { blurb = "Your library, playlists and recommendations come from this account." },
                     onClick = onOpenAccount,
                 )
@@ -270,7 +270,7 @@ fun TvSettingsScreen(
             }
             item {
                 TvListRow(
-                    title = "Skip Silence",
+                    title = "Skip silence",
                     value = onOff(skipSilence),
                     onFocused = { blurb = "Skips over silent stretches at the start and end of songs." },
                     onClick = { AppSettings.setSkipSilence(!skipSilence) },
@@ -288,7 +288,7 @@ fun TvSettingsScreen(
             }
             item {
                 TvListRow(
-                    title = "Spatial Audio",
+                    title = "Spatial audio",
                     value = onOff(spatial),
                     onFocused = { blurb = "Widens stereo music using the TV's audio virtualizer, where it has one." },
                     onClick = {
@@ -298,7 +298,7 @@ fun TvSettingsScreen(
             }
             item {
                 TvListRow(
-                    title = "Sound Check",
+                    title = "Sound check",
                     value = onOff(loudness),
                     onFocused = { blurb = "Plays every song at the same perceived loudness." },
                     onClick = { AppSettings.setLoudnessNormalization(!loudness) },
@@ -313,10 +313,10 @@ fun TvSettingsScreen(
                 )
             }
 
-            item { TvListHeader("Now Playing") }
+            item { TvListHeader("Now playing") }
             item {
                 TvListRow(
-                    title = "Synced Lyrics",
+                    title = "Synced lyrics",
                     value = onOff(syncedLyrics),
                     onFocused = { blurb = "Lyrics that follow along with the song, line by line." },
                     onClick = { AppSettings.setSyncedLyrics(!syncedLyrics) },
@@ -324,7 +324,7 @@ fun TvSettingsScreen(
             }
             item {
                 TvListRow(
-                    title = "Lyrics Sources",
+                    title = "Lyrics sources",
                     value = "${lyricsSources.size} On",
                     onFocused = { blurb = "Choose which lyric databases to ask, and in what order." },
                     onClick = { sheet = SettingsSheet.LyricsSources },
@@ -332,7 +332,7 @@ fun TvSettingsScreen(
             }
             item {
                 TvListRow(
-                    title = "Motion Artwork",
+                    title = "Motion artwork",
                     value = onOff(canvas),
                     onFocused = { blurb = "Plays a song's looping video artwork behind the player, when it has one." },
                     onClick = { AppSettings.setAnimatedCanvas(!canvas) },
@@ -340,7 +340,7 @@ fun TvSettingsScreen(
             }
             item {
                 TvListRow(
-                    title = "Motion Artwork in Lyrics",
+                    title = "Motion artwork in lyrics",
                     value = onOff(lyricsCanvas),
                     onFocused = { blurb = "Keeps the video artwork playing behind full-screen lyrics." },
                     onClick = { TvSettings.setTvLyricsCanvasEnabled(!lyricsCanvas) },
@@ -348,7 +348,7 @@ fun TvSettingsScreen(
             }
             item {
                 TvListRow(
-                    title = "Stats for Nerds",
+                    title = "Stats for nerds",
                     value = onOff(nerdStats),
                     onFocused = { blurb = "Shows the codec, bitrate and sample rate of what's playing." },
                     onClick = { AppSettings.setShowNerdStats(!nerdStats) },
@@ -366,7 +366,7 @@ fun TvSettingsScreen(
             }
             item {
                 TvListRow(
-                    title = "Interface Size",
+                    title = "Interface size",
                     value = "${(uiScale * 100).toInt()}%",
                     onFocused = { blurb = "Makes everything larger or smaller. Select to step through sizes." },
                     onClick = {
@@ -378,7 +378,7 @@ fun TvSettingsScreen(
             }
             item {
                 TvListRow(
-                    title = "Refresh Rate",
+                    title = "Refresh rate",
                     value = refreshRate.label.substringBefore(" ("),
                     onFocused = { blurb = "How often the screen redraws while you browse." },
                     onClick = { sheet = SettingsSheet.RefreshRate },
@@ -386,7 +386,7 @@ fun TvSettingsScreen(
             }
             item {
                 TvListRow(
-                    title = "Reduce Motion",
+                    title = "Reduce motion",
                     value = onOff(reduceMotion),
                     onFocused = { blurb = "Calms the moving background and other decorative animation." },
                     onClick = { AppSettings.setReduceAnimation(!reduceMotion) },
@@ -394,7 +394,7 @@ fun TvSettingsScreen(
             }
             item {
                 TvListRow(
-                    title = "Reduce Transparency",
+                    title = "Reduce transparency",
                     value = onOff(reduceTransparency),
                     onFocused = { blurb = "Replaces blurred backgrounds with solid ones. Helps on slower TVs." },
                     onClick = { AppSettings.setReduceDynamicBlur(!reduceTransparency) },
@@ -414,7 +414,7 @@ fun TvSettingsScreen(
             if (update != null) {
                 item {
                     TvListRow(
-                        title = "Software Update",
+                        title = "Software update",
                         value = "${update?.version.orEmpty()} Available",
                         onFocused = { blurb = "Download and install the new version of Cosmotune for TV." },
                         onClick = { sheet = SettingsSheet.Update },
@@ -423,7 +423,7 @@ fun TvSettingsScreen(
             }
             item {
                 TvListRow(
-                    title = "Set Up Again",
+                    title = "Set up again",
                     onFocused = { blurb = "Go through the first-time setup again." },
                     onClick = onRunSetupAgain,
                 )

@@ -182,7 +182,7 @@ fun TvApp(
     }
 
     // Offered once per launch, and not over first-time setup. Settings'
-    // "Software Update" row reopens it after it is dismissed.
+    // "Software update" row reopens it after it is dismissed.
     val update by viewModel.updateAvailable.collectAsState()
     var updateDismissed by remember { mutableStateOf(false) }
 
@@ -685,7 +685,8 @@ private fun TvTopBar(
         add(page("Music", TvDestination.EXPLORE, onFocus = true))
         if (inMusic) add(page("Library", TvDestination.LIBRARY, onFocus = true))
         add(watch("Watch", WatchTab.HOME, onFocus = true))
-        if (inWatch) tvWatchSubTabs().forEach { add(watch(tvWatchTabLabel(it), it, onFocus = it != WatchTab.SEARCH)) }
+        // Not on Live TV, which has a chip of its own after them: they would push it, chosen, out of sight.
+        if (inWatch && watchTab != WatchTab.LIVE) tvWatchSubTabs().forEach { add(watch(tvWatchTabLabel(it), it, onFocus = it != WatchTab.SEARCH)) }
         add(watch("Live TV", WatchTab.LIVE, onFocus = true))
         add(page("Video", TvDestination.VIDEO, onFocus = false))
         add(page("Podio", TvDestination.PODIO, onFocus = true))
@@ -721,7 +722,8 @@ private fun TvTopBar(
                         .weight(1f, fill = false)
                         .chipEdgeFade(chipScroll)
                         .horizontalScroll(chipScroll)
-                        .padding(horizontal = ChipRowBleed),
+                        // Room for the focus ring above and below: the fade draws the row in a layer of its own, which would cut it.
+                        .padding(horizontal = ChipRowBleed, vertical = 5.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -831,7 +833,7 @@ private class TvNavChip(val label: String, val selected: Boolean, val onFocus: B
 private fun TvNowPlayingChip(playerState: PlayerState, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val song = playerState.song
     if (song == null) {
-        TvTabIcon(icon = CosmotuneIcons.MusicNote, contentDescription = "Now Playing", selected = false, onClick = onClick, modifier = modifier)
+        TvTabIcon(icon = CosmotuneIcons.MusicNote, contentDescription = "Now playing", selected = false, onClick = onClick, modifier = modifier)
         return
     }
     val interaction = remember { MutableInteractionSource() }
@@ -892,15 +894,14 @@ fun TvAppMark(modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp =
         modifier = modifier
             .size(size)
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(size * 0.225f))
-            .background(
-                Brush.linearGradient(listOf(Color(0xFFFF5468), Color(0xFFE3173A))),
-            ),
+            .background(TvGlass.Fill)
+            .border(1.dp, TvGlass.Hairline, androidx.compose.foundation.shape.RoundedCornerShape(size * 0.225f)),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             painter = painterResource(R.drawable.ic_logo),
             contentDescription = "Cosmotune",
-            tint = Color.White,
+            tint = TvGlass.Peach,
             modifier = Modifier.size(size * 0.52f),
         )
     }

@@ -49,7 +49,7 @@ data class TvColorPalette(
     val tintsCanvas: Boolean = true,
 )
 
-/** "Dynamic Artwork", the default: Orbit's warm near-black ground, washed at the top by the playing cover. */
+/** "Dynamic artwork", the default: Orbit's warm near-black ground, washed at the top by the playing cover. */
 val TvDarkPalette = TvColorPalette(ground = Color(0xFF0F0B0D), canvasTop = Color(0xFF1C1418), canvasBottom = Color(0xFF0F0B0D))
 
 /** Pure black for OLED panels: no wash, every pixel off. */

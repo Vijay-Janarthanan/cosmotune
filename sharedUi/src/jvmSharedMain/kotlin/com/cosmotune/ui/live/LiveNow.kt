@@ -61,7 +61,6 @@ import com.cosmotune.ui.orbit.OrbitFonts
 import com.cosmotune.ui.orbit.OrbitLabel
 import com.cosmotune.ui.orbit.OrbitLook
 import com.cosmotune.ui.orbit.OrbitSelectChip
-import com.cosmotune.ui.orbit.OrbitSpotlightStrip
 import com.cosmotune.ui.orbit.OrbitSwitch
 import com.cosmotune.ui.orbit.OrbitTextField
 import com.cosmotune.ui.orbit.OrbitToastPill
@@ -273,7 +272,7 @@ fun LiveNowTopBarPill(modifier: Modifier = Modifier) {
 }
 
 /**
- * The strip alone, for a host that opens the Spotlight its own way (the TV's chips row opens its page): nothing while it is off or
+ * The live chip alone, for a host that opens the Spotlight its own way (the TV's chips row opens its page): nothing while it is off or
  * there is nothing to show. [interactionSource] lets the host draw its own focus.
  */
 @Composable
@@ -286,7 +285,8 @@ fun LiveNowPillButton(onOpen: () -> Unit, modifier: Modifier = Modifier, interac
     val lists = rememberLists(host, events, now)
     if (lists.isEmpty) return
     val top = lists.headline()
-    OrbitSpotlightStrip(top, lists.moreThan(top), now, orbitFonts(), orbitLook(), onClick = onOpen, modifier = modifier, interactionSource = interactionSource)
+    com.cosmotune.ui.orbit.OrbitLiveChip(lists.live().size, top, lists.moreThan(top), now, orbitFonts(), orbitLook(), onClick = onOpen, modifier = modifier,
+        height = 40.dp, interactionSource = interactionSource)
 }
 
 /** The ground of the desktop's panel (board `.pop`): radius 30, the menu's deep ground with its edge and shadow, 18 dp in. */

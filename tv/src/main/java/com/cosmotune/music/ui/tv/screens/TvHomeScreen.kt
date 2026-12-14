@@ -91,7 +91,7 @@ fun TvHomeScreen(
         is UiState.Success -> {
             if (state.data.isEmpty()) {
                 TvEmptyState(
-                    title = "Nothing Here Yet",
+                    title = "Nothing here yet",
                     message = "Sign in from Settings, or check your connection, to see your recommendations.",
                     modifier = modifier,
                 )

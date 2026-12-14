@@ -114,14 +114,14 @@ fun TvSetupScreen(
                 hero = { TvAppMark(size = SetupMark) },
             ) {
                 TvSetupButton("Continue", initialFocus = true) { step = SetupStep.SignIn }
-                TvSetupButton("Set Up Later") { finish() }
+                TvSetupButton("Set up later") { finish() }
             }
             SetupStep.SignIn -> TvSignInStep(
                 viewModel = viewModel,
                 onContinue = { step = SetupStep.Appearance },
             )
             SetupStep.Appearance -> TvSetupPage(
-                title = "Choose a Look",
+                title = "Choose a look",
                 message = "You can change this later in Settings.",
                 titleFirst = true,
                 hero = {
@@ -144,7 +144,7 @@ fun TvSetupScreen(
             }
             SetupStep.Preferences -> TvPreferencesStep(onContinue = { step = SetupStep.Done })
             SetupStep.Done -> TvSetupPage(
-                title = "You're All Set",
+                title = "You're all set",
                 message = "Find music in Home and Explore. Everything you save is in Library.",
                 hero = {
                     Icon(
@@ -155,7 +155,7 @@ fun TvSetupScreen(
                     )
                 },
             ) {
-                TvSetupButton("Start Listening", initialFocus = true) { finish() }
+                TvSetupButton("Start listening", initialFocus = true) { finish() }
             }
         }
     }
@@ -236,7 +236,7 @@ private fun TvSignInStep(viewModel: MainViewModel, onContinue: () -> Unit) {
     }
 
     TvSetupPage(
-        title = if (signedIn) "Signed In" else "Sign In to YouTube Music",
+        title = if (signedIn) "Signed in" else "Sign in to YouTube Music",
         message = if (signedIn) {
             "Cosmotune will use ${account?.name ?: "your account"}'s library and recommendations."
         } else {
@@ -247,8 +247,8 @@ private fun TvSignInStep(viewModel: MainViewModel, onContinue: () -> Unit) {
         if (signedIn) {
             TvSetupButton("Continue", initialFocus = true, onClick = onContinue)
         } else {
-            TvSetupButton("Sign In", initialFocus = true) { signingIn = true }
-            TvSetupButton("Not Now", onClick = onContinue)
+            TvSetupButton("Sign in", initialFocus = true) { signingIn = true }
+            TvSetupButton("Not now", onClick = onContinue)
         }
     }
 
@@ -276,13 +276,13 @@ private fun TvPreferencesStep(onContinue: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 TvListRow(
-                    title = "Synced Lyrics",
+                    title = "Synced lyrics",
                     value = if (lyrics) "On" else "Off",
                     modifier = Modifier.tvInitialFocus(),
                     onClick = { AppSettings.setSyncedLyrics(!lyrics) },
                 )
                 TvListRow(
-                    title = "Motion Artwork",
+                    title = "Motion artwork",
                     value = if (canvas) "On" else "Off",
                     onClick = { AppSettings.setAnimatedCanvas(!canvas) },
                 )
@@ -292,7 +292,7 @@ private fun TvPreferencesStep(onContinue: () -> Unit) {
                     onClick = { AppSettings.setSmartFadeEnabled(!automix) },
                 )
                 TvListRow(
-                    title = "Spatial Audio",
+                    title = "Spatial audio",
                     value = if (spatial) "On" else "Off",
                     onClick = {
                         TvSettings.setSpatialAudioEnabled(!spatial)
