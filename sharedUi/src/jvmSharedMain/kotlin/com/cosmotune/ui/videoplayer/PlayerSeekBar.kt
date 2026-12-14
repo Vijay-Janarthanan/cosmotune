@@ -103,6 +103,7 @@ internal fun PlayerSeekBar(
     val segments = spec.segments
     val currentSpec by rememberUpdatedState(spec)
     val currentDuration by rememberUpdatedState(duration)
+    val scrubbed by rememberUpdatedState(onScrub)
     Box(
         modifier
             .testTag("player:seek")
@@ -135,22 +136,24 @@ internal fun PlayerSeekBar(
                     var dragging = false
                     var at = (down.position.x / width).coerceIn(0f, 1f)
                     var lifted = false
-                    while (true) {
+                    try { while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         if (!change.pressed) { lifted = true; change.consume(); break }
                         at = (change.position.x / width).coerceIn(0f, 1f)
-                        if (!dragging && kotlin.math.abs(change.position.x - down.position.x) > viewConfiguration.touchSlop / 2) {
+                        if (!dragging && kotlin.math.abs(change.position.x - down.position.x) > if (down.type == PointerType.Mouse) 0f else viewConfiguration.touchSlop / 2) {
                             dragging = true
-                            onScrub(true)
+                            scrubbed(true)
                         }
                         if (dragging) {
                             change.consume()
                             scrub.drag.value = at
                         }
+                    } } finally {
+                        // Also when the bar goes away under the pointer (the next video): nothing stays held.
+                        if (lifted) currentSpec.onSeek((at * currentDuration).toLong())
+                        if (dragging) { scrub.drag.value = null; scrubbed(false) }
                     }
-                    if (lifted) currentSpec.onSeek((at * currentDuration).toLong())
-                    if (dragging) { scrub.drag.value = null; onScrub(false) }
                 }
             },
     ) {

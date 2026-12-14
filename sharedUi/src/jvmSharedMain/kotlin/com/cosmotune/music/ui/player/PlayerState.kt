@@ -225,6 +225,12 @@ internal class PlayerScrub {
         value = to
     }
 
+    /** Another song: nothing of the last one's drag or seek is kept. */
+    fun reset() {
+        scrubbing = false
+        pendingSeek = null
+    }
+
     fun release(seekTo: (Float) -> Unit) {
         pendingSeek = value
         seekTo(value)
@@ -268,7 +274,7 @@ internal fun rememberPlayerScrub(trackId: String, position: PlaybackPosition, du
         delay(SEEK_SETTLE_TIMEOUT_MS)
         pendingSeek = null
     }
-    LaunchedEffect(trackId) { pendingSeek = null }
+    LaunchedEffect(trackId) { scrub.reset() }
 
     return scrub
 }

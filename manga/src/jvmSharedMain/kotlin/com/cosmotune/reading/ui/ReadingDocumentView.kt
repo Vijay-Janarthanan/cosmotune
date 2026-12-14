@@ -1,5 +1,7 @@
 package com.cosmotune.reading.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -233,6 +235,7 @@ private fun PdfInkLayer(host: ReadingInkHost, page: Int, crop: androidx.compose.
 @Composable internal fun ReadingPdfView(document: ReadingDocument.Pdf, locator: ReadingLocator,
     searchQuery: String, onLocatorChanged: (ReadingLocator) -> Unit, onError: (String) -> Unit,
     modifier: Modifier, onCenterTap: () -> Unit = {}, preferences: ReadingPreferences = ReadingPreferences()) {
+    val centerTapped by rememberUpdatedState(onCenterTap)
     var engine by remember(document.file) { mutableStateOf<ReadingPdfEngine?>(null) }
     var failure by remember(document.file) { mutableStateOf<String?>(null) }
     var zoom by remember(document.file) { mutableStateOf(1f) }
@@ -349,7 +352,7 @@ private fun PdfInkLayer(host: ReadingInkHost, page: Int, crop: androidx.compose.
                     val ratio = if (crop != null) crop.width.toFloat() / crop.height else shown.width.toFloat() / shown.height
                     Box(Modifier.width(viewportWidth * zoom).aspectRatio(ratio)) {
                         Image(painter, "Page ${page + 1} of ${document.book.title}",
-                            Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { at -> if (at.x > size.width / 3f && at.x < size.width * 2f / 3f) onCenterTap() } },
+                            Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { at -> if (at.x > size.width / 3f && at.x < size.width * 2f / 3f) centerTapped() } },
                             contentScale = ContentScale.FillBounds, colorFilter = pdfFilter(preferences.pdfDark, preferences.pdfContrast))
                         if (ink != null && (drawing || ink.strokes.any { it.page == page }))
                             PdfInkLayer(ink, page, crop, shown.width, shown.height, drawing, pen, Modifier.matchParentSize())

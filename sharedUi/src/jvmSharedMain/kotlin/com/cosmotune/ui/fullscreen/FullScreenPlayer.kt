@@ -1,5 +1,7 @@
 package com.cosmotune.ui.fullscreen
 
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
@@ -62,7 +64,14 @@ fun rememberFullScreenFill(musicVideo: Boolean = false): Pair<Boolean, (Boolean)
  * A two-finger pinch on the box: spread ([fill] true) or pinch in (false). A single finger passes through untouched, so a tap,
  * a double tap or a drag still reaches what is under it.
  */
-fun Modifier.pinchToFill(onPinch: (fill: Boolean) -> Unit): Modifier = pointerInput(onPinch) {
+@Composable
+fun Modifier.pinchToFill(onPinch: (fill: Boolean) -> Unit): Modifier {
+    // Read when the fingers lift: a page that redraws mid-pinch does not lose it.
+    val pinched by rememberUpdatedState(onPinch)
+    return pointerInput(Unit) { pinches { pinched(it) } }
+}
+
+private suspend fun PointerInputScope.pinches(onPinch: (fill: Boolean) -> Unit) {
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false)
         var zoom = 1f

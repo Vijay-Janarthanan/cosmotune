@@ -1,5 +1,6 @@
 package com.cosmotune.podio.ui
 
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -133,6 +134,7 @@ internal class GlobeView(latitude: MutableState<Float>, longitude: MutableState<
         latitude = place.latitude.toFloat().coerceIn(-75f, 75f); longitude = place.longitude.toFloat()
         zoom = if (locked) (if (place.approximate) 5f else 14f) else max(zoom, if (place.approximate) 4f else 9f)
     }
+    val centred by rememberUpdatedState(onCentre)
     // Whatever stands inside the ring is what the panel lists, once the view has stopped for a moment.
     LaunchedEffect(places, dimensions) {
         if (dimensions.width <= 0 || locked) return@LaunchedEffect
@@ -143,7 +145,7 @@ internal class GlobeView(latitude: MutableState<Float>, longitude: MutableState<
                 .filter { it.second.depth >= 0 }
             // The dot nearest the ring's middle, if it is inside the ring, and the dots crowded round it.
             val nearest = shown.minByOrNull { (it.second.point - middle).getDistanceSquared() }?.takeIf { (it.second.point - middle).getDistance() <= RING_DP * density }
-            onCentre(if (nearest == null) emptyList() else shown.filter { (it.second.point - nearest.second.point).getDistance() <= CROWD_DP * density }
+            centred(if (nearest == null) emptyList() else shown.filter { (it.second.point - nearest.second.point).getDistance() <= CROWD_DP * density }
                 .sortedBy { (it.second.point - nearest.second.point).getDistanceSquared() }.flatMap { it.first.stations })
         }
     }

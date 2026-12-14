@@ -1,5 +1,7 @@
 package com.cosmotune.music.desktop
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -114,13 +116,18 @@ internal fun DesktopLyricsSourcesDialog(
 
 /** The checkable, drag-reorderable list. */
 @Composable
-private fun ReorderableSourceList(
+internal fun ReorderableSourceList(
     order: List<String>,
     enabled: Set<String>,
     onReorder: (List<String>) -> Unit,
     onToggle: (String) -> Unit,
 ) {
-    var liveOrder by remember(order) { mutableStateOf(order) }
+    // One state for as long as the list is shown: the handles below keep it, so a list made again for each new order would leave them
+    // working on the last one.
+    var liveOrder by remember { mutableStateOf(order) }
+    LaunchedEffect(order) { liveOrder = order }
+    val saved by rememberUpdatedState(order)
+    val reorder by rememberUpdatedState(onReorder)
     var dragged by remember { mutableStateOf<String?>(null) }
     var totalDrag by remember { mutableStateOf(0f) }
     var startIndex by remember { mutableStateOf(0) }
@@ -193,11 +200,11 @@ private fun ReorderableSourceList(
                                                 },
                                                 onDragEnd = {
                                                     dragged = null
-                                                    onReorder(liveOrder)
+                                                    reorder(liveOrder)
                                                 },
                                                 onDragCancel = {
                                                     dragged = null
-                                                    liveOrder = order
+                                                    liveOrder = saved
                                                 },
                                             ) { change, amount ->
                                                 change.consume()

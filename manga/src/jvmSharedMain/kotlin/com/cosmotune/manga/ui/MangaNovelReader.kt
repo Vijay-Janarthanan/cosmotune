@@ -2,6 +2,8 @@
     androidx.compose.foundation.layout.ExperimentalLayoutApi::class, kotlinx.coroutines.FlowPreview::class)
 package com.cosmotune.manga.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -302,6 +304,7 @@ private fun NovelBlockText(block: MangaNovelBlock, words: String, body: TextStyl
 private fun NovelPages(text: MangaNovelChapter, column: androidx.compose.ui.unit.Dp, height: androidx.compose.ui.unit.Dp, body: TextStyle, heading: TextStyle,
     gap: androidx.compose.ui.unit.Dp, ink: Color, place: MangaNovelPosition, move: NovelMove, controls: Boolean, onTap: (Float, Float) -> Unit,
     onPlace: (MangaNovelPosition, Boolean) -> Unit) {
+    val tapped by rememberUpdatedState(onTap)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val top = 28.dp
@@ -332,7 +335,7 @@ private fun NovelPages(text: MangaNovelChapter, column: androidx.compose.ui.unit
         pager.animateScrollToPage(target.coerceIn(0, (pages.size - 1).coerceAtLeast(0)))
     }
     HorizontalPager(pager, modifier = Modifier.fillMaxSize().testTag("manga:novel:pages"), beyondViewportPageCount = 1) { index ->
-        BoxWithConstraints(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onTap(it.x, size.width.toFloat()) } }) {
+        BoxWithConstraints(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { tapped(it.x, size.width.toFloat()) } }) {
             Column(Modifier.align(Alignment.TopCenter).width(column).padding(top = top).height(height - top - bottom).clipToBounds(),
                 verticalArrangement = Arrangement.spacedBy(gap)) {
                 pages.getOrNull(index)?.slices?.forEach { slice ->
@@ -350,6 +353,7 @@ private fun NovelPages(text: MangaNovelChapter, column: androidx.compose.ui.unit
 @Composable
 private fun NovelScroll(text: MangaNovelChapter, column: androidx.compose.ui.unit.Dp, body: TextStyle, heading: TextStyle, gap: androidx.compose.ui.unit.Dp, ink: Color,
     place: MangaNovelPosition, move: NovelMove, hasNext: Boolean, onTap: (Float, Float) -> Unit, onPlace: (MangaNovelPosition, Boolean) -> Unit, onNext: () -> Unit) {
+    val tapped by rememberUpdatedState(onTap)
     val list = rememberLazyListState(initialFirstVisibleItemIndex = place.block)
     // The place is kept to the character; once the block it is in has been measured, the column goes that far into it.
     var restored by remember { mutableStateOf(false) }
@@ -379,7 +383,7 @@ private fun NovelScroll(text: MangaNovelChapter, column: androidx.compose.ui.uni
             onPlace(MangaNovelPosition(block, char), end)
         }
     }
-    LazyColumn(state = list, modifier = Modifier.fillMaxSize().testTag("manga:novel:scroll-column").pointerInput(Unit) { detectTapGestures { onTap(it.x, size.width.toFloat()) } },
+    LazyColumn(state = list, modifier = Modifier.fillMaxSize().testTag("manga:novel:scroll-column").pointerInput(Unit) { detectTapGestures { tapped(it.x, size.width.toFloat()) } },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(gap), contentPadding = PaddingValues(top = 28.dp, bottom = 120.dp)) {
         itemsIndexed(text.blocks) { _, block -> Box(Modifier.width(column)) { NovelBlockText(block, block.text, body, heading, ink) } }
         item(key = "novel:end") {

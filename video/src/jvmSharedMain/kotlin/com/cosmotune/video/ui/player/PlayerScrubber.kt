@@ -1,5 +1,6 @@
 package com.cosmotune.video.ui.player
 
+import com.cosmotune.ui.components.lineInput
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -191,29 +192,21 @@ internal fun PlayerScrubber(
             }
             .focusable(interactionSource = interaction)
             .cosmoFocusRing(interaction, radius = VideoMetrics.SCRUB_DOT_DP.dp, floating = true)
-            .pointerInput(playback) {
-                detectTapGestures { offset ->
-                    onInput()
-                    playback.seekTo((offset.x / size.width.coerceAtLeast(1) * span).toLong().coerceIn(0, span))
-                    playhead.refresh()
-                }
-            }
-            .pointerInput(playback) {
-                detectHorizontalDragGestures(
-                    onDragStart = { offset ->
-                        drag.fraction.floatValue = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                        drag.active.value = true
-                        drag.byKey = false
-                        onScrub(true)
-                    },
-                    onDragEnd = { finish(seek = true) },
-                    onDragCancel = { finish(seek = false) },
-                    onHorizontalDrag = { change, _ ->
-                        change.consume()
-                        drag.fraction.floatValue = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                    },
-                )
-            },
+            .lineInput(
+                onMove = { at ->
+                    drag.fraction.floatValue = at
+                    if (!drag.active.value) { drag.active.value = true; drag.byKey = false; onInput(); onScrub(true) }
+                },
+                onEnd = { at ->
+                    if (at != null) {
+                        onInput()
+                        drag.fraction.floatValue = at
+                        // A finger's tap has no drag before it.
+                        if (!drag.active.value) { drag.active.value = true; onScrub(true) }
+                    }
+                    finish(seek = at != null)
+                },
+            ),
     ) {
         // Its own layer: the frame ticker repaints this line and nothing around it.
         Box(

@@ -71,6 +71,8 @@ internal fun ShortsProgressLine(playback: VideoPlayback, durationMs: Long, playi
             .height(PROGRESS_BAND)
             .semantics { contentDescription = label }
             .pointerInput(playback, active, rtl) {
+                // A drag cut short by another Short coming on is not kept for this one.
+                drag.floatValue = NOT_DRAGGING
                 if (!active) return@pointerInput
                 fun fractionAt(x: Float): Float {
                     val f = (x / size.width).coerceIn(0f, 1f)

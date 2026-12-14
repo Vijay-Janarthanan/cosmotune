@@ -1,5 +1,6 @@
 package com.cosmotune.music.ui.components
 
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
@@ -240,6 +241,9 @@ private fun ReorderRow(
     onDragEnd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val start by rememberUpdatedState(onDragStart)
+    val drag by rememberUpdatedState(onDrag)
+    val end by rememberUpdatedState(onDragEnd)
     val look = orbitLook()
     val fonts = orbitFonts()
     // Holding anywhere on the row picks it up too, not only the handle — the
@@ -248,12 +252,12 @@ private fun ReorderRow(
     val gestures = Modifier.pointerInput(enabled) {
         if (!enabled) return@pointerInput
         detectDragGesturesAfterLongPress(
-            onDragStart = { onDragStart() },
-            onDragEnd = onDragEnd,
-            onDragCancel = onDragEnd,
+            onDragStart = { start() },
+            onDragEnd = { end() },
+            onDragCancel = { end() },
             onDrag = { change, amount ->
                 change.consume()
-                onDrag(amount.y)
+                drag(amount.y)
             },
         )
     }
@@ -282,12 +286,12 @@ private fun ReorderRow(
                     .pointerInput(enabled) {
                         if (!enabled) return@pointerInput
                         detectDragGestures(
-                            onDragStart = { onDragStart() },
-                            onDragEnd = onDragEnd,
-                            onDragCancel = onDragEnd,
+                            onDragStart = { start() },
+                            onDragEnd = { end() },
+                            onDragCancel = { end() },
                             onDrag = { change, amount ->
                                 change.consume()
-                                onDrag(amount.y)
+                                drag(amount.y)
                             },
                         )
                     },

@@ -1,5 +1,6 @@
 package com.cosmotune.music.ui.screens
 
+import androidx.compose.runtime.rememberUpdatedState
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -582,7 +583,12 @@ private fun ReorderableAddons(
         return
     }
 
-    var liveOrder by remember(addons) { mutableStateOf(addons) }
+    // One state for as long as the list is shown: the handles below keep it, so a list made again for each new order would leave them
+    // working on the last one.
+    var liveOrder by remember { mutableStateOf(addons) }
+    LaunchedEffect(addons) { liveOrder = addons }
+    val saved by rememberUpdatedState(addons)
+    val reorder by rememberUpdatedState(onReorder)
     var dragged by remember { mutableStateOf<String?>(null) }
 
     /** Distance the finger has covered since this gesture began, in pixels. */
@@ -683,12 +689,12 @@ private fun ReorderableAddons(
                                     onDragEnd = {
                                         dragged = null
                                         totalDrag = 0f
-                                        onReorder(liveOrder)
+                                        reorder(liveOrder)
                                     },
                                     onDragCancel = {
                                         dragged = null
                                         totalDrag = 0f
-                                        liveOrder = addons
+                                        liveOrder = saved
                                     },
                                 )
                             },

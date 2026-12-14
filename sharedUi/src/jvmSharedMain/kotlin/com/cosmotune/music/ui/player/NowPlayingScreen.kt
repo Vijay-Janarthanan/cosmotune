@@ -1448,6 +1448,9 @@ fun NowPlayingScreen(
     // screen, the landscape one on the sleeve alone — the right column there is
     // full of horizontal sliders and a lyric list that should not be one stray
     // sideways drag away from changing the song.
+    val skipOn by rememberUpdatedState(onNext)
+    val skipBack by rememberUpdatedState(onPrevious)
+    val blocked by rememberUpdatedState(onBlockedControl)
     val skipSwipeGesture = Modifier.pointerInput(showAudioPipeline, showCast, panelScrolling, controlsLocked) {
         if (showAudioPipeline || showCast || panelScrolling) return@pointerInput
         var total = 0f
@@ -1463,14 +1466,14 @@ fun NowPlayingScreen(
                     // Still tracks the finger and still springs back, so the
                     // sleeve does not feel dead — it just says why it did not
                     // move on.
-                    controlsLocked -> if (crossed) onBlockedControl()
+                    controlsLocked -> if (crossed) blocked()
                     total <= -swipeThreshold -> {
                         haptics.play(Haptic.SkipNext)
-                        onNext()
+                        skipOn()
                     }
                     total >= swipeThreshold -> {
                         haptics.play(Haptic.SkipPrevious)
-                        onPrevious()
+                        skipBack()
                     }
                 }
                 setSwipeOffset(0f)

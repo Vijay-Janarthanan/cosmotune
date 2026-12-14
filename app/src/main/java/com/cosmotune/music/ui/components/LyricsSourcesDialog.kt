@@ -1,5 +1,6 @@
 package com.cosmotune.music.ui.components
 
+import androidx.compose.runtime.rememberUpdatedState
 import com.cosmotune.music.R
 
 import androidx.compose.foundation.background
@@ -229,7 +230,12 @@ private fun ReorderableSourceList(
     onReorder: (List<LyricsSource>) -> Unit,
     onToggle: (LyricsSource) -> Unit,
 ) {
-    var liveOrder by remember(order) { mutableStateOf(order) }
+    // One state for as long as the list is shown: the handles below keep it, so a list made again for each new order would leave them
+    // working on the last one.
+    var liveOrder by remember { mutableStateOf(order) }
+    LaunchedEffect(order) { liveOrder = order }
+    val saved by rememberUpdatedState(order)
+    val reorder by rememberUpdatedState(onReorder)
     var draggedSource by remember { mutableStateOf<LyricsSource?>(null) }
 
     /** Distance the finger has covered since this gesture began, in pixels. */
@@ -436,13 +442,13 @@ private fun ReorderableSourceList(
                                             draggedSource = null
                                             totalDrag = 0f
                                             autoScroll.setSpeed(0f)
-                                            onReorder(liveOrder)
+                                            reorder(liveOrder)
                                         },
                                         onDragCancel = {
                                             draggedSource = null
                                             totalDrag = 0f
                                             autoScroll.setSpeed(0f)
-                                            liveOrder = order
+                                            liveOrder = saved
                                         },
                                     )
                                 },

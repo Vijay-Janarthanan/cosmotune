@@ -1,5 +1,6 @@
 package com.cosmotune.ui.watch
 
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -558,11 +559,12 @@ private fun WatchLoading(state: WatchPlayerState, fonts: OrbitFonts) {
 /** The picture in its box: Whole at its own shape and centred (never cut), Fill cut to the box. Nothing is drawn on it. */
 @Composable
 private fun WatchVideo(view: VideoView, aspect: Float, radius: Dp, surface: @Composable (WatchSurfaceScale, Modifier) -> Unit, still: String?, key: String, modifier: Modifier, onDoubleTap: (() -> Unit)? = null) {
+    val doubled by rememberUpdatedState(onDoubleTap)
     BoxWithConstraints(modifier) {
         val box = watchPictureFrame(view, maxWidth.value, maxHeight.value, aspect)
         Box(
             Modifier.offset(box[0].dp, box[1].dp).size(box[2].dp, box[3].dp).clip(RoundedCornerShape(radius)).background(Color.Black)
-                .then(if (onDoubleTap != null) Modifier.pointerInput(onDoubleTap) { detectTapGestures(onDoubleTap = { onDoubleTap() }) } else Modifier),
+                .then(if (onDoubleTap != null) Modifier.pointerInput(Unit) { detectTapGestures(onDoubleTap = { doubled?.invoke() }) } else Modifier),
         ) {
             if (still != null) WatchPicture(still, key, Modifier.fillMaxSize(), radius = 0.dp)
             // The engine draws on a SurfaceView, which can keep the place and size it was first laid out at when only the boxes

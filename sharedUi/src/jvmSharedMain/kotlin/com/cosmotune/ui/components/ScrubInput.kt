@@ -1,5 +1,6 @@
 package com.cosmotune.ui.components
 
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
@@ -28,31 +29,22 @@ internal fun Modifier.scrubGestures(onChange: (Float) -> Unit, onFinish: () -> U
     val change by rememberUpdatedState(onChange)
     val finish by rememberUpdatedState(onFinish)
     val haptics = rememberHaptics()
-    return this
-        .pointerInput(Unit) {
-            var lastTick = -1
-            detectHorizontalDragGestures(
-                onDragStart = {
-                    val f = SliderMetrics.valueAt(it.x, size.width.toFloat())
-                    lastTick = SliderMetrics.tickOf(f)
-                    change(f)
-                },
-                onDragEnd = { finish(); haptics.play(Haptic.Select) },
-                onDragCancel = { finish() },
-            ) { pointer, _ ->
-                val f = SliderMetrics.valueAt(pointer.position.x, size.width.toFloat())
-                val tick = SliderMetrics.tickOf(f)
-                if (tick != lastTick) { lastTick = tick; haptics.play(Haptic.Tick) }
-                change(f)
-            }
-        }
-        .pointerInput(Unit) {
-            detectTapGestures {
-                change(SliderMetrics.valueAt(it.x, size.width.toFloat()))
-                finish()
-                haptics.play(Haptic.Select)
-            }
-        }
+    // A plain holder: the tenth last ticked, read and written while a pointer moves.
+    val ticked = remember { intArrayOf(-1) }
+    return lineInput(
+        onMove = { f ->
+            val tick = SliderMetrics.tickOf(f)
+            if (ticked[0] != -1 && tick != ticked[0]) haptics.play(Haptic.Tick)
+            ticked[0] = tick
+            change(f)
+        },
+        onEnd = { at ->
+            ticked[0] = -1
+            if (at != null) change(at)
+            finish()
+            if (at != null) haptics.play(Haptic.Select)
+        },
+    )
 }
 
 /**
