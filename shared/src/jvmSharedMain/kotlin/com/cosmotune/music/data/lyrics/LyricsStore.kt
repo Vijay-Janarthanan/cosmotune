@@ -168,8 +168,18 @@ object LyricsStore {
             gone.forEach { (key, f) -> f.forgotten.set(true); flights.remove(key) }
         }
         val d = disk ?: return
-        scope.launch(diskOrder) { runCatching { d.remove(diskKey(videoId)) } }
+        // Until the disk's copy is gone it is not read: a lookup in between would bring the rejected answer back.
+        forgetting.merge(videoId, 1, Int::plus)
+        scope.launch(diskOrder) {
+            runCatching { d.remove(diskKey(videoId)) }
+            forgetting.computeIfPresent(videoId) { _, n -> if (n > 1) n - 1 else null }
+            forgets.incrementAndGet()
+        }
     }
+
+    /** Songs whose disk copy is being deleted, and how many deletions have run. */
+    private val forgetting = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private val forgets = java.util.concurrent.atomic.AtomicInteger()
 
     private fun keptInMemory(request: Request): Saved? =
         synchronized(memory) { memory[request.key] }?.takeIf { fresh(it, request.durationMs) }
@@ -181,11 +191,12 @@ object LyricsStore {
     internal suspend fun kept(request: Request): Saved? {
         val key = request.key
         val inMemory = synchronized(memory) { memory[key] }
-        val saved = inMemory ?: disk?.let { d ->
+        val before = forgets.get()
+        val saved = inMemory ?: disk?.takeUnless { forgetting.containsKey(request.videoId) }?.let { d ->
             withContext(Dispatchers.IO) {
                 runCatching { d.read(diskKey(request.videoId))?.let { json.decodeFromString(Saved.serializer(), it) } }.getOrNull()
             }
-        }?.takeIf { it.key == key }?.also { found -> synchronized(memory) { memory[key] = found } }
+        }?.takeIf { it.key == key && !forgetting.containsKey(request.videoId) && forgets.get() == before }?.also { found -> synchronized(memory) { memory[key] = found } }
         return saved?.takeIf { fresh(it, request.durationMs) }
     }
 

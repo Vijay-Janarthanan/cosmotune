@@ -136,4 +136,17 @@ class LyricsStoreTest {
         LyricsStore.lyrics(song)
         assertEquals(2, asked.get(), "lyrics rejected as the wrong ones are asked for again ($state)")
     }
+
+    /** The disk deletes a little later than it is told to: a lookup in between must not bring the rejected answer back. */
+    @Test fun aRejectedAnswerIsNotReadBackFromTheDiskBeforeItIsDeleted() = runBlocking<Unit> {
+        answering(LyricsRepository.Result(LyricsSource.LRCLIB, lines))
+        repeat(40) { turn ->
+            LyricsStore.lyrics(song)
+            savedOnDisk()
+            LyricsStore.forget(song.videoId)
+            assertNull(LyricsStore.kept(song), "forgotten at once (turn $turn)")
+            LyricsStore.forget(song.videoId)
+            withTimeout(5_000) { while (!folder.listFiles().isNullOrEmpty()) yield() }
+        }
+    }
 }
