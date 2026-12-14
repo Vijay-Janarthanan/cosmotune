@@ -2,7 +2,6 @@ package com.cosmotune.ui.watch
 
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +25,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,7 +37,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,9 +52,6 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -81,14 +75,11 @@ import com.cosmotune.ui.videoplayer.PlayerVolume
 import com.cosmotune.ui.videoplayer.FullScreenLayoutBox
 import androidx.compose.ui.platform.testTag
 import com.cosmotune.ui.components.CosmoIcons
-import com.cosmotune.ui.orbit.OrbitBiteCard
 import com.cosmotune.ui.orbit.OrbitFonts
 import com.cosmotune.ui.orbit.OrbitLabel
 import com.cosmotune.ui.orbit.OrbitLook
 import com.cosmotune.ui.orbit.OrbitMenu
 import com.cosmotune.ui.orbit.OrbitMenuItem
-import com.cosmotune.ui.orbit.OrbitPlayButton
-import com.cosmotune.ui.orbit.OrbitProgressLine
 import com.cosmotune.ui.orbit.WatchCardChip
 import com.cosmotune.ui.orbit.WatchMessage
 import com.cosmotune.ui.orbit.WatchPicture
@@ -97,7 +88,6 @@ import com.cosmotune.ui.orbit.WatchRowFrame
 import com.cosmotune.ui.orbit.coverFill
 import com.cosmotune.ui.theme.LocalCosmoShell
 import com.cosmotune.watch.SourcesState
-import com.cosmotune.watch.WATCH_SKIP_MS
 import com.cosmotune.watch.WatchPlayerState
 import com.cosmotune.watch.detail
 import com.cosmotune.watch.WatchPlayerStatus
@@ -342,7 +332,7 @@ internal fun WatchPlayerScreen(
     val setView: (VideoView) -> Unit = { v -> if (settings != null) settings.setVideoView(v) else localView = v }
     var cinema by rememberSaveable { mutableStateOf(startInCinema) }
     val summary = state.summary
-    val (fill, ink) = coverFill(summary?.backdropUrl ?: summary?.posterUrl, summary?.key?.value ?: "watch")
+    val (fill, _) = coverFill(summary?.backdropUrl ?: summary?.posterUrl, summary?.key?.value ?: "watch")
     val pipHandle = pip?.handle
     val inPip = pipHandle?.active == true
     val picture: @Composable (Modifier, Dp, VideoView) -> Unit = { m, radius, shown ->
@@ -404,7 +394,7 @@ internal fun WatchPlayerScreen(
         val focus = remember { FocusRequester() }
         LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
         Box(Modifier.fillMaxSize().focusRequester(focus).focusable().onPreviewKeyEvent(keyHandler)) {
-            WatchPlayerLayout(state, playing, position, durationMs, controls, watchTogether, view, setView, { m, r -> layer(m, r, false, if (wide) PlayerLayerLayout.DESK else PlayerLayerLayout.PAGE) }, fonts, look, wide, padding, fill, ink,
+            WatchPlayerLayout(state, playing, position, durationMs, controls, watchTogether, view, setView, { m, r -> layer(m, r, false, if (wide) PlayerLayerLayout.DESK else PlayerLayerLayout.PAGE) }, fonts, look, wide, padding, fill,
                 programme = programme, channels = channels, onChannel = onChannel, details = details)
         }
     }
@@ -435,7 +425,6 @@ private fun WatchPlayerLayout(
     wide: Boolean,
     padding: PaddingValues,
     fill: Color,
-    ink: Color,
     programme: String? = null,
     channels: List<com.cosmotune.watch.LiveNowItem> = emptyList(),
     onChannel: (com.cosmotune.watch.model.Channel) -> Unit = {},
@@ -451,7 +440,7 @@ private fun WatchPlayerLayout(
                 Column(Modifier.weight(0.85f).fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     PlayerTopRow(state, controls, watchTogether, false, fonts, look, LocalWatchDownloads.current)
                     if (state.status == WatchPlayerStatus.ERROR || state.status == WatchPlayerStatus.NOT_FOUND) WatchPlaybackFailure(state, controls, fonts, look)
-                    else FilmCard(state, playing, position, durationMs, controls, view, setView, fonts, look, fill, ink,
+                    else FilmCard(state, playing, position, durationMs, controls, view, setView, fonts, look,
                         slim = true, wide = false, programme = programme, channels = channels, onChannel = onChannel)
                     NextEpisodeRow(state, controls, false, fonts, look)
                     details?.invoke()
@@ -477,7 +466,7 @@ private fun WatchPlayerLayout(
                 Box(size) { picture(Modifier.fillMaxSize(), if (wide) 34.dp else 26.dp) }
                 Spacer(Modifier.height(14.dp))
                 NextEpisodeRow(state, controls, wide, fonts, look)
-                FilmCard(state, playing, position, durationMs, controls, view, setView, fonts, look, fill, ink, slim = false, wide = wide,
+                FilmCard(state, playing, position, durationMs, controls, view, setView, fonts, look, slim = false, wide = wide,
                     programme = programme, channels = channels, onChannel = onChannel)
             }
             if (details == null && !wide && state.isLive && channels.isNotEmpty()) {
@@ -594,7 +583,7 @@ private fun PlayerTopRow(state: WatchPlayerState, controls: WatchPlayerControls,
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         WatchRoundButton(CosmoIcons.ChevronDown, "Close the player", look, onClick = controls.close)
-        val from = state.stream?.source?.pluginName?.let { if (wide) "From · $it" else it } ?: when (state.status) {
+        val from = state.stream?.source?.pluginName?.let { it } ?: when (state.status) {
             WatchPlayerStatus.RESOLVING -> "Finding a copy"
             WatchPlayerStatus.LOADING -> "Loading"
             else -> "Watch"
@@ -643,7 +632,7 @@ private fun NextEpisodeRow(state: WatchPlayerState, controls: WatchPlayerControl
             // A torrent's next video has no season or number of its own: its name alone.
             val queued = state.target is PlayTarget.Item
             OrbitLabel((if (queued) "Next video in " else "Next episode in ") + "${(inMs + 999) / 1000} s", fonts, look.accent)
-            Text(if (queued) next.name else "S${next.season} E${next.number} · ${next.name}", style = fonts.title.copy(fontSize = 14.sp), color = look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (queued) next.name else "S${next.season} E${next.number}, ${next.name}", style = fonts.title.copy(fontSize = 14.sp), color = look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
     val buttons: @Composable () -> Unit = {
@@ -664,7 +653,7 @@ private fun NextEpisodeRow(state: WatchPlayerState, controls: WatchPlayerControl
 }
 
 /**
- * The film card in the title's colour: the mono line, the title and the episode line, and the buttons the picture does not have
+ * What is playing, flat on the page under the picture: the quiet line, the title and the episode line, and the buttons the picture does not have
  * (mute, audio, subtitles with their look and search, picture in picture, the picture size; for a live channel jump to live and
  * the channels on now). Play, the seek line, back and ahead, Skip intro and the chapters are on the picture (the player-controls
  * board the owner approved on 2026-11-30), so nothing shows twice. [slim] is the landscape phone's.
@@ -681,8 +670,6 @@ private fun FilmCard(
     setView: (VideoView) -> Unit,
     fonts: OrbitFonts,
     look: OrbitLook,
-    fill: Color,
-    ink: Color,
     slim: Boolean,
     wide: Boolean = true,
     programme: String? = null,
@@ -690,8 +677,9 @@ private fun FilmCard(
     onChannel: (com.cosmotune.watch.model.Channel) -> Unit = {},
     onMenuOpen: (Boolean) -> Unit = {},
 ) {
+    val ink = look.ink
     var audio by remember { mutableStateOf(false) }
-    // The phone's card is narrow: the title may take two lines, and Audio and Subtitles are round buttons so all the controls clear the bite.
+    // The phone's page is narrow: the title may take two lines, and Audio and Subtitles are round buttons so all the controls fit one line.
     val narrow = !wide && !slim
     var subtitles by remember { mutableStateOf(false) }
     var styleOpen by remember { mutableStateOf(false) }
@@ -707,20 +695,20 @@ private fun FilmCard(
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(playing) { while (playing) { delay(500); tick++ } }
     val summary = state.summary
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(34.dp)).background(fill).testTag("watch:card")) {
-        Column(Modifier.padding(start = 22.dp, top = if (slim) 14.dp else 20.dp, end = 22.dp, bottom = if (slim) 14.dp else 20.dp)) {
+    Box(Modifier.fillMaxWidth().testTag("watch:card")) {
+        Column(Modifier.padding(horizontal = 6.dp).padding(bottom = if (slim) 6.dp else 10.dp)) {
             val label = if (state.isLive) { tick; com.cosmotune.watch.LiveShift.label(durationMs, position()) } else run {
                 tick
                 val p = position()
                 when (state.status) {
                     WatchPlayerStatus.RESOLVING -> "Finding the best copy"
-                    WatchPlayerStatus.LOADING, WatchPlayerStatus.BUFFERING -> "Loading · ${longClock(p)}"
-                    else -> (if (wide) "Now watching · " else "") + (if (durationMs > p) leftText(durationMs - p) else longClock(durationMs))
+                    WatchPlayerStatus.LOADING, WatchPlayerStatus.BUFFERING -> "Loading, ${longClock(p)}"
+                    else -> (if (wide) "Now watching, " else "") + (if (durationMs > p) leftText(durationMs - p) else longClock(durationMs))
                 }
             }
             OrbitLabel(label, fonts, ink.copy(alpha = 0.72f))
             Text(summary?.name ?: "Watch", style = fonts.heroTitle.copy(fontSize = if (slim) 20.sp else 24.sp, lineHeight = if (slim) 22.sp else 26.sp), color = ink,
-                maxLines = if (narrow) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+                maxLines = if (narrow) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
             // A channel's line is what is on it now when the guide knows; its own line otherwise.
             (if (state.isLive && programme != null) programme else state.subtitleLine)?.let { Text(it, style = fonts.body, color = ink.copy(alpha = 0.82f), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)) }
             FlowRow(Modifier.padding(top = if (slim) 8.dp else 12.dp),

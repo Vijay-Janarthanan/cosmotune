@@ -282,7 +282,7 @@ internal fun ReadCoverCard(
     key: String = title,
     onLongClick: (() -> Unit)? = null,
 ) {
-    WatchCard(title, meta, cover, key, orbitFonts(), orbitLook(), onClick, modifier, width = width, progress = progress, onPlay = onContinue, onLongClick = onLongClick)
+    WatchCard(title, meta, cover, key, orbitFonts(), orbitLook(), onClick, modifier, width = width, progress = progress, onLongClick = onLongClick, onPlay = onContinue)
 }
 
 /** A tall cover on its own (a page's lead, a header): [WatchPicture] at 2:3. */

@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -83,16 +84,17 @@ internal fun WatchMyListPage(actions: WatchActions, fonts: OrbitFonts, look: Orb
             frame.header?.let { header -> item(key = "list:header", span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.padding(horizontal = 0.dp)) { header() } } }
             item(key = "list:heading", span = { GridItemSpan(maxLineSpan) }) {
                 val inProgress = list.count { it.summary.key in watched }
-                val label = listOfNotNull(if (list.size == 1) "1 saved" else "${list.size} saved", inProgress.takeIf { it > 0 }?.let { "$it in progress" }).joinToString(" · ")
-                OrbitPageHeading("My list", label, fonts, look, Modifier.padding(start = 6.dp, top = if (frame.wide) 24.dp else 18.dp))
+                val label = listOfNotNull(if (list.size == 1) "1 saved" else "${list.size} saved", inProgress.takeIf { it > 0 }?.let { "$it in progress" }).joinToString(", ")
+                OrbitPageHeading("My list", label, fonts, look, Modifier.padding(start = 6.dp, top = if (frame.wide) 24.dp else 10.dp),
+                    trailing = if (list.isEmpty()) null else ({ com.cosmotune.ui.orbit.OrbitViewToggle(MyListView.grid, { MyListView.grid = it }, look) }))
             }
             item(key = "list:tabs", span = { GridItemSpan(maxLineSpan) }) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    com.cosmotune.ui.orbit.OrbitSelectChip("My list · ${list.size}", true, fonts, look, onClick = {}, haptic = false)
-                    com.cosmotune.ui.orbit.OrbitSelectChip("Playlists · ${playlists.size}", false, fonts, look, onClick = { WatchNav.open(WatchRoute.Playlists()) }, haptic = false)
+                    com.cosmotune.ui.orbit.OrbitSelectChip("Titles", true, fonts, look, onClick = {}, haptic = false, count = list.size)
+                    com.cosmotune.ui.orbit.OrbitSelectChip("Playlists", false, fonts, look, onClick = { WatchNav.open(WatchRoute.Playlists()) }, haptic = false, count = playlists.size)
                     com.cosmotune.ui.orbit.OrbitSelectChip("Calendar", false, fonts, look, onClick = { WatchNav.open(WatchRoute.Calendar) }, haptic = false)
                     com.cosmotune.ui.orbit.OrbitSelectChip("History", false, fonts, look, onClick = { WatchNav.open(WatchRoute.History) }, haptic = false)
-                    if (actions.downloads != null) com.cosmotune.ui.orbit.OrbitSelectChip("Downloads · ${kept.size}", false, fonts, look, onClick = { WatchNav.go(WatchTab.DOWNLOADS) }, haptic = false)
+                    if (actions.downloads != null) com.cosmotune.ui.orbit.OrbitSelectChip("Downloads", false, fonts, look, onClick = { WatchNav.go(WatchTab.DOWNLOADS) }, haptic = false, count = kept.size)
                 }
             }
             if (list.isNotEmpty()) item(key = "list:tools", span = { GridItemSpan(maxLineSpan) }) {
@@ -123,22 +125,37 @@ internal fun WatchMyListPage(actions: WatchActions, fonts: OrbitFonts, look: Orb
                 WatchMessage("My list", "Nothing kept yet", "Use My list on a film or a series to keep it here, on every device you sign in on.", fonts, look,
                     action = "Browse films", onAction = { WatchNav.go(WatchTab.FILMS) })
             }
-            itemsIndexed(shown, key = { _, e -> e.key.value }) { _, entry ->
+            itemsIndexed(shown, key = { _, e -> e.key.value }, span = if (MyListView.grid) null else ({ _, _ -> GridItemSpan(maxLineSpan) })) { _, entry ->
                 val s = entry.summary
                 val progress = watched[s.key]
-                val line = progress?.takeIf { !it.completed }?.let { leftText(it.remainingMs) } ?: posterLine(s)
+                val line = progress?.takeIf { !it.completed }?.let { leftText(it.remainingMs) } ?: if (progress?.completed == true) "Watched" else posterLine(s)
                 val picked = entry.key.value in selected
-                Box {
-                    WatchCard(s.name, line, s.posterUrl ?: s.backdropUrl, s.key.value, fonts, look, width = null,
-                        onClick = { if (selecting) { if (picked) selected.remove(entry.key.value) else selected.add(entry.key.value) } else actions.open(s) },
-                        onPlay = if (selecting) null else ({ actions.play(s) }), progress = progress?.fraction?.takeIf { it > 0f && it < 1f })
-                    if (selecting) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(26.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(if (picked) look.accent else Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
-                        if (picked) androidx.compose.material3.Icon(CosmoIcons.Check, "Selected", tint = look.ground, modifier = Modifier.size(16.dp))
+                val open = { if (selecting) { if (picked) selected.remove(entry.key.value) else selected.add(entry.key.value); Unit } else actions.open(s) }
+                val how = progress?.let { if (it.completed) 1f else it.fraction }?.takeIf { it > 0f }
+                if (MyListView.grid) Box {
+                    WatchCard(s.name, line, s.posterUrl ?: s.backdropUrl, s.key.value, fonts, look, width = null, onClick = open, progress = how)
+                    if (selecting) PickMark(picked, look, Modifier.align(Alignment.TopEnd).padding(6.dp))
+                } else com.cosmotune.ui.orbit.WatchRowFrame(look, height = 72.dp, onClick = open) {
+                    com.cosmotune.ui.orbit.WatchPicture(s.backdropUrl ?: s.posterUrl, s.key.value, Modifier.size(104.dp, 58.dp), radius = 12.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(s.name, style = fonts.title.copy(fontSize = 14.5.sp, lineHeight = 18.sp), color = look.ink, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Text(line, style = fonts.body.copy(fontSize = 12.5.sp, lineHeight = 16.sp), color = look.dim, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                     }
+                    if (selecting) PickMark(picked, look, Modifier.padding(end = 6.dp)) else how?.let { com.cosmotune.ui.orbit.OrbitMoon(it, look, Modifier.padding(end = 8.dp), size = 22.dp) }
                 }
             }
         }
+    }
+}
+
+/** How My list is drawn, kept while the app runs: posters, or a list with wide stills. */
+private object MyListView { var grid by mutableStateOf(true) }
+
+/** The mark on a title while choosing several: an empty disc, or a tick once it is chosen. */
+@Composable
+private fun PickMark(picked: Boolean, look: OrbitLook, modifier: Modifier) {
+    Box(modifier.size(26.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (picked) look.accent else Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
+        if (picked) androidx.compose.material3.Icon(CosmoIcons.Check, "Selected", tint = look.ground, modifier = Modifier.size(16.dp))
     }
 }
 

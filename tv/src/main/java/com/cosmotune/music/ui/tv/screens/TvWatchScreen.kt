@@ -133,7 +133,6 @@ fun TvWatchScreen(modifier: Modifier = Modifier) {
                                         showNavigation = false,
                                         wideLayout = true,
                                         side = TvDimensions.SafeMarginHorizontal / TV_WATCH_SCALE,
-                                        filterChips = false,
                                         pageUnderPlayer = true,
                                         onScrolled = { scrolled = it },
                                     )

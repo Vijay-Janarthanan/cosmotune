@@ -256,8 +256,7 @@ internal fun WatchSearchPage(actions: WatchActions, fonts: OrbitFonts, look: Orb
                     }
                 }
                 items(r.titles, key = { "t:" + it.key.value }) { s ->
-                    WatchCard(s.name, posterLine(s), s.posterUrl ?: s.backdropUrl, s.key.value, fonts, look, onClick = { open(s) }, width = null,
-                        onPlay = { actions.play(s) })
+                    WatchCard(s.name, posterLine(s), s.posterUrl ?: s.backdropUrl, s.key.value, fonts, look, onClick = { open(s) }, width = null)
                 }
                 if (r.channels.isNotEmpty()) {
                     item(key = "search:channels", span = { GridItemSpan(maxLineSpan) }) {

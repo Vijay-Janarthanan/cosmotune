@@ -2,6 +2,9 @@ package com.cosmotune.music.ui.theme
 
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 
@@ -45,3 +48,14 @@ expect fun HideStatusBar(hidden: Boolean)
  */
 @Composable
 expect fun stableStatusBarInsets(): WindowInsets
+
+/**
+ * The page whose picture runs under the status bar now, or null: its clock and icons are drawn light whatever the theme is. A page
+ * claims it with a token of its own and gives back only its own claim, so one page fading out never clears the next one's.
+ */
+object PictureUnderStatusBar {
+    private var owner by mutableStateOf<Any?>(null)
+    val shown: Boolean get() = owner != null
+    fun claim(token: Any) { owner = token }
+    fun release(token: Any) { if (owner === token) owner = null }
+}

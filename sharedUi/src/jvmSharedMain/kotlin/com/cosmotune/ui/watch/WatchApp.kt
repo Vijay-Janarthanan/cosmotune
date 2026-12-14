@@ -78,8 +78,7 @@ import kotlinx.coroutines.launch
  * which draws the pages larger, keeps the side-by-side layout).
  *
  * A host with its own chips and player (the TV) passes [side], the gutter rows start from (they still scroll out to the screen's
- * edges, which the host then keeps clear of [contentPadding]'s sides), turns the home's All, Films, Series and Live TV chips off
- * with [filterChips], keeps the page under its own player with [pageUnderPlayer] (so Back from the player lands where the page
+ * edges, which the host then keeps clear of [contentPadding]'s sides), keeps the page under its own player with [pageUnderPlayer] (so Back from the player lands where the page
  * was), and hears through [onScrolled] whether the page is scrolled away from its top.
  */
 @Composable
@@ -89,7 +88,6 @@ fun WatchApp(
     modifier: Modifier = Modifier,
     wideLayout: Boolean? = null,
     side: Dp? = null,
-    filterChips: Boolean = true,
     pageUnderPlayer: Boolean = false,
     onScrolled: ((Boolean) -> Unit)? = null,
 ) {
@@ -161,11 +159,14 @@ fun WatchApp(
             side = side ?: 16.dp,
             padding = padding,
             header = if (onScrolled == null) header else ({ WatchScrollMark(contentPadding, onScrolled) { header?.invoke() } }),
-            filterChips = filterChips,
+            height = maxHeight,
+            mark = if (onScrolled == null) null else ({ WatchScrollMark(contentPadding, onScrolled) {} }),
+            bar = header,
+            chrome = showNavigation,
         )
         val pages: @Composable () -> Unit = {
             val headActions: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? =
-                if (showNavigation && top == null && tab !in WATCH_MENU_PAGES) ({ WatchHeadActions(fonts, look) }) else null
+                if (showNavigation && top == null && tab !in WATCH_MENU_PAGES) ({ WatchHeadActions(fonts) }) else null
             androidx.compose.runtime.CompositionLocalProvider(LocalWatchKeepsPlaying provides keepsPlaying, com.cosmotune.ui.orbit.LocalOrbitHeadActions provides headActions) {
             when (top) {
                 is WatchRoute.Playlists -> WatchPlaylistsPage(top.id, actions, fonts, look, frame)
@@ -189,11 +190,11 @@ fun WatchApp(
             }
         }
         if (showNavigation) {
-            // The bar or the rail: Home, Live TV, My list and Downloads, with Search as the round button beside them (the head of
-            // the rail), as in Music (Films and Series light Home, whose own chips they are; a page opened over a tab lights that
+            // The bar or the rail: Home, Browse, Live TV and My list, with Search as the round button beside them (the head of
+            // the rail), as in Music (Films and Series are Browse's two halves, and Downloads is kept with My list; a page opened over a tab lights that
             // tab; Search, Plugins and Settings light none). The small player stands above the bar, or alone along the foot beside
             // the rail.
-            val lit = if (tab == WatchTab.FILMS || tab == WatchTab.SERIES) WatchTab.HOME else tab
+            val lit = when (tab) { WatchTab.SERIES -> WatchTab.FILMS; WatchTab.DOWNLOADS -> WatchTab.MY_LIST; else -> tab }
             val tabs = watchNavTabs()
             val search = com.cosmotune.ui.shell.CosmoNavSearch("Search", selected = tab == WatchTab.SEARCH, onClick = WatchNav::tapSearch)
             com.cosmotune.ui.shell.CosmoNavShell(
@@ -221,7 +222,7 @@ fun WatchApp(
                 pages()
                 // The phone's pages scroll under the status bar: a solid band of the ground keeps the clock readable and keeps the titles
                 // from showing through under it; it fades out only below the bar.
-                WatchStatusBand(look, Modifier.align(Alignment.TopCenter))
+                if (!com.cosmotune.music.ui.theme.PictureUnderStatusBar.shown) WatchStatusBand(look, Modifier.align(Alignment.TopCenter))
             }
         } else {
             pages()
@@ -241,8 +242,16 @@ fun WatchApp(
 
 }
 
-/** How a page is laid out: wide or stacked, the side gutter, the host's padding and the phone's header (null on the desktop). */
-internal class WatchFrame(val wide: Boolean, val side: Dp, val padding: PaddingValues, val header: (@Composable () -> Unit)?, val filterChips: Boolean = true)
+/**
+ * How a page is laid out: [wide] or stacked, the [side] gutter, the host's [padding], the page's [height] and the [header] it starts
+ * with (null on the desktop). A page that opens with a picture ([WatchStage]) puts [bar], the header's own content, over the picture
+ * instead and starts its list with [mark]. [chrome] is true where the page draws its own head (the phone and a narrow window).
+ */
+internal class WatchFrame(
+    val wide: Boolean, val side: Dp, val padding: PaddingValues, val header: (@Composable () -> Unit)?, val height: Dp = 844.dp,
+    val mark: (@Composable () -> Unit)? = null, val bar: (@Composable () -> Unit)? = null,
+    val chrome: Boolean = false,
+)
 
 /**
  * The first item of every page's list, wrapped round its [content] (the page's header, or nothing): tells [onScrolled] whether the
@@ -341,8 +350,8 @@ internal class WatchActions(
 internal fun WatchWash(color: Color, look: OrbitLook, modifier: Modifier = Modifier) =
     com.cosmotune.ui.orbit.OrbitPageWash(color, modifier, height = 620.dp, look = look, darkAlpha = 0.55f, lightAlpha = 0.22f, tail = 0.33f)
 
-/** The tabs of the bottom bar and the rail, in their order; Films and Series are Home's own chips, and Search is the round button beside them. */
-internal val WATCH_PHONE_TABS = listOf(WatchTab.HOME, WatchTab.LIVE, WatchTab.MY_LIST, WatchTab.DOWNLOADS)
+/** The tabs of the bottom bar and the rail, in their order: Films is Browse's first half (Series its other), and Search is the round button beside them. */
+internal val WATCH_PHONE_TABS = listOf(WatchTab.HOME, WatchTab.FILMS, WatchTab.LIVE, WatchTab.MY_LIST)
 
 /** [WATCH_PHONE_TABS] as the bar's and the rail's tabs: each its name and its two icons (outlined at rest, filled when chosen). */
 @Composable
@@ -353,20 +362,20 @@ private fun watchNavTabs(): List<com.cosmotune.ui.shell.CosmoTab> = remember {
         when (tab) {
             WatchTab.HOME -> com.cosmotune.ui.shell.CosmoTab(tab.label, CosmoIcons.Home, CosmoIcons.HomeFill)
             WatchTab.LIVE -> com.cosmotune.ui.shell.CosmoTab(tab.label, outlined.LiveTv, filled.LiveTv)
-            WatchTab.DOWNLOADS -> com.cosmotune.ui.shell.CosmoTab(tab.label, CosmoIcons.Download, CosmoIcons.Download)
+            WatchTab.FILMS -> com.cosmotune.ui.shell.CosmoTab("Browse", CosmoIcons.Grid, CosmoIcons.Grid)
             else -> com.cosmotune.ui.shell.CosmoTab(tab.label, outlined.BookmarkBorder, filled.Bookmark)
         }
     }
 }
 
 /** The pages the profile menu opens on the phone (they are not tabs there). */
-internal val WATCH_MENU_PAGES = setOf(WatchTab.PLUGINS, WatchTab.SETTINGS)
+internal val WATCH_MENU_PAGES = setOf(WatchTab.DOWNLOADS, WatchTab.PLUGINS, WatchTab.SETTINGS)
 
 /** What ends a tab's heading on the phone: the live chip, the Watch profile (its menu holds Plugins and Settings) and the account. */
 @Composable
-private fun WatchHeadActions(fonts: OrbitFonts, look: OrbitLook) {
+private fun WatchHeadActions(fonts: OrbitFonts) {
     com.cosmotune.ui.live.LiveNowChip()
-    WatchProfileButton(fonts, look)
+    WatchProfileButton(fonts, orbitLook())
     LocalModeProfileAction.current?.invoke()
 }
 
@@ -375,13 +384,13 @@ private fun WatchHeadActions(fonts: OrbitFonts, look: OrbitLook) {
 private fun WatchPhoneHeader(fonts: OrbitFonts, look: OrbitLook) {
     Row(Modifier.fillMaxWidth().padding(top = 8.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Spacer(Modifier.weight(1f))
-        WatchHeadActions(fonts, look)
+        WatchHeadActions(fonts)
     }
 }
 
 /**
  * The Watch profile button: the viewer's initial in a disc of their own colour. Its menu names the viewer (Switch profile goes to
- * the profiles in Watch settings), then Plugins with how many are on, and Settings (Downloads is a tab of its own).
+ * the profiles in Watch settings), then Downloads, Plugins with how many are on, and Settings.
  */
 @Composable
 private fun WatchProfileButton(fonts: OrbitFonts, look: OrbitLook) {
@@ -406,6 +415,7 @@ private fun WatchProfileButton(fonts: OrbitFonts, look: OrbitLook) {
             items = listOf(
                 com.cosmotune.ui.orbit.OrbitMenuItem("Switch profile", if (profiles.size <= 1) "Add a viewer" else "${profiles.size} profiles",
                     androidx.compose.material.icons.Icons.Rounded.Person, onClick = settingsAction),
+                com.cosmotune.ui.orbit.OrbitMenuItem("Downloads", null, CosmoIcons.Download) { WatchNav.go(WatchTab.DOWNLOADS) },
                 com.cosmotune.ui.orbit.OrbitMenuItem("Plugins", "${plugins.count { it.enabled }} on", androidx.compose.material.icons.Icons.Rounded.Extension) { WatchNav.go(WatchTab.PLUGINS) },
                 com.cosmotune.ui.orbit.OrbitMenuItem("Settings", null, CosmoIcons.Settings, onClick = settingsAction),
             ),

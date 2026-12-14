@@ -132,9 +132,9 @@ internal fun WatchNewEpisodesRow(actions: WatchActions, fonts: OrbitFonts, look:
         }
         LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(fresh.take(20), key = { it.episode.key.value }) { entry ->
-                WatchCard("${entry.summary.name} · S${entry.episode.season} E${entry.episode.number}", calendarDay(entry.date, today),
+                WatchCard(entry.summary.name, "S${entry.episode.season} E${entry.episode.number}, " + calendarDay(entry.date, today),
                     entry.episode.stillUrl ?: entry.summary.backdropUrl, entry.episode.key.value, fonts, look, onClick = { openEntry(entry, today, actions) },
-                    width = if (wide) 260.dp else 224.dp, wide = true, onPlay = { openEntry(entry, today, actions) })
+                    width = if (wide) 250.dp else 212.dp, wide = true)
             }
         }
     }

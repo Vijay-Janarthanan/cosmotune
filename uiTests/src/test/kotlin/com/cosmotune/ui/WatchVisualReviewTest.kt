@@ -239,6 +239,27 @@ class WatchVisualReviewTest {
         }
     }
 
+    @Test fun homesStageTurnsThroughItsTitlesAndPlaysTheOneShown() = hosts {
+        val fixture = FakeWatchRepository()
+        val repository = object : WatchRepository by fixture {
+            override suspend fun home(filter: com.cosmotune.watch.HomeFilter) = fixture.home(filter).let { h ->
+                h.copy(rows = h.rows.map { r -> r.copy(items = r.items.map { it.copy(backdropUrl = it.backdropUrl ?: "https://example.test/${it.key.value}.jpg") }) })
+            }
+        }
+        WatchNav.go(WatchTab.HOME); page(true, phone, repository)
+        val dots = compose.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("a dot of the stage") {
+            it.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Role) { null } == androidx.compose.ui.semantics.Role.Tab &&
+                it.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsActions.OnClick) { null }?.label?.startsWith("Show ") == true
+        })
+        assertEquals(5, dots.fetchSemanticsNodes().size)
+        val second = dots.fetchSemanticsNodes()[1].config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].single()
+        dots[1].performClick()
+        compose.waitForIdle()
+        capture("home-turned-phone-dark")
+        compose.onNode(hasText(second) and androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Heading)).assertIsDisplayed().performClick()
+        assertEquals(second, (WatchNav.stack.value.lastOrNull() as? WatchRoute.Page)?.summary?.name)
+    }
+
     /** A repository that has not had its first-use guide put away, as on a first open. */
     private class FirstOpen(private val fake: FakeWatchRepository = FakeWatchRepository()) : WatchRepository by fake {
         val dismissed = MutableStateFlow(false)
@@ -397,6 +418,7 @@ class WatchVisualReviewTest {
         compose.onNodeWithText("7.4", substring = true).assertIsDisplayed()
         list.performScrollToNode(hasText("Two sisters drive across", substring = true))
         // A film's details are its first tab, chosen on opening.
+        list.performScrollToNode(hasText("Details and cast") and hasClickAction())
         compose.onNode(hasText("Details and cast") and hasClickAction()).assertIsDisplayed()
         list.performScrollToNode(hasText("Cast"))
         compose.onNodeWithText("Cast").assertIsDisplayed()
@@ -410,12 +432,16 @@ class WatchVisualReviewTest {
         // A series opens on its episodes; its details are the Details tab.
         list.performScrollToNode(hasText("Details") and hasClickAction())
         compose.onNode(hasText("Details") and hasClickAction()).performClick()
-        list.performScrollToNode(hasText("A fishing town", substring = true))
-        compose.onNodeWithText("A fishing town", substring = true).assertIsDisplayed()
-        list.performScrollToNode(hasText("Episodes", substring = true) and hasClickAction())
-        compose.onNode(hasText("Episodes", substring = true) and hasClickAction()).performClick()
-        list.performScrollToNode(hasText("Season 1"))
-        compose.onNodeWithText("Season 1").assertIsDisplayed()
+        list.performScrollToNode(androidx.compose.ui.test.hasTestTag("watch:title:facts"))
+        compose.onNode(hasText("A fishing town", substring = true) and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("watch:title:facts"))).assertExists()
+        // The season's chip brings its episodes back, and pressed again it offers the other seasons.
+        val season = hasText("Season 2") and hasClickAction()
+        list.performScrollToNode(season)
+        compose.onNode(season).performClick()
+        compose.onNodeWithTag("watch:episodes").assertExists()
+        compose.onNode(season).performClick()
+        compose.onNodeWithText("Season 1").performClick()
+        compose.onNode(hasText("Season 1") and hasClickAction()).assertIsDisplayed()
     }
 }
 

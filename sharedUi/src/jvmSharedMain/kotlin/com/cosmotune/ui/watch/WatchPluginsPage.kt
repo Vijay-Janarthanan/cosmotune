@@ -1,7 +1,6 @@
 package com.cosmotune.ui.watch
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -50,10 +49,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.cosmotune.ui.components.CosmoIcons
-import com.cosmotune.ui.orbit.OrbitBiteCard
 import com.cosmotune.ui.orbit.OrbitFonts
 import com.cosmotune.ui.orbit.OrbitLabel
 import com.cosmotune.ui.orbit.OrbitLook
@@ -62,9 +58,6 @@ import com.cosmotune.ui.orbit.OrbitMenuItem
 import com.cosmotune.ui.orbit.OrbitPageHeading
 import com.cosmotune.ui.orbit.OrbitSelectChip
 import com.cosmotune.ui.orbit.OrbitSwitch
-import com.cosmotune.ui.orbit.PEACH
-import com.cosmotune.ui.orbit.WATCH_ADD_FILL
-import com.cosmotune.ui.orbit.WATCH_ADD_INK
 import com.cosmotune.ui.orbit.WATCH_LIVE
 import com.cosmotune.ui.orbit.WATCH_LIVE_INK
 import com.cosmotune.ui.orbit.WatchBadge
@@ -74,8 +67,6 @@ import com.cosmotune.ui.orbit.WatchPluginCard
 import com.cosmotune.ui.orbit.WatchRoundButton
 import com.cosmotune.ui.orbit.WatchRowFrame
 import com.cosmotune.ui.orbit.logoFill
-import com.cosmotune.ui.orbit.orbitFonts
-import com.cosmotune.ui.orbit.orbitLook
 import com.cosmotune.watch.InstallPreview
 import com.cosmotune.watch.MetadataSource
 import com.cosmotune.watch.PluginPackItem
@@ -274,21 +265,16 @@ private fun PluginRow(p: PluginInfo, look: OrbitLook, fonts: OrbitFonts, onToggl
     }
 }
 
-/** "Add a plugin or source" (board section 5): the indigo card, the plus in its bite. */
+/** "Add a plugin or source": one row with a plus, at the top of the list it adds to. */
 @Composable
 private fun AddCard(fonts: OrbitFonts, look: OrbitLook, modifier: Modifier, onClick: () -> Unit) {
-    OrbitBiteCard(WATCH_ADD_FILL, modifier.fillMaxWidth(), onClick = onClick, bite = {
-        Box(
-            Modifier.size(66.dp).clip(CircleShape).background(if (look.dark) PEACH else Color(0xFF1D1416))
-                .clickable(role = Role.Button, onClickLabel = "Add a plugin or source", onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) { Icon(CosmoIcons.Plus, "Add a plugin or source", tint = if (look.dark) Color(0xFF2A100A) else PEACH, modifier = Modifier.size(26.dp)) }
-    }) {
-        Column(Modifier.padding(start = 22.dp, top = 22.dp, end = 100.dp, bottom = 26.dp)) {
-            OrbitLabel("Add a plugin or source", fonts, WATCH_ADD_INK.copy(alpha = 0.75f))
-            Text("Plugin link, server or playlist", style = fonts.section.copy(fontSize = 22.sp, lineHeight = 26.sp), color = WATCH_ADD_INK, modifier = Modifier.padding(top = 10.dp))
-            Text("Stremio / Nuvio add-on URL · Jellyfin, Plex, Emby · M3U, Xtream · a folder", style = fonts.body.copy(fontSize = 13.sp), color = WATCH_ADD_INK.copy(alpha = 0.8f),
-                modifier = Modifier.padding(top = 8.dp))
+    com.cosmotune.ui.orbit.WatchRowFrame(look, modifier, height = 76.dp, card = true, onClick = onClick) {
+        Box(Modifier.padding(start = 6.dp).size(44.dp).clip(CircleShape).background(look.accent), contentAlignment = Alignment.Center) {
+            Icon(CosmoIcons.Plus, null, tint = look.ground, modifier = Modifier.size(22.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text("Add a plugin or source", style = fonts.title.copy(fontSize = 15.sp, lineHeight = 19.sp), color = look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("An add-on link, Jellyfin, Plex, Emby, M3U, Xtream or a folder", style = fonts.body.copy(fontSize = 12.5.sp, lineHeight = 16.sp), color = look.dim, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }

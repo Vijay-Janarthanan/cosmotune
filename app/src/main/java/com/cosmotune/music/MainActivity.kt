@@ -667,7 +667,14 @@ private fun CosmotuneApp(
     // The player and a Replay story set the glyphs for the ground they paint.
     // Every other surface, Replay's page among them, follows the theme.
     themeSystemBarGlyphs(darkTheme, playerOpen = showNowPlaying, storyOpen = replayStory != null)
-        ?.let { SystemBarIcons(dark = it) }
+        ?.let {
+            // A page whose own picture runs under the bar (Watch's stage) has light icons there; leaving it sets the theme's again.
+            val pictured = com.cosmotune.music.ui.theme.PictureUnderStatusBar.shown
+            androidx.compose.runtime.key(pictured) {
+                SystemBarIcons(dark = it)
+                if (pictured) com.cosmotune.music.ui.theme.StatusBarIcons(dark = false)
+            }
+        }
 
     val homeState by viewModel.home.collectAsStateWithLifecycle()
     val homeLoadingMore by viewModel.homeLoadingMore.collectAsStateWithLifecycle()

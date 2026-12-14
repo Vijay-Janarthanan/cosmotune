@@ -1,0 +1,241 @@
+package com.cosmotune.ui.watch
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.coerceAtLeast
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import com.cosmotune.music.ui.theme.PictureUnderStatusBar
+import com.cosmotune.ui.components.CosmoIcons
+import com.cosmotune.ui.components.cosmoFocusRing
+import com.cosmotune.ui.orbit.LocalOrbitHeadActions
+import com.cosmotune.ui.orbit.OrbitFonts
+import com.cosmotune.ui.orbit.OrbitLook
+import com.cosmotune.ui.orbit.PEACH
+import com.cosmotune.ui.orbit.WatchRoundButton
+import com.cosmotune.ui.orbit.pictureStandIn
+import com.cosmotune.ui.theme.CosmoColors
+import com.cosmotune.ui.theme.CosmoPaletteState
+import com.cosmotune.ui.theme.LocalCosmoColors
+
+/*
+ * The stage of a Watch page: a film's picture from edge to edge behind the top of the page, melting into its ground, with the title
+ * and what to do with it at its foot. Home, a film, a series and Live TV each open with one; everything under it is small.
+ */
+
+/** Words and buttons on a picture: white on a darkened foot, the same in both themes. */
+internal val ON_ART = OrbitLook(
+    dark = true, ink = Color.White, dim = Color.White.copy(alpha = 0.86f), chip = Color(0x8C3C3C40), row = Color(0x333C3C40), accent = PEACH, ground = Color(0xFF141012),
+)
+
+/** What stands on a stage draws with the dark theme's colours, whatever the app's theme is. */
+@Composable
+internal fun OnArt(content: @Composable () -> Unit) {
+    val colors = remember { CosmoColors(CosmoPaletteState(com.cosmotune.theme.OnePalette.of(true), true)) }
+    CompositionLocalProvider(LocalCosmoColors provides colors, content = content)
+}
+
+/** Draws past the list's own padding, so a picture runs under the status bar and to both edges of the window. */
+internal fun Modifier.bleed(padding: PaddingValues): Modifier = layout { measurable, constraints ->
+    val top = padding.calculateTopPadding().roundToPx()
+    val start = padding.calculateStartPadding(LayoutDirection.Ltr).roundToPx()
+    val end = padding.calculateEndPadding(LayoutDirection.Ltr).roundToPx()
+    val placeable = measurable.measure(Constraints.fixed(constraints.maxWidth + start + end, constraints.maxHeight + top))
+    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(-start, -top) }
+}
+
+/** The picture itself: cut to fill, darkened where the clock and the words stand, gone at the foot. */
+@Composable
+internal fun StageArt(url: Any?, key: String, wide: Boolean, modifier: Modifier = Modifier, ground: Brush = pictureStandIn(key)) {
+    Box(
+        modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+            drawContent()
+            drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.42f), 0.22f to Color.Transparent, 0.42f to Color.Transparent, 0.74f to Color.Black.copy(alpha = 0.70f), 1f to Color.Black.copy(alpha = 0.78f)))
+            if (wide) drawRect(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.58f), 0.62f to Color.Transparent))
+            drawRect(Brush.verticalGradient(0.87f to Color.Black, 0.94f to Color.Black.copy(alpha = 0.45f), 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+        }.background(ground),
+    ) {
+        if (url != null && (url !is String || url.isNotBlank())) AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+    }
+}
+
+/** How tall a stage is: most of a phone's window and half a desktop's, never so tall that nothing shows under it. */
+internal fun stageHeight(frame: WatchFrame): Dp =
+    if (frame.wide) (frame.height * 0.62f).coerceIn(340.dp, 520.dp) else (frame.height * 0.66f - frame.padding.calculateTopPadding()).coerceIn(400.dp, 560.dp)
+
+/** The room under a stage's last line, where the picture is already fading. */
+internal val STAGE_FOOT = 62.dp
+
+/** A stage of [height]: its [art] runs under the bars, [content] stands at its foot and [top], the page's head, over both. */
+@Composable
+internal fun WatchStage(height: Dp, frame: WatchFrame, art: @Composable () -> Unit, modifier: Modifier = Modifier, top: (@Composable () -> Unit)? = null, content: @Composable BoxScope.() -> Unit) {
+    Box(modifier.fillMaxWidth().heightIn(min = height)) {
+        Box(Modifier.matchParentSize().bleed(frame.padding)) { art() }
+        OnArt {
+            this@Box.content()
+            top?.invoke()
+        }
+    }
+}
+
+/**
+ * A title on its stage: the name (a tap on it is [onName]), what it is, its [actions] and whatever belongs [under] them; centred on
+ * a phone, at the start on a wide page. The stage grows with the words at a large text size, so they never run up into the head.
+ */
+@Composable
+internal fun StageWords(
+    name: String, line: String?, height: Dp, fonts: OrbitFonts, frame: WatchFrame, modifier: Modifier = Modifier, blurb: String? = null,
+    onName: (() -> Unit)? = null, under: (@Composable ColumnScope.() -> Unit)? = null, actions: @Composable RowScope.() -> Unit,
+) {
+    val wide = frame.wide
+    val align = if (wide) TextAlign.Start else TextAlign.Center
+    Box(modifier.fillMaxWidth().heightIn(min = height), contentAlignment = if (wide) Alignment.BottomStart else Alignment.BottomCenter) {
+        Column(
+            Modifier.padding(horizontal = frame.side + 6.dp).padding(top = 76.dp, bottom = STAGE_FOOT).widthIn(max = 520.dp),
+            horizontalAlignment = if (wide) Alignment.Start else Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            val size = when { wide -> 38.sp; name.length <= 16 -> 34.sp; name.length <= 34 -> 29.sp; else -> 25.sp }
+            val press = remember { MutableInteractionSource() }
+            Text(
+                name, style = fonts.heroTitle.copy(fontSize = size, lineHeight = size * 1.1f), color = ON_ART.ink, textAlign = align, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                modifier = (if (onName == null) Modifier else Modifier.cosmoFocusRing(press, 10.dp).clickable(press, null, onClickLabel = "Open its page", onClick = onName)).semantics { heading() },
+            )
+            if (wide && !blurb.isNullOrBlank()) Text(blurb, style = fonts.body.copy(fontSize = 14.sp, lineHeight = 20.sp), color = ON_ART.dim, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 420.dp))
+            if (!line.isNullOrBlank()) Text(line, style = fonts.title.copy(fontSize = 13.5.sp, lineHeight = 18.sp), color = ON_ART.dim, textAlign = align, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically, content = actions)
+            if (!wide && !blurb.isNullOrBlank()) Text(blurb, style = fonts.body.copy(fontSize = 13.5.sp, lineHeight = 18.sp), color = ON_ART.dim, textAlign = align, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 330.dp))
+            under?.invoke(this)
+        }
+    }
+}
+
+/** A round button on a picture: white on a dark glass disc, or black on white while it is [on]. Its name shows on hover or a long press. */
+@Composable
+internal fun StageButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, on: Boolean = false, enabled: Boolean = true, size: Dp = 44.dp) {
+    Box(modifier.clip(CircleShape).background(if (on) Color.White else ON_ART.chip)) {
+        WatchRoundButton(icon, label, ON_ART, onClick, ink = if (on) Color.Black else Color.White, size = size, enabled = enabled)
+    }
+}
+
+/** The dots under a stage that turns: one for each title, the one shown drawn long; a press on a dot goes to its title. */
+@Composable
+internal fun StageDots(names: List<String>, current: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        names.forEachIndexed { i, name ->
+            val press = remember { MutableInteractionSource() }
+            Box(
+                Modifier.cosmoFocusRing(press, 12.dp).clickable(press, null, onClickLabel = "Show $name", role = Role.Tab) { onPick(i) }
+                    .semantics { contentDescription = name; selected = i == current }.padding(horizontal = 3.dp).height(24.dp),
+                contentAlignment = Alignment.Center,
+            ) { Box(Modifier.size(if (i == current) 20.dp else 7.dp, 7.dp).clip(CircleShape).background(Color.White.copy(alpha = if (i == current) 1f else 0.45f))) }
+        }
+    }
+}
+
+/** A stage's one main button: a white pill with Play and what it will play. */
+@Composable
+internal fun StagePlay(label: String, fonts: OrbitFonts, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector = CosmoIcons.Play) {
+    val press = remember { MutableInteractionSource() }
+    Row(
+        modifier.cosmoFocusRing(press, 25.dp).heightIn(min = 50.dp).clip(CircleShape).background(Color.White).clickable(press, androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClick = onClick).padding(start = 18.dp, end = 22.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(icon, null, tint = Color.Black, modifier = Modifier.size(20.dp))
+        Text(label, style = fonts.title.copy(fontSize = 15.5.sp, lineHeight = 20.sp), color = Color.Black, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 210.dp))
+    }
+}
+
+/** A tab's name over its stage with the mode's buttons at its end, on one line. */
+@Composable
+internal fun StageHead(title: String, fonts: OrbitFonts, frame: WatchFrame, actions: (@Composable () -> Unit)? = null) {
+    val head = LocalOrbitHeadActions.current
+    Row(
+        Modifier.fillMaxWidth().padding(start = frame.side + 6.dp, end = frame.side, top = if (frame.wide) 20.dp else 10.dp).heightIn(min = 44.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            buildAnnotatedString { append(title); withStyle(SpanStyle(color = ON_ART.accent)) { append(".") } },
+            style = fonts.greeting, color = ON_ART.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() },
+        )
+        actions?.invoke()
+        head?.invoke(this)
+    }
+}
+
+/** Says that this page starts with a picture, for as long as the picture is under the status bar: no band there, and light icons. */
+@Composable
+internal fun StageUnderBars(list: LazyListState) {
+    DisposableEffect(list) { onDispose { PictureUnderStatusBar.release(list) } }
+    LaunchedEffect(list) {
+        snapshotFlow { list.layoutInfo.visibleItemsInfo.any { it.key == STAGE_KEY } }.collect {
+            if (it) PictureUnderStatusBar.claim(list) else PictureUnderStatusBar.release(list)
+        }
+    }
+}
+
+internal const val STAGE_KEY = "watch:stage"
+
+/** A page's round buttons over its picture: Back at the start ([onBack], null where the host draws its own) and [trailing] at the end. */
+@Composable
+internal fun StageBar(frame: WatchFrame, onBack: (() -> Unit)?, trailing: @Composable RowScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = frame.side).padding(top = 6.dp).testTag("watch:back-head"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (onBack != null) StageButton(CosmoIcons.ChevronLeft, "Back", onBack)
+        Box(Modifier.weight(1f))
+        trailing()
+    }
+}

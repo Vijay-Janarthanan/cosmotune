@@ -170,6 +170,8 @@ fun OrbitSelectChip(
     haptic: Boolean = true,
     /** A count after the title in the mono face (a tab's "Songs 20"); left out when null. */
     count: Int? = null,
+    /** True draws an arrow after the title: a press opens a list to choose from. */
+    opens: Boolean = false,
 ) {
     val haptics = rememberHaptics()
     val ink = if (selected) look.ground else look.ink
@@ -186,6 +188,7 @@ fun OrbitSelectChip(
             Spacer(Modifier.width(6.dp))
             OrbitCount(count, fonts, ink.copy(alpha = 0.62f))
         }
+        if (opens) { Spacer(Modifier.width(5.dp)); Icon(CosmoIcons.ChevronDown, contentDescription = null, tint = ink.copy(alpha = 0.75f), modifier = Modifier.size(16.dp)) }
     }
 }
 

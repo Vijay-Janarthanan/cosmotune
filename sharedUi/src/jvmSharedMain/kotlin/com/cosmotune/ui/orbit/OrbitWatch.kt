@@ -5,14 +5,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -20,7 +16,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -71,9 +66,6 @@ import com.cosmotune.ui.components.cosmoFocusRing
 internal val WATCH_LIVE = Color(0xFFFF8A7A)
 internal val WATCH_LIVE_INK = Color(0xFFC0392B)
 
-/** The indigo of "Add a plugin or source". */
-internal val WATCH_ADD_FILL = Color(0xFF2E2758)
-internal val WATCH_ADD_INK = Color(0xFFECE8FF)
 
 val LocalWatchCardScale = androidx.compose.runtime.staticCompositionLocalOf { 1f }
 
@@ -148,30 +140,6 @@ fun WatchCardChip(
     ) {
         if (icon != null) { Icon(icon, null, tint = text2, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(iconGap)) }
         Text(text, style = fonts.chip, color = text2, maxLines = 1)
-    }
-}
-
-/**
- * The chips of a colour card that has Play in its bite ("My list", "Watch together", More). On a phone they never run under the
- * bite: they stop [biteRoom] short of the card's end and wrap to a second row, 8 dp under the first, when they do not fit, rather
- * than scrolling sideways under the bite and cutting a word in half. On a wide card, with room beside the bite, they stay one row.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun WatchCardChipRow(wide: Boolean, biteRoom: Dp, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
-    if (wide) {
-        Row(
-            modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(OrbitSpace.chipGap), verticalAlignment = Alignment.CenterVertically, content = content,
-        )
-    } else {
-        FlowRow(
-            modifier.padding(end = biteRoom),
-            horizontalArrangement = Arrangement.spacedBy(OrbitSpace.chipGap),
-            verticalArrangement = Arrangement.spacedBy(OrbitSpace.chipGap),
-            itemVerticalAlignment = Alignment.CenterVertically,
-            content = content,
-        )
     }
 }
 
@@ -251,7 +219,7 @@ fun WatchRowFrame(
     )
 }
 
-/** A poster or a still with its title and line under it; Play hangs off the picture's corner when [onPlay] is given. */
+/** A poster or a still with its title and line under it, and a moon beside them for how far through it is. */
 @Composable
 fun WatchCard(
     title: String,
@@ -262,33 +230,36 @@ fun WatchCard(
     look: OrbitLook,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    width: Dp? = 132.dp,
+    width: Dp? = 112.dp,
     wide: Boolean = false,
     progress: Float? = null,
-    onPlay: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     /** What the card's ⋯ offers (Mark as watched, Remove); none draws no button. */
     menu: List<OrbitMenuItem> = emptyList(),
+    /** Goes straight on from where it was (a book's or a manga's next page): a small round button inside the picture's corner. */
+    onPlay: (() -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val radius = if (wide) 17.dp else 14.dp
     Column(
-        modifier.then(if (width != null) Modifier.width(width * LocalWatchCardScale.current) else Modifier.fillMaxWidth()).cosmoFocusRing(interaction, 22.dp)
+        modifier.then(if (width != null) Modifier.width(width * LocalWatchCardScale.current) else Modifier.fillMaxWidth()).cosmoFocusRing(interaction, radius + 2.dp)
             .then(if (onLongClick == null) Modifier.clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
                 else Modifier.combinedClickable(interactionSource = interaction, indication = null, role = Role.Button, onLongClick = onLongClick, onClick = onClick)),
     ) {
-        // The moon hangs 10 dp past the picture: the column leaves it room at the end and under it.
-        Box(Modifier.padding(end = if (onPlay != null) 10.dp else 0.dp).fillMaxWidth().aspectRatio(if (wide) 16f / 9f else 2f / 3f)) {
-            WatchPicture(pictureUrl, key, Modifier.fillMaxSize(), radius = 20.dp)
-            if (onPlay != null) WatchPlayMoon(look, onPlay, size = if (wide || width == null || width >= 140.dp) 42.dp else 38.dp)
-        }
-        if (progress != null) WatchProgressLine(progress, look, Modifier.padding(top = 8.dp, end = if (onPlay != null) 10.dp else 0.dp))
-        Row(verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f)) {
-                Text(title, style = fonts.title.copy(fontSize = 13.5.sp, lineHeight = 17.sp), color = look.ink, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 10.dp, end = 8.dp))
-                if (!line.isNullOrBlank()) Text(line, style = fonts.body.copy(fontSize = 11.5.sp, lineHeight = 15.sp), color = look.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box {
+            WatchPicture(pictureUrl, key, Modifier.fillMaxWidth().aspectRatio(if (wide) 16f / 9f else 2f / 3f), radius = radius)
+            if (onPlay != null) Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f))) {
+                OrbitRoundButton(CosmoIcons.Play, "Continue $title", Color.White, onPlay, size = 36.dp, bare = true)
             }
-            if (menu.isNotEmpty()) Box(Modifier.padding(top = 4.dp)) {
+        }
+        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (progress != null) OrbitMoon(progress, look, Modifier.padding(end = 8.dp), size = if (wide) 22.dp else 18.dp)
+            Column(Modifier.weight(1f)) {
+                Text(title, style = fonts.title.copy(fontSize = 13.5.sp, lineHeight = 17.sp), color = look.ink, maxLines = if (wide || progress != null) 1 else 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(end = 4.dp))
+                if (!line.isNullOrBlank()) Text(line, style = fonts.body.copy(fontSize = 12.sp, lineHeight = 16.sp), color = look.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (menu.isNotEmpty()) Box {
                 var open by remember { mutableStateOf(false) }
                 OrbitRoundButton(CosmoIcons.More, "More for $title", look.dim, { open = true }, size = 32.dp, bare = true)
                 OrbitMenu(open, { open = false }, menu, fonts, look, header = title)

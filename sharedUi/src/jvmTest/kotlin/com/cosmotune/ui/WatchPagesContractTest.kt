@@ -91,8 +91,8 @@ class WatchPagesContractTest {
     private val dir = "sharedUi/src/jvmSharedMain/kotlin/com/cosmotune/ui/watch/"
 
     @Test fun thePhoneHasFourTabsAndTheProfileMenuHoldsPluginsAndSettings() {
-        assertEquals(listOf(WatchTab.HOME, WatchTab.LIVE, WatchTab.MY_LIST, WatchTab.DOWNLOADS), com.cosmotune.ui.watch.WATCH_PHONE_TABS)
-        assertEquals(setOf(WatchTab.PLUGINS, WatchTab.SETTINGS), com.cosmotune.ui.watch.WATCH_MENU_PAGES)
+        assertEquals(listOf(WatchTab.HOME, WatchTab.FILMS, WatchTab.LIVE, WatchTab.MY_LIST), com.cosmotune.ui.watch.WATCH_PHONE_TABS)
+        assertEquals(setOf(WatchTab.DOWNLOADS, WatchTab.PLUGINS, WatchTab.SETTINGS), com.cosmotune.ui.watch.WATCH_MENU_PAGES)
         val app = read(dir + "WatchApp.kt")
         assertFalse("WATCH_PHONE_TABS.forEach { t -> OrbitSelectChip(" in app, "the tabs are no longer chips in the head")
         assertTrue("com.cosmotune.ui.shell.CosmoNavShell(" in app && "selectedIndex = WATCH_PHONE_TABS.indexOf(lit)," in app && "onTabSelected = { WatchNav.go(WATCH_PHONE_TABS[it]) }," in app,
@@ -100,7 +100,7 @@ class WatchPagesContractTest {
         assertTrue("navigation = navShown," in app && "val navShown = showNavigation && top !is WatchRoute.Play" in app, "on every page but the player")
         assertFalse("WatchTab.entries.forEach" in app, "no chip for every page any more")
         for (entry in listOf("OrbitMenuItem(\"Plugins\"", "OrbitMenuItem(\"Settings\"")) assertTrue(entry in app, "the profile menu has $entry")
-        assertFalse("OrbitMenuItem(\"Downloads\"" in app, "Downloads is a tab now, not in the menu")
+        assertTrue("OrbitMenuItem(\"Downloads\"" in app, "Downloads is in the profile menu and My list, so Browse has its tab")
         assertTrue("showNavigation && tab in WATCH_MENU_PAGES -> ({ WatchBackHeader(" in app, "the menu's pages come back with a back button")
     }
 
@@ -144,32 +144,59 @@ class WatchPagesContractTest {
         }
     }
 
-    @Test fun homeHasContinueWatchingFirstAndOnlyAllFilmsAndSeries() {
+    @Test fun homeOpensOnAStageAndEverythingUnderItIsSmall() {
         val home = read(dir + "WatchHomePage.kt")
-        assertTrue("listOf(HomeFilter.ALL to \"All\", HomeFilter.FILMS to \"Films\", HomeFilter.SERIES to \"Series\")" in home, "Live TV is its own tab, not a filter")
-        assertTrue(home.indexOf("item(key = \"watch:continue\")") in 0 until home.indexOf("item(key = \"watch:featured\")"), "Continue watching before the featured card")
-        assertTrue("height(if (wide) 250.dp else 220.dp)" in home, "the featured card is about 220 dp on a phone")
-        assertFalse("WatchCardChip(if (inList)" in home, "My list is a round action, not a chip")
-        assertTrue("WatchNav.go(WatchTab.LIVE)" in home && "items.take(if (wide) 6 else 3)" in home, "Live now: three rows and Show all")
+        assertTrue(home.indexOf("item(key = STAGE_KEY)") in 0 until home.indexOf("item(key = \"watch:continue\")"), "the stage, then Continue watching")
+        assertFalse("OrbitBiteCard(" in home, "no second big card under it")
+        assertTrue("listOf(WatchTab.FILMS to \"Films\", WatchTab.SERIES to \"Series\")" in home, "Browse's two halves; Live TV is its own tab, not a filter")
+        assertTrue("onAction = { WatchNav.go(WatchTab.LIVE) }" in home, "Live now opens Live TV")
         assertTrue("progress = watched[s.key]" in home, "posters in the rows show how far they were watched")
+    }
+
+    @Test fun theStageTurnsThroughTheFeaturedTitleAndWidePicturesOnly() {
+        fun film(id: Int, art: String? = "https://example.test/$id.jpg") =
+            com.cosmotune.watch.model.TitleSummary(WatchKey.tmdbFilm(id), com.cosmotune.watch.model.TitleType.FILM, "Film $id", 2020, backdropUrl = art)
+        fun row(id: String, vararg items: com.cosmotune.watch.model.TitleSummary) = com.cosmotune.watch.HomeRow(id, id, items.toList())
+        val rows = listOf(row("a", film(1), film(2, null), film(3), film(4)), row("b", film(3), film(5)), row("c", film(6), film(7)), row("d", film(8)))
+        val home = com.cosmotune.watch.WatchHome(com.cosmotune.watch.Featured(film(1)), emptyList(), emptyList(), rows)
+        val names = com.cosmotune.ui.watch.stageTitles(home).map { it.name }
+        assertEquals(listOf("Film 1", "Film 3", "Film 5", "Film 6", "Film 7"), names, "the featured one once, none without a picture, five at most")
+        assertTrue(com.cosmotune.ui.watch.stageTitles(home.copy(featured = null)).isEmpty(), "no stage when nothing is featured")
     }
 
     @Test fun aTitlePageHasOneMainActionAndASeriesAlwaysPlays() {
         val title = read(dir + "WatchTitlePage.kt")
-        assertFalse(Regex("""WatchCardChip\([^)]*Resume""").containsMatchIn(title), "no Resume chip beside the bite")
         assertTrue("val playable = !series || nextUp != null || firstEpisode != null" in title, "a series not started plays its first episode")
         assertTrue("series && first != null && page != null -> actions.playEpisode(page, first)" in title)
-        assertTrue("WatchCardActions(cardActions, ink, fill, fonts" in title, "the other actions as one row")
+        assertEquals(1, Regex("""StagePlay\(""").findAll(title).count(), "one Play")
         assertFalse("OrbitMenuItem(if (inList) \"Remove from My list\"" in title, "My list is not in the menu twice")
+        for (item in listOf("Watch together", "Trailer", "Add to Watch playlist", "Play a random episode", "Anime opening and ending skips")) assertTrue("OrbitMenuItem(\"$item\"" in title, "$item is under More")
         assertTrue(title.indexOf("item(key = \"title:sources\")") in 0 until title.indexOf("item(key = \"title:tabs\")"), "Play from above the tabs")
         assertTrue("private const val PLAY_FROM_SHOWN = 3" in title, "the best three copies, then Show all")
-        assertFalse("Text(\"New\"" in title, "no New under every episode")
     }
 
-    @Test fun whatPlayInTheBiteWillDoIsSaidUnderTheTitle() {
+    @Test fun playSaysWhichEpisodeItWillPlay() {
+        val e = com.cosmotune.watch.model.Episode(WatchKey("e:tmdb:1:2:4"), WatchKey("s:tmdb:1"), 2, 4, "Low Water")
+        val next = com.cosmotune.watch.NextUp(e, null, resume = true)
+        assertEquals("Resume S2 E4", com.cosmotune.ui.watch.playLabel(true, next, null, null, seasons = 3))
+        assertEquals("Resume episode 4", com.cosmotune.ui.watch.playLabel(true, next, null, null, seasons = 1))
+        assertEquals("Play episode 4", com.cosmotune.ui.watch.playLabel(true, null, e, null, seasons = 1))
+        assertEquals("Play", com.cosmotune.ui.watch.playLabel(false, null, null, null, seasons = 0))
+    }
+
+    @Test fun aPageFadingOutNeverTakesTheNextPagesClaimOnTheStatusBar() {
+        val bar = com.cosmotune.music.ui.theme.PictureUnderStatusBar
+        val first = Any(); val second = Any()
+        bar.claim(first); bar.claim(second); bar.release(first)
+        assertTrue(bar.shown, "the page that came in still has its picture there")
+        bar.release(second)
+        assertFalse(bar.shown)
+    }
+
+    @Test fun whatPlayWillDoIsSaidUnderTheTitle() {
         val series = WatchKey("s:tmdb:1")
         val first = com.cosmotune.watch.model.Episode(WatchKey("e:tmdb:1:1:1"), series, 1, 1, "Pilot")
-        assertEquals("Play Season 1, Episode 1 · 24 episodes", com.cosmotune.ui.watch.playLine(true, null, first, null, 24))
+        assertEquals("Play Season 1, Episode 1, 24 episodes", com.cosmotune.ui.watch.playLine(true, null, first, null, 24))
         assertEquals(null, com.cosmotune.ui.watch.playLine(true, null, null, null, null))
     }
 
@@ -197,17 +224,17 @@ class WatchPagesContractTest {
 
     @Test fun myListHasItsTabsWithCountsSortSelectAndUndo() {
         val list = read(dir + "WatchListPages.kt")
-        assertTrue("\"My list · \${list.size}\"" in list && "\"Playlists · \${playlists.size}\"" in list && "\"Downloads · \${kept.size}\"" in list)
+        assertTrue("count = list.size" in list && "count = playlists.size" in list && "count = kept.size" in list)
         assertTrue("MyListSort.entries" in list && "WatchCardChip(\"Select\"" in list)
         assertTrue("LocalOrbitUndo.current" in list && "gone.forEach { actions.setInMyList(it, true) }" in list && "CosmoToast(" !in list,
             "removing says so on the window's Undo snackbar, not the old toast")
-        assertTrue("progress = progress?.fraction" in list, "posters show how far they were watched")
+        assertTrue("progress = how" in list && "OrbitViewToggle(MyListView.grid" in list, "posters and rows show how far they were watched")
     }
 
     @Test fun liveTvOnThePhoneHasThreeDropdownsAndALogoColumn() {
         val live = read(dir + "WatchLivePage.kt")
         for (name in listOf("\"Country\"", "\"Language\"", "\"Category\"")) assertTrue("FacetChip($name" in live, "the $name dropdown")
-        assertTrue("val channelWidth = if (wide) 220.dp else 68.dp" in live, "the phone's channel column is the logo")
+        assertTrue("val channelWidth = if (wide) 220.dp else 62.dp" in live, "the phone's channel column is the logo")
         assertTrue("GuideList(window, now, fonts, look, clock, playChannel)" in live, "and the guide can be a list")
     }
 
