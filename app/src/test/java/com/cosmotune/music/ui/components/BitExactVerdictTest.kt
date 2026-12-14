@@ -40,9 +40,9 @@ class BitExactVerdictTest {
 
     @Test
     fun theConfirmedBitPerfectMixerIsTheOnlyWayToTheClaim() {
-        assertEquals("Bit-perfect (confirmed by the system) · 16-bit", verdict(bitPerfectConfirmed = true))
-        assertEquals("No · equalizer", verdict(bitPerfectConfirmed = true, eq = true))
-        assertEquals("No · DSD converted to PCM", verdict(bitPerfectConfirmed = true, dsd = true))
-        assertEquals("No · 16-bit", verdict(bitPerfectConfirmed = true, outputExact = false))
+        assertEquals("Bit-perfect (confirmed by the system), 16-bit", verdict(bitPerfectConfirmed = true))
+        assertEquals("No: equalizer", verdict(bitPerfectConfirmed = true, eq = true))
+        assertEquals("No: DSD converted to PCM", verdict(bitPerfectConfirmed = true, dsd = true))
+        assertEquals("No: 16-bit", verdict(bitPerfectConfirmed = true, outputExact = false))
     }
 }
