@@ -86,7 +86,8 @@ internal object OrbitDockMetrics {
 internal fun orbitDockFill(look: OrbitLook): Color = look.ink.copy(alpha = if (look.dark) 0.10f else 0.07f).compositeOver(look.ground)
 
 /**
- * One tab with a visible label and one accessibility name, including the unread count.
+ * One tab with a visible label and one accessibility name, including the unread count. The pill under the chosen one is the bar's
+ * ([orbitGlide]): it glides from tab to tab.
  */
 @Composable
 internal fun OrbitDockTab(
@@ -101,7 +102,6 @@ internal fun OrbitDockTab(
     interaction: MutableInteractionSource,
     count: Int? = null,
 ) {
-    val fill by animateColorAsState(if (selected) orbitActionFill(look) else Color.Transparent, tween(180), label = "tab-fill")
     val ink by animateColorAsState(if (selected) orbitActionInk(look) else look.ink.copy(alpha = 0.86f), tween(180), label = "tab-ink")
     // Hover or keyboard focus names the tab with its count ("Releases, 3 new"), which the short label under the icon leaves out.
     val tooltip = rememberOrbitTooltipState()
@@ -111,7 +111,6 @@ internal fun OrbitDockTab(
             .widthIn(min = OrbitDockMetrics.TAB_DP.dp)
             .cosmoFocusRing(interaction, (OrbitDockMetrics.TAB_DP / 2).dp, floating = true)
             .clip(CircleShape)
-            .background(fill)
             .orbitTooltip(tooltip, enabled = count != null && count > 0)
             .selectable(selected = selected, interactionSource = interaction, indication = null, role = Role.Tab, onClick = onClick)
             .semantics { contentDescription = orbitTabName(label, count) }
@@ -121,7 +120,7 @@ internal fun OrbitDockTab(
     ) {
         Box {
             Icon(if (selected) selectedIcon else icon, contentDescription = null, tint = ink, modifier = Modifier.size(22.dp))
-            if (count != null && count > 0) OrbitBadge(count, look, Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp).clearAndSetSemantics {}, ring = orbitDockFill(look))
+            if (count != null && count > 0) OrbitBadge(count, look, Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp).clearAndSetSemantics {}, ring = if (selected) orbitActionFill(look) else orbitDockFill(look), onAction = selected)
         }
         Text(label, modifier = Modifier.clearAndSetSemantics {}, style = fonts.chip.copy(fontSize = 10.5.sp, lineHeight = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight(650)),
             color = ink, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis)
@@ -134,21 +133,22 @@ internal fun orbitTabName(label: String, count: Int?): String = if (count != nul
 
 /**
  * The count badge of a tab or a rail item: 18 dp high, peach with dark ink, at least round; [ring] (the bar's fill) is a 2.5 dp ring
- * of the ground under it so it stands clear of the icon it sits on.
+ * of the ground under it so it stands clear of the icon it sits on. [onAction]: it sits on the chosen tab's peach, so the two colours
+ * change places.
  */
 @Composable
-fun OrbitBadge(count: Int, look: OrbitLook, modifier: Modifier = Modifier, ring: Color? = null) {
+fun OrbitBadge(count: Int, look: OrbitLook, modifier: Modifier = Modifier, ring: Color? = null, onAction: Boolean = false) {
     val fonts = orbitFonts()
     Box(
         modifier
             .then(if (ring != null) Modifier.background(ring, CircleShape).padding(2.5.dp) else Modifier)
-            .height(18.dp).widthIn(min = 18.dp).clip(CircleShape).background(if (look.dark) PEACH else Color(0xFFE0662C))
+            .height(18.dp).widthIn(min = 18.dp).clip(CircleShape).background(if (onAction) orbitActionInk(look) else if (look.dark) PEACH else Color(0xFFE0662C))
             .padding(horizontal = 5.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             orbitCountText(count), style = fonts.chip.copy(fontSize = 11.sp, lineHeight = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight(800)),
-            color = Color(0xFF2A1607), maxLines = 1,
+            color = if (onAction) orbitActionFill(look) else Color(0xFF2A1607), maxLines = 1,
         )
     }
 }

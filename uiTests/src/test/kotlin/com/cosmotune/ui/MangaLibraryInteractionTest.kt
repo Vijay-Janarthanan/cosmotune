@@ -72,18 +72,18 @@ class MangaLibraryInteractionTest {
             compose.waitUntil(10_000) { compose.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty() }
 
         compose.onNodeWithText("Check for updates").assertDoesNotExist()
-        compose.onNode(hasNavTab("Browse")).performClick()
+        compose.onNode(hasNavTab("Sources")).performClick()
         waitText("Net source", substring = true)
         compose.onNode(hasText("Net source", substring = true) and hasClickAction()).performClick()
         waitText("Network series")
         compose.onNodeWithText("Network series").performClick()
-        waitText("Download · 2")
-        compose.onNodeWithText("Download · 2").performScrollTo().performClick()
+        waitText("Download, 2")
+        compose.onNodeWithText("Download, 2").performScrollTo().performClick()
         compose.waitUntil(10_000) { store.state.value.downloads.keys == setOf("net:c1", "net:c2") }
         assertEquals(4, requests.get(), "two pages for each of the two chapters")
         assertTrue(store.state.value.books.any { it.id == "net:book" }, "downloading adds the series to the library")
         compose.waitUntil(5_000) { compose.onAllNodesWithContentDescription("Remove download").fetchSemanticsNodes().size == 2 }
-        compose.onNodeWithText("Download · 2").assertDoesNotExist()
+        compose.onNodeWithText("Download, 2").assertDoesNotExist()
 
         // Back from the series to the source's catalogue, then back to the tabs.
         compose.onNodeWithContentDescription("Back").performClick()
@@ -98,7 +98,7 @@ class MangaLibraryInteractionTest {
         // The new chapter is counted on the Updates tab; the Library's heading and the series' cover count it as unread.
         compose.onNode(hasNavTab("Updates") and hasContentDescription("Updates, 1 new")).assertExists()
         compose.onNode(hasNavTab("Library")).performClick()
-        compose.onNodeWithText("1 SERIES · 3 UNREAD", substring = true).assertExists()
+        compose.onNodeWithText("1 series, 3 unread", substring = true).assertExists()
         compose.onNodeWithText("3 unread", substring = true).assertExists()
         assertEquals(setOf("net:c3"), MangaStore(store.root).state.value.newChapters, "the mark survives a restart")
         // The new chapter's row comes first on the page; the series' cover is the last of its name.

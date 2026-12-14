@@ -96,6 +96,8 @@ import com.cosmotune.ui.orbit.OrbitDockMetrics
 import com.cosmotune.ui.orbit.OrbitFonts
 import com.cosmotune.ui.orbit.OrbitLook
 import com.cosmotune.ui.orbit.OrbitDockTab
+import com.cosmotune.ui.orbit.orbitActionFill
+import com.cosmotune.ui.orbit.orbitGlide
 import com.cosmotune.ui.orbit.OrbitMiniButton
 import com.cosmotune.ui.orbit.OrbitMiniMetrics
 import com.cosmotune.ui.orbit.OrbitPlayButton
@@ -287,7 +289,7 @@ private fun FloatingTabBar(tabs: List<CosmoTab>, selectedIndex: Int, onTabSelect
     ) {
         val minWidth = (50 * fontScale).dp
         val tabWidth = (maxWidth / tabs.size.coerceAtLeast(1)).coerceAtLeast(minWidth)
-        Row(Modifier.horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.horizontalScroll(scroll).orbitGlide(selectedIndex, tabs.size, orbitActionFill(look)), verticalAlignment = Alignment.CenterVertically) {
             tabs.forEachIndexed { index, tab ->
                 TabPill(tab, selected = index == selectedIndex, onClick = { onTabSelected(index) }, fonts = fonts, look = look, modifier = Modifier.width(tabWidth))
             }

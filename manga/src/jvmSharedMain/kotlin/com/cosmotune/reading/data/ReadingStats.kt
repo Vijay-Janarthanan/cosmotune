@@ -60,7 +60,7 @@ internal object ReadingProgressMath {
             ReadingFooterItem.CLOCK -> Instant.ofEpochMilli(nowMs).atZone(zone).toLocalTime().let { "%02d:%02d".format(it.hour, it.minute) }
             ReadingFooterItem.BATTERY -> battery?.takeIf { it in 0..100 }?.let { "Battery $it %" }
         }
-    }.joinToString(" · ")
+    }.joinToString(", ")
 }
 
 /** The reading statistics: time read by day, by book, and books finished. */

@@ -77,7 +77,7 @@ internal fun moonPath(centre: Offset, r: Float, fraction: Float): Path = Path().
  */
 @Composable
 fun OrbitViewToggle(grid: Boolean, onChange: (grid: Boolean) -> Unit, look: OrbitLook, modifier: Modifier = Modifier) {
-    Row(modifier.clip(CircleShape).background(look.chip).padding(3.dp).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.clip(CircleShape).background(look.chip).padding(3.dp).orbitGlide(if (grid) 0 else 1, 2, orbitActionFill(look)).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
         ViewHalf(CosmoIcons.Grid, "Show as a grid", grid, look) { onChange(true) }
         ViewHalf(CosmoIcons.List, "Show as a list", !grid, look) { onChange(false) }
     }
@@ -87,7 +87,7 @@ fun OrbitViewToggle(grid: Boolean, onChange: (grid: Boolean) -> Unit, look: Orbi
 private fun ViewHalf(icon: ImageVector, label: String, on: Boolean, look: OrbitLook, onClick: () -> Unit) {
     OrbitTooltip(label) {
         Box(
-            Modifier.size(width = 44.dp, height = 34.dp).clip(CircleShape).background(if (on) orbitActionFill(look) else Color.Transparent)
+            Modifier.size(width = 44.dp, height = 34.dp).clip(CircleShape)
                 .selectable(on, role = Role.Tab, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) { Icon(icon, contentDescription = label, tint = if (on) orbitActionInk(look) else look.dim, modifier = Modifier.size(17.dp)) }

@@ -55,7 +55,7 @@ internal fun BookCalibreSheet(scope: ReadScope, onDismiss: () -> Unit) {
             Text("In calibre, choose Connect/share › Start wireless device connection. Books you then send to this device land in your Library.",
                 style = ReadType.body(), color = look.dim)
             when (val now = status) {
-                is ReadingCalibreWireless.Status.Connected -> Text("Connected to ${now.library}" + when (now.received) { 0 -> ". Send books from calibre now."; 1 -> " · 1 book received"; else -> " · ${now.received} books received" },
+                is ReadingCalibreWireless.Status.Connected -> Text("Connected to ${now.library}" + when (now.received) { 0 -> ". Send books from calibre now."; 1 -> ", 1 book received"; else -> ", ${now.received} books received" },
                     style = ReadType.rowTitle(), color = look.ink, modifier = Modifier.padding(top = 8.dp).testTag("books:calibre:status"))
                 is ReadingCalibreWireless.Status.Receiving -> Text("Receiving ${now.index} of ${now.total}: ${now.name}", style = ReadType.rowTitle(), color = look.ink,
                     modifier = Modifier.padding(top = 8.dp).testTag("books:calibre:status"))

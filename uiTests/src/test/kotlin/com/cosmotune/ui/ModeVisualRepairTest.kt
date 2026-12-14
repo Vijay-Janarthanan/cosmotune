@@ -165,11 +165,11 @@ class ModeVisualRepairTest {
         }
         compose.setContent { Theme { Box(Modifier.width(412.dp).fillMaxHeight()) { MangaApp(repository = repository) } } }
         compose.onNode(hasNavTab("Library")).assertIsDisplayed()
-        compose.onNode(hasNavTab("Browse")).assertIsDisplayed()
+        compose.onNode(hasNavTab("Sources")).assertIsDisplayed()
         compose.onNodeWithText("An evening story").assertExists()
         snapshot("manga-phone.png", "manga:root")
         // Browse shows the enabled catalogue's first page without a provider prompt or a search.
-        compose.onNode(hasNavTab("Browse")).performClick()
+        compose.onNode(hasNavTab("Sources")).performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithText("A story to discover").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("A story to discover").assertExists()
         compose.onNodeWithText("Enter at least two characters to search enabled sources").assertDoesNotExist()

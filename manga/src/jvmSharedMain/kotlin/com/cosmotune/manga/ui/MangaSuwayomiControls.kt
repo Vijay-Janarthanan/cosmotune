@@ -58,7 +58,7 @@ internal fun MangaSuwayomiControls(repository: MangaRepository, onError: (String
                     val config = SuwayomiSource.configuration(server, user, password, catalogue)
                     val added = state.sources.any { it.id == config.id }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(catalogue.name + if (catalogue.language.isNotBlank()) " · " + catalogue.language else "", style = ReadType.body(), color = look.ink, modifier = Modifier.weight(1f))
+                        Text(catalogue.name + if (catalogue.language.isNotBlank()) ", " + catalogue.language else "", style = ReadType.body(), color = look.ink, modifier = Modifier.weight(1f))
                         if (!added) ReadTextButton(mangaText("Add"), { coroutines.launch {
                             try { repository.store.source(config) } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { onError(failure.message) }
                         } }) else Text(mangaText("Added"), style = ReadType.meta(), color = look.dim)

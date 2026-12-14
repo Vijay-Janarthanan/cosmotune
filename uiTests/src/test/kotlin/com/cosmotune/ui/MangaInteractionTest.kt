@@ -82,7 +82,8 @@ class MangaInteractionTest {
 
     @Test fun theTabsHideForMangaPagesAndTheReaderReturnsToTheChapterList() {
         show()
-        compose.onNode(hasNavTab("Library")).assertIsSelected()
+        compose.onNode(hasNavTab("Home")).assertIsSelected()
+        compose.onNode(hasNavTab("Library")).performClick().assertIsSelected()
         compose.onNodeWithText("Evening story", substring = false).performClick()
         // A series' page stands under its tab (the board's series frame keeps the bar, Library chosen); the reader's pages have none.
         compose.onNodeWithTag("manga:chapters").assertExists()
@@ -91,7 +92,7 @@ class MangaInteractionTest {
         compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Manga page").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("manga:reader").assertExists()
         compose.onNode(hasNavTab("Library")).assertDoesNotExist()
-        compose.onNode(hasNavTab("Browse")).assertDoesNotExist()
+        compose.onNode(hasNavTab("Sources")).assertDoesNotExist()
         compose.onNodeWithTag("manga:reader:card").assertDoesNotExist()
         showReaderCard()
         compose.onNodeWithContentDescription("Back").performClick()
@@ -119,7 +120,7 @@ class MangaInteractionTest {
             store.source(MangaSourceConfig("fixture:disabled", "mihon", "Disabled source", enabled = false))
         }
         show(repositoryOverride = repository)
-        compose.onNode(hasNavTab("Browse")).performClick()
+        compose.onNode(hasNavTab("Sources")).performClick()
         compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("manga:browse:search"))).performTextInput("Tamil")
         compose.waitUntil(10_000) { compose.onAllNodesWithText("A searched series").fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithText("Working source", substring = false).onFirst().assertExists()
@@ -168,7 +169,7 @@ class MangaInteractionTest {
         compose.onNodeWithText("My library", substring = false).assertDoesNotExist()
         compose.onNodeWithText("Import comic").assertDoesNotExist()
         // Browse shows the enabled catalogue's first page: no search, no source to choose first.
-        compose.onNode(hasNavTab("Browse")).performClick()
+        compose.onNode(hasNavTab("Sources")).performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithText("A story to discover").fetchSemanticsNodes().isNotEmpty() }
         assertEquals(listOf(""), calls)
         compose.onNodeWithText("Enter at least two characters", substring = true).assertDoesNotExist()
@@ -181,7 +182,7 @@ class MangaInteractionTest {
         val store = MangaStore(temporary.newFolder())
         runBlocking { store.source(MangaSourceConfig("fixture:disabled", "mihon", "Disabled catalogue", enabled = false)) }
         show(repositoryOverride = MangaRepository(store))
-        compose.onNode(hasNavTab("Browse")).performClick()
+        compose.onNode(hasNavTab("Sources")).performClick()
         compose.onNodeWithText("No sources are enabled.", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Manage sources").assertIsDisplayed().performClick()
         compose.onNodeWithTag("manga:sources:list").assertExists()

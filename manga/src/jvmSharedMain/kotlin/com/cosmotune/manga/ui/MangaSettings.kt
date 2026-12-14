@@ -164,7 +164,7 @@ internal fun MangaSettingsContent(repository: MangaRepository, modifier: Modifie
             MangaTemplateControls(repository)
             MangaVerificationSourcePicker(repository)
             ReadOverline(mangaText("Backup and updates"), inset = 0.dp)
-            Text("Built-in parsers · ${parserUpdate.revision}", style = ReadType.rowTitle(), color = Color(palette.textPrimary))
+            Text("Built-in parsers, ${parserUpdate.revision}", style = ReadType.rowTitle(), color = Color(palette.textPrimary))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Update sources automatically", style = ReadType.body(), color = Color(palette.textPrimary), modifier = Modifier.weight(1f))
                 OrbitSwitch(state.parserAutoUpdates, onChange = { enabled -> action {
@@ -292,7 +292,7 @@ private fun MangaHiddenImagesSettings(state: MangaLibraryState, update: ((MangaL
     val listed = state.hiddenImages.entries.sortedByDescending { it.value.hiddenAtMs }
     (if (all) listed else listed.take(5)).forEach { (mark, image) ->
         Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(mangaText("From") + " ${image.series} · " + mangaAgo(image.hiddenAtMs), style = ReadType.meta(), color = look.dim, maxLines = 1,
+            Text(mangaText("From") + " ${image.series}, " + mangaAgo(image.hiddenAtMs), style = ReadType.meta(), color = look.dim, maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 12.dp))
             ReadTextButton(mangaText("Show"), { update { MangaHiddenImages.show(it, mark) } })
         }

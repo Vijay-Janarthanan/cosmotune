@@ -72,14 +72,14 @@ fun ReadSettingsSection(modifier: Modifier = Modifier) {
             }
         }
         ReadOverline("Connected libraries", inset = 16.dp)
-        Text(if (state.sources.isEmpty()) "Connect a library's OPDS address to browse and borrow from it in Browse." else state.sources.joinToString(" · ") { it.name },
+        Text(if (state.sources.isEmpty()) "Connect a library's OPDS address to browse and borrow from it in Browse." else state.sources.joinToString(", ") { it.name },
             style = ReadType.body(), color = look.dim, modifier = Modifier.padding(horizontal = 20.dp))
         ReadChipRow(Modifier.padding(top = 8.dp)) {
             ReadChip(if (state.sources.isEmpty()) "Connect library" else "Manage libraries", false, { connecting = true }, Modifier.testTag("settings:read:libraries"), icon = CosmoIcons.Plus)
         }
         ReadOverline("Book folders", inset = 16.dp)
         Text(if (state.folders.isEmpty()) "Add a folder from Library's + to have its books added, and new ones each time Read opens."
-            else state.folders.joinToString(" · ") { it.name }, style = ReadType.body(), color = look.dim, modifier = Modifier.padding(horizontal = 20.dp))
+            else state.folders.joinToString(", ") { it.name }, style = ReadType.body(), color = look.dim, modifier = Modifier.padding(horizontal = 20.dp))
         if (state.folders.isNotEmpty()) ReadChipRow(Modifier.padding(top = 8.dp)) {
             state.folders.forEach { folder ->
                 ReadChip("Stop watching ${folder.name}", false, { scope.launch { repository.removeFolder(folder.location) } }, icon = CosmoIcons.Close)
@@ -88,7 +88,7 @@ fun ReadSettingsSection(modifier: Modifier = Modifier) {
         ReadOverline("Sync across devices", inset = 16.dp)
         val sync = state.webDav
         Text(if (sync == null) "Keep where you are, bookmarks, highlights and notes the same on every device through your own WebDAV folder (Nextcloud, a NAS…)."
-            else listOf(sync.url, sync.lastResult.ifBlank { "Not synced yet" } + if (sync.lastSyncMs > 0) " · " + com.cosmotune.manga.ui.agoLabel(sync.lastSyncMs) else "").joinToString("\n"),
+            else listOf(sync.url, sync.lastResult.ifBlank { "Not synced yet" } + if (sync.lastSyncMs > 0) ", " + com.cosmotune.manga.ui.agoLabel(sync.lastSyncMs) else "").joinToString("\n"),
             style = ReadType.body(), color = look.dim, modifier = Modifier.padding(horizontal = 20.dp))
         ReadChipRow(Modifier.padding(top = 8.dp)) {
             if (sync == null) ReadChip("Connect a folder", false, { syncSheet = true }, Modifier.testTag("settings:read:sync"), icon = CosmoIcons.Plus)
@@ -100,7 +100,7 @@ fun ReadSettingsSection(modifier: Modifier = Modifier) {
         ReadOverline("KOReader sync", inset = 16.dp)
         val ko = state.koSync
         Text(if (ko == null) "Share where you are in a book with KOReader, Kobo and other KOReader-sync apps, on their free server or your own."
-            else "${ko.username} · ${ko.server.removePrefix("https://").trimEnd('/')}" + (ko.lastResult.takeIf { it.isNotBlank() }?.let { "\n$it" } ?: ""),
+            else "${ko.username}, ${ko.server.removePrefix("https://").trimEnd('/')}" + (ko.lastResult.takeIf { it.isNotBlank() }?.let { "\n$it" } ?: ""),
             style = ReadType.body(), color = look.dim, modifier = Modifier.padding(horizontal = 20.dp))
         ReadChipRow(Modifier.padding(top = 8.dp)) {
             if (ko == null) ReadChip("Sign in", false, { koSheet = true }, Modifier.testTag("settings:read:kosync"), icon = CosmoIcons.User)
@@ -109,7 +109,7 @@ fun ReadSettingsSection(modifier: Modifier = Modifier) {
         ReadOverline("Hardcover", inset = 16.dp)
         val hardcover = state.hardcover
         Text(if (hardcover == null) "Your Hardcover shelves follow your reading: books you open show as Currently reading with the page you reached, finished ones as Read."
-            else "${hardcover.username} · books you read and finish are sent to Hardcover." + (hardcover.lastResult.takeIf { it.isNotBlank() }?.let { "\n$it" } ?: ""),
+            else "${hardcover.username}, books you read and finish are sent to Hardcover." + (hardcover.lastResult.takeIf { it.isNotBlank() }?.let { "\n$it" } ?: ""),
             style = ReadType.body(), color = look.dim, modifier = Modifier.padding(horizontal = 20.dp))
         ReadChipRow(Modifier.padding(top = 8.dp)) {
             if (hardcover == null) ReadChip("Connect", false, { hardcoverSheet = true }, Modifier.testTag("settings:read:hardcover"), icon = CosmoIcons.User)
@@ -117,7 +117,7 @@ fun ReadSettingsSection(modifier: Modifier = Modifier) {
         }
         ReadOverline("Dictionaries", inset = 16.dp)
         Text(if (state.dictionaries.isEmpty()) "Add a StarDict dictionary (a ZIP or .tar.gz) to look words up without a connection."
-            else state.dictionaries.joinToString(" · ") { "${it.name} (${it.words} words)" },
+            else state.dictionaries.joinToString(", ") { "${it.name} (${it.words} words)" },
             style = ReadType.body(), color = look.dim, modifier = Modifier.padding(horizontal = 20.dp))
         ReadChipRow(Modifier.padding(top = 8.dp)) {
             ReadChip("Add dictionary", false, { addDictionary() }, Modifier.testTag("settings:read:add-dictionary"), icon = CosmoIcons.Plus)

@@ -60,7 +60,7 @@ class MangaSeriesInteractionTest {
         runBlocking { store.source(MangaSourceConfig("fixture:multi", "mihon", "Multi source")) }
         val repository = fixture(store)
         show(repository)
-        compose.onNode(hasText("Browse") and isSelectable()).performClick()
+        compose.onNode(hasText("Sources") and isSelectable()).performClick()
         waitText("Multi source", substring = true)
         compose.onNode(hasText("Multi source", substring = true) and hasClickAction()).performClick()
         waitText("Series in default")
@@ -75,11 +75,11 @@ class MangaSeriesInteractionTest {
 
         compose.onNodeWithText("Series in ta").performClick()
         waitText("Chapter 1 Tamil")
-        compose.onNodeWithText("3 of 3 chapters · 3 unread").assertExists()
+        compose.onNodeWithText("3 of 3 chapters, 3 unread").assertExists()
         compose.onNode(hasText("Tamil") and hasAnyAncestor(hasTestTag("manga:editions"))).performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Chapter 2 English").fetchSemanticsNodes().isEmpty() }
         compose.onNodeWithText("Chapter 1 Tamil").assertExists()
-        compose.onNodeWithText("1 of 3 chapters · 3 unread").assertExists()
+        compose.onNodeWithText("1 of 3 chapters, 3 unread").assertExists()
         compose.onNodeWithText("All editions").performClick()
         waitText("Chapter 2 English")
 
@@ -92,7 +92,7 @@ class MangaSeriesInteractionTest {
         compose.onNodeWithTag("manga:chapters").performScrollToNode(hasText("Unread only"))
         compose.onNodeWithText("Unread only").performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Chapter 1 English").fetchSemanticsNodes().isEmpty() }
-        compose.onNodeWithText("2 of 3 chapters · 2 unread").assertExists()
+        compose.onNodeWithText("2 of 3 chapters, 2 unread").assertExists()
 
         // Newest first puts chapter 2 above chapter 1.
         compose.onNodeWithTag("manga:chapters").performScrollToNode(hasText("Oldest first"))

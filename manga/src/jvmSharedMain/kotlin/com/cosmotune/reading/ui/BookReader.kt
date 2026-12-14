@@ -55,7 +55,7 @@ import kotlinx.coroutines.launch
 
 /**
  * The book reader (board D, the phone): the document on its reading theme with nothing over it until the small round tools
- * button at its foot is pressed; then the slim card in the book's colour: back to the library, the mono "CHAPTER 3 OF 12 · 35 %",
+ * button at its foot is pressed; then the slim card in the book's colour: back to the library, the mono "CHAPTER 3 OF 12, 35 %",
  * the page line with its moon (tap or drag to go to a chapter), and the round buttons (previous and next chapter, type, theme,
  * contents, bookmark and more: search, bookmarks, hide). Contents, bookmarks and the typography live in sheets.
  */
@@ -94,7 +94,7 @@ fun BookReader(repository: ReadingRepository, document: ReadingDocument, onBack:
     }
     fun bookmarkHere(epub: ReadingDocument.Epub?, section: Int) {
         scope.launch {
-            try { repository.saveBookmark(book.id, if (epub != null) "Chapter ${section + 1} · ${(locator.progression * 100).toInt()}%" else "Page ${locator.page + 1}", locator) }
+            try { repository.saveBookmark(book.id, if (epub != null) "Chapter ${section + 1}, ${(locator.progression * 100).toInt()}%" else "Page ${locator.page + 1}", locator) }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) { error = "The bookmark could not be saved." }
         }
@@ -239,7 +239,7 @@ fun BookReader(repository: ReadingRepository, document: ReadingDocument, onBack:
     Box(modifier.fillMaxSize().background(look.ground).testTag("books:reader")) {
         Column(Modifier.fillMaxSize()) {
             error?.let { message -> ReadInlineBanner(message, Modifier.windowInsetsPadding(WindowInsets.statusBars), onDismiss = { error = null }) }
-            if (preferences.showTitle) Text(listOf(book.title, epub?.spine?.getOrNull(section)?.title.orEmpty()).filter { it.isNotBlank() }.joinToString(" · ").uppercase(),
+            if (preferences.showTitle) Text(listOf(book.title, epub?.spine?.getOrNull(section)?.title.orEmpty()).filter { it.isNotBlank() }.joinToString(", ").uppercase(),
                 style = orbitFonts().label, color = look.dim.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 24.dp, vertical = 8.dp).testTag("books:title-line"))
             remote?.let { there ->
@@ -267,7 +267,7 @@ fun BookReader(repository: ReadingRepository, document: ReadingDocument, onBack:
         if (preferences.brightness < 1f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = (1f - preferences.brightness).coerceIn(0f, 0.7f))))
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().widthIn(max = 620.dp).windowInsetsPadding(WindowInsets.navigationBars).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (autoScrolling) OrbitReaderCard(label = "Scrolling by itself · speed ${preferences.autoScrollSpeed}", progress = { overall.toFloat() }, fill = fill, ink = ink,
+            if (autoScrolling) OrbitReaderCard(label = "Scrolling by itself, speed ${preferences.autoScrollSpeed}", progress = { overall.toFloat() }, fill = fill, ink = ink,
                 leading = { OrbitReaderButton(CosmoIcons.Close, "Stop scrolling", ink, fill, { autoScrolling = false }, Modifier.testTag("books:auto:stop")) },
                 modifier = Modifier.testTag("books:auto")) {
                 OrbitReaderButton(Icons.Rounded.Remove, "Slower", ink, fill, { updatePreferences(preferences.copy(autoScrollSpeed = (preferences.autoScrollSpeed - 10).coerceAtLeast(10))) },
@@ -570,13 +570,13 @@ internal fun ReadingAppearanceChoices(preferences: ReadingPreferences, reflowabl
                     fonts.forEach { font -> ReadChip("Remove ${font.name}", false, { onRemoveFont(font.id) }, icon = CosmoIcons.Close) }
                 }
             }
-            ReadSheetSection("Text size · ${(preferences.fontScale * 100).toInt()}%") {
+            ReadSheetSection("Text size, ${(preferences.fontScale * 100).toInt()}%") {
                 ReadSlider(preferences.fontScale, { onChange(preferences.copy(fontScale = it)) }, .75f..2.5f, 6, "Text size", Modifier.testTag("books:font-size"))
             }
-            ReadSheetSection("Line spacing · ${"%.1f".format(preferences.lineHeight)}") {
+            ReadSheetSection("Line spacing, ${"%.1f".format(preferences.lineHeight)}") {
                 ReadSlider(preferences.lineHeight, { onChange(preferences.copy(lineHeight = it)) }, 1.1f..2.2f, 10, "Line spacing")
             }
-            ReadSheetSection("Margins · ${preferences.marginDp}") {
+            ReadSheetSection("Margins, ${preferences.marginDp}") {
                 ReadSlider(preferences.marginDp.toFloat(), { onChange(preferences.copy(marginDp = it.toInt())) }, 8f..64f, 6, "Margins")
             }
             ReadSheetSection("Paragraphs") {
@@ -628,7 +628,7 @@ internal fun ReadingAppearanceChoices(preferences: ReadingPreferences, reflowabl
                 com.cosmotune.ui.orbit.OrbitSwitchRow("Trim white margins", preferences.pdfCrop, { onChange(preferences.copy(pdfCrop = it)) }, Modifier.padding(vertical = 2.dp),
                     switchModifier = Modifier.testTag("books:pdf-crop"))
             }
-            ReadSheetSection("Contrast · ${(preferences.pdfContrast * 100).toInt()}%") {
+            ReadSheetSection("Contrast, ${(preferences.pdfContrast * 100).toInt()}%") {
                 ReadSlider(preferences.pdfContrast, { onChange(preferences.copy(pdfContrast = it)) }, 0.6f..1.8f, 11, "Contrast", Modifier.testTag("books:pdf-contrast"))
             }
         }
@@ -651,7 +651,7 @@ internal fun ReadingAppearanceChoices(preferences: ReadingPreferences, reflowabl
                 }
             }
         }
-        ReadSheetSection("Brightness · ${(preferences.brightness * 100).toInt()}%") {
+        ReadSheetSection("Brightness, ${(preferences.brightness * 100).toInt()}%") {
             ReadSlider(preferences.brightness, { onChange(preferences.copy(brightness = it.coerceIn(0.3f, 1f))) }, 0.3f..1f, 6, "Brightness", Modifier.testTag("books:brightness"))
         }
         com.cosmotune.ui.orbit.OrbitSwitchRow("Keep screen on while reading", preferences.keepScreenOn, { onChange(preferences.copy(keepScreenOn = it)) },
@@ -669,11 +669,11 @@ internal fun readingOpeningWords(file: java.io.File, limit: Int = 240): String =
         .replace(Regex("""\s+"""), " ").trim().take(limit)
 }.getOrDefault("")
 
-/** "Chapter 3 of 12 · 35 %" for a book with chapters, "Page 6 · 35 %" for a PDF. */
+/** "Chapter 3 of 12, 35 %" for a book with chapters, "Page 6, 35 %" for a PDF. */
 internal fun bookReaderLabel(epub: ReadingDocument.Epub?, section: Int, locator: ReadingLocator): String {
     val percent = "${(locator.progression * 100).toInt()} %"
-    return if (epub != null) "Chapter ${section + 1} of ${epub.spine.size} · " + (epub.spine.getOrNull(section)?.title?.takeIf { it.isNotBlank() } ?: percent)
-    else "Page ${locator.page + 1} · $percent"
+    return if (epub != null) "Chapter ${section + 1} of ${epub.spine.size}, " + (epub.spine.getOrNull(section)?.title?.takeIf { it.isNotBlank() } ?: percent)
+    else "Page ${locator.page + 1}, $percent"
 }
 
 /** [value] (#rrggbb) as a colour; grey when it is not one. */

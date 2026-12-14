@@ -107,7 +107,7 @@ class ReadLogicTest {
 
     @Test fun libraryLinesBadgesAndLabels() {
         val state = MangaLibraryState(books = listOf(book), readChapters = setOf("c1"), newChapters = setOf("c3"))
-        assertEquals("2 unread · 1 new", mangaLibraryLine(book, state))
+        assertEquals("2 unread, 1 new", mangaLibraryLine(book, state))
         assertEquals("Caught up", mangaLibraryLine(book, state.copy(readChapters = setOf("c1", "c2", "c3"))))
         assertEquals(null, mangaLibraryLine(book.copy(chapters = emptyList()), state))
         assertEquals("ES", titleInitials("  Evening   story time"))
@@ -117,19 +117,20 @@ class ReadLogicTest {
 
     @Test fun chapterLinesShowThePositionOnlyWhileTheChapterIsUnread() {
         val progress = MangaProgress("book", "c2", 4, 12)
-        assertEquals("Page 5 of 12 · en", chapterSubtitle(chapter(2), progress, read = false, zone = utc))
+        assertEquals("Page 5 of 12, en", chapterSubtitle(chapter(2), progress, read = false, zone = utc))
         assertEquals("en", chapterSubtitle(chapter(2), progress, read = true, zone = utc))
         assertEquals("en", chapterSubtitle(chapter(1), progress, read = false, zone = utc))
     }
 
     @Test fun tabsMapEveryChannelValueOntoTheirMode() {
-        assertEquals(listOf("Library", "Updates", "Browse", "Sources", "History"), MangaTabs.all)
-        assertEquals(listOf("Library", "Browse", "Listen", "Bookmarks"), BookTabs.all)
-        assertEquals(MangaTabs.BROWSE, MangaTabs.of("Discover"))
-        assertEquals(MangaTabs.LIBRARY, MangaTabs.of("Bookmarks"))
-        assertEquals(MangaTabs.LIBRARY, MangaTabs.of("Home"))
-        assertEquals(BookTabs.BOOKMARKS, BookTabs.of("Updates"))
-        assertEquals(BookTabs.LIBRARY, BookTabs.of("History"))
+        assertEquals(listOf("Home", "Updates", "Sources", "Library"), MangaTabs.bar)
+        assertEquals(listOf("Home", "Browse", "Shelves", "Notes"), BookTabs.bar)
+        assertEquals(MangaTabs.SOURCES, MangaTabs.of("Discover"))
+        assertEquals(MangaTabs.SOURCES, MangaTabs.of("Browse"))
+        assertEquals(MangaTabs.HOME, MangaTabs.of("Notes"))
+        assertEquals(BookTabs.NOTES, BookTabs.of("Bookmarks"))
+        assertEquals(BookTabs.SHELVES, BookTabs.of("Library"))
+        assertEquals(BookTabs.HOME, BookTabs.of("Updates"))
         assertEquals(BookTabs.BROWSE, BookTabs.of("Discover"))
         assertEquals("just now", agoLabel(1_000, 30_000))
         assertEquals("2 h ago", agoLabel(0, 2 * 3_600_000L + 5))

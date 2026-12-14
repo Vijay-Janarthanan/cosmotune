@@ -45,8 +45,8 @@ class MangaGapLogicTest {
         val book = MangaBook("b", "s", "Series")
         fun item(id: String, error: String? = null, done: Int = 0, total: Int = 0) = MangaQueued(book, MangaChapter(id, "b", "s", "Chapter $id", "/$id"), done, total, error)
         val items = listOf(item("1", done = 3, total = 10), item("2"), item("3", error = "Failed"))
-        assertEquals("Downloading Chapter 1: 3 of 10 pages · 1 more waiting · 1 failed", mangaQueueLine(items, MangaQueueState(items, running = "1")))
-        assertEquals("Paused · 2 waiting · 1 failed", mangaQueueLine(items, MangaQueueState(items, paused = true)))
+        assertEquals("Downloading Chapter 1: 3 of 10 pages, 1 more waiting, 1 failed", mangaQueueLine(items, MangaQueueState(items, running = "1")))
+        assertEquals("Paused, 2 waiting, 1 failed", mangaQueueLine(items, MangaQueueState(items, paused = true)))
     }
 
     @Test fun tapZoneLayoutsTurnTheRightWay() {
@@ -119,7 +119,7 @@ class MangaRangeSelectTest {
 
 class MangaSourceLineTest {
     @Test fun aCardNamesItsSourceAndLanguage() {
-        assertEquals("MANGADEX · EN", mangaSourceLine(MangaBook("kotatsu:MANGADEX:1", "kotatsu:MANGADEX", "A", language = "en"), MangaLibraryState()))
+        assertEquals("MANGADEX, EN", mangaSourceLine(MangaBook("kotatsu:MANGADEX:1", "kotatsu:MANGADEX", "A", language = "en"), MangaLibraryState()))
         assertEquals("Imported", mangaSourceLine(MangaBook("local:1", "local", "A"), MangaLibraryState()))
     }
 }

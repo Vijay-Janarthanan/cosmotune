@@ -117,7 +117,7 @@ internal fun BookFilesSheet(scope: ReadScope, onDismiss: () -> Unit) {
                         val inLibrary = known[file.key]?.takeIf { it != "!" }?.let { id -> state.books.firstOrNull { it.id == id } }
                             ?: state.books.firstOrNull { info.title.lowercase() in titles && it.title.equals(info.title, true) }
                         ReadCoverRow(info.title, listOfNotNull(info.author.ifBlank { null }, info.format, sizeLabel(file.size), if (inLibrary != null) "In your Library" else null)
-                            .joinToString(" · "), null, onClick = {
+                            .joinToString(", "), null, onClick = {
                                 if (inLibrary != null) { onDismiss(); scope.open(inLibrary) }
                                 else scope.action { val book = scope.repository.importFile(file.name, file.open); onDismiss(); scope.open(book) }
                             }, key = file.location, highlighted = inLibrary != null, modifier = Modifier.padding(horizontal = ReadMargin).testTag("books:files:${file.name}"))

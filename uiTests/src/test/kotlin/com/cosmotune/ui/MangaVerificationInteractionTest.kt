@@ -51,7 +51,7 @@ class MangaVerificationInteractionTest {
                     }
                 }
             }
-            compose.onNode(hasText("Browse") and isSelectable()).performClick()
+            compose.onNode(hasText("Sources") and isSelectable()).performClick()
             // The source's name shows first on Browse's discovery shelf; wait for its row (the one that opens the catalogue) as well.
             compose.waitUntil(10_000) { compose.onAllNodes(hasText("Verification source", substring = true) and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
             compose.onNode(hasText("Verification source", substring = true) and hasClickAction()).performClick()

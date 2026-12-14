@@ -157,19 +157,22 @@ internal fun CosmoDesktopSidebar(
                         OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.Podcasts, "Shows", null, lit == "Shows") { go("Shows", false) }
                         OrbitNavRow(com.cosmotune.ui.components.CosmoIcons.Download, "Saved", null, lit == "Saved") { go("Saved", false) }
                     } else {
-                        // Manga's tabs (board D: Library, Updates, Browse, Sources, History) and Read's (Library, Browse, Bookmarks) as the
-                        // sidebar's rows; the page listens to the same channel.
+                        // Manga's pages and Read's as the sidebar's rows; the page listens to the same channel.
                         val read = com.cosmotune.ui.theme.LocalCosmoShell.current?.settings?.mode?.collectAsState()?.value == com.cosmotune.design.AppMode.READ
                         fun go(tab: String) { searchNav.open.value = false; com.cosmotune.ui.blocks.ModeNav.mangaTab.value = tab }
                         val lit = if (searchOpen) "" else mangaTab
-                        OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.CollectionsBookmark, "Library", null, lit == "Library") { go("Library") }
-                        if (!read) OrbitNavRow(com.cosmotune.ui.components.CosmoIcons.Bell, "Updates", null, lit == "Updates") { go("Updates") }
-                        OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.Explore, "Browse", null, lit == "Browse") { go("Browse") }
-                        if (read) OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.Headphones, "Listen", null, lit == "Listen") { go("Listen") }
-                        if (read) OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.BookmarkBorder, "Bookmarks", null, lit == "Bookmarks") { go("Bookmarks") }
-                        else {
-                            OrbitNavRow(com.cosmotune.ui.components.CosmoIcons.Settings, "Sources", null, lit == "Sources") { go("Sources") }
+                        OrbitNavRow(com.cosmotune.ui.components.CosmoIcons.Home, "Home", null, lit == "Home") { go("Home") }
+                        if (read) {
+                            OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.Explore, "Browse", null, lit == "Browse") { go("Browse") }
+                            OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.CollectionsBookmark, "Shelves", null, lit == "Shelves") { go("Shelves") }
+                            OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.BookmarkBorder, "Notes", null, lit == "Notes") { go("Notes") }
+                            OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.Headphones, "Listen", null, lit == "Listen") { go("Listen") }
+                        } else {
+                            OrbitNavRow(com.cosmotune.ui.components.CosmoIcons.Bell, "Updates", null, lit == "Updates") { go("Updates") }
+                            OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.Explore, "Sources", null, lit == "Sources") { go("Sources") }
+                            OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.CollectionsBookmark, "Library", null, lit == "Library") { go("Library") }
                             OrbitNavRow(com.cosmotune.ui.components.CosmoIcons.Replay, "History", null, lit == "History") { go("History") }
+                            OrbitNavRow(com.cosmotune.ui.components.CosmoIcons.Settings, "All sources", null, lit == "All sources") { go("All sources") }
                         }
                     }
                 }

@@ -104,7 +104,7 @@ private class Sky(colors: CosmoColors, wash: Float, private val page: Size, dens
         val stroke = androidx.compose.ui.graphics.drawscope.Stroke(1f * dp.coerceAtLeast(1f))
         for (radius in SKY_ORBITS) drawCircle(line, radius * dp, centre, style = stroke)
         val turn = Math.toRadians(SKY_MOON_DEGREES)
-        val far = SKY_ORBITS[1] * dp
+        val far = SKY_ORBITS[0] * dp
         val at = Offset(centre.x + (far * Math.cos(turn)).toFloat(), centre.y + (far * Math.sin(turn)).toFloat())
         if (at.x > 0f) drawCircle(moon, 3.5f * dp, at)
         if (dark) for (star in SKY_STARS) drawCircle(ink.copy(alpha = star[2]), star[3] * dp, Offset(page.width * star[0], reach * star[1]))
@@ -119,7 +119,8 @@ private fun skyPage(window: androidx.compose.ui.unit.IntSize, part: Size): Size 
 private const val SKY_REACH = 0.62f
 /** The orbits' radii round the top-end corner, in dp. */
 private val SKY_ORBITS = floatArrayOf(118f, 196f, 292f, 410f)
-private const val SKY_MOON_DEGREES = 172.0
+/** Where the moon stands on the first orbit: to the right of a page's title and under its buttons, so it is never read as a full stop. */
+private const val SKY_MOON_DEGREES = 154.0
 /** The stars: across, down (shares), how bright, radius in dp. Few and fixed, so nothing twinkles behind the words. */
 private val SKY_STARS = arrayOf(
     floatArrayOf(0.07f, 0.10f, 0.40f, 0.8f), floatArrayOf(0.17f, 0.31f, 0.28f, 0.7f), floatArrayOf(0.33f, 0.05f, 0.36f, 0.9f),

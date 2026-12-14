@@ -25,7 +25,7 @@ object ModeNav {
     val podioSaved = kotlinx.coroutines.flow.MutableStateFlow(false)
     /** The open station page of Podio on the desktop; the bottom bar sets it when a radio station is clicked. */
     val podioDetail = kotlinx.coroutines.flow.MutableStateFlow(false)
-    val mangaTab = kotlinx.coroutines.flow.MutableStateFlow("Library")
+    val mangaTab = kotlinx.coroutines.flow.MutableStateFlow("Home")
     /** Podio's Search row in the desktop sidebar and the page's search. */
     val podioSearch = ModeSearchNav()
     /** Read's and Manga's Search row in the desktop sidebar and the page's search (one of the two modes is open at a time). */

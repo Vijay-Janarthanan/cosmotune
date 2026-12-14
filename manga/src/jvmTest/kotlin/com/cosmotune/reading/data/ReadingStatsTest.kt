@@ -24,9 +24,9 @@ class ReadingStatsTest {
         assertEquals("1 h 5 min", ReadingProgressMath.duration(65 * 60_000L))
         val line = ReadingProgressMath.footer(listOf(ReadingFooterItem.CHAPTER, ReadingFooterItem.BOOK_LEFT, ReadingFooterItem.PERCENT, ReadingFooterItem.CLOCK),
             "The storm", .5, .6, pace, 3_600_000L * 9 + 60_000 * 5, ZoneOffset.UTC)
-        assertEquals("The storm · 50 min left in book · 50 % · 09:05", line)
+        assertEquals("The storm, 50 min left in book, 50 %, 09:05", line)
         assertEquals("The storm", ReadingProgressMath.footer(listOf(ReadingFooterItem.CHAPTER, ReadingFooterItem.CHAPTER_LEFT), "The storm", .5, .6, null, 0))
-        assertEquals("50 % · Battery 64 %", ReadingProgressMath.footer(listOf(ReadingFooterItem.PERCENT, ReadingFooterItem.BATTERY), "", .5, .6, null, 0, battery = 64))
+        assertEquals("50 %, Battery 64 %", ReadingProgressMath.footer(listOf(ReadingFooterItem.PERCENT, ReadingFooterItem.BATTERY), "", .5, .6, null, 0, battery = 64))
         assertEquals("50 %", ReadingProgressMath.footer(listOf(ReadingFooterItem.PERCENT, ReadingFooterItem.BATTERY), "", .5, .6, null, 0), "no battery on this device")
     }
 
@@ -45,5 +45,19 @@ class ReadingStatsTest {
         repository.markFinished(book.id)
         assertEquals(1, ReadingStatistics.finishedIn(repository.state.value, today.year))
         assertEquals(book.id, ReadingStatistics.topBooks(repository.state.value).single().first.id)
+    }
+
+    @Test fun aDaysMoonIsFullAtTwentyMinutes() {
+        val today = LocalDate.of(2026, 12, 14)
+        val state = ReadingState(readingDays = mapOf("2026-12-14" to 10 * 60_000L, "2026-12-13" to 45 * 60_000L, "2026-12-01" to 60_000L))
+        val moons = com.cosmotune.reading.ui.readingMoons(state, today)
+        assertEquals(7, moons.size)
+        assertEquals(Triple("Mon", 10L, 0.5f), moons.last())
+        assertEquals(1f, moons[5].third)
+        assertEquals(0f, moons.first().third)
+        assertEquals("2 days in a row", com.cosmotune.reading.ui.readHomeLabel(state, today))
+        assertEquals("Books, free and your own", com.cosmotune.reading.ui.readHomeLabel(ReadingState(), today))
+        assertEquals("1 note in 1 book", com.cosmotune.reading.ui.notesLabel(1, 1))
+        assertEquals("11 notes in 3 books", com.cosmotune.reading.ui.notesLabel(11, 3))
     }
 }

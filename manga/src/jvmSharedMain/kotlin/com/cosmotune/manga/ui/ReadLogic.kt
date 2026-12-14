@@ -25,44 +25,47 @@ import java.util.Locale
  */
 
 /**
- * The tabs of Manga, in order (board D: Library, Updates, Browse, Sources, History). The strings are also what
+ * The pages of Manga (the Moonlight board): Home, Updates, Sources and Library in the bar, with History and All sources (the list
+ * that turns catalogues on and off) behind them, in the profile menu and the sidebar. The strings are also what
  * [com.cosmotune.ui.blocks.ModeNav.mangaTab] carries between the page and the desktop sidebar.
  */
 internal object MangaTabs {
-    const val LIBRARY = "Library"
+    const val HOME = "Home"
     const val UPDATES = "Updates"
-    const val BROWSE = "Browse"
     const val SOURCES = "Sources"
+    const val LIBRARY = "Library"
     const val HISTORY = "History"
-    val all = listOf(LIBRARY, UPDATES, BROWSE, SOURCES, HISTORY)
+    const val MANAGE = "All sources"
+    val all = listOf(HOME, UPDATES, SOURCES, LIBRARY, HISTORY, MANAGE)
 
-    /**
-     * The bottom bar's and the rail's order (the Manga board): four pages beside the round Search button. Sources is in the
-     * profile menu, as "Manga sources" ([mangaMenuEntries]).
-     */
-    val bar = listOf(LIBRARY, UPDATES, BROWSE, HISTORY)
+    /** The bottom bar's and the rail's order: four pages beside the round Search button. */
+    val bar = listOf(HOME, UPDATES, SOURCES, LIBRARY)
 
-    /** A tab name from the shared channel; one this mode does not have (Read's "Bookmarks", the old "Home") maps onto its own. */
+    /** A tab name from the shared channel; one this mode does not have (Read's "Notes", the old "Browse") maps onto its own. */
     fun of(name: String): String = when (name) {
         in all -> name
-        "Discover" -> BROWSE
-        else -> LIBRARY
+        "Discover", "Browse" -> SOURCES
+        "Shelves" -> LIBRARY
+        else -> HOME
     }
 }
 
-/** The tabs of Read (books), in order: the library first (with the book being read on top), then Browse and Bookmarks. */
+/** The pages of Read (books): Home, Browse, Shelves and Notes in the bar; Listen (audiobooks) opens from Home and the sidebar. */
 internal object BookTabs {
-    const val LIBRARY = "Library"
+    const val HOME = "Home"
     const val BROWSE = "Browse"
-    const val BOOKMARKS = "Bookmarks"
+    const val SHELVES = "Shelves"
+    const val NOTES = "Notes"
     const val LISTEN = "Listen"
-    val all = listOf(LIBRARY, BROWSE, LISTEN, BOOKMARKS)
+    val all = listOf(HOME, BROWSE, SHELVES, NOTES, LISTEN)
+    val bar = listOf(HOME, BROWSE, SHELVES, NOTES)
 
     fun of(name: String): String = when (name) {
         in all -> name
         "Discover", "Sources" -> BROWSE
-        "Updates" -> BOOKMARKS
-        else -> LIBRARY
+        "Library" -> SHELVES
+        "Bookmarks" -> NOTES
+        else -> HOME
     }
 }
 
@@ -137,7 +140,7 @@ internal fun chapterNumber(chapter: MangaChapter, fallback: Int): String = when 
 internal fun chapterSubtitle(chapter: MangaChapter, progress: MangaProgress?, read: Boolean, zone: ZoneId = ZoneId.systemDefault()): String {
     val position = progress?.takeIf { it.chapterId == chapter.id && !read && it.pageCount > 0 }?.let { mangaPlace(it, chapter.text) }
     val date = chapter.uploadDate.takeIf { it > 0 }?.let { DATE.format(Instant.ofEpochMilli(it).atZone(zone)) }
-    return listOfNotNull(position, date, chapter.scanlator?.takeIf { it.isNotBlank() }, chapter.language.takeIf { it.isNotBlank() }).joinToString(" · ")
+    return listOfNotNull(position, date, chapter.scanlator?.takeIf { it.isNotBlank() }, chapter.language.takeIf { it.isNotBlank() }).joinToString(", ")
 }
 
 /** One row of the Updates tab: a chapter found by an update check that is still new. */
@@ -234,12 +237,12 @@ internal fun dayLabel(day: LocalDate, today: LocalDate): String = when (day) {
     else -> if (day.year == today.year) SHORT_DAY.format(day) else DATE.format(day)
 }
 
-/** The library card's line: "3 unread · 1 new", "Caught up", or nothing while the chapters are not known yet. */
+/** The library card's line: "3 unread, 1 new", "Caught up", or nothing while the chapters are not known yet. */
 internal fun mangaLibraryLine(book: MangaBook, state: MangaLibraryState): String? {
     if (book.chapters.isEmpty()) return null
     val unread = book.chapters.count { it.id !in state.readChapters }
     val fresh = book.chapters.count { it.id in state.newChapters }
-    return if (unread == 0) "Caught up" else "$unread unread" + if (fresh > 0) " · $fresh new" else ""
+    return if (unread == 0) "Caught up" else "$unread unread" + if (fresh > 0) ", $fresh new" else ""
 }
 
 /** What the line under a library cover says: the unread chapters and the chapters on this device. */
@@ -250,11 +253,11 @@ internal fun mangaCoverCounts(book: MangaBook, state: MangaLibraryState): MangaC
     downloaded = if (book.sourceId == "local") 0 else book.chapters.count { state.downloads.containsKey(it.id) },
 )
 
-/** "3 unread · 2 downloaded" under a library cover; null when there is neither. */
+/** "3 unread, 2 downloaded" under a library cover; null when there is neither. */
 internal fun mangaCountsLine(counts: MangaCoverCounts): String? = listOfNotNull(
     counts.unread.takeIf { it > 0 }?.let { "$it unread" },
     counts.downloaded.takeIf { it > 0 }?.let { "$it downloaded" },
-).joinToString(" · ").ifEmpty { null }
+).joinToString(", ").ifEmpty { null }
 
 /**
  * The library in the order its options sheet chose: last read (the default), title, added, the most unread first, the newest
@@ -321,12 +324,40 @@ internal fun mangaLibraryFilter(books: List<MangaBook>, filters: Set<String>, st
     } }
 }
 
-/** The Continue row's line: "Chapter 9 · Page 6 of 22" while a chapter is open, else "Next: Chapter 10". */
+/** The Continue row's line: "Chapter 9, Page 6 of 22" while a chapter is open, else "Next: Chapter 10". */
 internal fun mangaContinueLine(book: MangaBook, state: MangaLibraryState): String? {
     val chapter = mangaContinue(book, state).chapter ?: return null
     val name = chapterName(chapter).takeIf { it != "reading" }?.replaceFirstChar(Char::uppercase) ?: chapter.title
     val progress = state.progress[book.id]?.takeIf { it.chapterId == chapter.id && !it.finished && it.pageCount > 0 }
-    return if (progress != null) "$name · " + mangaPlace(progress, chapter.text) else "Next: $name"
+    return if (progress != null) "$name, " + mangaPlace(progress, chapter.text) else "Next: $name"
+}
+
+/** A poster's two lines: the chapter to read next ("Chapter 9") and how much of it is left ("16 pages left"), or "New" for one not opened. */
+internal fun mangaPosterLines(book: MangaBook, state: MangaLibraryState): Pair<String, String> {
+    val chapter = mangaContinue(book, state).chapter ?: return "No chapters yet" to ""
+    val name = chapterName(chapter).takeIf { it != "reading" }?.replaceFirstChar(Char::uppercase) ?: chapter.title
+    val progress = state.progress[book.id]?.takeIf { it.chapterId == chapter.id && !it.finished && it.pageCount > 0 }
+    val left = progress?.let { it.pageCount - it.page - 1 } ?: 0
+    return name to when {
+        progress == null -> if (chapter.id in state.readChapters) "Finished" else if (chapter.id in state.newChapters) "New" else "Not started"
+        chapter.text -> mangaPlace(progress, true)
+        left <= 0 -> "Last page"
+        left == 1 -> "1 page left"
+        else -> "$left pages left"
+    }
+}
+
+/** How far into the chapter being read [book] is, 0 to 1 (0 when none is open). */
+internal fun mangaChapterFraction(book: MangaBook, state: MangaLibraryState): Float =
+    state.progress[book.id]?.takeIf { !it.finished && it.pageCount > 0 }?.let { ((it.page + 1f) / it.pageCount).coerceIn(0f, 1f) } ?: 0f
+
+/** The series on Manga's Home: the ones being read, the latest first, then those with new chapters, then the ones not started. */
+internal fun mangaHomeSeries(state: MangaLibraryState, limit: Int = 12): List<MangaBook> {
+    val reading = state.books.filter { book -> state.progress[book.id]?.let { !it.finished || mangaContinue(book, state).resumes } == true }
+        .sortedByDescending { state.progress[it.id]?.updatedAtMs ?: 0L }
+    val fresh = state.books.filter { book -> book.chapters.any { it.id in state.newChapters } }
+    val rest = state.books.filter { it.id !in state.progress }.sortedByDescending { it.addedAtMs }
+    return (reading + fresh + rest).distinctBy { it.id }.take(limit)
 }
 
 /** Where a chapter was left: "Page 6 of 22", or for a text chapter how far through it is ("40% read"). */
@@ -348,7 +379,7 @@ internal fun mangaQueueLine(items: List<MangaQueued>, queue: MangaQueueState): S
         if (queue.paused) "Paused" else running?.let { "Downloading " + it.chapter.title + if (it.total > 0) ": ${it.done} of ${it.total} pages" else "" },
         waiting.takeIf { it > 0 }?.let { if (running != null && !queue.paused) "$it more waiting" else "$it waiting" },
         failed.takeIf { it > 0 }?.let { "$it failed" },
-    ).joinToString(" · ")
+    ).joinToString(", ")
 }
 
 /** What a tap on a page does: turn back, turn forward, or show and hide the reader's chrome. */
@@ -412,11 +443,11 @@ internal fun mangaHoldSelect(selection: Set<String>, order: List<String>, anchor
     return selection + order.subList(minOf(from, to), maxOf(from, to) + 1)
 }
 
-/** "MangaDex · EN": a series' source and language for its card's line; a comic imported from a file says Imported. */
+/** "MangaDex, EN": a series' source and language for its card's line; a comic imported from a file says Imported. */
 internal fun mangaSourceLine(book: MangaBook, state: com.cosmotune.manga.data.MangaLibraryState): String {
     val source = if (book.sourceId == "local") "Imported" else state.sources.find { it.id == book.sourceId }?.name ?: book.unlinkedSourceName() ?: book.sourceId.substringAfter(':')
     val language = book.language.takeIf { it.isNotBlank() && it != "multi" }?.uppercase()
-    return listOfNotNull(source, language).joinToString(" · ")
+    return listOfNotNull(source, language).joinToString(", ")
 }
 
 /** Browse's sources with the pinned ones first, in the order they were pinned, then the rest in [rest]'s order. */

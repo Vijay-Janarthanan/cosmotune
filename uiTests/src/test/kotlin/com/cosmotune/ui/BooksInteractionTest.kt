@@ -39,7 +39,7 @@ class BooksInteractionTest {
             repository.savePublication(ReadingPublication("openlibrary:/works/OL82563W", "Harry Potter and the Philosopher's Stone", listOf("J. K. Rowling"),
                 links = listOf(ReadingLink("Open Library", "https://openlibrary.org/works/OL82563W", kind = ReadingLinkKind.DETAILS)), sourceId = "openlibrary"))
         }
-        ModeNav.mangaTab.value = "Library"
+        ModeNav.mangaTab.value = "Shelves"
         compose.setContent {
             val colors = CosmoColors::class.java.getConstructor(CosmoPaletteState::class.java).newInstance(CosmoPaletteState(CosmoBrandPalettes.of(true), true))
             MaterialTheme(colorScheme = darkColorScheme()) {
@@ -53,11 +53,10 @@ class BooksInteractionTest {
 
     @Test fun continueAndFinishedShelvesUpdateTheSavedLibrary() {
         val repository = library()
-        compose.onNode(hasNavTab("Library")).performClick()
+        compose.onNode(hasNavTab("Shelves")).performClick()
         // The shelves come from the library as it loads: wait for this one before scrolling to it.
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("books:shelf:Reading").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("books:shelf:Reading").performScrollTo().performClick()
-        // The book being read leads the page as its colour card as well; the shelf is the grid under it.
         compose.onNode(onTheShelf("The illustrated atlas")).assertExists()
         compose.onNodeWithText("Field notes", substring = false).assertDoesNotExist()
         // A book's actions are on its page.
@@ -75,7 +74,7 @@ class BooksInteractionTest {
 
     @Test fun commercialSavedBookHasSourceDetailsWithoutAnInventedDownload() {
         val repository = library()
-        compose.onNode(hasNavTab("Library")).performClick()
+        compose.onNode(hasNavTab("Shelves")).performClick()
         // The shelves come from the library as it loads: wait for this one before scrolling to it.
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("books:shelf:Saved").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("books:shelf:Saved").performScrollTo().performClick()
@@ -90,11 +89,9 @@ class BooksInteractionTest {
         compose.onNodeWithText("Save something for later").assertExists()
     }
 
-    @Test fun largeTextKeepsLibraryTilesAndShelvesUsable() {
+    @Test fun largeTextKeepsShelvesUsable() {
         library(fontScale = 2f)
-        compose.onNode(hasNavTab("Library")).performClick()
-        // The library's search is the heading's; the quick tiles choose a shelf.
-        compose.onNodeWithTag("books:tile:Downloaded").performScrollTo().performClick()
+        compose.onNode(hasNavTab("Shelves")).performClick()
         // At twice the text the grid's covers start below the window: the library scrolls them in.
         compose.onNodeWithTag("books:library").performScrollToNode(hasText("Field notes", substring = false))
         compose.onNodeWithText("Field notes", substring = false).assertExists()

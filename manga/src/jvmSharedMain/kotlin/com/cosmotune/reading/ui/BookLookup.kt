@@ -97,7 +97,7 @@ internal fun LookupSheet(repository: ReadingRepository, words: String, bookLangu
             message?.let { text -> item { Text(text, style = ReadType.body(), color = look.dim, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) } }
             items(definitions) { definition ->
                 Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-                    Text((definition.heading.ifBlank { definition.source } + if (definition.heading.isNotBlank()) " · " + definition.source else "").uppercase(),
+                    Text((definition.heading.ifBlank { definition.source } + if (definition.heading.isNotBlank()) ", " + definition.source else "").uppercase(),
                         style = orbitFonts().label, color = look.dim)
                     Text(definition.text, style = ReadType.body(), color = look.ink, modifier = Modifier.padding(top = 4.dp))
                     if (definition.example.isNotBlank()) Text("“${definition.example}”", style = ReadType.body(), color = look.dim, modifier = Modifier.padding(top = 4.dp))
@@ -105,13 +105,13 @@ internal fun LookupSheet(repository: ReadingRepository, words: String, bookLangu
             }
             article?.let { found -> item {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-                    Text("WIKIPEDIA · " + found.title.asLabel(), style = orbitFonts().label, color = look.dim)
+                    Text("WIKIPEDIA, " + found.title.asLabel(), style = orbitFonts().label, color = look.dim)
                     Text(found.extract, style = ReadType.body(), color = look.ink, modifier = Modifier.padding(top = 4.dp))
                 }
             } }
             translation?.let { text -> item {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-                    Text(("${languageName(bookLanguage.ifBlank { "en" })} to ${languageName(target)} · MyMemory").asLabel(), style = orbitFonts().label, color = look.dim)
+                    Text(("${languageName(bookLanguage.ifBlank { "en" })} to ${languageName(target)}, MyMemory").asLabel(), style = orbitFonts().label, color = look.dim)
                     Text(text, style = ReadType.body(), color = look.ink, modifier = Modifier.padding(top = 4.dp))
                 }
             } }

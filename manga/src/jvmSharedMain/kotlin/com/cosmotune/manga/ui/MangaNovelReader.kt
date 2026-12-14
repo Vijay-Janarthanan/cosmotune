@@ -206,7 +206,7 @@ private fun BoxScope.NovelBody(repository: MangaRepository, chapter: MangaChapte
         if (progressError) ReadInlineBanner(mangaText("Reading progress could not be saved."), Modifier.background(orbitLook().ground, ReadShape.md),
             actionLabel = mangaText("Retry save"), onAction = { scope.launch { save() } })
         if (controls) OrbitReaderCard(
-            label = chapterName(chapter).takeIf { it != "reading" }.orEmpty().ifEmpty { chapter.title } + " · ${(fraction * 100).roundToInt()}%",
+            label = chapterName(chapter).takeIf { it != "reading" }.orEmpty().ifEmpty { chapter.title } + ", ${(fraction * 100).roundToInt()}%",
             progress = { if (finished) 1f else fraction },
             fill = fill, ink = cardInk,
             onSeek = { value -> jump(MangaNovelLayout.at(text, value)) },
@@ -262,14 +262,14 @@ internal fun MangaNovelStyleOptions(style: MangaNovelStyle, modifier: Modifier =
                 MangaNovelStyle.Font.entries.forEach { font -> ReadChip(mangaText(novelFontName(font)), style.font == font, { change { it.copy(font = font) } }) }
             }
         }
-        ReadSheetSection(mangaText("Size") + " · ${style.size}") {
+        ReadSheetSection(mangaText("Size") + ", ${style.size}") {
             ReadSlider(style.size.toFloat(), { value -> change { it.copy(size = value.roundToInt()) } }, MangaNovelStyle.SIZES.first.toFloat()..MangaNovelStyle.SIZES.last.toFloat(),
                 MangaNovelStyle.SIZES.last - MangaNovelStyle.SIZES.first - 1, "Text size", Modifier.testTag("manga:novel:size"))
         }
-        ReadSheetSection(mangaText("Line spacing") + " · ${"%.1f".format(style.lineSpacing)}") {
+        ReadSheetSection(mangaText("Line spacing") + ", ${"%.1f".format(style.lineSpacing)}") {
             ReadSlider(style.lineSpacing, { value -> change { it.copy(lineSpacing = (value * 10).roundToInt() / 10f) } }, 1.2f..2.2f, 9, "Line spacing")
         }
-        ReadSheetSection(mangaText("Margins") + " · ${style.margin}") {
+        ReadSheetSection(mangaText("Margins") + ", ${style.margin}") {
             ReadSlider(style.margin.toFloat(), { value -> change { it.copy(margin = (value / 8).roundToInt() * 8) } }, 0f..64f, 7, "Margins")
         }
         ReadSheetSection(mangaText("Colours")) {

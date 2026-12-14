@@ -14,7 +14,7 @@ class ReadingAudioItem(val id: String, val title: String, val author: String, va
     fun song(): Song {
         val path = url.takeIf { !it.contains("://") && !it.startsWith("content:") }
         return Song(videoId = id, title = title, artist = author, thumbnailUrl = artwork,
-            localUri = if (path != null) java.io.File(path).toURI().toString() else url, localPath = path, albumName = "Read · Audiobook")
+            localUri = if (path != null) java.io.File(path).toURI().toString() else url, localPath = path, albumName = "Read, Audiobook")
     }
 }
 

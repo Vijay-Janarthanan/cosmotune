@@ -297,8 +297,8 @@ private fun PdfInkLayer(host: ReadingInkHost, page: Int, crop: androidx.compose.
             com.cosmotune.ui.orbit.WatchRoundButton(com.cosmotune.ui.components.CosmoIcons.ChevronLeft, if (inColumns) "Previous column" else "Previous page", look, {
                 if (inColumns && column > 0) column-- else { column = if (byColumn) -1 else 0; navigate(page - 1) }
             }, size = 36.dp, enabled = page > 0 || (inColumns && column > 0))
-            com.cosmotune.ui.orbit.OrbitLabel(if (pageCount == 0) "Opening…" else if (inColumns) "Page ${page + 1} of $pageCount · column ${column.coerceAtLeast(0) + 1} of $columnCount"
-                else "Page ${page + 1} of $pageCount · ${(zoom * 100).toInt()} %", fonts, look.dim,
+            com.cosmotune.ui.orbit.OrbitLabel(if (pageCount == 0) "Opening…" else if (inColumns) "Page ${page + 1} of $pageCount, column ${column.coerceAtLeast(0) + 1} of $columnCount"
+                else "Page ${page + 1} of $pageCount, ${(zoom * 100).toInt()} %", fonts, look.dim,
                 Modifier.heightIn(min = 36.dp).wrapContentHeight())
             com.cosmotune.ui.orbit.WatchRoundButton(com.cosmotune.ui.components.CosmoIcons.ChevronRight, if (inColumns) "Next column" else "Next page", look, {
                 if (inColumns && column + 1 < columnCount) column++ else { column = 0; navigate(page + 1) }

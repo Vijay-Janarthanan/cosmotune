@@ -1,6 +1,8 @@
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package com.cosmotune.manga.ui
 
+import com.cosmotune.ui.orbit.OrbitViewToggle
+import com.cosmotune.ui.orbit.OrbitMoon
 import com.cosmotune.ui.orbit.LocalOrbitUndo
 import com.cosmotune.ui.orbit.OrbitUndoState
 import com.cosmotune.ui.orbit.removeAfterUndo
@@ -132,12 +134,12 @@ internal class MangaNavigation(tab: String, book: MangaBook?, chapter: MangaChap
 
     fun select(next: String) { tab = next; source = null; page = null; book = null }
 
-    /** One step back: the series, then a page, then a catalogue, then the Library. False when there is nothing to undo. */
+    /** One step back: the series, then a page, then a catalogue, then Home. False when there is nothing to undo. */
     fun back(): Boolean = when {
         book != null -> { book = null; true }
         page != null -> { page = null; true }
         source != null -> { source = null; true }
-        tab != MangaTabs.LIBRARY -> { tab = MangaTabs.LIBRARY; true }
+        tab != MangaTabs.HOME -> { tab = MangaTabs.HOME; true }
         else -> false
     }
 }
@@ -174,7 +176,7 @@ private fun MangaContent(contentPadding: PaddingValues, onMusic: (() -> Unit)?, 
     LaunchedEffect(repository) { repository.refreshParsers() }
     val state by repository.store.state.collectAsState()
     val scope = rememberCoroutineScope()
-    var savedTab by rememberSaveable { mutableStateOf(MangaTabs.LIBRARY) }
+    var savedTab by rememberSaveable { mutableStateOf(MangaTabs.HOME) }
     val navigation = remember {
         val book = state.books.find { it.id == state.activeBookId }
         MangaNavigation(savedTab, book, book?.chapters?.find { it.id == state.activeChapterId })
@@ -207,8 +209,8 @@ private fun MangaContent(contentPadding: PaddingValues, onMusic: (() -> Unit)?, 
         catch (failure: Exception) { error = failure.message ?: "This action could not be completed" }
     }
     // First discovery opens the official publisher catalogue, without a provider setup step.
-    LaunchedEffect(navigation.tab == MangaTabs.BROWSE, state.sourceSetupConsidered) {
-        if (navigation.tab == MangaTabs.BROWSE && !state.sourceSetupConsidered) {
+    LaunchedEffect(navigation.tab == MangaTabs.SOURCES, state.sourceSetupConsidered) {
+        if (navigation.tab == MangaTabs.SOURCES && !state.sourceSetupConsidered) {
             repository.context.parserUpdates.awaitReady()
             try { repository.store.initializeDiscoverySource {
                 KotatsuSource.catalogue(repository.context.parsers).find { it.id == "kotatsu:MANGAPLUSPARSER_EN" }?.let { source -> MangaSourceConfig(source.id, name = source.title, language = source.language) }
@@ -238,7 +240,7 @@ private fun MangaContent(contentPadding: PaddingValues, onMusic: (() -> Unit)?, 
             finally { busy = false }
         }
     }
-    MangaBackHandler(navigation.chapter == null && (!navigation.atRoot || navigation.tab != MangaTabs.LIBRARY)) { navigation.back() }
+    MangaBackHandler(navigation.chapter == null && (!navigation.atRoot || navigation.tab != MangaTabs.HOME)) { navigation.back() }
 
     // Pages keep their filters and scroll while a series, a page or the reader stands over them.
     val holder = rememberSaveableStateHolder()
@@ -254,8 +256,8 @@ private fun MangaContent(contentPadding: PaddingValues, onMusic: (() -> Unit)?, 
         }
         return
     }
-    // The bar and the rail: Library, Updates (its count: the new chapters), Browse and History beside the round Search button. The
-    // sources and their settings (once the bar's More) are in the profile menu, as "Manga sources" (board 3a).
+    // The bar and the rail: Home, Updates (its count: the new chapters), Sources and Library beside the round Search button. History
+    // and the list of every source are in the profile menu.
     val newChapters = remember(state) { mangaUpdateDays(state).sumOf { it.entries.size } }
     val menu = remember(navigation) { mangaMenuEntries(navigation) }
     androidx.compose.runtime.CompositionLocalProvider(com.cosmotune.ui.chrome.LocalModeMenuEntries provides menu) {
@@ -278,11 +280,12 @@ private fun MangaContent(contentPadding: PaddingValues, onMusic: (() -> Unit)?, 
                     navigation.page == MangaPages.SEARCH -> MangaSearchPage(pageScope)
                     navigation.page == MangaPages.DOWNLOADS -> MangaDownloadsPage(pageScope)
                     navigation.source != null -> { val source = requireNotNull(navigation.source); holder.SaveableStateProvider("source:$source") { MangaSourcePage(pageScope, source) } }
-                    navigation.tab == MangaTabs.BROWSE -> holder.SaveableStateProvider("tab:browse") { MangaBrowse(pageScope) }
+                    navigation.tab == MangaTabs.SOURCES -> holder.SaveableStateProvider("tab:browse") { MangaBrowse(pageScope) }
                     navigation.tab == MangaTabs.UPDATES -> holder.SaveableStateProvider("tab:updates") { MangaUpdatesPage(pageScope) }
-                    navigation.tab == MangaTabs.SOURCES -> holder.SaveableStateProvider("tab:sources") { MangaSources(repository, bottom) }
+                    navigation.tab == MangaTabs.MANAGE -> holder.SaveableStateProvider("tab:sources") { MangaSources(repository, bottom) }
+                    navigation.tab == MangaTabs.LIBRARY -> holder.SaveableStateProvider("tab:library") { MangaLibrary(pageScope, busy = busy, onBusy = { busy = it }) }
                     navigation.tab == MangaTabs.HISTORY -> holder.SaveableStateProvider("tab:history") { MangaHistoryPage(pageScope) }
-                    else -> holder.SaveableStateProvider("tab:library") { MangaLibrary(pageScope, busy = busy, onBusy = { busy = it }) }
+                    else -> holder.SaveableStateProvider("tab:home") { MangaHome(pageScope) }
                 }
             }
         }
@@ -292,12 +295,10 @@ private fun MangaContent(contentPadding: PaddingValues, onMusic: (() -> Unit)?, 
     }
 }
 
-/**
- * What Manga adds to the head of the profile menu: its sources and their settings (the Sources page, once the bar's More, which no
- * longer fits beside the Search button at 360 dp).
- */
+/** What Manga adds to the head of the profile menu: the history, and every source with its settings (neither fits the bar at 360 dp). */
 internal fun mangaMenuEntries(navigation: MangaNavigation): List<com.cosmotune.ui.chrome.CosmoDrawerEntry> = listOf(
-    com.cosmotune.ui.chrome.CosmoDrawerEntry(CosmoIcons.Explore, "Manga sources") { navigation.select(MangaTabs.SOURCES) },
+    com.cosmotune.ui.chrome.CosmoDrawerEntry(CosmoIcons.Clock, "Manga history") { navigation.select(MangaTabs.HISTORY) },
+    com.cosmotune.ui.chrome.CosmoDrawerEntry(CosmoIcons.Explore, "Manga sources") { navigation.select(MangaTabs.MANAGE) },
 )
 
 /** The cover of a series: its address, the first page of a local comic, or a signed cover fetched through its source. */
@@ -338,14 +339,28 @@ internal fun MangaBookCard(scope: MangaScope, book: MangaBook, meta: String?, mo
     val picking = LocalMangaPicking.current
     val chosen = picking?.has(book) == true
     val undo = LocalOrbitUndo.current
-    val line = if (chosen) "✓ " + mangaText("Chosen") else listOfNotNull(counts?.let(::mangaCountsLine), meta).joinToString(" · ").ifEmpty { null }
+    val line = if (chosen) "✓ " + mangaText("Chosen") else listOfNotNull(counts?.let(::mangaCountsLine), meta).joinToString(", ").ifEmpty { null }
     ReadCoverCard(book.title, line, cover, modifier = modifier.semantics { if (chosen) stateDescription = "Chosen" }, width = width, progress = progress, key = book.id,
         onClick = { if (picking?.active == true) picking.toggle(book) else scope.openBook(book) },
         onContinue = if (inLibrary && book.chapters.isNotEmpty() && picking?.active != true) ({ scope.continueReading(book, state) }) else null,
         onLongClick = { if (picking != null) picking.toggle(book) else mangaSetInLibrary(scope, undo, listOf(book), add = state.books.none { it.id == book.id }) })
 }
 
-/** A new chapter of a library series (Updates, Library): the cover, the series, the chapter, its download. Tap reads it. */
+/** A series of the library as a row (the list view): its cover, the counts its cover card says, and the moon of the chapter being read. */
+@Composable
+internal fun MangaBookRow(scope: MangaScope, book: MangaBook, meta: String?) {
+    val state by scope.repository.store.state.collectAsState()
+    val cover = rememberMangaCover(scope.repository, book)
+    val picking = LocalMangaPicking.current
+    val chosen = picking?.has(book) == true
+    val line = if (chosen) "✓ " + mangaText("Chosen") else listOfNotNull(mangaCountsLine(mangaCoverCounts(book, state)) ?: mangaText("All read"), meta).joinToString(", ")
+    ReadCoverRow(book.title, line, cover, key = book.id, onClick = { if (picking?.active == true) picking.toggle(book) else scope.openBook(book) },
+        onLongClick = picking?.let { p -> { p.toggle(book) } }, modifier = Modifier.semantics { if (chosen) stateDescription = "Chosen" }.testTag("manga:row:${book.id}")) {
+        OrbitMoon(mangaChapterFraction(book, state), orbitLook(), size = 22.dp)
+    }
+}
+
+/** A new chapter of a library series (Updates, Home): the cover, the series, the chapter, its download. Tap reads it. */
 @Composable
 internal fun MangaUpdateRow(scope: MangaScope, entry: MangaUpdateEntry) {
     val state by scope.repository.store.state.collectAsState()
@@ -391,17 +406,17 @@ internal fun mangaDownload(scope: MangaScope, book: MangaBook, chapters: List<Ma
     scope.action { scope.repository.store.save(book); scope.repository.downloads.enqueue(book, chapters) }
 }
 
-/** The mono line of a series' card: "MANGA · 142 CHAPTERS · ONGOING". */
+/** The mono line of a series' card: "MANGA, 142 CHAPTERS, ONGOING". */
 internal fun mangaCardLabel(book: MangaBook): String = listOfNotNull(
     "Manga",
     book.chapters.size.takeIf { it > 0 }?.let { if (it == 1) "1 chapter" else "$it chapters" },
     book.parserData?.state?.takeIf { it.isNotBlank() }?.lowercase(),
-).joinToString(" · ")
+).joinToString(", ")
 
 /**
- * Library (board frame 10): it opens on the grid. Under the heading the collections as chips with their counts, then the series
- * being read as one Continue row (its cover, "Chapter 9 · Page 6 of 22", Continue), then every series as a cover with its unread
- * (peach) and downloaded counts in the corner. New chapters live in Updates; Downloads and the sort are in the options sheet.
+ * Library: every series, under the collections as chips with their counts, as covers (unread and downloaded counts in the line under
+ * each) or as rows with their moons ([OrbitViewToggle]). What is being read leads Home and new chapters live in Updates; Downloads
+ * and the sort are in the options sheet.
  */
 @Composable
 private fun MangaLibrary(scope: MangaScope, busy: Boolean, onBusy: (Boolean) -> Unit) {
@@ -413,6 +428,7 @@ private fun MangaLibrary(scope: MangaScope, busy: Boolean, onBusy: (Boolean) -> 
     var filters by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var genres by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var types by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var rows by rememberSaveable { mutableStateOf(false) }
     var options by remember { mutableStateOf(false) }
     var dupes by remember { mutableStateOf(false) }
     var stats by remember { mutableStateOf(false) }
@@ -427,18 +443,17 @@ private fun MangaLibrary(scope: MangaScope, busy: Boolean, onBusy: (Boolean) -> 
     }
     val books = mangaLibraryOrder(mangaGenreFilter(mangaLibraryFilter(state.collectionBooks(collection), filters.toSet(), state), genres.toSet(), types.toSet()), sort, state)
         .filterNot { it.id in MangaPendingRemovals.ids }
-    val reading = state.books.filter { book -> state.progress[book.id]?.let { !it.finished || mangaContinue(book, state).resumes } == true }
-        .maxByOrNull { state.progress[it.id]?.updatedAtMs ?: 0L }
     val discovery = state.sources.firstOrNull { it.enabled && MangaSourcePolicy.allowed(it) }
     val unread = state.books.sumOf { book -> book.chapters.count { it.id !in state.readChapters } }
-    LazyVerticalGrid(GridCells.Adaptive(ReadPosterMin), Modifier.fillMaxSize().readScrollbar(grid.scrollIndicatorState, bottomInset = scope.bottom).testTag("manga:library"), state = grid,
+    LazyVerticalGrid(GridCells.Adaptive(if (rows) 320.dp else ReadPosterMin), Modifier.fillMaxSize().readScrollbar(grid.scrollIndicatorState, bottomInset = scope.bottom).testTag("manga:library"), state = grid,
         contentPadding = PaddingValues(start = ReadMargin, end = ReadMargin, bottom = scope.bottom),
-        horizontalArrangement = Arrangement.spacedBy(ReadGutter), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        horizontalArrangement = Arrangement.spacedBy(ReadGutter), verticalArrangement = Arrangement.spacedBy(if (rows) 0.dp else 18.dp)) {
         item(key = "heading", span = { GridItemSpan(maxLineSpan) }) {
-            ReadPageHead(mangaText("Library"), if (state.books.isEmpty()) mangaText("Your series") else "${state.books.size} series · $unread unread", Modifier.readBleed()) {
+            ReadPageHead(mangaText("Library"), if (state.books.isEmpty()) mangaText("Your series") else "${state.books.size} series, $unread unread", Modifier.readBleed()) {
                 // While incognito the heading says so, and a tap turns it off.
                 if (state.incognito) ReadIconButton(CosmoIcons.Close, "Incognito is on. Turn it off", { scope.action { repository.store.update { it.copy(incognito = false) } } },
                     Modifier.testTag("manga:incognito"), on = true)
+                if (state.books.isNotEmpty()) OrbitViewToggle(!rows, { rows = !it }, orbitLook(), Modifier.testTag("manga:layout"))
                 ReadIconButton(Icons.Rounded.Tune, "Library options", { options = true }, Modifier.testTag("manga:options"))
             }
         }
@@ -446,14 +461,13 @@ private fun MangaLibrary(scope: MangaScope, busy: Boolean, onBusy: (Boolean) -> 
         if (state.books.isEmpty()) item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
             Column(Modifier.readBleed().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ReadEmpty("Your library is empty", "Your next story starts here. Import a comic or add a series from Browse.",
-                    actionLabel = "Browse sources", onAction = { scope.navigation.select(MangaTabs.BROWSE) })
+                    actionLabel = "Browse sources", onAction = { scope.navigation.select(MangaTabs.SOURCES) })
                 if (discovery != null) MangaDiscoverShelf(scope, discovery)
             }
         } else {
             item(key = "collections", span = { GridItemSpan(maxLineSpan) }) {
-                Box(Modifier.readBleed()) { MangaCollections(repository, collection) { collection = it } }
+                Box(Modifier.readBleed()) { MangaCollections(repository, collection, foot = if (rows) 12.dp else 4.dp) { collection = it } }
             }
-            if (reading != null) item(key = "continue:${reading.id}", span = { GridItemSpan(maxLineSpan) }) { MangaContinueRow(scope, reading, state) }
             if (books.isEmpty()) item(key = "none", span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.readBleed()) {
                     val filtered = filters.isNotEmpty() || genres.isNotEmpty() || types.isNotEmpty()
@@ -462,7 +476,10 @@ private fun MangaLibrary(scope: MangaScope, busy: Boolean, onBusy: (Boolean) -> 
                 }
             }
         }
-        items(books, key = { it.id }) { book -> MangaBookCard(scope, book, if (state.libraryCardSource) mangaSourceLine(book, state) else null, inLibrary = true) }
+        items(books, key = { it.id }) { book ->
+            val source = if (state.libraryCardSource) mangaSourceLine(book, state) else null
+            if (rows) MangaBookRow(scope, book, source) else MangaBookCard(scope, book, source, inLibrary = true)
+        }
     }
     if (dupes) MangaDuplicatesSheet(scope) { dupes = false }
     if (stats) MangaStatsSheet(scope) { stats = false }
@@ -470,10 +487,10 @@ private fun MangaLibrary(scope: MangaScope, busy: Boolean, onBusy: (Boolean) -> 
         ReadSheetRow(mangaText("Import comic"), CosmoIcons.Plus, { options = false; pick() }, enabled = !busy)
         ReadSheetRow(mangaText("Image folder"), Icons.Rounded.Folder, { options = false; pickFolder() }, enabled = !busy)
         ReadSheetRow(mangaText("Downloads"), CosmoIcons.Downloaded, { options = false; scope.navigation.page = MangaPages.DOWNLOADS }, Modifier.testTag("manga:downloads"))
-        ReadSheetRow(mangaText("Manage sources"), CosmoIcons.Settings, { options = false; scope.navigation.select(MangaTabs.SOURCES) })
+        ReadSheetRow(mangaText("Manage sources"), CosmoIcons.Settings, { options = false; scope.navigation.select(MangaTabs.MANAGE) })
         ReadSheetRow(mangaText("Statistics"), CosmoIcons.List, { options = false; stats = true }, Modifier.testTag("manga:stats"))
         val duplicates = remember(state.books) { mangaDuplicates(state) }
-        if (duplicates.isNotEmpty()) ReadSheetRow(mangaText("Duplicates") + " · ${duplicates.size}", CosmoIcons.List, { options = false; dupes = true }, Modifier.testTag("manga:duplicates"))
+        if (duplicates.isNotEmpty()) ReadSheetRow(mangaText("Duplicates") + ", ${duplicates.size}", CosmoIcons.List, { options = false; dupes = true }, Modifier.testTag("manga:duplicates"))
         ReadSheetSection(mangaText("Sort by")) {
             ReadChipRow(inset = 0.dp) {
                 listOf("recent", "title", "added", "unread", "latest", "chapters").forEach { value -> ReadChip(mangaText(sortLabel(value)), sort == value, { sort = value }) }
@@ -529,7 +546,7 @@ private fun MangaDuplicatesSheet(scope: MangaScope, onDismiss: () -> Unit) {
                     val cover = rememberMangaCover(scope.repository, book)
                     val source = state.sources.find { it.id == book.sourceId }?.name ?: if (book.sourceId == "local") "On this device" else book.unlinkedSourceName() ?: book.sourceId
                     val read = book.chapters.count { it.id in state.readChapters }
-                    ReadCoverRow(book.title, "$source · $read read", cover, key = book.id, modifier = Modifier.padding(horizontal = ReadMargin).testTag("manga:dupe:${book.id}"),
+                    ReadCoverRow(book.title, "$source, $read read", cover, key = book.id, modifier = Modifier.padding(horizontal = ReadMargin).testTag("manga:dupe:${book.id}"),
                         onClick = { onDismiss(); scope.openBook(book) }) {
                         ReadTextButton(mangaText("Keep"), { scope.action {
                             val before = scope.repository.store.state.value
@@ -580,23 +597,6 @@ private fun MangaStatsSheet(scope: MangaScope, onDismiss: () -> Unit) {
 
 private fun sortLabel(sort: String): String = when (sort) {
     "title" -> "Title"; "added" -> "Added"; "unread" -> "Unread"; "latest" -> "Latest chapter"; "chapters" -> "Chapters"; else -> "Last read"
-}
-
-/**
- * The series being read as one row over the grid (board frame 10): its cover, its title, where the reader stands ("Chapter 9 ·
- * Page 6 of 22"), and Continue, the page's only peach button. A tap on the row opens the series.
- */
-@Composable
-private fun MangaContinueRow(scope: MangaScope, book: MangaBook, state: MangaLibraryState) {
-    val cover = rememberMangaCover(scope.repository, book)
-    val look = orbitLook()
-    Box(Modifier.readBleed().padding(horizontal = ReadMargin)) {
-        ReadCoverRow(book.title, mangaContinueLine(book, state).orEmpty(), cover, onClick = { scope.openBook(book) }, key = book.id,
-            modifier = Modifier.testTag("manga:continue-row"), highlighted = true) {
-            OrbitCardChip(mangaText("Continue"), OrbitCardColors(androidx.compose.ui.graphics.Color(0xFF2A100A), look.accent), onClick = { scope.continueReading(book, state) },
-                solid = true, modifier = Modifier.testTag("manga:continue"))
-        }
-    }
 }
 
 /** The first page of an enabled catalogue, as a shelf: discovery without a provider prompt or a search. */

@@ -161,14 +161,14 @@ internal class ReadAloud(private val speech: ReadingSpeech, private val page: Re
 /** The reading-aloud card at the page's foot, in the book's colour: stop, the sentence line, previous, play or pause, next, repeat, timer and voice. */
 @Composable
 internal fun ReadAloudCard(aloud: ReadAloud, fill: Color, ink: Color, onTimer: () -> Unit, onVoice: () -> Unit) {
-    val repeat = when { aloud.repeatB != null -> " · repeating"; aloud.repeatA != null -> " · repeat from here"; else -> "" }
+    val repeat = when { aloud.repeatB != null -> ", repeating"; aloud.repeatA != null -> ", repeat from here"; else -> "" }
     val timer = when (val sleep = aloud.sleep) {
-        is SleepTimer.At -> " · stops in ${((sleep.ms - System.currentTimeMillis()) / 60_000).coerceAtLeast(0) + 1} min"
-        SleepTimer.ChapterEnd -> " · stops at chapter end"
+        is SleepTimer.At -> ", stops in ${((sleep.ms - System.currentTimeMillis()) / 60_000).coerceAtLeast(0) + 1} min"
+        SleepTimer.ChapterEnd -> ", stops at chapter end"
         null -> ""
     }
     OrbitReaderCard(
-        label = (if (aloud.sentences.isEmpty()) "Reading aloud" else "Reading aloud · ${aloud.index + 1} of ${aloud.sentences.size}") + repeat + timer,
+        label = (if (aloud.sentences.isEmpty()) "Reading aloud" else "Reading aloud, ${aloud.index + 1} of ${aloud.sentences.size}") + repeat + timer,
         progress = { if (aloud.sentences.size > 1) aloud.index / (aloud.sentences.size - 1f) else 0f },
         fill = fill, ink = ink,
         leading = { OrbitReaderButton(CosmoIcons.Close, "Stop reading aloud", ink, fill, aloud::stop, Modifier.testTag("books:aloud:stop")) },
@@ -208,7 +208,7 @@ internal fun VoiceSheet(speech: ReadingSpeech, preferences: ReadingPreferences, 
     val code = language.substringBefore('-').lowercase()
     KitSheet(onDismiss = onDismiss) {
         ReadSheetHeader("Voice and speed", onDone = onDismiss)
-        ReadSheetSection("Speed · ${"%.2g".format(preferences.speechRate)}×") {
+        ReadSheetSection("Speed, ${"%.2g".format(preferences.speechRate)}×") {
             ReadChipRow(inset = 0.dp) {
                 listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).forEach { rate ->
                     ReadChip("${"%.2g".format(rate)}×", preferences.speechRate == rate, { onChange(preferences.copy(speechRate = rate)) }, Modifier.testTag("books:aloud:speed:$rate"))
@@ -225,7 +225,7 @@ internal fun VoiceSheet(speech: ReadingSpeech, preferences: ReadingPreferences, 
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             }
             items(ordered, key = { it.id }) { voice ->
-                ReadSheetRow("${voice.name} · ${languageName(voice.language)}", if (preferences.voice == voice.id) CosmoIcons.Check else null,
+                ReadSheetRow("${voice.name}, ${languageName(voice.language)}", if (preferences.voice == voice.id) CosmoIcons.Check else null,
                     { onChange(preferences.copy(voice = voice.id)) })
             }
         }

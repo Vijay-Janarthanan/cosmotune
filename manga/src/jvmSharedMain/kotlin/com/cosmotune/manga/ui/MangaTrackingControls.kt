@@ -25,13 +25,13 @@ import com.cosmotune.ui.orbit.orbitLook
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-/** The series card's Track chip: "Track", or the list it is on ("MangaUpdates · ch. 12"). Opens the tracking sheet. */
+/** The series card's Track chip: "Track", or the list it is on ("MangaUpdates, ch. 12"). Opens the tracking sheet. */
 @Composable
 internal fun MangaTrackChip(scope: MangaScope, book: MangaBook, colors: OrbitCardColors) {
     val state by scope.repository.store.state.collectAsState()
     val track = state.tracks[book.id].orEmpty().firstOrNull()
     var open by remember { mutableStateOf(false) }
-    OrbitCardChip(track?.let { MangaTrackers.name(it.service) + if (it.chapter > 0) " · ch. ${it.chapter}" else "" } ?: mangaText("Track"), colors,
+    OrbitCardChip(track?.let { MangaTrackers.name(it.service) + if (it.chapter > 0) ", ch. ${it.chapter}" else "" } ?: mangaText("Track"), colors,
         onClick = { open = true }, icon = CosmoIcons.Check, modifier = Modifier.testTag("manga:track"))
     if (open) MangaTrackingSheet(scope, book) { open = false }
 }
@@ -94,7 +94,7 @@ internal fun MangaTrackingSheet(scope: MangaScope, book: MangaBook, onDismiss: (
                     results?.let { found ->
                         if (found.isEmpty()) Text(mangaText("No series found. Try a shorter title."), style = ReadType.meta(), color = look.dim)
                         found.forEach { match ->
-                            ReadSheetRow(match.title + if (match.detail.isNotBlank()) " · " + match.detail else "", CosmoIcons.Plus,
+                            ReadSheetRow(match.title + if (match.detail.isNotBlank()) ", " + match.detail else "", CosmoIcons.Plus,
                                 { run { repository.tracking.link(book, match, service) } }, enabled = !busy, modifier = Modifier.testTag("manga:tracking:match:${match.remoteId}"))
                         }
                     }
@@ -143,7 +143,7 @@ internal fun MangaTrackingSettings(repository: MangaRepository) {
         if (account == null) MangaUpdatesSignIn(repository, Modifier.fillMaxWidth())
         else {
             val linked = state.tracks.values.count { list -> list.any { it.service == MangaTrackers.MANGAUPDATES } }
-            Text("MangaUpdates · ${account.user}", style = ReadType.rowTitle(), color = look.ink)
+            Text("MangaUpdates, ${account.user}", style = ReadType.rowTitle(), color = look.ink)
             Text(if (linked == 1) "1 series linked" else "$linked series linked", style = ReadType.meta(), color = look.dim)
             ReadTextButton(mangaText("Sign out"), { coroutines.launch { runCatching { repository.tracking.signOut(MangaTrackers.MANGAUPDATES) } } })
         }
@@ -167,7 +167,7 @@ private fun MangaListAccountRow(repository: MangaRepository, service: MangaListS
     Column(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("manga:tracking:${service.key}"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (account != null) {
             val linked = repository.store.state.value.tracks.values.count { list -> list.any { it.service == service.key } }
-            Text("${service.label} · ${account.user}", style = ReadType.rowTitle(), color = look.ink)
+            Text("${service.label}, ${account.user}", style = ReadType.rowTitle(), color = look.ink)
             Text(if (linked == 1) "1 series linked" else "$linked series linked", style = ReadType.meta(), color = look.dim)
             ReadTextButton(mangaText("Sign out"), { coroutines.launch { runCatching { repository.tracking.signOut(service.key) } } })
         } else {

@@ -202,10 +202,10 @@ private fun readNavTab(tab: String, name: String, count: Int?): com.cosmotune.ui
     val outlined = androidx.compose.material.icons.Icons.Outlined
     val filled = androidx.compose.material.icons.Icons.Filled
     val (icon, chosen) = when (tab) {
+        MangaTabs.HOME -> CosmoIcons.Home to CosmoIcons.HomeFill
         MangaTabs.UPDATES -> CosmoIcons.Bell to CosmoIcons.BellFill
-        MangaTabs.BROWSE -> CosmoIcons.Explore to CosmoIcons.ExploreFill
-        MangaTabs.HISTORY -> CosmoIcons.Clock to CosmoIcons.Clock
-        BookTabs.BOOKMARKS -> outlined.BookmarkBorder to filled.Bookmark
+        MangaTabs.SOURCES, BookTabs.BROWSE -> CosmoIcons.Explore to CosmoIcons.ExploreFill
+        BookTabs.NOTES -> outlined.BookmarkBorder to filled.Bookmark
         else -> CosmoIcons.Library to CosmoIcons.LibraryFill
     }
     return com.cosmotune.ui.shell.CosmoTab(name, icon, chosen, count = count)
@@ -445,10 +445,11 @@ internal fun ReadCoverRow(
     modifier: Modifier = Modifier,
     key: String = title,
     highlighted: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     OrbitSongRow(
-        title = title, subtitle = subtitle, cover = null, fonts = orbitFonts(), look = orbitLook(), onClick = onClick, modifier = modifier.fillMaxWidth(),
+        title = title, subtitle = subtitle, cover = null, fonts = orbitFonts(), look = orbitLook(), onClick = onClick, onLongClick = onLongClick, modifier = modifier.fillMaxWidth(),
         now = highlighted, discContent = { OrbitRowCover(cover, key, width = if (com.cosmotune.ui.orbit.orbitCompactRows()) 30.dp else 32.dp) }, trailing = trailing,
     )
 }

@@ -72,10 +72,10 @@ internal fun MangaPickBar(scope: MangaScope, picking: MangaPicking, modifier: Mo
             ReadIconButton(CosmoIcons.Close, "Stop choosing", { picking.clear() })
         }
         ReadChipRow(Modifier.padding(top = 8.dp), inset = 0.dp) {
-            if (split.toAdd.isNotEmpty()) ReadPill(mangaText("Add to library") + " · ${split.toAdd.size}", icon = CosmoIcons.Heart, onClick = {
+            if (split.toAdd.isNotEmpty()) ReadPill(mangaText("Add to library") + ", ${split.toAdd.size}", icon = CosmoIcons.Heart, onClick = {
                 picking.clear(); mangaSetInLibrary(scope, undo, split.toAdd, add = true)
             }, modifier = Modifier.testTag("manga:pick:add"))
-            if (split.toRemove.isNotEmpty()) ReadPill(mangaText("Remove from library") + " · ${split.toRemove.size}", icon = CosmoIcons.Close, onClick = {
+            if (split.toRemove.isNotEmpty()) ReadPill(mangaText("Remove from library") + ", ${split.toRemove.size}", icon = CosmoIcons.Close, onClick = {
                 picking.clear(); mangaSetInLibrary(scope, undo, split.toRemove, add = false)
             }, modifier = Modifier.testTag("manga:pick:remove"))
         }

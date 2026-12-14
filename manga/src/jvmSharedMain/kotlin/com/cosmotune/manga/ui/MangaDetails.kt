@@ -50,7 +50,7 @@ import com.cosmotune.ui.orbit.orbitFonts
 import com.cosmotune.ui.orbit.orbitLook
 
 /**
- * A series (board D, the title page): the colour card in the cover's colour (the tall cover, "MANGA · 142 CHAPTERS · ONGOING",
+ * A series (board D, the title page): the colour card in the cover's colour (the tall cover, "MANGA, 142 CHAPTERS, ONGOING",
  * the title, the next chapter, the Library and Download chips, Continue in the bite), the description and the genres, then the
  * chapters as Orbit rows with their edition, unread and order filters; the next chapter is the peach row. Hold a chapter for its
  * actions (read state, download, mark the earlier ones read). The page wears the card's colour as a wash at its top.
@@ -146,7 +146,7 @@ internal fun MangaDetails(scope: MangaScope, book: MangaBook, onRefresh: () -> U
         if (saved) ReadSheetRow(mangaText("Edit title"), Icons.Rounded.Edit, { more = false; editing = true }, Modifier.testTag("manga:edit"))
         if (saved && state.customCovers.containsKey(book.id)) ReadSheetRow(mangaText("Use the source's cover"), CosmoIcons.Replay, { more = false; scope.action { repository.store.cover(book.id, null) } })
         val marked = book.chapters.filter { it.id in state.bookmarks && !state.downloads.containsKey(it.id) && it.sourceId != "local" }
-        if (marked.isNotEmpty()) ReadSheetRow(mangaText("Download bookmarked") + " · ${marked.size}", CosmoIcons.Download, { more = false; mangaDownload(scope, book, marked) },
+        if (marked.isNotEmpty()) ReadSheetRow(mangaText("Download bookmarked") + ", ${marked.size}", CosmoIcons.Download, { more = false; mangaDownload(scope, book, marked) },
             Modifier.testTag("manga:download:bookmarked"))
         if (book.sourceId != "local") ReadSheetRow(mangaText("Find on another source"), CosmoIcons.Search, { more = false; migrate = true }, Modifier.testTag("manga:migrate:open"))
         if (saved) ReadSheetRow(mangaText("Remove from library"), CosmoIcons.Close, onClick = {
@@ -192,10 +192,10 @@ private fun SelectionBar(scope: MangaScope, book: MangaBook, listed: List<MangaC
                 onSelection(emptySet())
                 markWithUndo(scope, undo, book, chosen, !allRead, state, markWords)
             }, modifier = Modifier.testTag("manga:selection:read"))
-            if (toDownload.isNotEmpty()) ReadPill(mangaText("Download") + " · ${toDownload.size}", icon = CosmoIcons.Download, onClick = {
+            if (toDownload.isNotEmpty()) ReadPill(mangaText("Download") + ", ${toDownload.size}", icon = CosmoIcons.Download, onClick = {
                 onSelection(emptySet()); mangaDownload(scope, book, toDownload)
             }, modifier = Modifier.testTag("manga:selection:download"))
-            if (downloaded.isNotEmpty()) ReadPill(mangaText("Remove downloads") + " · ${downloaded.size}", icon = CosmoIcons.Close, onClick = {
+            if (downloaded.isNotEmpty()) ReadPill(mangaText("Remove downloads") + ", ${downloaded.size}", icon = CosmoIcons.Close, onClick = {
                 onSelection(emptySet())
                 mangaRemoveDownloads(scope, undo, downloaded, downloaded.singleOrNull()?.title ?: "${downloaded.size} $downloadsWord")
             })
@@ -217,7 +217,7 @@ private fun SelectionBar(scope: MangaScope, book: MangaBook, listed: List<MangaC
 }
 
 /**
- * Marks [chapters] read (or unread, [read] false) with "3 chapters marked read · Undo": Undo puts back each one's read mark, whether
+ * Marks [chapters] read (or unread, [read] false) with "3 chapters marked read, Undo": Undo puts back each one's read mark, whether
  * it was new, and the series' place as they were.
  */
 private fun markWithUndo(scope: MangaScope, undo: OrbitUndoState?, book: MangaBook, chapters: List<MangaChapter>, read: Boolean, state: MangaLibraryState, words: String) {
@@ -259,9 +259,9 @@ private fun SeriesCard(scope: MangaScope, book: MangaBook, cover: Any?, saved: B
         onContinue = { if (target != null) onRead(target) else scope.openBook(book) },
         modifier = Modifier.padding(horizontal = ReadMargin).padding(top = 4.dp).testTag("manga:continue"),
         below = { colors ->
-            if (book.authors.isNotEmpty()) Text(book.authors.joinToString(" · "), style = fonts.body, color = colors.ink.copy(alpha = 0.7f), maxLines = 1,
+            if (book.authors.isNotEmpty()) Text(book.authors.joinToString(", "), style = fonts.body, color = colors.ink.copy(alpha = 0.7f), maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-            val where = listOf(sourceName, book.language).filter(String::isNotBlank).joinToString(" · ")
+            val where = listOf(sourceName, book.language).filter(String::isNotBlank).joinToString(", ")
             if (where.isNotBlank()) WatchBadge(where, fonts, colors.ink, Modifier.padding(top = 10.dp))
         },
         chips = { colors ->
@@ -270,7 +270,7 @@ private fun SeriesCard(scope: MangaScope, book: MangaBook, cover: Any?, saved: B
             if (book.sourceId != "local") MangaTrackChip(scope, book, colors)
             val queue by repository.downloads.state.collectAsState()
             val pending = if (book.sourceId == "local") emptyList() else book.listedChapters().filter { it.id !in state.readChapters && !state.downloads.containsKey(it.id) && !queue.has(it.id) }
-            if (pending.isNotEmpty()) OrbitCardChip(mangaText("Download") + if (pending.size > 1) " · ${pending.size}" else "", colors,
+            if (pending.isNotEmpty()) OrbitCardChip(mangaText("Download") + if (pending.size > 1) ", ${pending.size}" else "", colors,
                 onClick = { mangaDownload(scope, book, pending) }, icon = CosmoIcons.Download)
         },
     )
@@ -314,7 +314,7 @@ private fun LazyListScope.chapterItems(scope: MangaScope, book: MangaBook, liste
                 ReadSection("Chapters")
                 ReadEmpty("No chapters yet", "Refresh chapters to load this series.")
             } else {
-                ReadSection("Chapters", subtitle = "${listed.size} of ${book.chapters.size} chapters · ${book.chapters.count { it.id !in state.readChapters }} unread")
+                ReadSection("Chapters", subtitle = "${listed.size} of ${book.chapters.size} chapters, ${book.chapters.count { it.id !in state.readChapters }} unread")
                 if (filters.editions.size > 1) ReadChipRow(Modifier.testTag("manga:editions")) {
                     ReadChip(mangaText("All editions"), filters.edition.isBlank(), { filters.onEdition("") })
                     filters.editions.forEach { item -> ReadChip(item, filters.edition == item, { filters.onEdition(item) }) }
@@ -337,7 +337,7 @@ private fun LazyListScope.chapterItems(scope: MangaScope, book: MangaBook, liste
         val isNext = current?.id == item.id
         val meta = chapterSubtitle(item, state.progress[book.id], read)
         val line = listOfNotNull(mangaText("Next").takeIf { isNext && meta.isBlank() }, mangaText("New").takeIf { fresh }, mangaText("Bookmarked").takeIf { item.id in state.bookmarks },
-            meta.ifBlank { null }).joinToString(" · ")
+            meta.ifBlank { null }).joinToString(", ")
         ReadChapterRow(
             title = item.title,
             meta = line,

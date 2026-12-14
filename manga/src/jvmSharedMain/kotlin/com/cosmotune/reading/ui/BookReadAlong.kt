@@ -180,7 +180,7 @@ internal class ReadAlong(private val host: ReadingAudioHost, private val page: R
 @Composable
 internal fun ReadAlongCard(along: ReadAlong, fill: Color, ink: Color) {
     OrbitReaderCard(
-        label = (if (along.audiobook != null) "Listening along · " else "Narration · ") + along.label,
+        label = (if (along.audiobook != null) "Listening along, " else "Narration, ") + along.label,
         progress = { along.progress }, fill = fill, ink = ink,
         leading = { OrbitReaderButton(CosmoIcons.Close, "Stop listening along", ink, fill, along::stop, Modifier.testTag("books:along:stop")) },
         modifier = Modifier.testTag("books:along"),
@@ -223,7 +223,7 @@ internal fun ReadAlongSheet(state: ReadingState, book: ReadingBook, hasNarration
                 ReadSheetRow(audio.title, if (audio.id == paired?.id) CosmoIcons.Check else null, {
                     if (audio.id == paired?.id) onPair(null) else { onPair(audio); onListen(audio); onDismiss() }
                 }, Modifier.testTag("books:along:pair:${audio.id}"),
-                    trailing = { Text(if (audio.id == paired?.id) "Paired · tap to unpair" else audio.author, style = orbitFonts().label, color = look.dim, maxLines = 1) })
+                    trailing = { Text(if (audio.id == paired?.id) "Paired, tap to unpair" else audio.author, style = orbitFonts().label, color = look.dim, maxLines = 1) })
             }
         }
         Spacer(Modifier.height(16.dp))

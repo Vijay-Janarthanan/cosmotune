@@ -54,8 +54,8 @@ internal class MangaUpdateCheck {
 /** What the last or the running check found, as Updates says it under its title. */
 internal fun updateReportLine(report: MangaUpdateReport, running: Boolean): String {
     val found = if (report.newChapters == 1) "1 new chapter" else "${report.newChapters} new chapters"
-    return if (running) "Checking ${report.checked} of ${report.total} series · $found"
-    else "$found in ${report.updatedSeries} series" + if (report.failures.isEmpty()) "" else " · ${report.failures.size} unavailable"
+    return if (running) "Checking ${report.checked} of ${report.total} series, $found"
+    else "$found in ${report.updatedSeries} series" + if (report.failures.isEmpty()) "" else ", ${report.failures.size} unavailable"
 }
 
 /**
@@ -114,7 +114,7 @@ internal fun MangaUpdatesPage(scope: MangaScope) {
                     }
                     if (queue.isNotEmpty() && !check.running) Column(Modifier.fillMaxWidth().testTag("manga:updates:next")) {
                         Row(Modifier.fillMaxWidth().padding(end = ReadMargin - 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            ReadOverline(mangaText("Next check") + " · ${queue.size} " + mangaText("series"), Modifier.weight(1f))
+                            ReadOverline(mangaText("Next check") + ", ${queue.size} " + mangaText("series"), Modifier.weight(1f))
                             ReadTextButton(mangaText(if (open) "Hide" else "Show"), { open = !open }, Modifier.padding(top = 16.dp))
                         }
                         if (open) queue.take(100).forEach { book ->
@@ -137,7 +137,7 @@ internal fun MangaUpdatesPage(scope: MangaScope) {
                 if (failed.isNotEmpty() && !check.running) item(key = "failed") {
                     Column(Modifier.fillMaxWidth().testTag("manga:updates:failed")) {
                         Row(Modifier.fillMaxWidth().padding(end = ReadMargin - 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            ReadOverline(mangaText("Not updated") + " · ${failed.size}", Modifier.weight(1f))
+                            ReadOverline(mangaText("Not updated") + ", ${failed.size}", Modifier.weight(1f))
                             ReadTextButton(mangaText(if (failedOpen) "Hide" else "Show"), { failedOpen = !failedOpen }, Modifier.padding(top = 16.dp))
                         }
                         if (failedOpen) failed.forEach { book ->
@@ -156,7 +156,7 @@ internal fun MangaUpdatesPage(scope: MangaScope) {
                 if (bySeries) series.forEach { (book, entries) ->
                     item(key = "series:${book.id}") {
                         Row(Modifier.fillMaxWidth().padding(end = ReadMargin - 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            ReadOverline(book.title + " · ${entries.size} " + mangaText("new"), Modifier.weight(1f))
+                            ReadOverline(book.title + ", ${entries.size} " + mangaText("new"), Modifier.weight(1f))
                             ReadTextButton(mangaText("Mark all read"), {
                                 scope.action { entries.forEach { entry -> scope.repository.store.markRead(entry.chapter, true) } }
                             }, Modifier.padding(top = 16.dp))
@@ -167,7 +167,7 @@ internal fun MangaUpdatesPage(scope: MangaScope) {
                 if (!bySeries) days.forEach { day ->
                     item(key = "day:${day.label}") {
                         Row(Modifier.fillMaxWidth().padding(end = ReadMargin - 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            ReadOverline(mangaText(day.label) + " · ${day.entries.size} " + mangaText("new"), Modifier.weight(1f))
+                            ReadOverline(mangaText(day.label) + ", ${day.entries.size} " + mangaText("new"), Modifier.weight(1f))
                             ReadTextButton(mangaText("Mark all read"), {
                                 scope.action { day.entries.forEach { entry -> scope.repository.store.markRead(entry.chapter, true) } }
                             }, Modifier.padding(top = 16.dp).testTag("manga:updates:read:${day.label}"))
@@ -216,14 +216,14 @@ internal fun MangaHistoryPage(scope: MangaScope) {
                     val cover = rememberMangaCover(scope.repository, entry.book)
                     val at = time.format(Instant.ofEpochMilli(entry.progress.updatedAtMs).atZone(ZoneId.systemDefault()))
                     val position = entry.progress.takeIf { it.pageCount > 0 && !it.finished }?.let { mangaPlace(it, entry.chapter?.text == true).replaceFirstChar(Char::lowercase) } ?: if (entry.progress.finished) "finished" else null
-                    ReadCoverRow(entry.book.title, listOfNotNull(entry.chapter?.title, position, at).joinToString(" · "), cover, key = entry.book.id,
+                    ReadCoverRow(entry.book.title, listOfNotNull(entry.chapter?.title, position, at).joinToString(", "), cover, key = entry.book.id,
                         modifier = Modifier.padding(horizontal = ReadMargin),
                         onClick = {
                             val chapter = entry.chapter
                             if (chapter != null) { scope.navigation.book = entry.book; scope.navigation.chapter = chapter } else scope.openBook(entry.book)
                         },
                         trailing = {
-                            // Gone at once, with "Removed · Undo" putting the place back.
+                            // Gone at once, with "Removed, Undo" putting the place back.
                             ReadIconButton(CosmoIcons.Close, mangaText("Remove from history"), {
                                 val id = entry.book.id
                                 val place = entry.progress
@@ -270,7 +270,7 @@ internal fun MangaDownloadsPage(scope: MangaScope) {
                 items(queue.items, key = { "queue:${it.chapter.id}" }) { entry ->
                     val line = entry.error ?: if (entry.chapter.id == queue.running && entry.total > 0) "${entry.done} of ${entry.total} pages" else if (entry.chapter.id == queue.running) mangaText("Starting…") else mangaText("Waiting")
                     ReadChapterRow(
-                        title = entry.book.title + " · " + entry.chapter.title, meta = line,
+                        title = entry.book.title + ", " + entry.chapter.title, meta = line,
                         read = false, fresh = false, download = if (entry.error != null) ReadDownload.AVAILABLE else ReadDownload.RUNNING,
                         onClick = { scope.openBook(entry.book) }, onLongClick = { scope.openBook(entry.book) },
                         onDownload = { if (entry.error != null) scope.repository.downloads.retry(entry.chapter.id) else scope.repository.downloads.cancel(entry.chapter.id) },

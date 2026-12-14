@@ -45,7 +45,7 @@ internal fun MangaReaderImageOptions(state: MangaLibraryState, modifier: Modifie
                 ReadChip(mangaText(label), state.readerBackground == ground, { change { it.copy(readerBackground = ground) } })
             }
         }
-        Text(mangaText("Controls opacity") + " · ${(readerControlsAlpha(state.readerControlsOpacity) * 100).toInt()}%", style = ReadType.rowTitle(), color = look.ink)
+        Text(mangaText("Controls opacity") + ", ${(readerControlsAlpha(state.readerControlsOpacity) * 100).toInt()}%", style = ReadType.rowTitle(), color = look.ink)
         ReadSlider(readerControlsAlpha(state.readerControlsOpacity), { value -> change { it.copy(readerControlsOpacity = readerControlsAlpha(value)) } }, MANGA_CONTROLS_MIN_OPACITY..1f, 5,
             "Controls opacity", Modifier.testTag("manga:reader:opacity"))
         Text(mangaText("Lower lets the page show through the reader's bar"), style = ReadType.meta(), color = look.dim)

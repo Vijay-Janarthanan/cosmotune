@@ -1,5 +1,7 @@
 package com.cosmotune.reading.ui
 
+import com.cosmotune.ui.orbit.OrbitViewToggle
+import com.cosmotune.ui.orbit.OrbitMoon
 import com.cosmotune.cache.CacheCodec
 import com.cosmotune.cache.CachedLoad
 import com.cosmotune.cache.PageCache
@@ -64,8 +66,8 @@ import kotlinx.coroutines.flow.drop
 import java.io.File
 
 /**
- * The Read mode (books; Canvas repo, design/cosmotune/batch-be/board.html, section D): Library, Browse and Bookmarks as the page's
- * chips on a phone (the desktop's sidebar when [showNavigation] is false), a book's page and a catalogue entry's page pushed over
+ * The Read mode (books; Canvas repo, design/cosmotune/moonlight): Home, Browse, Shelves and Notes in the
+ * bar on a phone (the desktop's sidebar when [showNavigation] is false), a book's page and a catalogue entry's page pushed over
  * them, and the reader over everything. [repository] defaults to the reading library next to Manga's storage. Music keeps playing
  * underneath.
  */
@@ -163,7 +165,7 @@ internal class ReadNavigation(tab: String) {
         publication != null -> { publication = null; true }
         book != null -> { book = null; true }
         search -> { search = false; true }
-        tab != BookTabs.LIBRARY -> { tab = BookTabs.LIBRARY; true }
+        tab != BookTabs.HOME -> { tab = BookTabs.HOME; true }
         else -> false
     }
 }
@@ -191,7 +193,7 @@ internal class ReadScope(
 private fun ReadContent(repository: ReadingRepository, pages: PageCache, contentPadding: PaddingValues, onMusic: (() -> Unit)?, onReaderVisibility: (Boolean) -> Unit,
     showNavigation: Boolean, showAccount: Boolean) {
     val scope = rememberUiCoroutineScope()
-    var savedTab by rememberSaveable { mutableStateOf(BookTabs.LIBRARY) }
+    var savedTab by rememberSaveable { mutableStateOf(BookTabs.HOME) }
     val navigation = remember { ReadNavigation(savedTab) }
     LaunchedEffect(navigation.tab) { savedTab = navigation.tab }
     var document by remember { mutableStateOf<ReadingDocument?>(null) }
@@ -218,7 +220,7 @@ private fun ReadContent(repository: ReadingRepository, pages: PageCache, content
             if (id != null && resumeBook.compareAndSet(id, null)) {
                 val book = repository.state.value.books.firstOrNull { it.id == id }
                 if (book == null) error = "This book is no longer in your library."
-                else { navigation.select(BookTabs.LIBRARY); open(book) }
+                else { navigation.select(BookTabs.HOME); open(book) }
             }
         }
     }
@@ -242,7 +244,7 @@ private fun ReadContent(repository: ReadingRepository, pages: PageCache, content
     val pick = rememberReadingImport { name, stream ->
         action {
             busy = true
-            try { val book = repository.importFile(name, stream); navigation.select(BookTabs.LIBRARY); open(book) }
+            try { val book = repository.importFile(name, stream); navigation.select(BookTabs.HOME); open(book) }
             finally { busy = false }
         }
     }
@@ -258,7 +260,7 @@ private fun ReadContent(repository: ReadingRepository, pages: PageCache, content
                 for (folder in repository.state.value.folders) {
                     try {
                         val files = folderAccess.list(folder)
-                        added += repository.scanFolder(files) { at, of -> scanning = "Adding books from ${folder.name} · $at of $of" }
+                        added += repository.scanFolder(files) { at, of -> scanning = "Adding books from ${folder.name}, $at of $of" }
                     } catch (cancelled: CancellationException) { throw cancelled }
                     catch (failure: Exception) { if (!quiet) error = failure.message ?: "The folder “${folder.name}” could not be read." }
                 }
@@ -291,8 +293,8 @@ private fun ReadContent(repository: ReadingRepository, pages: PageCache, content
         }, onDismiss = { choosingBeside = false })
         return
     }
-    MangaBackHandler(!navigation.atRoot || navigation.tab != BookTabs.LIBRARY) { navigation.back() }
-    ReadModeFrame(BookTabs.all, navigation.tab, { navigation.select(it) }, showNavigation, showNavigation && navigation.atRoot, onMusic, showAccount,
+    MangaBackHandler(!navigation.atRoot || navigation.tab != BookTabs.HOME) { navigation.back() }
+    ReadModeFrame(BookTabs.bar, navigation.tab, { navigation.select(it) }, showNavigation, showNavigation && navigation.atRoot, onMusic, showAccount,
         modifier = Modifier.testTag("books:root").padding(top = contentPadding.calculateTopPadding()),
         search = com.cosmotune.ui.shell.CosmoNavSearch("Search", selected = navigation.search, onClick = navigation::tapSearch)) { chrome ->
         val bottom = chrome.calculateBottomPadding() + contentPadding.calculateBottomPadding()
@@ -310,9 +312,10 @@ private fun ReadContent(repository: ReadingRepository, pages: PageCache, content
                     book != null -> BookLocalDetails(page, book)
                     navigation.search -> BookSearchPage(page)
                     navigation.tab == BookTabs.BROWSE -> holder.SaveableStateProvider("tab:browse") { BookDiscover(page) }
-                    navigation.tab == BookTabs.BOOKMARKS -> holder.SaveableStateProvider("tab:bookmarks") { BookBookmarks(page) }
+                    navigation.tab == BookTabs.SHELVES -> holder.SaveableStateProvider("tab:shelves") { BookShelves(page) }
+                    navigation.tab == BookTabs.NOTES -> holder.SaveableStateProvider("tab:notes") { BookNotes(page) }
                     navigation.tab == BookTabs.LISTEN -> holder.SaveableStateProvider("tab:listen") { BookListen(page) }
-                    else -> holder.SaveableStateProvider("tab:library") { BookLibrary(page) }
+                    else -> holder.SaveableStateProvider("tab:home") { BookHome(page) }
                 }
             }
         }
@@ -326,10 +329,10 @@ internal fun ReadingState.fraction(book: ReadingBook): Float? = progress[book.id
 internal fun ReadingState.bookLine(book: ReadingBook): String = listOfNotNull(
     book.authors.firstOrNull(),
     if (book.id in finished) "Finished" else progress[book.id]?.let { "${(it.locator.progression * 100).toInt()} %" },
-).joinToString(" · ")
+).joinToString(", ")
 
-/** The shelves of the Library tab, in chip order. */
-internal enum class BookShelf(val label: String) { ALL("All"), READING("Reading"), UNREAD("Unread"), FINISHED("Finished"), DOWNLOADED("Downloaded"), SAVED("Saved") }
+/** What Shelves can be narrowed to, in chip order. */
+internal enum class BookShelf(val label: String) { ALL("All"), READING("Reading"), UNREAD("Unread"), FINISHED("Finished"), SAVED("Saved") }
 
 /** The books on [shelf] that match [query] (title or author), the latest read or added first. Saved holds catalogue entries, not books. */
 internal fun ReadingState.shelf(shelf: BookShelf, query: String): List<ReadingBook> = books.filter { book ->
@@ -338,14 +341,14 @@ internal fun ReadingState.shelf(shelf: BookShelf, query: String): List<ReadingBo
         BookShelf.UNREAD -> !progress.containsKey(book.id) && book.id !in finished
         BookShelf.FINISHED -> book.id in finished
         BookShelf.SAVED -> false
-        BookShelf.ALL, BookShelf.DOWNLOADED -> true
+        BookShelf.ALL -> true
     }
 }.sortedByDescending { progress[it.id]?.updatedAtMs ?: it.addedAtMs }
 
-/** "BOOK · EPUB · 35 %": the mono line of a book's card. */
+/** "BOOK, EPUB, 35 %": the mono line of a book's card. */
 internal fun ReadingState.bookLabel(book: ReadingBook): String = listOfNotNull(
     "Book", book.originalFormat.ifBlank { book.format.name }, if (book.id in finished) "finished" else fraction(book)?.let { "${(it * 100).toInt()} %" },
-).joinToString(" · ")
+).joinToString(", ")
 
 /** A book of the library as a tall cover: the reading line under it, and the "continue" moon off the corner once it is started. */
 @Composable
@@ -367,7 +370,7 @@ internal fun PublicationCard(scope: ReadScope, publication: ReadingPublication, 
     ReadCoverCard(publication.title, publication.authors.firstOrNull(), publication.coverUrl, onClick = { scope.navigation.publication = publication }, width = width, key = publication.id)
 }
 
-/** The order of Read's library: the latest read or added first, the title, or when it was added. */
+/** The order of Shelves: the latest read or added first, the title, or when it was added. */
 internal enum class BookOrder(val label: String) { RECENT("Last read"), TITLE("Title"), AUTHOR("Author"), ADDED("Added"), PROGRESS("Progress") }
 
 /** How the library can be grouped: by author, series or subject, with a heading over each group. */
@@ -399,12 +402,11 @@ internal fun List<ReadingBook>.ordered(order: BookOrder, state: ReadingState): L
 }
 
 /**
- * Library (board frame 7): the book you are reading as the one colour card; quick tiles with counts (Bookmarks, Downloaded, Saved
- * for later, Finished); then Your books with the shelves as chips with their counts, the order and the list view, over the grid of
- * covers, each with its progress. Import and Search are the heading's actions; Trending lives in Browse.
+ * Shelves: every book of the library as covers or rows ([OrbitViewToggle]), narrowed by the chips with their counts, in the chosen
+ * order and groups. Adding books (files, folders, a page, a paste, another device) is the heading's "+".
  */
 @Composable
-private fun BookLibrary(scope: ReadScope) {
+private fun BookShelves(scope: ReadScope) {
     val state by scope.repository.state.collectAsUiState()
     val grid = rememberLazyGridState()
     var shelf by rememberSaveable { mutableStateOf(BookShelf.ALL) }
@@ -422,10 +424,6 @@ private fun BookLibrary(scope: ReadScope) {
     var selecting by rememberSaveable { mutableStateOf(false) }
     var chosen by remember { mutableStateOf(emptySet<String>()) }
     var bulkTagging by remember { mutableStateOf(false) }
-    var history by remember { mutableStateOf(false) }
-    var browsing by remember { mutableStateOf(false) }
-    if (history) BookHistorySheet(scope, onDismiss = { history = false })
-    if (browsing) BookFilesSheet(scope, onDismiss = { browsing = false })
     // Nearby: the books to send (none when it was opened to receive), or null while it is closed.
     var nearby by remember { mutableStateOf<List<ReadingBook>?>(null) }
     nearby?.let { BookNearbySheet(scope, it, onDismiss = { nearby = null }) }
@@ -435,14 +433,13 @@ private fun BookLibrary(scope: ReadScope) {
         scope.action { scope.repository.editTags(chosen, add, remove) }
     }, onDismiss = { bulkTagging = false })
     val saved = if (shelf == BookShelf.SAVED) state.saved else emptyList()
-    val reading = state.books.filter { it.id in state.progress && it.id !in state.finished }.sortedByDescending { state.progress[it.id]?.updatedAtMs ?: 0L }
-    val hero = reading.firstOrNull()
-    LazyVerticalGrid(if (rows) GridCells.Fixed(1) else GridCells.Adaptive(ReadPosterMin), Modifier.fillMaxSize().testTag("books:library"), state = grid,
+    LazyVerticalGrid(GridCells.Adaptive(if (rows) 320.dp else ReadPosterMin), Modifier.fillMaxSize().testTag("books:library"), state = grid,
         contentPadding = PaddingValues(start = ReadMargin, end = ReadMargin, bottom = scope.bottom),
         horizontalArrangement = Arrangement.spacedBy(ReadGutter), verticalArrangement = Arrangement.spacedBy(if (rows) 0.dp else 18.dp)) {
         item(key = "heading", span = { GridItemSpan(maxLineSpan) }) {
             val count = state.books.size
-            ReadPageHead("Library", if (count == 1) "1 book · ${reading.size} reading" else "$count books · ${reading.size} reading", Modifier.readBleed()) {
+            ReadPageHead("Shelves", if (count == 1) "1 book" else "$count books", Modifier.readBleed()) {
+                if (count > 0) OrbitViewToggle(!rows, { rows = !it }, orbitLook(), Modifier.testTag("books:layout"))
                 Box {
                     var adding by remember { mutableStateOf(false) }
                     ReadIconButton(CosmoIcons.Plus, "Add books", { if (!scope.busy) adding = true }, Modifier.testTag("books:import"))
@@ -458,16 +455,10 @@ private fun BookLibrary(scope: ReadScope) {
                 }
             }
         }
-        if (hero != null) item(key = "hero:${hero.id}", span = { GridItemSpan(maxLineSpan) }) { BookHero(scope, hero, state) }
-        if (state.books.isNotEmpty() || state.saved.isNotEmpty()) item(key = "tiles", span = { GridItemSpan(maxLineSpan) }) {
-            BookTiles(state, Modifier.padding(top = 4.dp), onBookmarks = { scope.navigation.select(BookTabs.BOOKMARKS) }, onShelf = { shelf = it },
-                onHistory = { history = true }, onFiles = { browsing = true })
-        }
         // The shelves only once there is something on them: an empty library shows its welcome, not a row of noughts.
         if (state.books.isNotEmpty() || state.saved.isNotEmpty()) item(key = "shelves", span = { GridItemSpan(maxLineSpan) }) {
             Column(Modifier.readBleed(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ReadSection("Your books")
-                ReadChipRow(Modifier.padding(vertical = 4.dp)) {
+                ReadChipRow(Modifier.padding(top = 4.dp, bottom = if (rows) 12.dp else 4.dp)) {
                     listOf(BookShelf.ALL, BookShelf.READING, BookShelf.UNREAD, BookShelf.FINISHED).forEach { item ->
                         ReadChip(item.label + " ${state.shelf(item, "").size}", shelf == item, { shelf = item }, Modifier.testTag("books:shelf:${item.label}"))
                     }
@@ -476,7 +467,6 @@ private fun BookLibrary(scope: ReadScope) {
                         modifier = Modifier.testTag("books:order"))
                     ReadPill(group.label, icon = CosmoIcons.Library, onClick = { group = BookGroup.entries[(group.ordinal + 1) % BookGroup.entries.size] },
                         modifier = Modifier.testTag("books:group"))
-                    ReadIconButton(if (rows) CosmoIcons.Grid else CosmoIcons.List, if (rows) "Show as a grid" else "Show as a list", { rows = !rows }, Modifier.testTag("books:layout"))
                     if (shelf != BookShelf.SAVED && books.isNotEmpty())
                         ReadIconButton(CosmoIcons.Check, if (selecting) "Stop choosing books" else "Choose several books", { selecting = !selecting; chosen = emptySet() },
                             Modifier.testTag("books:select"), on = selecting)
@@ -507,7 +497,7 @@ private fun BookLibrary(scope: ReadScope) {
                 ReadEmpty("Save something for later", "Books you save from Browse appear here. Import a book file to read your own copy.", Modifier.readBleed())
             }
             items(saved, key = { "saved:${it.id}" }) { publication ->
-                if (rows) ReadCoverRow(publication.title, publication.authors.joinToString(" · "), publication.coverUrl, onClick = { scope.navigation.publication = publication },
+                if (rows) ReadCoverRow(publication.title, publication.authors.joinToString(", "), publication.coverUrl, onClick = { scope.navigation.publication = publication },
                     key = publication.id)
                 else PublicationCard(scope, publication)
             }
@@ -542,103 +532,13 @@ private fun BookLibrary(scope: ReadScope) {
     }
 }
 
-/**
- * The library's quick tiles in two columns, each with its count: Bookmarks (opens the tab), Downloaded, Saved for later and
- * Finished (each chooses its shelf).
- */
-@Composable
-private fun BookTiles(state: ReadingState, modifier: Modifier, onBookmarks: () -> Unit, onShelf: (BookShelf) -> Unit, onHistory: () -> Unit, onFiles: () -> Unit) {
-    val tiles: List<Triple<String, Int?, () -> Unit>> = listOf(
-        Triple("Bookmarks", state.bookmarks.size, onBookmarks),
-        Triple("Downloaded", state.books.size, { onShelf(BookShelf.DOWNLOADED) }),
-        Triple("Saved for later", state.saved.size, { onShelf(BookShelf.SAVED) }),
-        Triple("Finished", state.finished.count { id -> state.books.any { it.id == id } }, { onShelf(BookShelf.FINISHED) }),
-        Triple("History", state.opened.keys.count { id -> state.books.any { it.id == id } }, onHistory),
-        Triple("Files", null, onFiles),
-    )
-    var stats by remember { mutableStateOf(false) }
-    val look = orbitLook()
-    val fonts = orbitFonts()
-    Column(modifier.fillMaxWidth().testTag("books:tiles"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        tiles.chunked(2).forEach { pair ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                pair.forEach { (label, count, open) ->
-                    Row(Modifier.weight(1f).heightIn(min = 56.dp).clip(ReadShape.md).background(look.row)
-                        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = open).padding(horizontal = 16.dp, vertical = 10.dp)
-                        .testTag("books:tile:$label"), verticalAlignment = Alignment.CenterVertically) {
-                        Text(label, style = ReadType.rowTitle(), color = look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        if (count != null) Text(count.toString(), style = fonts.label, color = look.dim)
-                        else androidx.compose.material3.Icon(CosmoIcons.ChevronRight, null, tint = look.dim, modifier = Modifier.size(18.dp))
-                    }
-                }
-            }
-        }
-        if (state.readingMs.isNotEmpty()) {
-            val week = ReadingStatistics.week(state, java.time.LocalDate.now()).sumOf { it.second }
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(ReadShape.md).background(look.row)
-                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = { stats = true }).padding(horizontal = 16.dp, vertical = 12.dp)
-                .testTag("books:tile:stats"), verticalAlignment = Alignment.CenterVertically) {
-                Text("Reading time", style = ReadType.rowTitle(), color = look.ink, maxLines = 1, modifier = Modifier.weight(1f))
-                Text(ReadingProgressMath.duration(week) + " this week", style = fonts.label, color = look.dim)
-            }
-        }
-    }
-    if (stats) ReadingStatsSheet(state, onDismiss = { stats = false })
-}
-
-/** A book of the library as a row (the list view): its cover, the title, "Author · 35 %". */
+/** A book of the library as a row (the list view): its cover, the title, "Author, 35 %". */
 @Composable
 private fun BookRow(scope: ReadScope, book: ReadingBook) {
     val state by scope.repository.state.collectAsUiState()
     val missing = remember(book.filePath) { !File(book.filePath).isFile }
-    ReadCoverRow(book.title, if (missing) "File missing · import it again" else state.bookLine(book), book.coverPath?.let(::File), onClick = { scope.navigation.book = book }, key = book.id,
-        modifier = Modifier.testTag("books:row:${book.id}"))
-}
-
-/** The book being read: its colour card, "Chapter 4 · 35 %", and Continue in the bite. */
-@Composable
-private fun BookHero(scope: ReadScope, book: ReadingBook, state: ReadingState) {
-    val fraction = state.fraction(book) ?: 0f
-    OrbitCoverTitleCard(
-        cover = book.coverPath?.let(::File), colourUrl = null, key = book.id, label = state.bookLabel(book), title = book.title,
-        line = book.authors.joinToString(" · ").ifBlank { null }, onContinue = { scope.open(book) }, onClick = { scope.navigation.book = book },
-        modifier = Modifier.padding(top = 4.dp).testTag("books:hero"),
-        below = { colors -> OrbitProgressLine({ fraction }, colors.ink, Modifier.padding(top = 10.dp, end = 8.dp), moon = 4.dp) },
-        chips = { colors ->
-            val marks = state.bookmarks.count { it.bookId == book.id }
-            if (marks > 0) OrbitCardChip("Bookmarks $marks", colors, onClick = { scope.navigation.book = book }, icon = Icons.Outlined.BookmarkBorder)
-        },
-    )
-}
-
-/** Bookmarks: every bookmark by book; tap opens the reader there. */
-@Composable
-private fun BookBookmarks(scope: ReadScope) {
-    val state by scope.repository.state.collectAsUiState()
-    val list = rememberLazyListState()
-    val groups = state.books.filter { book -> state.bookmarks.any { it.bookId == book.id } || state.highlights.any { it.bookId == book.id } }
-        .sortedByDescending { book -> maxOf(state.bookmarks.filter { it.bookId == book.id }.maxOfOrNull { it.createdAtMs } ?: 0L,
-            state.highlights.filter { it.bookId == book.id }.maxOfOrNull { it.updatedAtMs } ?: 0L) }
-        .map { book -> book to state.bookmarks.filter { it.bookId == book.id }.sortedByDescending { it.createdAtMs } }
-    LazyColumn(Modifier.fillMaxSize().testTag("books:bookmarks:list"), state = list, contentPadding = PaddingValues(bottom = scope.bottom)) {
-        item(key = "heading") {
-            val count = state.bookmarks.size + state.highlights.size
-            ReadPageHead("Bookmarks", if (count == 1) "1 passage kept" else "$count passages kept")
-        }
-        if (groups.isEmpty()) item(key = "empty") {
-            ReadEmpty("No bookmarks yet", "Bookmark a passage from the reader's tools, or select words to highlight them, to come back to them here.")
-        }
-        groups.forEach { (book, marks) ->
-            item(key = "book:${book.id}") {
-                ReadCoverRow(book.title, book.authors.joinToString(" · ").ifBlank { if (marks.size == 1) "1 bookmark" else "${marks.size} bookmarks" }, book.coverPath?.let(::File),
-                    key = book.id, onClick = { scope.navigation.book = book }, modifier = Modifier.padding(start = ReadMargin, end = ReadMargin, top = 16.dp))
-            }
-            items(marks, key = { "mark:${it.id}" }) { mark -> BookmarkRow(scope, book, mark) }
-            items(com.cosmotune.reading.data.ReadingNotesExport.highlights(state, book.id), key = { "highlight:${it.id}" }) { mark ->
-                BookHighlightRow(scope, book, mark, Modifier.padding(start = 24.dp))
-            }
-        }
-    }
+    ReadCoverRow(book.title, if (missing) "File missing, import it again" else state.bookLine(book), book.coverPath?.let(::File), onClick = { scope.navigation.book = book }, key = book.id,
+        modifier = Modifier.testTag("books:row:${book.id}")) { OrbitMoon(if (book.id in state.finished) 1f else state.fraction(book) ?: 0f, orbitLook(), size = 22.dp) }
 }
 
 /**
@@ -656,7 +556,7 @@ internal fun BookmarkRow(scope: ReadScope, book: ReadingBook, mark: ReadingBookm
         onClick = { scope.action { scope.repository.saveLocator(book.id, mark.locator); scope.open(book) } },
         modifier = Modifier.fillMaxWidth().padding(start = ReadMargin + if (nested) 24.dp else 0.dp, end = ReadMargin), icon = Icons.Outlined.BookmarkBorder,
         trailing = { ReadIconButton(CosmoIcons.Close, "Remove bookmark", {
-            // Gone at once, with "Removed · Undo" to put it back.
+            // Gone at once, with "Removed, Undo" to put it back.
             scope.action {
                 scope.repository.removeBookmark(mark.id)
                 undo.removedThen(mark.name) { scope.repository.restoreBookmark(mark) }
@@ -677,7 +577,7 @@ internal fun BookHighlightRow(scope: ReadScope, book: ReadingBook, mark: Reading
 }
 
 /**
- * A book on this device (board D's title page): the colour card (the cover, "BOOK · EPUB · 35 %", the title, the authors, the
+ * A book on this device (board D's title page): the colour card (the cover, "BOOK, EPUB, 35 %", the title, the authors, the
  * reading line, Mark finished and More (Remove from this device, with Undo), Continue or Read in the bite), the description, its
  * bookmarks and its details.
  */
@@ -697,7 +597,7 @@ private fun BookLocalDetails(scope: ReadScope, initial: ReadingBook) {
     var sendingNearby by remember { mutableStateOf(false) }
     if (sendingNearby) BookNearbySheet(scope, listOf(book), onDismiss = { sendingNearby = false })
     val undo = LocalOrbitUndo.current
-    // Remove takes the book off the library at once, with "Removed · Undo"; its files are deleted only once Undo has run out.
+    // Remove takes the book off the library at once, with "Removed, Undo"; its files are deleted only once Undo has run out.
     val remove: () -> Unit = {
         scope.action {
             val taken = scope.repository.takeOutBook(book.id) ?: return@action
@@ -719,8 +619,8 @@ private fun BookLocalDetails(scope: ReadScope, initial: ReadingBook) {
             item(key = "head") { ReadBackHead("Book", onBack = { scope.navigation.book = null }) }
             item(key = "card") {
                 OrbitCoverTitleCard(
-                    cover = cover, colourUrl = null, key = book.id, label = state.bookLabel(book).removePrefix("Book · ") + " · on this device", title = book.title,
-                    line = book.authors.joinToString(" · ").ifBlank { null },
+                    cover = cover, colourUrl = book.coverAddress(), key = book.id, label = state.bookLabel(book).removePrefix("Book, ") + ", on this device", title = book.title,
+                    line = book.authors.joinToString(", ").ifBlank { null },
                     onContinue = { scope.open(book) },
                     modifier = Modifier.padding(horizontal = ReadMargin).padding(top = 4.dp).testTag("books:read:${book.id}"),
                     below = { colors -> if (fraction != null && !finished) OrbitProgressLine({ fraction }, colors.ink, Modifier.padding(top = 10.dp, end = 8.dp), moon = 4.dp) },
@@ -785,7 +685,7 @@ private fun BookLocalDetails(scope: ReadScope, initial: ReadingBook) {
 /** A book's details as its page lists them: the format, the language, when it was added and where it came from. */
 internal fun bookFacts(book: ReadingBook, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): List<Pair<String, String>> = listOfNotNull(
     "Format" to (book.originalFormat.ifBlank { book.format.name }),
-    book.series.takeIf { it.isNotBlank() }?.let { "Series" to (it + (book.seriesIndex?.let { n -> " · " + (if (n % 1.0 == 0.0) n.toInt().toString() else n.toString()) } ?: "")) },
+    book.series.takeIf { it.isNotBlank() }?.let { "Series" to (it + (book.seriesIndex?.let { n -> ", " + (if (n % 1.0 == 0.0) n.toInt().toString() else n.toString()) } ?: "")) },
     book.subjects.takeIf { it.isNotEmpty() }?.let { "Subjects" to it.take(4).joinToString(", ") },
     book.tags.takeIf { it.isNotEmpty() }?.let { "Tags" to it.sorted().joinToString(", ") },
     book.language.takeIf { it.isNotBlank() }?.let { "Language" to it },
@@ -974,7 +874,7 @@ private fun BesideSheet(books: List<ReadingBook>, onPick: (ReadingBook) -> Unit,
         if (books.isEmpty()) Text("Add another book to the library first.", style = ReadType.body(), color = orbitLook().dim, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
             items(books, key = { it.id }) { book ->
-                ReadCoverRow(book.title, book.authors.joinToString(" · "), book.coverPath?.let(::File), onClick = { onPick(book) }, key = book.id,
+                ReadCoverRow(book.title, book.authors.joinToString(", "), book.coverPath?.let(::File), onClick = { onPick(book) }, key = book.id,
                     modifier = Modifier.padding(horizontal = 12.dp).testTag("books:beside:${book.id}"))
             }
         }
@@ -1006,7 +906,7 @@ private fun BulkTagsSheet(books: List<ReadingBook>, known: List<String>, onSave:
         if (states.isNotEmpty()) ReadChipRow(Modifier.padding(vertical = 4.dp)) {
             states.keys.sortedBy { it.lowercase() }.forEach { name ->
                 val on = states[name]
-                ReadChip(if (on == null) "$name · some" else name, on == true, { states = states + (name to (on != true)) }, Modifier.testTag("books:bulk-tag:$name"))
+                ReadChip(if (on == null) "$name, some" else name, on == true, { states = states + (name to (on != true)) }, Modifier.testTag("books:bulk-tag:$name"))
             }
         }
         Box(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {

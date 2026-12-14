@@ -70,12 +70,12 @@ class BooksVisualReviewTest {
     }
 
     private fun screenshots(size: String) {
-        compose.onNode(hasNavTab("Library")).performClick()
+        compose.onNode(hasNavTab("Shelves")).performClick()
         compose.onAllNodesWithText("The illustrated atlas", substring = false).onFirst().assertExists()
         capture("books-library-$size")
         compose.onNode(hasNavTab("Browse")).performClick()
         waitForDiscoverResults()
-        compose.onAllNodesWithText("Open Library · Book metadata", substring = true).onFirst().assertExists()
+        compose.onAllNodesWithText("Open Library, book metadata", substring = true).onFirst().assertExists()
         capture("books-discover-$size")
     }
 

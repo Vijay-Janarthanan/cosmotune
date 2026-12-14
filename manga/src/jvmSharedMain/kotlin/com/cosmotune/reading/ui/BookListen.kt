@@ -154,7 +154,7 @@ internal fun BookListen(scope: ReadScope) {
         if (now != null) item(key = "now:${now.id}") {
             val playingNow = host?.positionIn(now) != null && host.playing
             OrbitCoverTitleCard(cover = now.coverPath?.let(::File) ?: now.coverUrl, colourUrl = null, key = now.id,
-                label = "Audiobook · ${(now.fraction * 100).toInt()} %", title = now.title, line = now.author.ifBlank { null },
+                label = "Audiobook, ${(now.fraction * 100).toInt()} %", title = now.title, line = now.author.ifBlank { null },
                 onContinue = host?.let { h -> { if (playingNow) h.toggle() else scope.listen(h, now) } }, onClick = { open = now.id },
                 modifier = Modifier.padding(horizontal = ReadMargin).padding(top = 4.dp).testTag("books:listen:now"))
         }
@@ -164,7 +164,7 @@ internal fun BookListen(scope: ReadScope) {
             item(key = "shelf") { ReadSection("Your audiobooks", subtitle = shelfBooks.size.toString()) }
             items(shelfBooks, key = { "book:${it.id}" }) { book ->
                 ReadCoverRow(book.title, listOfNotNull(book.author.ifBlank { null }, if (book.finished) "Finished" else if (book.positionMs > 0) "${(book.fraction * 100).toInt()} %" else listenTime(book.durationMs))
-                    .joinToString(" · "), book.coverPath?.let(::File) ?: book.coverUrl, onClick = { open = book.id }, key = book.id,
+                    .joinToString(", "), book.coverPath?.let(::File) ?: book.coverUrl, onClick = { open = book.id }, key = book.id,
                     highlighted = host?.positionIn(book) != null, modifier = Modifier.padding(horizontal = ReadMargin).testTag("books:listen:book:${book.id}"))
             }
         }
@@ -237,7 +237,7 @@ private fun AudiobookPage(scope: ReadScope, book: ReadingAudiobook, onBack: () -
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (book.author.isNotBlank()) androidx.compose.material3.Text(book.author, style = ReadType.rowTitle(), color = look.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (book.narrator.isNotBlank()) androidx.compose.material3.Text("Read by ${book.narrator}", style = ReadType.body(), color = look.dim, maxLines = 2)
-                    androidx.compose.material3.Text(if (book.durationMs > 0) "${listenTime(book.durationMs)} · ${listenTime((book.durationMs - position).coerceAtLeast(0))} left" else "${book.tracks.size} parts",
+                    androidx.compose.material3.Text(if (book.durationMs > 0) "${listenTime(book.durationMs)}, ${listenTime((book.durationMs - position).coerceAtLeast(0))} left" else "${book.tracks.size} parts",
                         style = fonts.label, color = look.dim)
                 }
             }
@@ -270,9 +270,9 @@ private fun AudiobookPage(scope: ReadScope, book: ReadingAudiobook, onBack: () -
                     if (book.source == ReadingAudioSource.AUDIOBOOKSHELF) {
                         val share = downloading[book.id]
                         when {
-                            share != null -> ReadChip("Downloading ${(share * 100).toInt()} % · Stop", true, { scope.repository.audio.cancelDownload(book.id) },
+                            share != null -> ReadChip("Downloading ${(share * 100).toInt()} %, Stop", true, { scope.repository.audio.cancelDownload(book.id) },
                                 Modifier.testTag("books:audiobook:download:stop"), icon = CosmoIcons.Close)
-                            book.downloaded -> ReadChip("On this device · ${sizeLabel(remember(book.tracks) { scope.repository.audio.downloadedBytes(book.id) })}", true,
+                            book.downloaded -> ReadChip("On this device, ${sizeLabel(remember(book.tracks) { scope.repository.audio.downloadedBytes(book.id) })}", true,
                                 { removingDownload = true }, Modifier.testTag("books:audiobook:download:remove"), icon = CosmoIcons.Check)
                             else -> ReadChip(if (book.tracks.any { it.localPath != null }) "Finish download" else "Download to listen offline", false,
                                 { scope.repository.audio.startDownload(book.id, scope.onError) }, Modifier.testTag("books:audiobook:download"), icon = Icons.Rounded.Download)

@@ -43,14 +43,14 @@ import kotlinx.coroutines.withContext
 
 /** The catalogue a publication came from, as its row and its page name it. */
 internal fun ReadingPublication.sourceLabel(sources: List<ReadingOpdsSource>): String = when {
-    id.startsWith("gutenberg") -> "Project Gutenberg · Public-domain catalogue"
-    id.startsWith("openlibrary") -> "Open Library · Book metadata"
-    id.startsWith("standardebooks:") -> "Standard Ebooks · Public-domain EPUB"
-    sourceId == ArchiveBookCatalogue.ID -> "Internet Archive · Historical editions"
-    sourceId == MaduraiBookCatalogue.ID -> "Project Madurai · Tamil books"
-    sourceId == TextosBookCatalogue.ID -> "textos.info · Spanish books"
-    sourceId == OpenStaxBookCatalogue.ID -> "OpenStax · Open textbooks"
-    sourceId == GlobalGreyBookCatalogue.ID -> "Global Grey · Classic editions"
+    id.startsWith("gutenberg") -> "Project Gutenberg, public-domain catalogue"
+    id.startsWith("openlibrary") -> "Open Library, book metadata"
+    id.startsWith("standardebooks:") -> "Standard Ebooks, public-domain EPUB"
+    sourceId == ArchiveBookCatalogue.ID -> "Internet Archive, historical editions"
+    sourceId == MaduraiBookCatalogue.ID -> "Project Madurai, Tamil books"
+    sourceId == TextosBookCatalogue.ID -> "textos.info, Spanish books"
+    sourceId == OpenStaxBookCatalogue.ID -> "OpenStax, open textbooks"
+    sourceId == GlobalGreyBookCatalogue.ID -> "Global Grey, classic editions"
     else -> sources.find { it.id == sourceId }?.name ?: "Personal library"
 }
 
@@ -169,16 +169,16 @@ internal fun BookDiscover(scope: ReadScope) {
                     if (sourceId.isNotBlank()) ReadChip("Library home", false, { load() })
                 }
                 Text(when (category) {
-                    "Public domain" -> "Project Gutenberg · Check the edition's copyright status where you live."
-                    "New Classics" -> "Standard Ebooks · Recently published EPUB editions of public-domain books."
+                    "Public domain" -> "Project Gutenberg. Check the edition's copyright status where you live."
+                    "New Classics" -> "Standard Ebooks. Recently published EPUB editions of public-domain books."
                     "Global Grey" -> "Recently added public-domain classics in EPUB and PDF."
-                    "Archive books" -> "Internet Archive · Search historical editions. Each book page checks which files are available."
-                    "Spanish books" -> "textos.info · Browse or search free Spanish EPUBs and PDFs."
-                    "Tamil books" -> "Project Madurai · Free Tamil literature in PDF."
-                    "Textbooks" -> "OpenStax · Free, openly licensed textbooks in PDF."
-                    "My libraries" -> if (searchLinks.isEmpty() && sourceId.isNotBlank()) "Your OPDS library · This feed does not advertise a search. Browse its collections below." else "Your OPDS library · Availability comes from your connected server."
-                    "Search" -> "Open Library · Search results describe books. Readable copies depend on the edition and provider."
-                    else -> "Trending on Open Library · A live discovery list, with source links for each book."
+                    "Archive books" -> "Internet Archive. Search historical editions. Each book page checks which files are available."
+                    "Spanish books" -> "textos.info. Browse or search free Spanish EPUBs and PDFs."
+                    "Tamil books" -> "Project Madurai. Free Tamil literature in PDF."
+                    "Textbooks" -> "OpenStax. Free, openly licensed textbooks in PDF."
+                    "My libraries" -> if (searchLinks.isEmpty() && sourceId.isNotBlank()) "Your OPDS library. This feed does not advertise a search. Browse its collections below." else "Your OPDS library. Availability comes from your connected server."
+                    "Search" -> "Open Library. Search results describe books. Readable copies depend on the edition and provider."
+                    else -> "Trending on Open Library. A live discovery list, with source links for each book."
                 }, style = ReadType.caption(), color = Color(palette.textTertiary), modifier = Modifier.padding(horizontal = ReadMargin + 4.dp, vertical = 8.dp))
             }
             if (refreshFailed) item(key = "refresh-failed") {
@@ -212,7 +212,7 @@ internal fun BookDiscover(scope: ReadScope) {
 /** A catalogue entry as a flat Orbit row: its tall cover where a disc would be, the title, the authors and where it comes from. */
 @Composable
 internal fun BookPublicationRow(publication: ReadingPublication, source: String, onClick: () -> Unit) {
-    ReadCoverRow(publication.title, listOf(publication.authors.joinToString(", "), source).filter(String::isNotBlank).joinToString(" · "), publication.coverUrl,
+    ReadCoverRow(publication.title, listOf(publication.authors.joinToString(", "), source).filter(String::isNotBlank).joinToString(", "), publication.coverUrl,
         key = publication.id, onClick = onClick, modifier = Modifier.padding(horizontal = ReadMargin))
 }
 
@@ -254,7 +254,7 @@ internal fun BookDetails(scope: ReadScope, initialPublication: ReadingPublicatio
         }
     } }
     val sourceName = state.sources.find { it.id == publication.sourceId }?.name
-        ?: publication.sourceLabel(emptyList()).substringBefore(" · ").takeUnless { it == "Personal library" }
+        ?: publication.sourceLabel(emptyList()).substringBefore(", ").takeUnless { it == "Personal library" }
         ?: publication.sourceId.ifBlank { "Personal library" }
     val (fill, _) = com.cosmotune.ui.orbit.coverFill(publication.coverUrl, publication.id)
     streaming?.let { link -> BookPageStream(repository, publication, link, onBack = { streaming = null }); return }
@@ -266,11 +266,11 @@ internal fun BookDetails(scope: ReadScope, initialPublication: ReadingPublicatio
                 Column(Modifier.fillMaxWidth()) {
                     com.cosmotune.ui.orbit.OrbitCoverTitleCard(
                         cover = publication.coverUrl, colourUrl = publication.coverUrl, key = publication.id,
-                        label = (listOf("Book") + publication.editionFormats.take(2) + sourceName).joinToString(" · "), title = publication.title,
-                        line = publication.authors.joinToString(" · ").ifBlank { null }, onContinue = null,
+                        label = (listOf("Book") + publication.editionFormats.take(2) + sourceName).joinToString(", "), title = publication.title,
+                        line = publication.authors.joinToString(", ").ifBlank { null }, onContinue = null,
                         modifier = Modifier.padding(horizontal = ReadMargin).padding(top = 4.dp),
                         chips = { colors ->
-                            com.cosmotune.ui.orbit.OrbitCardChip(if (saved) "Saved · Remove" else "Save for later", colors,
+                            com.cosmotune.ui.orbit.OrbitCardChip(if (saved) "Remove from saved" else "Save for later", colors,
                                 onClick = { action { if (saved) repository.removeSaved(publication.id) else repository.savePublication(publication) } },
                                 icon = if (saved) CosmoIcons.HeartFill else CosmoIcons.Heart, modifier = Modifier.testTag("books:save"))
                         },
@@ -297,9 +297,9 @@ internal fun BookDetails(scope: ReadScope, initialPublication: ReadingPublicatio
                 val format = link.downloadFormat
                 val downloadable = format != null
                 val label = when {
-                    link.kind == ReadingLinkKind.STREAM -> "Read page by page · ${link.count} pages"
+                    link.kind == ReadingLinkKind.STREAM -> "Read page by page, ${link.count} pages"
                     format != null -> "Download ${format.name}" +
-                        link.title.takeIf { it.isNotBlank() && it != publication.title }?.let { " · ${it.take(100)}" }.orEmpty()
+                        link.title.takeIf { it.isNotBlank() && it != publication.title }?.let { ", ${it.take(100)}" }.orEmpty()
                     link.kind == ReadingLinkKind.BORROW -> "Borrow from provider"
                     link.kind == ReadingLinkKind.BUY -> "Buy from provider"
                     link.kind == ReadingLinkKind.SAMPLE -> "Open sample"
@@ -343,9 +343,9 @@ internal fun BookDetails(scope: ReadScope, initialPublication: ReadingPublicatio
                         edition.links.firstOrNull()?.let { link -> runCatching { uri.openUri(link.url) }.onFailure { scope.onError("The edition source could not be opened.") } }
                     }.padding(horizontal = ReadMargin, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(edition.title, style = ReadType.rowTitle(), color = Color(palette.textPrimary))
-                        val facts = (edition.editionFormats + edition.publishers + listOfNotNull(edition.publishedDate)).joinToString(" · ")
+                        val facts = (edition.editionFormats + edition.publishers + listOfNotNull(edition.publishedDate)).joinToString(", ")
                         if (facts.isNotBlank()) Text(facts, style = ReadType.meta(), color = Color(palette.textSecondary))
-                        if (edition.identifiers.isNotEmpty()) Text("ISBN ${edition.identifiers.joinToString(" · ")}", style = ReadType.caption(), color = Color(palette.textTertiary))
+                        if (edition.identifiers.isNotEmpty()) Text("ISBN ${edition.identifiers.joinToString(", ")}", style = ReadType.caption(), color = Color(palette.textTertiary))
                         if (edition.links.isNotEmpty()) Text("View edition at source", style = ReadType.caption(), color = Color(palette.accentStrong))
                     }
                     ReadHairline()

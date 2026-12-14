@@ -73,7 +73,7 @@ import kotlinx.coroutines.launch
 
 /**
  * The manga reader (board D): the pages full screen on black with nothing over them until a tap on the middle third, which brings
- * up the slim card at the foot in the series' colour: back, the mono "CHAPTER 12 · PAGE 6 OF 22", the page line with its moon
+ * up the slim card at the foot in the series' colour: back, the mono "CHAPTER 12, PAGE 6 OF 22", the page line with its moon
  * (tap or drag to go to a page), and the round buttons (previous, next page or chapter, zoom out and in, the reading mode, the
  * chapters). A swipe puts the card away again; the outer thirds turn the page (mirrored for right-to-left). Pinch and double-tap
  * zoom. Music keeps playing.
@@ -146,7 +146,7 @@ internal fun MangaReader(repository: MangaRepository, chapter: MangaChapter, boo
                 // The chapter's name shows at once while its pages come, with the way back in the corner.
                 loading -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     CircularProgressIndicator(color = Color.White.copy(alpha = 0.7f))
-                    Text(readerLabel(chapter, 0, 0).substringBefore(" · "), style = ReadType.meta(), color = Color.White.copy(alpha = 0.7f), modifier = Modifier.padding(top = 14.dp))
+                    Text(chapterHeading(chapter), style = ReadType.meta(), color = Color.White.copy(alpha = 0.7f), modifier = Modifier.padding(top = 14.dp))
                 }
                 // The problem stands on a card of the page's own ground, so it reads in both palettes over the black.
                 error != null -> Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 72.dp, start = 16.dp, end = 16.dp).widthIn(max = 560.dp)
@@ -198,7 +198,7 @@ internal fun MangaReader(repository: MangaRepository, chapter: MangaChapter, boo
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (failure: Exception) { error = failure.message ?: "Reader setting could not be saved" }
             }
-            ReadSheetSection(mangaText("Brightness") + " · ${(library.readerBrightness * 100).roundToInt()}%") {
+            ReadSheetSection(mangaText("Brightness") + ", ${(library.readerBrightness * 100).roundToInt()}%") {
                 ReadSlider(library.readerBrightness, { value -> change { it.copy(readerBrightness = value.coerceIn(0.3f, 1f)) } }, 0.3f..1f, 6, "Brightness",
                     Modifier.testTag("manga:reader:brightness"))
             }
@@ -507,11 +507,13 @@ private fun BoxScope.ReaderPages(repository: MangaRepository, chapter: MangaChap
     }
 }
 
-/** "Chapter 12 · page 6 of 22" (the chapter's title when it has no number). */
+/** "Chapter 12, page 6 of 22" (the chapter's title when it has no number). */
 internal fun readerLabel(chapter: MangaChapter, page: Int, pages: Int): String {
-    val name = chapterName(chapter).takeIf { it != "reading" }?.replaceFirstChar(Char::uppercase) ?: chapter.title
-    return "$name · page ${page + 1} of $pages"
+    return "${chapterHeading(chapter)}, page ${page + 1} of $pages"
 }
+
+/** The chapter as the reader names it: "Chapter 9", or its own title when it has no number. */
+private fun chapterHeading(chapter: MangaChapter): String = chapterName(chapter).takeIf { it != "reading" }?.replaceFirstChar(Char::uppercase) ?: chapter.title
 
 
 /** E-ink pages: grey with the contrast raised, so text and screentone stay crisp on a slow screen. */

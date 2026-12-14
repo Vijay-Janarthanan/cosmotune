@@ -22,7 +22,7 @@ class MangaLibraryLogicTest {
     }
 
     @Test fun theCountsStandInTheLineUnderTheCoverNotOnIt() {
-        assertEquals("3 unread · 2 downloaded", mangaCountsLine(MangaCoverCounts(unread = 3, downloaded = 2)))
+        assertEquals("3 unread, 2 downloaded", mangaCountsLine(MangaCoverCounts(unread = 3, downloaded = 2)))
         assertEquals("1 unread", mangaCountsLine(MangaCoverCounts(unread = 1, downloaded = 0)))
         assertEquals("4 downloaded", mangaCountsLine(MangaCoverCounts(unread = 0, downloaded = 4)))
         assertEquals(null, mangaCountsLine(MangaCoverCounts(unread = 0, downloaded = 0)))
@@ -30,7 +30,10 @@ class MangaLibraryLogicTest {
 
     @Test fun theContinueRowSaysWhereTheReaderStands() {
         val reading = MangaLibraryState(books = listOf(book), progress = mapOf("book" to MangaProgress("book", "book-c2", page = 5, pageCount = 22)))
-        assertEquals("Chapter 2 · Page 6 of 22", mangaContinueLine(book, reading))
+        assertEquals("Chapter 2, Page 6 of 22", mangaContinueLine(book, reading))
+        assertEquals("Chapter 2" to "16 pages left", mangaPosterLines(book, reading))
+        assertEquals(6f / 22f, mangaChapterFraction(book, reading), 0.001f)
+        assertEquals(0f, mangaChapterFraction(book, MangaLibraryState()))
         val finished = MangaLibraryState(books = listOf(book), readChapters = setOf("book-c1", "book-c2"),
             progress = mapOf("book" to MangaProgress("book", "book-c2", page = 21, pageCount = 22)))
         assertEquals("Next: Chapter 3", mangaContinueLine(book, finished))

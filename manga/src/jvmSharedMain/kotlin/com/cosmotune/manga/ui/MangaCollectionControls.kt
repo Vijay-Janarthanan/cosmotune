@@ -25,12 +25,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /** The library's collection chips (Mihon's categories): All, each collection, Unassigned, and one chip to manage them in a sheet. */
-@Composable internal fun MangaCollections(repository: MangaRepository, selected: String, onSelected: (String) -> Unit) {
+@Composable internal fun MangaCollections(repository: MangaRepository, selected: String, foot: androidx.compose.ui.unit.Dp = 4.dp, onSelected: (String) -> Unit) {
     val state by repository.store.state.collectAsState()
     var manage by remember { mutableStateOf(false) }
-    ReadChipRow(Modifier.padding(vertical = 4.dp).testTag("manga:collections")) {
+    ReadChipRow(Modifier.padding(top = 4.dp, bottom = foot).testTag("manga:collections")) {
         ReadChip(mangaText("All") + " ${state.books.size}", selected == "", { onSelected("") })
-        state.collections.forEach { collection -> ReadChip(collection.name + " ${state.collectionBooks(collection.id).size}" + if (collection.hidden) " · " + mangaText("hidden") else "",
+        state.collections.forEach { collection -> ReadChip(collection.name + " ${state.collectionBooks(collection.id).size}" + if (collection.hidden) ", " + mangaText("hidden") else "",
             selected == collection.id, { onSelected(collection.id) }) }
         if (state.collections.isNotEmpty()) ReadChip(mangaText("Unassigned") + " ${state.collectionBooks("unassigned").size}", selected == "unassigned", { onSelected("unassigned") })
         ReadChip(mangaText(if (state.collections.isEmpty()) "New collection" else "Edit"), false, { manage = true }, Modifier.testTag("manga:collection:manage"), icon = CosmoIcons.Plus)
@@ -60,7 +60,7 @@ import kotlinx.coroutines.launch
                     Column(Modifier.weight(1f).padding(end = 4.dp)) {
                         Text(collection.name, style = ReadType.rowTitle(), color = Color(palette.textPrimary))
                         Text(listOfNotNull(if (collection.bookIds.size == 1) "1 series" else "${collection.bookIds.size} series",
-                            "hidden from All".takeIf { collection.hidden }, "new series go here".takeIf { state.defaultCollection == collection.id }).joinToString(" · "),
+                            "hidden from All".takeIf { collection.hidden }, "new series go here".takeIf { state.defaultCollection == collection.id }).joinToString(", "),
                             style = ReadType.meta(), color = Color(palette.textSecondary))
                     }
                     ReadTextButton(mangaText(if (state.defaultCollection == collection.id) "Not default" else "Default"),
@@ -94,7 +94,7 @@ import kotlinx.coroutines.launch
     var error by remember(bookId) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val count = state.collections.count { bookId in it.bookIds }
-    com.cosmotune.ui.orbit.OrbitCardChip(mangaText("In library") + if (count > 0) " · $count" else "", colors, onClick = { open = true }, icon = CosmoIcons.HeartFill,
+    com.cosmotune.ui.orbit.OrbitCardChip(mangaText("In library") + if (count > 0) ", $count" else "", colors, onClick = { open = true }, icon = CosmoIcons.HeartFill,
         modifier = Modifier.testTag("manga:collection:assign"))
     if (open) KitSheet(onDismiss = { open = false }) {
         ReadSheetHeader(mangaText("Assign collections"), onDone = { open = false })

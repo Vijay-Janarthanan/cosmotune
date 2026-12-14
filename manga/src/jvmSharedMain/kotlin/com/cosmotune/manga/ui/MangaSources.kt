@@ -67,7 +67,7 @@ internal fun MangaSources(repository: MangaRepository, bottom: androidx.compose.
     val on = state.sources.count { it.enabled }
     Column(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.weight(1f).fillMaxWidth().readScrollbar(list.scrollIndicatorState, bottomInset = bottom).testTag("manga:sources:list"), state = list, contentPadding = PaddingValues(bottom = bottom)) {
-            item(key = "heading") { ReadPageHead(mangaText("Sources"), if (on == 1) mangaText("1 source on") else "$on " + mangaText("sources on")) }
+            item(key = "heading") { ReadPageHead(mangaText("All sources"), if (on == 1) mangaText("1 source on") else "$on " + mangaText("sources on")) }
             error?.let { message -> item(key = "error") { ReadInlineBanner(message, onDismiss = { error = null }) } }
             item(key = "find") {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -91,7 +91,7 @@ internal fun MangaSources(repository: MangaRepository, bottom: androidx.compose.
                     .padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(source.title, style = ReadType.rowTitle(), color = look.ink)
-                        Text(languageName(source.language) + if (source.kind == WikisourceNovelSource.KIND) " · " + mangaText("Novels") else "", style = ReadType.meta(), color = look.dim)
+                        Text(languageName(source.language) + if (source.kind == WikisourceNovelSource.KIND) ", " + mangaText("Novels") else "", style = ReadType.meta(), color = look.dim)
                     }
                     Box(Modifier.clearAndSetSemantics { }) { OrbitSwitch(enabled, onChange = {}, look = look, label = source.title, enabled = false) }
                 }

@@ -171,10 +171,13 @@ class CachedPagesInteractionTest {
             compose.setContent { PodioTestTheme { Box(Modifier.size(1200.dp, 820.dp)) {
                 if (shown.value) PodioApp(file, PodioPlayback(), { _, _ -> }, {}, {}, {}, {}, directory = catalogue) else Text("Another mode")
             } } }
+            compose.onNode(hasNavTab("Radio")).performClick()
             waitForText("Cached Radio")
             val calls = stationCalls.get()
 
             leaveAndReturn(shown)
+            compose.onNode(hasNavTab("Radio")).performClick()
+            compose.waitForIdle()
             assertShows("Cached Radio")
             assertNoTag("podio:loading")
             assertEquals(calls, stationCalls.get(), "no second fetch inside the freshness window")
@@ -227,12 +230,12 @@ class CachedPagesInteractionTest {
             compose.setContent { PodioTestTheme { Box(Modifier.size(900.dp, 800.dp)) {
                 if (shown.value) MangaApp(repository = repository) else Text("Another mode")
             } } }
-            compose.onNode(hasNavTab("Browse")).performClick()
+            compose.onNode(hasNavTab("Sources")).performClick()
             waitForText("A cached series")
             val asked = seriesCalls.get()
 
             leaveAndReturn(shown)
-            compose.onNode(hasNavTab("Browse")).performClick()
+            compose.onNode(hasNavTab("Sources")).performClick()
             compose.waitForIdle()
             assertShows("A cached series")
             assertEquals(asked, seriesCalls.get(), "no second fetch inside the freshness window")

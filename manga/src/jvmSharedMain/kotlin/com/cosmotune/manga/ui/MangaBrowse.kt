@@ -161,7 +161,7 @@ internal fun LazyGridScope.mangaGlobalResultItems(scope: MangaScope, search: Glo
             when {
                 query.trim().length < 2 -> Text(mangaText("Enter at least two characters to search enabled sources"), style = ReadType.meta(), color = Color(palette.textSecondary))
                 current != null -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("${current.completed} / ${current.total} sources · ${current.books.size} series", style = ReadType.meta(), color = Color(palette.textSecondary), modifier = Modifier.weight(1f).padding(end = 12.dp))
+                    Text("${current.completed} / ${current.total} sources, ${current.books.size} series", style = ReadType.meta(), color = Color(palette.textSecondary), modifier = Modifier.weight(1f).padding(end = 12.dp))
                     if (search.loading) ReadButton(mangaText("Stop search"), { search.job?.cancel() }, kind = ReadKind.TONAL)
                 }
             }
@@ -198,8 +198,8 @@ internal fun MangaBrowse(scope: MangaScope) {
         contentPadding = PaddingValues(start = ReadMargin, end = ReadMargin, bottom = scope.bottom),
         horizontalArrangement = Arrangement.spacedBy(ReadGutter), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item(key = "heading", span = { GridItemSpan(maxLineSpan) }) {
-            ReadPageHead(mangaText("Browse"), if (enabled.size == 1) mangaText("1 source on") else "${enabled.size} " + mangaText("sources on"), Modifier.readBleed()) {
-                ReadIconButton(CosmoIcons.Settings, "Manage sources", { scope.navigation.select(MangaTabs.SOURCES) })
+            ReadPageHead(mangaText("Sources"), if (enabled.size == 1) mangaText("1 source on") else "${enabled.size} " + mangaText("sources on"), Modifier.readBleed()) {
+                ReadIconButton(CosmoIcons.Settings, "Manage sources", { scope.navigation.select(MangaTabs.MANAGE) })
             }
         }
         item(key = "search", span = { GridItemSpan(maxLineSpan) }) {
@@ -208,7 +208,7 @@ internal fun MangaBrowse(scope: MangaScope) {
         if (query.isNotBlank()) mangaGlobalResultItems(scope, search, query, state.sources)
         else if (enabled.isEmpty()) item(key = "none", span = { GridItemSpan(maxLineSpan) }) {
             ReadEmpty(mangaText("Nothing to browse yet"), mangaText("No sources are enabled. Manage sources to choose a catalogue."),
-                actionLabel = mangaText("Manage sources"), onAction = { scope.navigation.select(MangaTabs.SOURCES) }, modifier = Modifier.readBleed())
+                actionLabel = mangaText("Manage sources"), onAction = { scope.navigation.select(MangaTabs.MANAGE) }, modifier = Modifier.readBleed())
         } else {
             item(key = "feed", span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.readBleed()) { MangaFeed(scope) } }
             item(key = "sources:heading", span = { GridItemSpan(maxLineSpan) }) {
@@ -246,7 +246,7 @@ internal fun MangaSourceRow(source: MangaSourceConfig, modifier: Modifier = Modi
     val look = orbitLook()
     OrbitSongRow(
         title = source.name, cover = null, fonts = fonts, look = look, onClick = onClick, modifier = modifier.fillMaxWidth(),
-        subtitle = listOf(languageName(source.language), when (source.kind) { "komga" -> "Komga"; "suwayomi" -> "Suwayomi"; "template" -> "Website"; "mihon" -> "Extension"; WikisourceNovelSource.KIND -> "Novels"; else -> "Source" }).joinToString(" · "),
+        subtitle = listOf(languageName(source.language), when (source.kind) { "komga" -> "Komga"; "suwayomi" -> "Suwayomi"; "template" -> "Website"; "mihon" -> "Extension"; WikisourceNovelSource.KIND -> "Novels"; else -> "Source" }).joinToString(", "),
         discContent = {
             Box(Modifier.size(com.cosmotune.ui.orbit.orbitRowDisc()).clip(CircleShape).background(look.chip), contentAlignment = Alignment.Center) {
                 Text(titleInitials(source.name), style = fonts.label, color = look.ink)
@@ -292,7 +292,7 @@ internal fun MangaSourcePage(scope: MangaScope, sourceId: String) {
             contentPadding = PaddingValues(start = ReadMargin, end = ReadMargin, bottom = scope.bottom),
             horizontalArrangement = Arrangement.spacedBy(ReadGutter), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             item(key = "heading", span = { GridItemSpan(maxLineSpan) }) {
-                ReadPageHead(source?.name ?: mangaText("Source"), listOf(languageName(source?.language.orEmpty()), mangaText("Catalogue")).joinToString(" · "), Modifier.readBleed())
+                ReadPageHead(source?.name ?: mangaText("Source"), listOf(languageName(source?.language.orEmpty()), mangaText("Catalogue")).joinToString(", "), Modifier.readBleed())
             }
             item(key = "search", span = { GridItemSpan(maxLineSpan) }) {
                 // Saved searches (Mihon's and Komikku's): the kept ones as chips under the field, and Save search for the one typed.
@@ -397,7 +397,7 @@ internal fun MangaSearchPage(scope: MangaScope) {
         global.error != null && books.isEmpty() -> com.cosmotune.ui.search.CosmoSearchStatus.Failed(global.error.orEmpty()) { retry++ }
         books.isEmpty() -> com.cosmotune.ui.search.CosmoSearchStatus.Empty()
         else -> global.results.let { found ->
-            com.cosmotune.ui.search.CosmoSearchStatus.Results(books.size, "${books.size} series · ${found?.completed ?: 0} / ${found?.total ?: 0} " + mangaText("sources"))
+            com.cosmotune.ui.search.CosmoSearchStatus.Results(books.size, "${books.size} series, ${found?.completed ?: 0} / ${found?.total ?: 0} " + mangaText("sources"))
         }
     }
     val any = com.cosmotune.ui.search.CosmoSearchChoice("", mangaText("Any"))

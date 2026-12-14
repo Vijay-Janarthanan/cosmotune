@@ -158,17 +158,19 @@ class ReadOrbitVisualReviewTest {
     @Test fun mangaPagesInDarkAndLight() {
         each { dark, size, tag ->
             val repository = manga()
-            ModeNav.mangaTab.value = "Library"
+            ModeNav.mangaTab.value = "Home"
             page(dark, size) { MangaApp(repository = repository, showNavigation = size === phone) }
-            waitFor("Star Courier")
-            capture("manga-library-$tag")
-            compose.onNodeWithTag("manga:continue-row").performClick()
+            waitFor("16 pages left"); waitFor("Moon Harbour")
+            capture("manga-home-$tag")
+            compose.onNodeWithTag("manga:home:star").performClick()
             waitFor("Salt and starlight")
             capture("manga-series-$tag")
             compose.onAllNodesWithContentDescription("Back").onFirst().performClick()
             tab("Updates"); waitFor("Two moons"); capture("manga-updates-$tag")
-            tab("Browse"); waitFor("Moon Harbour"); capture("manga-browse-$tag")
-            tab("Sources"); capture("manga-sources-$tag")
+            tab("Library"); waitFor("Star Courier"); capture("manga-library-$tag")
+            compose.onNodeWithTag("manga:layout").performTouchInput { click(centerRight) }; compose.waitUntil(15_000) { compose.onAllNodesWithTag("manga:row:star").fetchSemanticsNodes().isNotEmpty() }; capture("manga-library-rows-$tag")
+            tab("Sources"); waitFor("Moon Harbour"); capture("manga-sources-$tag")
+            tab("All sources"); capture("manga-all-sources-$tag")
             tab("History"); waitFor("Harbour lights"); capture("manga-history-$tag")
             // A history row opens the reader where that series was left.
             compose.onAllNodesWithText("Harbour lights").onFirst().performClick()
@@ -206,8 +208,13 @@ class ReadOrbitVisualReviewTest {
             repository.store.update { it.copy(books = listOf(atlas, field, courier), progress = mapOf(
                 "atlas" to ReadingProgress("atlas", ReadingLocator(progression = .35)),
                 field.id to ReadingProgress(field.id, ReadingLocator(progression = .1), updatedAtMs = System.currentTimeMillis() - 7_200_000),
-            )) }
-            repository.saveBookmark("atlas", "Chapter 3 · 35%", ReadingLocator(progression = .35))
+            ),
+                readingMs = mapOf("atlas" to 5_400_000L), readingDays = listOf(22, 14, 21, 7, 17, 10, 0).withIndex().associate { (i, min) -> java.time.LocalDate.now().minusDays(6L - i).toString() to min * 60_000L },
+                highlights = listOf(
+                    com.cosmotune.reading.data.ReadingHighlight("h1", "atlas", "c8", 0, 60, "He counted the lamps along the river twice before he would believe it.", section = 7),
+                    com.cosmotune.reading.data.ReadingHighlight("h2", "courier", "c5", 0, 60, "The map was honest. It was the road that lied.", com.cosmotune.reading.data.ReadingMarkStyle.BLUE, note = "Ask why the third step is worn and the others are not.", section = 4),
+                )) }
+            repository.saveBookmark("atlas", "Chapter 3, 35%", ReadingLocator(progression = .35))
         }
         return repository
     }
@@ -215,18 +222,18 @@ class ReadOrbitVisualReviewTest {
     @Test fun readPagesInDarkAndLight() {
         each { dark, size, tag ->
             val repository = books()
-            ModeNav.mangaTab.value = "Library"
+            ModeNav.mangaTab.value = "Home"
             page(dark, size) { ReadApp(repository = repository, showNavigation = size === phone) }
             waitFor("The illustrated atlas")
-            capture("read-library-$tag")
+            capture("read-home-$tag")
             compose.onNodeWithTag("books:hero").performClick()
             waitFor("Mark finished")
             capture("read-book-$tag")
             compose.onAllNodesWithContentDescription("Back").onFirst().performClick()
-            tab("Bookmarks"); waitFor("Chapter 3"); capture("read-bookmarks-$tag")
-            tab("Library"); compose.waitUntil(15_000) { compose.onAllNodesWithTag("books:library").fetchSemanticsNodes().isNotEmpty() }
-            // The grid starts under the colour card, the quick tiles (History and Files among them) and the shelves: on a phone its
-            // covers are below the window, so it is scrolled to the book rather than waited for.
+            tab("Notes"); waitFor("Chapter 3"); capture("read-notes-$tag")
+            tab("Shelves"); compose.waitUntil(15_000) { compose.onAllNodesWithTag("books:library").fetchSemanticsNodes().isNotEmpty() }
+            capture("read-shelves-$tag")
+            compose.onNodeWithTag("books:layout").performTouchInput { click(centerRight) }; capture("read-shelves-rows-$tag")
             compose.onNodeWithTag("books:library").performScrollToNode(hasText("Field notes"))
             compose.onAllNodesWithText("Field notes").onFirst().performClick()
             waitFor("Mark finished")
