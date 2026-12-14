@@ -82,7 +82,7 @@ fun CosmoBrowsePage(
                 item(key = "browse:title") {
                     OrbitPageHeading(
                         title = "Explore",
-                        label = found?.place?.let { "What $it is playing" } ?: "Moods and genres",
+                        label = found?.place?.let { "Popular in ${placeInASentence(it)}" } ?: "Moods and genres",
                         fonts = fonts,
                         look = look,
                         modifier = Modifier.padding(start = side + 6.dp, end = side, top = 18.dp),
@@ -111,3 +111,7 @@ fun CosmoBrowsePage(
         }
     }
 }
+
+/** A country as a sentence says it: "the United States", "the Netherlands", but "India". */
+internal fun placeInASentence(name: String): String =
+    if (name.startsWith("United ") || name in setOf("Netherlands", "Philippines", "Czech Republic", "Dominican Republic")) "the $name" else name

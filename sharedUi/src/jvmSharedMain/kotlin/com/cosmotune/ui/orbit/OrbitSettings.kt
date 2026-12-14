@@ -61,7 +61,7 @@ internal fun OrbitStatCard(
     fraction: Float? = null,
 ) {
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(look.chip).padding(20.dp)) {
-        OrbitLabel(label, fonts, look.dim)
+        if (label.isNotBlank()) OrbitLabel(label, fonts, look.dim)
         Text(
             title, style = fonts.heroTitle.copy(fontSize = 24.sp, lineHeight = 27.sp), color = look.ink, maxLines = 2, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 10.dp),

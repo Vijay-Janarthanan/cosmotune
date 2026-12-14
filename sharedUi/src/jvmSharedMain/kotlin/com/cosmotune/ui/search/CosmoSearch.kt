@@ -293,7 +293,7 @@ fun CosmoSearch(
                     keyboardController?.hide()
                     focusManager.clearFocus()
                     finderOpen = true
-                }, icon = CosmoIcons.Library)
+                }, icon = CosmoIcons.Search)
                 libraryScope?.let { scope ->
                     OrbitSelectChip("In my library", scope.on, fonts, look, { scope.onToggle(!scope.on) }, icon = CosmoIcons.Library,
                         modifier = Modifier.testTag("search:in-my-library"))

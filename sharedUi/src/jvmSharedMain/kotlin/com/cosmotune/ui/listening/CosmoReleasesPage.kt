@@ -184,7 +184,7 @@ fun CosmoReleasesPage(
                     val nobody = state.artists.isEmpty()
                     androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = side, vertical = 12.dp)) {
                         OrbitStatCard(
-                            label = "Releases",
+                            label = "", // the page is headed Releases already
                             title = stringResource(if (nobody) Res.string.cosmo_releases_empty_title else Res.string.cosmo_releases_none_title),
                             line = stringResource(if (nobody) Res.string.cosmo_releases_empty_message else Res.string.cosmo_releases_none_message),
                             fonts = fonts, look = look,

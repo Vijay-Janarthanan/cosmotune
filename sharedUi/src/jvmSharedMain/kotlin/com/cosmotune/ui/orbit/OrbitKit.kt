@@ -168,6 +168,10 @@ class OrbitLook(
 ) {
     /** A menu's, a dialog's and a floating card's ground. Worked out when first asked for: most looks never float anything. */
     internal val float: Color by lazy(LazyThreadSafetyMode.PUBLICATION) { floating?.invoke(if (dark) 0.42f else 0.62f) ?: if (dark) Color(0xFF1C1418) else Color(0xFFFBF6F2) }
+    /** The phone's floating menu's ground: solid, a step off the page in its hue, so nothing that scrolls under it shows through. */
+    internal val dock: Color by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        floating?.invoke(if (dark) 0.22f else 0.5f) ?: ink.copy(alpha = if (dark) 0.10f else 0.07f).compositeOver(ground)
+    }
     /** A sheet's ground, a shade under [float] so a menu opened from a sheet stands off it. */
     internal val sheet: Color by lazy(LazyThreadSafetyMode.PUBLICATION) { floating?.invoke(if (dark) 0.5f else 0.46f) ?: if (dark) Color(0xFF1A1215) else Color(0xFFF7EFE9) }
 }

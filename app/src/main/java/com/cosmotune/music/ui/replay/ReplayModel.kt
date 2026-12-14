@@ -389,6 +389,9 @@ fun ReplaySummary.genreRows(limit: Int): List<ReplayRow> =
         )
     }
 
+/** "12 plays", or nothing while a song has been heard but not yet long enough to count as a play. */
+private fun Context.replayPlays(count: Int): String? = if (count > 0) replayCount(count, R.plurals.replay_play_count) else null
+
 /** One of the Replay headline cards shown on Library and inside Replay. */
 data class ReplayHeroCard(
     val label: String,
@@ -412,8 +415,7 @@ fun ReplaySummary.cards(context: Context): List<ReplayHeroCard> = buildList {
         ReplayHeroCard(
             label = context.getString(R.string.minutes_listened),
             value = formatMinutes(totalMs),
-            detail = "${context.replayCount(totalPlays, R.plurals.replay_play_count)}, " +
-                localizedLabel(context),
+            detail = listOfNotNull(context.replayPlays(totalPlays), localizedLabel(context)).joinToString(", "),
             artworkUrl = songs.firstOrNull()?.song?.thumbnailUrl,
             page = ReplayStoryPage.MINUTES,
         ),
@@ -423,7 +425,7 @@ fun ReplaySummary.cards(context: Context): List<ReplayHeroCard> = buildList {
             ReplayHeroCard(
                 label = context.getString(R.string.top_song),
                 value = it.song.title,
-                detail = "${it.song.artist}, ${context.replayCount(it.plays, R.plurals.replay_play_count)}",
+                detail = listOfNotNull(it.song.artist, context.replayPlays(it.plays)).joinToString(", "),
                 artworkUrl = it.song.thumbnailUrl,
                 page = ReplayStoryPage.SONGS,
             ),
@@ -434,8 +436,7 @@ fun ReplaySummary.cards(context: Context): List<ReplayHeroCard> = buildList {
             ReplayHeroCard(
                 label = context.getString(R.string.top_artist),
                 value = it.title,
-                detail = "${formatListening(context, it.ms)}, " +
-                    context.replayCount(it.plays, R.plurals.replay_play_count),
+                detail = listOfNotNull(formatListening(context, it.ms), context.replayPlays(it.plays)).joinToString(", "),
                 artworkUrl = it.artworkUrl,
                 page = ReplayStoryPage.ARTISTS,
             ),

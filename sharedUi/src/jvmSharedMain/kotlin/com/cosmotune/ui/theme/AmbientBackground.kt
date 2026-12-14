@@ -119,8 +119,8 @@ private fun skyPage(window: androidx.compose.ui.unit.IntSize, part: Size): Size 
 private const val SKY_REACH = 0.62f
 /** The orbits' radii round the top-end corner, in dp. */
 private val SKY_ORBITS = floatArrayOf(118f, 196f, 292f, 410f)
-/** Where the moon stands on the first orbit: to the right of a page's title and under its buttons, so it is never read as a full stop. */
-private const val SKY_MOON_DEGREES = 154.0
+/** Where the moon stands on the first orbit: low on it, under the row of buttons at the top end and well right of a page's title. */
+private const val SKY_MOON_DEGREES = 108.0
 /** The stars: across, down (shares), how bright, radius in dp. Few and fixed, so nothing twinkles behind the words. */
 private val SKY_STARS = arrayOf(
     floatArrayOf(0.07f, 0.10f, 0.40f, 0.8f), floatArrayOf(0.17f, 0.31f, 0.28f, 0.7f), floatArrayOf(0.33f, 0.05f, 0.36f, 0.9f),

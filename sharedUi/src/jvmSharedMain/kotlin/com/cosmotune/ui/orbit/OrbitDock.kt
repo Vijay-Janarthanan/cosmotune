@@ -82,8 +82,8 @@ internal object OrbitDockMetrics {
     const val GAP_DP = 8f
 }
 
-/** The tab bar's ground: the chip's ink at 8 % laid over the page's ground, so it is solid over whatever scrolls under it. */
-internal fun orbitDockFill(look: OrbitLook): Color = look.ink.copy(alpha = if (look.dark) 0.10f else 0.07f).compositeOver(look.ground)
+/** The tab bar's ground, in the playing cover's hue like the page and the desktop's side nav ([OrbitLook.dock]). */
+internal fun orbitDockFill(look: OrbitLook): Color = look.dock
 
 /**
  * One tab with a visible label and one accessibility name, including the unread count. The pill under the chosen one is the bar's
