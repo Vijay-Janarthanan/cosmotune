@@ -246,7 +246,7 @@ fun WatchCard(
             .then(if (onLongClick == null) Modifier.clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
                 else Modifier.combinedClickable(interactionSource = interaction, indication = null, role = Role.Button, onLongClick = onLongClick, onClick = onClick)),
     ) {
-        Box {
+        Box(Modifier.orbitCardLift(interaction, radius, pictureUrl as? String, key)) {
             WatchPicture(pictureUrl, key, Modifier.fillMaxWidth().aspectRatio(if (wide) 16f / 9f else 2f / 3f), radius = radius)
             if (onPlay != null) Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f))) {
                 OrbitRoundButton(CosmoIcons.Play, "Continue $title", Color.White, onPlay, size = 36.dp, bare = true)

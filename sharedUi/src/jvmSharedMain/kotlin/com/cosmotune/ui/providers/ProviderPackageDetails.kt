@@ -57,9 +57,9 @@ fun ProviderServiceReportView(report: ProviderServiceReport, modifier: Modifier 
                 ProviderServiceState.UNKNOWN -> "Status unconfirmed"
             }
             Text(buildString {
-                append(result.label); append(" · "); append(status)
-                result.httpStatus?.let { append(" · HTTP "); append(it) }
-                append(" · "); append(result.latencyMs); append(" ms")
+                append(result.label); append(", "); append(status)
+                result.httpStatus?.let { append(", HTTP "); append(it) }
+                append(", "); append(result.latencyMs); append(" ms")
             }, style = small,
                 color = if (result.state == ProviderServiceState.UNAVAILABLE) MaterialTheme.colorScheme.error else look.dim)
         }
@@ -101,7 +101,7 @@ internal fun ProviderPackageDetails(installed: ProviderInstall, report: Provider
                 item { Text("These are provider offers. Actual format and quality are reported by the playing decoder.", style = small, color = look.dim) }
             }
             item { Text("Permissions", style = heading, color = look.ink, modifier = Modifier.padding(top = 4.dp)) }
-            item { Text("Artwork downloads: ${if (installed.allowArtwork) "allowed" else "off"} · Local network: ${if (installed.allowLocalNetwork) "allowed" else "off"}") }
+            item { Text("Artwork downloads: ${if (installed.allowArtwork) "allowed" else "off"}, Local network: ${if (installed.allowLocalNetwork) "allowed" else "off"}") }
             item { Text(manifest.permissions.network.joinToString("\n").ifBlank { "No network domains" }, style = small, color = look.dim) }
             item { Text("Service status", style = heading, color = look.ink, modifier = Modifier.padding(top = 4.dp)) }
             item { if (report != null) ProviderServiceReportView(report)

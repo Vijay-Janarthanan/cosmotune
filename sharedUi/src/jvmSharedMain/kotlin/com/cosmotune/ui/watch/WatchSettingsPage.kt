@@ -31,7 +31,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.cosmotune.ui.components.CosmoIcons
@@ -98,7 +97,7 @@ fun WatchSettingsContent(onPlugins: () -> Unit) {
             CosmoSettingsGroup(header = "Sources and add-ons") {
                 val on = plugins.count { it.enabled }
                 val yours = plugins.count { !it.builtIn }
-                CosmoSettingsRow(Icons.Rounded.Extension, "Plugins", subtitle = listOfNotNull("$on on", yours.takeIf { it > 0 }?.let { "$it of yours" }, "find more").joinToString(" · "),
+                CosmoSettingsRow(Icons.Rounded.Extension, "Plugins", subtitle = listOfNotNull("$on on", yours.takeIf { it > 0 }?.let { "$it of yours" }, "find more").joinToString(", "),
                     onClick = onPlugins)
                 if (downloads != null && destination != null) {
                     CosmoSettingsRow(Icons.Rounded.Folder, "Save downloads to", subtitle = destination.name.ifBlank { destination.path },
@@ -131,7 +130,7 @@ fun WatchSettingsContent(onPlugins: () -> Unit) {
                 CosmoSettingsRow(CosmoIcons.Translate, "Languages on Home", subtitle = homeLanguagesText(preferences.homeLanguages),
                     onClick = { dialog = WatchSettingsDialog.LANGUAGES })
                 val sub = preferences.subtitles
-                CosmoSettingsRow(CosmoIcons.Lyrics, "Subtitle look", subtitle = "${sub.sizePercent}% · ${sub.colour.label} · ${sub.background.label.lowercase()} behind",
+                CosmoSettingsRow(CosmoIcons.Lyrics, "Subtitle look", subtitle = "${sub.sizePercent}%, ${sub.colour.label}, ${sub.background.label.lowercase()} behind",
                     onClick = { dialog = WatchSettingsDialog.SUBTITLES })
                 CosmoSettingsRow(CosmoIcons.Devices, "Software decoding", subtitle = "Try this if the picture looks broken or green",
                     trailing = {
@@ -175,9 +174,9 @@ fun WatchSettingsContent(onPlugins: () -> Unit) {
                     CosmoSettingsRow(CosmoIcons.Devices, "Share on mobile data", subtitle = if (torrent.seedOnMobileData) "On" else "Off",
                         trailing = { OrbitSwitch(torrent.seedOnMobileData, { on -> keepTorrent { it.copy(seedOnMobileData = on) } }, look, "Share on mobile data") })
                 }
-                CosmoSettingsRow(CosmoIcons.Download, "Memory for streaming", subtitle = "${torrent.cacheMb} MB · kept in memory, never saved to disk",
+                CosmoSettingsRow(CosmoIcons.Download, "Memory for streaming", subtitle = "${torrent.cacheMb} MB, kept in memory, never saved to disk",
                     onClick = { dialog = WatchSettingsDialog.STREAM_MEMORY })
-                CosmoSettingsRow(Icons.Rounded.Lock, "Torrent connection", subtitle = torrent.bindInterface?.let { "Only $it · stops if it drops" } ?: "Any connection",
+                CosmoSettingsRow(Icons.Rounded.Lock, "Torrent connection", subtitle = torrent.bindInterface?.let { "Only $it, stops if it drops" } ?: "Any connection",
                     onClick = { dialog = WatchSettingsDialog.CONNECTION })
             }
         }
@@ -423,7 +422,7 @@ private fun ServiceKeys(fonts: OrbitFonts, look: OrbitLook) {
         // Wraps: three services do not fit side by side on a phone.
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("omdb" to "OMDb ratings", "mdblist" to "MDBList ratings", "subdl" to "SubDL subtitles").forEach { (id, label) ->
-                OrbitSelectChip(label + if (id in configured) " · connected" else "", service == id, fonts, look, onClick = { service = id; message = null }, haptic = false)
+                OrbitSelectChip(label + if (id in configured) ", connected" else "", service == id, fonts, look, onClick = { service = id; message = null }, haptic = false)
             }
         }
         WatchField("API key", apiKey, { apiKey = it.take(200) }, fonts, look, password = true)

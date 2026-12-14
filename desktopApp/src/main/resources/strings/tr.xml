@@ -5,7 +5,7 @@
     <string name="download_channel_description">Müzik klasörüne kaydedilen şarkılar</string>
     <string name="download_notification_title">İndiriliyor</string>
     <string name="download_notification_starting">Başlatılıyor</string>
-    <string name="download_notification_queued">%1$s · %2$d tane daha sırada</string>
+    <string name="download_notification_queued">%1$s, %2$d tane daha sırada</string>
     <string name="cancel">İptal</string>
     <string name="save">Kaydet</string>
     <string name="close">Kapat</string>
@@ -111,7 +111,7 @@
     <string name="try_again">Tekrar Dene</string>
     <string name="open_releases_page">Sürümler Sayfasını Aç</string>
     <string name="whats_new">Yenilikler</string>
-    <string name="log_copied">Günlük kopyalandı · %1$d satır</string>
+    <string name="log_copied">Günlük kopyalandı, %1$d satır</string>
     <string name="sign_in_youtube_music">YouTube Music\'e giriş yap</string>
     <string name="choose_a_channel">Bir kanal seç</string>
     <string name="channel_session_unavailable">Bu sayfada henüz oturum yok — önce YouTube Music\'i aç</string>
@@ -122,7 +122,7 @@
     <string name="play_next">Sonra çal</string>
     <string name="queue">Sıra</string>
     <string name="source_setup_required">Kurulumu tamamlamak için dokun</string>
-    <string name="source_unreachable">Şu anda ulaşılamıyor · %1$s</string>
+    <string name="source_unreachable">Şu anda ulaşılamıyor, %1$s</string>
     <string name="checking">Kontrol ediliyor…</string>
     <string name="failed">Başarısız</string>
     <string name="widget_square_label">Şu an çalıyor 2×2</string>
@@ -200,11 +200,11 @@
     <string name="automix_performance_subtitle">Arka plan analizinin ne kadar CPU kullanabileceğini ayarlar</string>
     <string name="automix_performance_warning">Daha yüksek performans, parçaları daha hızlı analiz eder ancak daha fazla pil kullanabilir ve telefonu ısıtabilir.</string>
     <string name="automix_mode_efficient">Verimli</string>
-    <string name="automix_mode_efficient_subtitle">1 iş parçacığı · en düşük ısı ve pil kullanımı · analiz daha uzun sürebilir</string>
+    <string name="automix_mode_efficient_subtitle">1 iş parçacığı, en düşük ısı ve pil kullanımı, analiz daha uzun sürebilir</string>
     <string name="automix_mode_balanced">Dengeli</string>
-    <string name="automix_mode_balanced_subtitle">2 iş parçacığı · hız, ısı ve pil arasında önerilen denge</string>
+    <string name="automix_mode_balanced_subtitle">2 iş parçacığı, hız, ısı ve pil arasında önerilen denge</string>
     <string name="automix_mode_performance">Performans</string>
-    <string name="automix_mode_performance_subtitle">4 iş parçacığı · en hızlı analiz · daha yüksek ısı ve pil kullanımı</string>
+    <string name="automix_mode_performance_subtitle">4 iş parçacığı, en hızlı analiz, daha yüksek ısı ve pil kullanımı</string>
     <string name="skip_silence">Sessizliği atla</string>
     <string name="skip_silence_subtitle">Bir saniyeden uzun boşlukları kırp</string>
     <string name="equalizer">Ekolayzır</string>
@@ -350,9 +350,9 @@
     <string name="pinned_playlist_limit">Yalnızca %1$d çalma listesi sabitlenebilir</string>
     <string name="downloaded_playlist">İndirilen çalma listesi</string>
     <string name="library_sign_in_description">Beğendiğin şarkıları, çalma listelerini ve YouTube Music geçmişini görmek için Google hesabınla giriş yap.</string>
-    <string name="downloads_progress">İndirmeler · %1$d%%</string>
-    <string name="downloads_finished">İndirmeler · tamamlandı</string>
-    <string name="downloading_progress">İndiriliyor · %1$d%%</string>
+    <string name="downloads_progress">İndirmeler, %1$d%%</string>
+    <string name="downloads_finished">İndirmeler, tamamlandı</string>
+    <string name="downloading_progress">İndiriliyor, %1$d%%</string>
     <string name="starting">Başlatılıyor</string>
     <string name="start_radio">Radyoyu başlat</string>
     <string name="playing_radio">%1$s Radyosu çalıyor</string>
@@ -372,8 +372,8 @@
     <string name="something_went_wrong">Bir şeyler ters gitti</string>
     <string name="unknown_artist">Bilinmeyen sanatçı</string>
     <plurals name="downloads_failed_count">
-        <item quantity="one">İndirmeler · %1$d başarısız</item>
-        <item quantity="other">İndirmeler · %1$d başarısız</item>
+        <item quantity="one">İndirmeler, %1$d başarısız</item>
+        <item quantity="other">İndirmeler, %1$d başarısız</item>
     </plurals>
     <plurals name="download_waiting_count">
         <item quantity="one">%1$d bekliyor</item>
@@ -414,8 +414,8 @@
         <item quantity="other">%1$d şarkı sıraya eklendi</item>
     </plurals>
     <plurals name="log_copied_line_count">
-        <item quantity="one">Günlük kopyalandı · %1$d satır</item>
-        <item quantity="other">Günlük kopyalandı · %1$d satır</item>
+        <item quantity="one">Günlük kopyalandı, %1$d satır</item>
+        <item quantity="other">Günlük kopyalandı, %1$d satır</item>
     </plurals>
     <string name="integrate_spotify_canvas">Spotify Canvas\'ı kur</string>
     <string name="lastfm_login">Last.fm girişi</string>
@@ -455,8 +455,8 @@
     <string name="preview">Önizleme</string>
     <string name="prioritize_syllable_lyrics">Heceli sözlere öncelik ver</string>
     <string name="prioritize_syllable_lyrics_subtitle">Kelime kelime sözler için satır senkronlu bir eşleşmeyi geçtikten sonra aramaya devam et</string>
-    <string name="quality_hourly">%1$s · %2$s</string>
-    <string name="quality_per_track">%1$s · parça başına %2$s</string>
+    <string name="quality_hourly">%1$s, %2$s</string>
+    <string name="quality_per_track">%1$s, parça başına %2$s</string>
     <string name="queued">Sırada</string>
     <string name="remove">Kaldır</string>
     <string name="remove_from_liked">Beğenilen Müzikten kaldır</string>
@@ -614,7 +614,7 @@
     <string name="delete_playlist_confirmation">“%1$s” silinsin mi? Onaylamak için tekrar dokun.</string>
     <string name="delete_download_confirmation">“%1$s” bu cihazdan kaldırılsın mı? Onaylamak için tekrar dokun.</string>
     <string name="running">Çalışıyor</string>
-    <string name="automix_analysis_status">Automix · bu şarkı: %1$s · sonraki: %2$s</string>
+    <string name="automix_analysis_status">Automix, bu şarkı: %1$s, sonraki: %2$s</string>
     <string name="automix_not_supported_video">Automix video şarkılarında desteklenmiyor</string>
     <string name="analysis_complete">analiz edildi</string>
     <string name="analysis_refining">analiz edildi, iyileştiriliyor…</string>
@@ -697,10 +697,10 @@
     <!-- Listen together -->
     <string name="listen_together">Birlikte dinle</string>
     <string name="listen_together_subtitle">Bir kod paylaş, aynı müziği aynı anda dinleyin</string>
-    <string name="listen_together_in_party">Partide · %1$s</string>
+    <string name="listen_together_in_party">Partide, %1$s</string>
     <string name="listen_together_sign_in_footer">Birlikte dinlemek için hesap gerekir; böylece partideki herkes kimlerin olduğunu görür.</string>
     <string name="listen_together_server">Parti sunucusu</string>
-    <string name="listen_together_server_online">Çevrimiçi · %1$d ms</string>
+    <string name="listen_together_server_online">Çevrimiçi, %1$d ms</string>
     <string name="listen_together_server_offline">Şu anda erişilemiyor</string>
     <string name="listen_together_server_checking">Kontrol ediliyor…</string>
     <string name="listen_together_server_unknown">Kontrol etmek için dokun</string>
@@ -719,7 +719,7 @@
     <string name="listen_together_share_text">Cosmotune’da benimle dinle — parti kodu %1$s</string>
     <string name="listen_together_now_playing">Şu an çalıyor</string>
     <string name="listen_together_nothing_playing">Henüz bir şey çalmıyor</string>
-    <string name="listen_together_listening">Dinliyor · %1$d / %2$d</string>
+    <string name="listen_together_listening">Dinliyor, %1$d / %2$d</string>
     <string name="listen_together_members_footer">Bir parti %1$d cihaz alır. İçindeki herkes müziği kontrol edebilir.</string>
     <string name="listen_together_you">Sen</string>
     <string name="listen_together_host">Kurucu</string>
@@ -728,11 +728,11 @@
     <string name="listen_together_leave_subtitle">Diğerleri dinlemeye devam eder</string>
     <string name="listen_together_reconnecting">Yeniden bağlanılıyor…</string>
     <string name="listen_together_syncing_clock">Saat ölçülüyor…</string>
-    <string name="listen_together_in_sync">Eşzamanlı · %1$d ms gidiş dönüş</string>
+    <string name="listen_together_in_sync">Eşzamanlı, %1$d ms gidiş dönüş</string>
     <string name="listen_together_jam">%1$s’in Jam’ı</string>
     <string name="listen_together_jam_unnamed">Birlikte dinleme</string>
     <string name="listen_together_open">Birlikte dinle</string>
-    <string name="listen_together_open_count">Birlikte dinleme · %1$d</string>
+    <string name="listen_together_open_count">Birlikte dinleme, %1$d</string>
     <string name="miscellaneous_footer">Etkinleştirildiğinde, uygulamayı son kullanılanlar ekranından kapatmak müzik çalmayı da durdurur.</string>
     <string name="artist_signatures">Sanatçı imzaları</string>
     <string name="artist_signatures_subtitle">Apple Music\'te başlık logosu yokken el yazısı imza gösterir</string>

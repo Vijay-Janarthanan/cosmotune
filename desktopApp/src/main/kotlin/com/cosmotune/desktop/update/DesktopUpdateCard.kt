@@ -51,7 +51,7 @@ internal object DesktopUpdateCard {
             )
             else -> {
                 // Cosmotune installs for all users, so Windows asks every time (WindowsUpdateScript).
-                val permission = if (install is DesktopInstall.WindowsInstalled) " · Windows will ask for permission" else ""
+                val permission = if (install is DesktopInstall.WindowsInstalled) ", Windows will ask for permission" else ""
                 card(
                     WhatsNewAction("Update now", actions.update),
                     WhatsNewAction("Later", actions.later),

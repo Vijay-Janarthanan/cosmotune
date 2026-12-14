@@ -254,7 +254,7 @@ private fun SeekBubble(spec: PlayerSpec, chapters: List<PlayerChapter>, fraction
         val time = if (spec.live != null) "-" + timeText(durationMs - at) else timeText(at)
         Text(
             time, color = Color.White, textAlign = TextAlign.Center, maxLines = 1,
-            style = TextStyle(fontWeight = FontWeight.Bold, fontSize = 13.sp, shadow = TEXT_SHADOW),
+            style = TextStyle(fontWeight = FontWeight.Bold, fontSize = 13.sp, shadow = TEXT_SHADOW, fontFeatureSettings = "tnum"),
             modifier = if (preview != null) Modifier.padding(top = 6.dp) else Modifier,
         )
         if (chapter != null) Text(

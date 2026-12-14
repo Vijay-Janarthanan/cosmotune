@@ -1,7 +1,6 @@
 package com.cosmotune.music.ui.player
 
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.draw.drawWithContent
@@ -231,12 +230,12 @@ internal fun PlayerScrubber(
             ) {
                 Text(
                     text = formatTime((shown * durationMs).toLong()),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                     color = Color.White.copy(alpha = 0.55f),
                 )
                 Text(
                     text = "-" + formatTime(durationMs - (shown * durationMs).toLong()),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                     color = Color.White.copy(alpha = 0.55f),
                 )
             }
@@ -1760,7 +1759,7 @@ private fun NerdStats.Snapshot.describe(): String? {
             )
         }
     }
-    return parts.joinToString(" · ").takeIf { it.isNotEmpty() }
+    return parts.joinToString(", ").takeIf { it.isNotEmpty() }
 }
 
 /** The codec under its usual name rather than its MIME type. */

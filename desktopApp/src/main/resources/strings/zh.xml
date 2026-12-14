@@ -5,7 +5,7 @@
     <string name="download_channel_description">正在保存到你的音乐文件夹的歌曲</string>
     <string name="download_notification_title">正在下载</string>
     <string name="download_notification_starting">正在开始</string>
-    <string name="download_notification_queued">%1$s · 还有%2$d首排队中</string>
+    <string name="download_notification_queued">%1$s, 还有%2$d首排队中</string>
     <string name="cancel">取消</string>
     <string name="save">保存</string>
     <string name="close">关闭</string>
@@ -102,14 +102,14 @@
     <string name="try_again">重试</string>
     <string name="open_releases_page">打开发布页面</string>
     <string name="whats_new">新版本说明</string>
-    <string name="log_copied">日志已复制 · %1$d 行</string>
+    <string name="log_copied">日志已复制, %1$d 行</string>
     <string name="sign_in_youtube_music">登录 YouTube Music</string>
     <string name="sign_in_discord">登录 Discord</string>
     <string name="personalized_recommendations">获取个性化推荐</string>
     <string name="play_next">下一首播放</string>
     <string name="queue">播放队列</string>
     <string name="source_setup_required">点按以完成设置</string>
-    <string name="source_unreachable">目前无法访问 · %1$s</string>
+    <string name="source_unreachable">目前无法访问, %1$s</string>
     <string name="checking">正在检查…</string>
     <string name="failed">失败</string>
     <string name="widget_square_label">正在播放 2×2</string>
@@ -324,9 +324,9 @@
     <string name="pinned_playlist_limit">最多只能固定 %1$d 个播放列表</string>
     <string name="downloaded_playlist">已下载的播放列表</string>
     <string name="library_sign_in_description">登录 Google 账号即可查看你喜欢的歌曲、播放列表和 YouTube Music 历史记录。</string>
-    <string name="downloads_progress">下载 · %1$d%%</string>
-    <string name="downloads_finished">下载 · 已完成</string>
-    <string name="downloading_progress">正在下载 · %1$d%%</string>
+    <string name="downloads_progress">下载, %1$d%%</string>
+    <string name="downloads_finished">下载, 已完成</string>
+    <string name="downloading_progress">正在下载, %1$d%%</string>
     <string name="starting">正在开始</string>
     <string name="saved_to_cosmotune_folder">已保存到 Music/Cosmotune</string>
     <string name="nothing_downloading">当前没有下载任务</string>
@@ -343,7 +343,7 @@
     <string name="something_went_wrong">出了点问题</string>
     <string name="unknown_artist">未知艺人</string>
     <plurals name="downloads_failed_count">
-        <item quantity="other">下载 · %1$d 个失败</item>
+        <item quantity="other">下载, %1$d 个失败</item>
     </plurals>
     <plurals name="download_waiting_count">
         <item quantity="other">%1$d 个等待中</item>
@@ -377,7 +377,7 @@
         <item quantity="other">已将 %1$d 首歌曲添加到播放队列</item>
     </plurals>
     <plurals name="log_copied_line_count">
-        <item quantity="other">日志已复制 · %1$d 行</item>
+        <item quantity="other">日志已复制, %1$d 行</item>
     </plurals>
     <string name="integrate_spotify_canvas">设置 Spotify Canvas</string>
     <string name="lastfm_login">Last.fm 登录</string>
@@ -415,8 +415,8 @@
     <string name="preview">预览</string>
     <string name="prioritize_syllable_lyrics">优先使用逐字歌词</string>
     <string name="prioritize_syllable_lyrics_subtitle">即使已找到逐行同步的歌词，也继续搜索逐字歌词</string>
-    <string name="quality_hourly">%1$s · %2$s</string>
-    <string name="quality_per_track">%1$s · 每首曲目 %2$s</string>
+    <string name="quality_hourly">%1$s, %2$s</string>
+    <string name="quality_per_track">%1$s, 每首曲目 %2$s</string>
     <string name="queued">已加入队列</string>
     <string name="remove">移除</string>
     <string name="remove_from_liked">从喜欢的音乐中移除</string>
@@ -569,7 +569,7 @@
     <string name="delete_playlist_confirmation">删除“%1$s”？再次点按以确认。</string>
     <string name="delete_download_confirmation">从此设备中移除“%1$s”？再次点按以确认。</string>
     <string name="running">运行中</string>
-    <string name="automix_analysis_status">自动混音 · 当前歌曲：%1$s · 下一首：%2$s</string>
+    <string name="automix_analysis_status">自动混音, 当前歌曲：%1$s, 下一首：%2$s</string>
     <string name="analysis_complete">已分析</string>
     <string name="analysis_refining">已分析，正在优化…</string>
     <string name="analysis_in_progress">正在分析…</string>
@@ -633,10 +633,10 @@
     <!-- Listen together -->
     <string name="listen_together">一起听</string>
     <string name="listen_together_subtitle">分享一个代码，同步播放同一首音乐</string>
-    <string name="listen_together_in_party">派对中 · %1$s</string>
+    <string name="listen_together_in_party">派对中, %1$s</string>
     <string name="listen_together_sign_in_footer">一起听需要账号，这样派对里的每个人都能看到还有谁在。</string>
     <string name="listen_together_server">派对服务器</string>
-    <string name="listen_together_server_online">在线 · %1$d 毫秒</string>
+    <string name="listen_together_server_online">在线, %1$d 毫秒</string>
     <string name="listen_together_server_offline">目前无法连接</string>
     <string name="listen_together_server_checking">正在检查…</string>
     <string name="listen_together_server_unknown">点按以检查</string>
@@ -655,7 +655,7 @@
     <string name="listen_together_share_text">在 Cosmotune 上和我一起听 — 派对代码 %1$s</string>
     <string name="listen_together_now_playing">正在播放</string>
     <string name="listen_together_nothing_playing">还没有播放任何内容</string>
-    <string name="listen_together_listening">正在收听 · %1$d / %2$d</string>
+    <string name="listen_together_listening">正在收听, %1$d / %2$d</string>
     <string name="listen_together_members_footer">一个派对可容纳 %1$d 台设备。其中任何人都可以控制音乐。</string>
     <string name="listen_together_you">你</string>
     <string name="listen_together_host">主持人</string>
@@ -664,11 +664,11 @@
     <string name="listen_together_leave_subtitle">其他人继续收听</string>
     <string name="listen_together_reconnecting">正在重新连接…</string>
     <string name="listen_together_syncing_clock">正在校准时钟…</string>
-    <string name="listen_together_in_sync">已同步 · 往返 %1$d 毫秒</string>
+    <string name="listen_together_in_sync">已同步, 往返 %1$d 毫秒</string>
     <string name="listen_together_jam">%1$s 的同听</string>
     <string name="listen_together_jam_unnamed">一起听</string>
     <string name="listen_together_open">一起听</string>
-    <string name="listen_together_open_count">一起听 · %1$d</string>
+    <string name="listen_together_open_count">一起听, %1$d</string>
     <string name="miscellaneous_footer">启用后，从最近任务界面关闭应用也会停止音乐播放。</string>
     <string name="artist_signatures">艺术家签名</string>
     <string name="artist_signatures_subtitle">显示已配置来源提供的艺术家手写签名</string>

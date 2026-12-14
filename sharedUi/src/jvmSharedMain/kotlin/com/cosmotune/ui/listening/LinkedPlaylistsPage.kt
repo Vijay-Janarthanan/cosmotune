@@ -48,7 +48,7 @@ internal fun ColumnScope.LinkedPlaylistsPage(state: ListeningState, host: Listen
             val ghosts = playlist.entries.withIndex().filter { it.value.ghost }
             ToolCard {
                 ToolTitle(playlist.name)
-                ToolNote("${playlist.entries.size - ghosts.size} playable · ${ghosts.size} placeholders", Modifier.testTag("listening:linked:counts"))
+                ToolNote("${playlist.entries.size - ghosts.size} playable, ${ghosts.size} placeholders", Modifier.testTag("listening:linked:counts"))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ToolButton("Check for changes", enabled = !busy, kind = ToolKind.QUIET, tag = "listening:linked:check", onClick = { run {
                         val remote = host.fetchPlaylist(playlist.source, playlist.remoteId)
@@ -73,11 +73,11 @@ internal fun ColumnScope.LinkedPlaylistsPage(state: ListeningState, host: Listen
                 }
                 preview?.takeIf { it.playlistId == playlist.id }?.let { change ->
                     ToolCard(Modifier.testTag("listening:linked:preview"), raised = true) {
-                            Text("${change.added.size} new · ${change.ghosted.size} become placeholders · ${change.restored.size} restored · ${change.keptLocalRemovals.size} of your removals kept")
+                            Text("${change.added.size} new, ${change.ghosted.size} become placeholders, ${change.restored.size} restored, ${change.keptLocalRemovals.size} of your removals kept")
                             if (change.suspiciousShrink) ToolError("The source returned far fewer tracks than last time. It may be incomplete; check before applying.")
-                            change.added.take(20).forEach { ToolNote("+ ${it.title} · ${it.artist}") }
-                            change.ghosted.take(20).forEach { ToolNote("○ ${it.title} · ${it.artist}") }
-                            change.restored.take(20).forEach { ToolNote("↺ ${it.title} · ${it.artist}") }
+                            change.added.take(20).forEach { ToolNote("+ ${it.title}, ${it.artist}") }
+                            change.ghosted.take(20).forEach { ToolNote("○ ${it.title}, ${it.artist}") }
+                            change.restored.take(20).forEach { ToolNote("↺ ${it.title}, ${it.artist}") }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 ToolButton("Apply changes", enabled = !busy, tag = "listening:linked:apply", onClick = { run {
                                     withContext(Dispatchers.IO) { store.update { applyLinkedSync(it, change) } }
@@ -90,7 +90,7 @@ internal fun ColumnScope.LinkedPlaylistsPage(state: ListeningState, host: Listen
                 if (ghosts.isNotEmpty()) {
                     ghosts.take(50).forEach { (index, entry) ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                            ToolNote("${entry.track.title} · ${entry.track.artist}\n" + if (entry.ghostReason == GhostReason.UNAVAILABLE) "Unavailable from the source" else "Removed from the source",
+                            ToolNote("${entry.track.title}, ${entry.track.artist}\n" + if (entry.ghostReason == GhostReason.UNAVAILABLE) "Unavailable from the source" else "Removed from the source",
                                 Modifier.weight(1f))
                             ToolButton("Remove", kind = ToolKind.QUIET, enabled = !busy, onClick = { run {
                                 withContext(Dispatchers.IO) { store.update { s -> s.copy(linkedPlaylists = s.linkedPlaylists.map { if (it.id == playlist.id && it.entries.getOrNull(index) == entry) it.removeEntry(index) else it }) } }

@@ -136,7 +136,7 @@ fun MakeRadioPage(
             }
             item(key = "make:picks") {
                 Column(Modifier.padding(horizontal = side + 4.dp).padding(top = 16.dp)) {
-                    OrbitLabel("YOUR PICKS", fonts, look.dim)
+                    OrbitLabel("Your picks", fonts, look.dim)
                     Spacer(Modifier.height(8.dp))
                     if (picks.isEmpty()) {
                         Text("Pick an artist, a song or a genre to start.", style = fonts.body, color = look.dim)

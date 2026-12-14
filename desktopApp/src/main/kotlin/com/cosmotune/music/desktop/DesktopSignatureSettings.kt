@@ -1,11 +1,11 @@
 package com.cosmotune.music.desktop
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -89,7 +89,7 @@ internal fun DesktopArtistSignatureSettings(settings: DesktopSignatureSettingsMo
     var error by remember(editor) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val subtitle = DesktopStrings["artist_signatures_subtitle", "Shows a handwritten signature when Apple Music has no title logo"]
-    SettingsToggle(DesktopStrings["artist_signatures", "Artist signatures"], subtitle, enabled, settings::enable)
+    SettingsToggle(Icons.Outlined.Draw, DesktopStrings["artist_signatures", "Artist signatures"], subtitle, enabled, settings::enable)
     SettingsNavigationRow(
         DesktopStrings["artist_signatures_url", "Signature API URL"],
         if (stored.isBlank()) DesktopStrings["artist_signatures_unconfigured", "Not configured — tap to set the API URL"]

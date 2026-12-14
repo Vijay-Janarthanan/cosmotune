@@ -110,12 +110,12 @@ private fun OrbitDownloadRow(item: DesktopDownloadItem) {
     val state = item.state
     val line = when (state) {
         is DesktopDownloadState.Queued -> DesktopStrings["queued", "Queued"]
-        is DesktopDownloadState.Running -> if (state.fraction > 0f) "Downloading · ${(state.fraction * 100).toInt()}%" else "Downloading"
+        is DesktopDownloadState.Running -> if (state.fraction > 0f) "Downloading, ${(state.fraction * 100).toInt()}%" else "Downloading"
         is DesktopDownloadState.Failed -> state.reason
     }
     OrbitSongRow(
         title = item.song.title,
-        subtitle = com.cosmotune.music.data.downloads.ProviderDownloadChoice.parse(item.quality)?.let { "${it.qualityId} · $line" } ?: line,
+        subtitle = com.cosmotune.music.data.downloads.ProviderDownloadChoice.parse(item.quality)?.let { "${it.qualityId}, $line" } ?: line,
         cover = item.song.thumbnailUrl,
         fonts = fonts,
         look = look,

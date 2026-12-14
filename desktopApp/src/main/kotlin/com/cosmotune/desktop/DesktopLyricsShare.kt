@@ -9,9 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.cosmotune.music.ui.player.LyricsShareRequest
-import com.cosmotune.ui.theme.CosmoRadii
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -69,7 +67,7 @@ fun DesktopLyricsShare(request: LyricsShareRequest, onDismiss: () -> Unit) {
                     // The video's look, picked before saving: a lyric style (Poster first), or the classic one.
                     var videoLook by remember { mutableStateOf(com.cosmotune.ui.nowplaying.LyricVideoLook.POSTER) }
                     val videoFrames = com.cosmotune.ui.nowplaying.rememberLyricVideoFrames(request)
-                    if (videoPlan != null) com.cosmotune.ui.sheets.CosmoDialogQuietButton("Video style · ${videoLook.title}", enabled = !saving, onClick = {
+                    if (videoPlan != null) com.cosmotune.ui.sheets.CosmoDialogQuietButton("Video style, ${videoLook.title}", enabled = !saving, onClick = {
                         videoLook = videoLook.next()
                     })
                     if (videoPlan != null) com.cosmotune.ui.sheets.CosmoDialogQuietButton("Save as video", enabled = !saving, onClick = {

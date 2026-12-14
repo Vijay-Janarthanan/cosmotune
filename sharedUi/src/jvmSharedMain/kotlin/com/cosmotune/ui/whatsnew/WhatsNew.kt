@@ -115,7 +115,7 @@ class WhatsNew(
     val progress: Float? = null,
     val problem: String? = null,
     val title: String = "Fresh in Cosmotune",
-    val overline: String = "What's new · $version",
+    val overline: String = "What's new, $version",
     val fullNotesLabel: String = "Full release notes",
     val earlier: List<com.cosmotune.ReleaseHighlightSet> = emptyList(),
     /** What the orbit of [progress] is doing. */
@@ -144,7 +144,7 @@ fun whatsNewMeta(current: String, next: String, bytes: Long?): String {
         val mb = b / 1_048_576.0
         if (mb < 10) "${(mb * 10).roundToInt() / 10.0} MB" else "${mb.roundToInt()} MB"
     }
-    return listOfNotNull("$current → $next", size).joinToString(" · ")
+    return listOfNotNull("$current → $next", size).joinToString(", ")
 }
 
 /** The icon drawn for a highlight's keyword. */
@@ -409,7 +409,7 @@ private fun StatusLine(whatsNew: WhatsNew, fonts: OrbitFonts, look: OrbitLook, t
             OrbitRing(20.dp, look.accent, progress = { fraction.takeIf { it >= 0f } }, spinning = fraction < 0f, stroke = 2.dp, moon = 3.dp)
             Spacer(Modifier.width(10.dp))
             Text(
-                if (fraction >= 0f) "${whatsNew.progressLabel} · ${(fraction * 100).roundToInt()} %" else whatsNew.progressLabel,
+                if (fraction >= 0f) "${whatsNew.progressLabel}, ${(fraction * 100).roundToInt()} %" else whatsNew.progressLabel,
                 style = label,
                 color = look.dim,
             )

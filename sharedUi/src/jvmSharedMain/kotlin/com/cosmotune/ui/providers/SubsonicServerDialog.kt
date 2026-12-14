@@ -3,7 +3,6 @@ package com.cosmotune.ui.providers
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -19,7 +18,6 @@ import com.cosmotune.ui.orbit.orbitFonts
 import com.cosmotune.ui.orbit.orbitLook
 import com.cosmotune.ui.sheets.CosmoDialogQuietButton
 import com.cosmotune.music.data.subsonic.SubsonicClient
-import com.cosmotune.music.data.subsonic.SubsonicCredential
 import com.cosmotune.music.data.subsonic.SubsonicException
 import com.cosmotune.providers.SubsonicCatalogue
 import kotlinx.coroutines.CancellationException
@@ -68,7 +66,7 @@ fun SubsonicServerDialog(isNew: Boolean, label: String, address: String, setting
                 val credential = requireNotNull(SubsonicCatalogue.credential(edit.settings))
                 val info = SubsonicClient(edit.address, edit.settings[SubsonicCatalogue.KEY_USER].orEmpty(), credential, http).ping()
                 val about = listOfNotNull(info.type, info.version.takeIf { it.isNotBlank() }).joinToString(" ")
-                message = "Connected" + (if (about.isNotEmpty()) " · $about" else "") + (if (info.openSubsonic) " · OpenSubsonic" else "")
+                message = "Connected" + (if (about.isNotEmpty()) ", $about" else "") + (if (info.openSubsonic) ", OpenSubsonic" else "")
                 if (thenSave) onSave(edit.copy(label = edit.label.ifBlank { info.type?.replaceFirstChar(Char::uppercase) ?: "" }))
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: SubsonicException) { failed = true; message = error.message }

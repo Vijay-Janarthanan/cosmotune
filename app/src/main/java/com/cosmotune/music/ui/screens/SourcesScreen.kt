@@ -381,7 +381,7 @@ fun SourcesScreen(
             subtitle = if (webdavUrl.isBlank()) {
                 stringResource(R.string.webdav_not_configured)
             } else if (webdavUsername.isNotBlank()) {
-                "$webdavUrl · $webdavUsername"
+                "$webdavUrl, $webdavUsername"
             } else {
                 webdavUrl
             },
@@ -406,9 +406,9 @@ fun SourcesScreen(
             subtitle = if (smbHost.isBlank() || smbShare.isBlank()) {
                 stringResource(R.string.smb_not_configured)
             } else if (smbUsername.isNotBlank()) {
-                "$smbHost · $smbShare · $smbUsername"
+                "$smbHost, $smbShare, $smbUsername"
             } else {
-                "$smbHost · $smbShare"
+                "$smbHost, $smbShare"
             },
             listSubtitle = stringResource(R.string.smb_subtitle),
             disconnectTitle = stringResource(R.string.smb_disconnect),
@@ -1005,15 +1005,15 @@ private fun SourceConfig.statusLine(health: SourceHealth?): String = when {
     kind == SourceKind.JIOSAAVN -> stringResource(R.string.jiosaavn_mismatch_warning)
     health is SourceHealth.Ok -> listOfNotNull(
         health.detail,
-        kind.labels.take(3).joinToString(" · "),
+        kind.labels.take(3).joinToString(", "),
         // The addon's own `allowDownloads: 0`, said where the user will look
         // when a download from it came from somewhere else.
         stringResource(R.string.source_downloads_off).takeIf { !allowDownloads },
-    ).joinToString(" · ")
+    ).joinToString(", ")
     health is SourceHealth.Rejected -> health.reason
     health is SourceHealth.Unreachable -> stringResource(R.string.source_unreachable, health.reason)
     kind.needsServer -> stringResource(R.string.checking)
-    else -> kind.labels.take(3).joinToString(" · ")
+    else -> kind.labels.take(3).joinToString(", ")
 }
 
 /**
@@ -1097,7 +1097,7 @@ internal fun SourceEditorAlert(
                     connected,
                     found.kind.label,
                     health.detail,
-                ).joinToString(" · ")
+                ).joinToString(", ")
                 is SourceHealth.Rejected -> health.reason
                 is SourceHealth.Unreachable -> health.reason
             }

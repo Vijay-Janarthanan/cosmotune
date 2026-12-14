@@ -8,7 +8,7 @@
     <string name="audio_output">Audio output</string>
     <string name="audio_output_playing">Playing here</string>
     <string name="audio_pipeline">Audio Pipeline</string>
-    <string name="automix_analysis_status">ऑटोमिक्स · यह गाना: %1$s · अगला: %2$s</string>
+    <string name="automix_analysis_status">ऑटोमिक्स, यह गाना: %1$s, अगला: %2$s</string>
     <string name="automix_not_supported_video">वीडियो गानों पर Automix समर्थित नहीं है</string>
     <string name="automix_stopped_in_party">Automix: साथ में सुनें के दौरान बंद</string>
     <string name="autoplay">ऑटोप्ले</string>
@@ -40,12 +40,12 @@
     <string name="listen_together">साथ में सुनें</string>
     <string name="listen_together_away">दूर हैं — उनकी जगह रखी है</string>
     <string name="listen_together_host">होस्ट</string>
-    <string name="listen_together_in_party">पार्टी में · %1$s</string>
+    <string name="listen_together_in_party">पार्टी में, %1$s</string>
     <string name="listen_together_jam">%1$s का जैम</string>
     <string name="listen_together_jam_unnamed">साथ में सुन रहे हैं</string>
     <string name="listen_together_manage">मैनेज करें</string>
     <string name="listen_together_open">साथ में सुनें</string>
-    <string name="listen_together_open_count">साथ में सुन रहे हैं · %1$d</string>
+    <string name="listen_together_open_count">साथ में सुन रहे हैं, %1$d</string>
     <string name="listen_together_you">आप</string>
     <string name="mixing">मिक्सिंग</string>
     <string name="lossless">लॉसलेस</string>
@@ -86,7 +86,7 @@
     <string name="lyrics_offset_reset">Reset</string>
     <string name="lyrics_provider_current">मौजूदा प्रदाता</string>
     <string name="lyrics_provider_fetching">लिरिक्स लाए जा रहे हैं…</string>
-    <string name="lyrics_provider_found">लिरिक्स मिल गए · इस्तेमाल करने के लिए टैप करें</string>
+    <string name="lyrics_provider_found">लिरिक्स मिल गए, इस्तेमाल करने के लिए टैप करें</string>
     <string name="lyrics_provider_not_fetched">लाने के लिए टैप करें</string>
     <string name="lyrics_provider_not_found">लिरिक्स नहीं मिले</string>
     <string name="lyrics_romanization_unavailable">इन लिरिक्स के लिए रोमन रूप उपलब्ध नहीं है</string>
@@ -492,7 +492,7 @@
     <string name="music_feedback_show_again">Show this again</string>
     <string name="cosmo_mode_watch">Watch</string>
     <string name="cosmo_mode_watch_summary">Films, series and live TV</string>
-    <string name="cosmo_room_kind_watch">From Watch · found in your own plugins</string>
+    <string name="cosmo_room_kind_watch">From Watch, found in your own plugins</string>
     <string name="cosmo_room_needs_update">Update Cosmotune to play this</string>
     <string name="cosmo_theme">Theme</string>
     <string name="cosmo_theme_system">System</string>
@@ -500,5 +500,5 @@
     <string name="cosmo_theme_dark">Dark</string>
     <string name="cosmo_theme_summary">Follow the system, or keep Cosmotune light or dark</string>
     <string name="cosmo_keep_downloaded">डाउनलोड रखें</string>
-    <string name="cosmo_keep_downloaded_line">नए गाने Wi‑Fi पर · %2$d में से %1$d सहेजे गए</string>
+    <string name="cosmo_keep_downloaded_line">नए गाने Wi‑Fi पर, %2$d में से %1$d सहेजे गए</string>
 </resources>

@@ -39,7 +39,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.cosmotune.design.TypeScale
 import com.cosmotune.music.sharedui.resources.Res
 import com.cosmotune.music.sharedui.resources.cosmo_account_active
 import com.cosmotune.music.sharedui.resources.cosmo_account_add
@@ -56,10 +55,6 @@ import com.cosmotune.music.sharedui.resources.cosmo_account_title
 import com.cosmotune.ui.components.CosmoIcons
 import com.cosmotune.ui.kit.KitArt
 import com.cosmotune.ui.kit.KitArtwork
-import com.cosmotune.ui.kit.KitButton
-import com.cosmotune.ui.kit.KitButtonKind
-import com.cosmotune.ui.kit.KitDivider
-import com.cosmotune.ui.kit.KitGroup
 import com.cosmotune.ui.theme.CosmoRadii
 import com.cosmotune.ui.theme.LocalCosmoColors
 import com.cosmotune.ui.theme.LocalCosmoType
@@ -162,7 +157,7 @@ fun ColumnScope.AccountSheetContent(
     }
     // Who is signed in, as the account card that leads Settings (Orbit, board batch-a 2): the colour card, the picture as a disc.
     OrbitAccountCard(
-        label = if (signedOut) "Account" else "Account · Google",
+        label = if (signedOut) "Account" else "Account, Google",
         name = name,
         line = model.handle?.takeIf { it.isNotBlank() && !signedOut },
         pictureUrl = model.avatarUrl.takeUnless { signedOut },

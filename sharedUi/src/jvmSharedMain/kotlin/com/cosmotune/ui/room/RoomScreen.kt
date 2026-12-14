@@ -303,7 +303,7 @@ private fun RoomHeader(room: RoomState, actions: RoomActions, side: Dp, onClose:
         Box(Modifier.size(7.dp).clip(CircleShape).background(orbitTalking(look)))
         Spacer(Modifier.width(8.dp))
         Text(
-            "LIVE ROOM · ${room.code} · ${room.members.size} HERE",
+            "Live room ${room.code}, ${room.members.size} here",
             style = fonts.label,
             color = orbitRoomLabel(look),
             maxLines = 1,
@@ -434,7 +434,7 @@ private fun RoomConnecting(connection: RoomConnection, onLeave: () -> Unit) {
         Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 32.dp).testTag(RoomTags.CONNECTING),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("LISTEN TOGETHER", style = fonts.label, color = orbitRoomLabel(look))
+        Text("Listen together", style = fonts.label, color = orbitRoomLabel(look))
         Text(
             text,
             style = fonts.section,

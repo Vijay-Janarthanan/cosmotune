@@ -601,7 +601,7 @@ private fun WatchCatchupDialog(channel: Channel, now: Long, actions: WatchAction
             WatchCardChip("Watch live", look.ink, fonts, onClick = onLive, solid = true, onSolid = look.ground, icon = CosmoIcons.Play)
             val list = past
             list?.firstOrNull { it.isOnAt(now) }?.let { on ->
-                WatchCardChip("From the start · ${on.title.substringAfter(": ")}", look.ink, fonts, onClick = { play(on) }, icon = CosmoIcons.Replay)
+                WatchCardChip("From the start, ${on.title.substringAfter(": ")}", look.ink, fonts, onClick = { play(on) }, icon = CosmoIcons.Replay)
             }
             Text(message ?: "Earlier on ${channel.name}", style = fonts.body, color = look.dim, modifier = Modifier.padding(start = 6.dp, top = 8.dp))
             when {

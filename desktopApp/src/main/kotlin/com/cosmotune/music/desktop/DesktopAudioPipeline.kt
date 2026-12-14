@@ -40,7 +40,7 @@ internal data class DesktopAudioPipeline(
     val decoderLabel: String?
         get() = when {
             nativeDsd -> "DSD unpacking"
-            dsdOverPcm -> "DoP framing · DSD preserved"
+            dsdOverPcm -> "DoP framing, DSD preserved"
             else -> decoderName?.let { DesktopStreamFormat(codec = it).codecLabel }
         }
 

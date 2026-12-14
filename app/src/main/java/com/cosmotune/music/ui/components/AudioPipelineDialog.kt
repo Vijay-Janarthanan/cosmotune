@@ -872,7 +872,7 @@ private fun PipelineSection(
             modifier = Modifier.weight(1f),
         ) {
             Text(
-                text = title.uppercase(),
+                text = title,
                 style = fonts.label,
                 color = look.ink,
                 modifier = Modifier

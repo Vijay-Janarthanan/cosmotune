@@ -37,7 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -384,7 +383,7 @@ private fun CollectionCard(
     val typeLabel = collectionTypeLabel(collection.type, parts)
     val countText = if (songs.isNotEmpty()) pluralStringResource(SharedRes.plurals.cosmo_song_count, songs.size, songs.size) else null
     val seconds = remember(songs) { songs.sumOf { it.durationText.durationMillis() / 1_000L } }
-    val facts = listOfNotNull(typeLabel, year, countText, if (seconds > 0) formatDuration(seconds) else null).joinToString(" · ")
+    val facts = listOfNotNull(typeLabel, year, countText, if (seconds > 0) formatDuration(seconds) else null).joinToString(", ")
     // The services hang motion artwork off the release, so a page for one asks for it directly rather than picking a track and
     // hoping it sits on the right edition.
     val albumCanvas by produceState<DesktopCanvasArtwork?>(null, collection.title, animatedCanvas) {
@@ -441,7 +440,7 @@ private fun CollectionCard(
                     }
                     if (keepInSync != null && onKeepInSync != null) {
                         DropdownMenuItem(
-                            text = { Text("Keep in sync with YouTube Music · " + if (keepInSync && syncProblem) "On, couldn’t sync" else if (keepInSync) "On" else "Off") },
+                            text = { Text("Keep in sync with YouTube Music, " + if (keepInSync && syncProblem) "On, couldn’t sync" else if (keepInSync) "On" else "Off") },
                             leadingIcon = { Icon(Icons.Rounded.Sync, null) },
                             onClick = { moreOpen = false; onKeepInSync(!keepInSync) },
                         )
@@ -578,7 +577,7 @@ private fun CollectionTrackRow(
     OrbitTrackRow(
         song = song,
         cover = cover,
-        subtitle = listOfNotNull(song.artist.takeIf(String::isNotBlank), album).joinToString(" · "),
+        subtitle = listOfNotNull(song.artist.takeIf(String::isNotBlank), album).joinToString(", "),
         onClick = { if (!unresolved) onClick() },
         now = isCurrent,
         playing = isCurrent && isPlaying,

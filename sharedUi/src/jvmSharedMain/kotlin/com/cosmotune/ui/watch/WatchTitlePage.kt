@@ -138,7 +138,7 @@ internal fun WatchTitlePage(summary: TitleSummary, actions: WatchActions, fonts:
     val downloads = actions.downloads
     val best = sources?.best
     val download: (() -> Unit)? = if (!series && downloads != null && best != null && downloads.canDownload(best)) ({
-        downloads.start(target, shown, best, listOfNotNull(best.source.pluginName, best.label).joinToString(" · "))
+        downloads.start(target, shown, best, listOfNotNull(best.source.pluginName, best.label).joinToString(", "))
     }) else null
 
     val season = rememberSeason(page, nextUp, actions)
@@ -374,7 +374,7 @@ private fun PlayFrom(sources: SourcesState?, summary: TitleSummary, actions: Wat
             if (sources == null) repeat(3) { com.cosmotune.ui.orbit.OrbitRowSkeleton(it) }
             if (all && streams.isNotEmpty()) {
                 WatchSourceFilters(streams, filter, { filter = it }, fonts, look)
-                if (matching.isEmpty()) WatchCardChip("No matches · Reset filters", look.ink, fonts, onClick = { filter = WatchStreamFilter() })
+                if (matching.isEmpty()) WatchCardChip("No matches, Reset filters", look.ink, fonts, onClick = { filter = WatchStreamFilter() })
             }
             (if (all) matching else matching.take(PLAY_FROM_SHOWN)).forEach { stream ->
                 val onClick: (() -> Unit)? = when {
@@ -389,7 +389,7 @@ private fun PlayFrom(sources: SourcesState?, summary: TitleSummary, actions: Wat
                     WatchLogoTile(w.name.take(4).uppercase(), logoFill(w.name), fonts, logoUrl = w.logoUrl)
                     Column(Modifier.weight(1f)) {
                         Text(w.name, style = fonts.title.copy(fontSize = 14.sp), color = look.ink, maxLines = 1)
-                        Text("Streams there · opens outside the app", style = fonts.body.copy(fontSize = 12.sp), color = look.dim, maxLines = 1)
+                        Text("Streams there, opens outside the app", style = fonts.body.copy(fontSize = 12.sp), color = look.dim, maxLines = 1)
                     }
                 }
             }
@@ -412,7 +412,7 @@ internal fun SourceRow(
     WatchRowFrame(look, height = 76.dp, highlighted = best, onClick = onClick) {
         WatchLogoTile(stream.source.badge, logoFill(stream.source.badge), fonts)
         Column(Modifier.weight(1f)) {
-            Text("${stream.source.pluginName} · ${stream.label}",
+            Text("${stream.source.pluginName}, ${stream.label}",
                 style = fonts.title.copy(fontSize = 14.sp), color = if (best) look.accent else look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val detailStyle = fonts.body.copy(fontSize = 12.sp, lineHeight = 15.sp)
             Text(stream.watchMetadata(titleRuntimeMin = titleRuntimeMin), style = detailStyle, color = look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)

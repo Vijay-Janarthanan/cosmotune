@@ -1,6 +1,5 @@
 package com.cosmotune.music.desktop
 
-import com.cosmotune.music.data.lyrics.TRANSLATION_LANGUAGES
 import com.cosmotune.music.data.lyrics.translationLanguageName
 
 import java.util.Locale
@@ -37,7 +36,7 @@ internal object DesktopTranslationSetting {
     fun describe(tag: String): String {
         val locale = Locale.forLanguageTag(DesktopStrings.resolvedTag().ifBlank { "en" })
         val name = translationLanguageName(resolvedFor(tag), locale)
-        return if (tag.isBlank()) "$name · follows the app" else name
+        return if (tag.isBlank()) "$name, follows the app" else name
     }
 
     private fun resolvedFor(tag: String): String =

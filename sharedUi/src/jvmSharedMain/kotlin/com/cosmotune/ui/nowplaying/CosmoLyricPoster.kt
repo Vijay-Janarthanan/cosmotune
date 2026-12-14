@@ -239,5 +239,5 @@ internal fun PosterStage(cursor: StageCursor, song: LyricStageSong?, onSeek: (Lo
 internal fun posterLabel(song: LyricStageSong?): String {
     if (song == null) return "COSMOTUNE"
     val first = song.album?.takeIf { it.isNotBlank() } ?: song.title
-    return listOf(first, song.artist).filter { it.isNotBlank() }.joinToString(" · ").uppercase(Locale.ROOT)
+    return listOf(first, song.artist).filter { it.isNotBlank() }.joinToString(", ").uppercase(Locale.ROOT)
 }

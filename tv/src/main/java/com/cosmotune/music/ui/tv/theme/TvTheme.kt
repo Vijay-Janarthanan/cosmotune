@@ -79,7 +79,7 @@ object TvDimensions {
 
 /**
  * Orbit's colours on the TV. Ink and its dim are the dark Orbit pair; fills are ink at a low alpha so they read on every ground.
- * Focus is the peach ring ([com.cosmotune.music.ui.tv.components.tvLift]); a focused row or button also turns to solid ink with
+ * Focus is the white ring ([com.cosmotune.music.ui.tv.components.tvLift]); a focused row or button also turns to solid ink with
  * ground-coloured text, as a selected Orbit chip does.
  */
 object TvGlass {

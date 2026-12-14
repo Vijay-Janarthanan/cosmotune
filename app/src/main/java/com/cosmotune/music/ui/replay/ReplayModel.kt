@@ -412,7 +412,7 @@ fun ReplaySummary.cards(context: Context): List<ReplayHeroCard> = buildList {
         ReplayHeroCard(
             label = context.getString(R.string.minutes_listened),
             value = formatMinutes(totalMs),
-            detail = "${context.replayCount(totalPlays, R.plurals.replay_play_count)} · " +
+            detail = "${context.replayCount(totalPlays, R.plurals.replay_play_count)}, " +
                 localizedLabel(context),
             artworkUrl = songs.firstOrNull()?.song?.thumbnailUrl,
             page = ReplayStoryPage.MINUTES,
@@ -423,7 +423,7 @@ fun ReplaySummary.cards(context: Context): List<ReplayHeroCard> = buildList {
             ReplayHeroCard(
                 label = context.getString(R.string.top_song),
                 value = it.song.title,
-                detail = "${it.song.artist} · ${context.replayCount(it.plays, R.plurals.replay_play_count)}",
+                detail = "${it.song.artist}, ${context.replayCount(it.plays, R.plurals.replay_play_count)}",
                 artworkUrl = it.song.thumbnailUrl,
                 page = ReplayStoryPage.SONGS,
             ),
@@ -434,7 +434,7 @@ fun ReplaySummary.cards(context: Context): List<ReplayHeroCard> = buildList {
             ReplayHeroCard(
                 label = context.getString(R.string.top_artist),
                 value = it.title,
-                detail = "${formatListening(context, it.ms)} · " +
+                detail = "${formatListening(context, it.ms)}, " +
                     context.replayCount(it.plays, R.plurals.replay_play_count),
                 artworkUrl = it.artworkUrl,
                 page = ReplayStoryPage.ARTISTS,
@@ -446,7 +446,7 @@ fun ReplaySummary.cards(context: Context): List<ReplayHeroCard> = buildList {
             ReplayHeroCard(
                 label = context.getString(R.string.top_album),
                 value = it.title,
-                detail = listOfNotNull(it.subtitle, formatListening(context, it.ms)).joinToString(" · "),
+                detail = listOfNotNull(it.subtitle, formatListening(context, it.ms)).joinToString(", "),
                 artworkUrl = it.artworkUrl,
                 page = ReplayStoryPage.ALBUMS,
             ),

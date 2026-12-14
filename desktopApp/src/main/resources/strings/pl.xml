@@ -6,7 +6,7 @@
     <string name="download_channel_description">Utwory są zapisywane do folderu Muzyka</string>
     <string name="download_notification_title">Pobieranie</string>
     <string name="download_notification_starting">Rozpoczynanie</string>
-    <string name="download_notification_queued">%1$s · %2$d jeszcze w kolejce</string>
+    <string name="download_notification_queued">%1$s, %2$d jeszcze w kolejce</string>
     <string name="cancel">Anuluj</string>
     <string name="save">Zapisz</string>
     <string name="close">Zamknij</string>
@@ -107,14 +107,14 @@
     <string name="try_again">Spróbuj ponownie</string>
     <string name="open_releases_page">Otwórz stronę wydań</string>
     <string name="whats_new">Co nowego</string>
-    <string name="log_copied">Logi zostały skopiowane · %1$d lines</string>
+    <string name="log_copied">Logi zostały skopiowane, %1$d lines</string>
     <string name="sign_in_youtube_music">Zaloguj się do YouTube Music</string>
     <string name="sign_in_discord">Zaloguj się do Discorda</string>
     <string name="personalized_recommendations">Otrzymuj spersonalizowane rekomendacje</string>
     <string name="play_next">Odtwarzaj dalej</string>
     <string name="queue">Kolejka</string>
     <string name="source_setup_required">Dotknij, aby zakończyć konfigurację</string>
-    <string name="source_unreachable">Nie można się teraz połączyć · %1$s</string>
+    <string name="source_unreachable">Nie można się teraz połączyć, %1$s</string>
     <string name="checking">Sprawdzanie…</string>
     <string name="failed">Błąd</string>
     <string name="widget_square_label">Now playing 2×2</string>
@@ -322,9 +322,9 @@
     <string name="pinned_playlist_limit">Tylko %1$d playlist może być przypiętych</string>
     <string name="downloaded_playlist">Pobrana playlista</string>
     <string name="library_sign_in_description">Zaloguj się na swoje konto Google, aby zobaczyć polubione piosenki, playlisty i historię YouTube Music.</string>
-    <string name="downloads_progress">Pobieranie · %1$d%%</string>
-    <string name="downloads_finished">Pobieranie · zakończone</string>
-    <string name="downloading_progress">Pobieranie · %1$d%%</string>
+    <string name="downloads_progress">Pobieranie, %1$d%%</string>
+    <string name="downloads_finished">Pobieranie, zakończone</string>
+    <string name="downloading_progress">Pobieranie, %1$d%%</string>
     <string name="starting">Rozpoczynanie</string>
     <string name="saved_to_cosmotune_folder">Zapisano w Music/Cosmotune</string>
     <string name="nothing_downloading">Nic się nie pobiera</string>
@@ -386,8 +386,8 @@
     <string name="preview">Podgląd</string>
     <string name="prioritize_syllable_lyrics">Preferuj teksty po sylabach</string>
     <string name="prioritize_syllable_lyrics_subtitle">Kontynuuj wyszukiwanie w poszukiwaniu tekstów słowo po słowie</string>
-    <string name="quality_hourly">%1$s · %2$s</string>
-    <string name="quality_per_track">%1$s · %2$s na utwór</string>
+    <string name="quality_hourly">%1$s, %2$s</string>
+    <string name="quality_per_track">%1$s, %2$s na utwór</string>
     <string name="queued">W kolejce</string>
     <string name="remove">Usuń</string>
     <string name="remove_from_liked">Usuń z Polubionych Utworów</string>
@@ -531,7 +531,7 @@
     <string name="delete_playlist_confirmation">Usunąć „%1$s”? Stuknij ponownie, by potwierdzić.</string>
     <string name="delete_download_confirmation">Usunąć „%1$s” z urządzenia? Stuknij ponownie, by potwierdzić.</string>
     <string name="running">Uruchomiono</string>
-    <string name="automix_analysis_status">Automix · ten utwór: %1$s · następny: %2$s</string>
+    <string name="automix_analysis_status">Automix, ten utwór: %1$s, następny: %2$s</string>
     <string name="analysis_complete">przeanalizowano</string>
     <string name="analysis_refining">przeanalizowano, ulepszanie…</string>
     <string name="analysis_in_progress">analizowanie…</string>
@@ -561,10 +561,10 @@
     <string name="this_year">Ten rok</string>
     <string name="all_time">Cały czas</string>
     <plurals name="downloads_failed_count">
-        <item quantity="one">Pobrania · %1$d zakończone niepowodzeniem</item>
-        <item quantity="few">Pobrania · %1$d zakończone niepowodzeniem</item>
-        <item quantity="many">Pobrania · %1$d zakończonych niepowodzeniem</item>
-        <item quantity="other">Pobrania · %1$d zakończonych niepowodzeniem</item>
+        <item quantity="one">Pobrania, %1$d zakończone niepowodzeniem</item>
+        <item quantity="few">Pobrania, %1$d zakończone niepowodzeniem</item>
+        <item quantity="many">Pobrania, %1$d zakończonych niepowodzeniem</item>
+        <item quantity="other">Pobrania, %1$d zakończonych niepowodzeniem</item>
     </plurals>
     <plurals name="download_waiting_count">
         <item quantity="one">%1$d oczekuje</item>
@@ -609,10 +609,10 @@
         <item quantity="other">Dodano %1$d piosenek do kolejki</item>
     </plurals>
     <plurals name="log_copied_line_count">
-        <item quantity="one">Log skopiowany · %1$d linia</item>
-        <item quantity="few">Log skopiowany · %1$d linie</item>
-        <item quantity="many">Log skopiowany · %1$d linii</item>
-        <item quantity="other">Log skopiowany · %1$d linii</item>
+        <item quantity="one">Log skopiowany, %1$d linia</item>
+        <item quantity="few">Log skopiowany, %1$d linie</item>
+        <item quantity="many">Log skopiowany, %1$d linii</item>
+        <item quantity="other">Log skopiowany, %1$d linii</item>
     </plurals>
     <plurals name="minute_count">
         <item quantity="one">%1$d minuta</item>
@@ -681,10 +681,10 @@
     <!-- Listen together -->
     <string name="listen_together">Słuchajcie razem</string>
     <string name="listen_together_subtitle">Podziel się kodem i słuchajcie tej samej muzyki, równocześnie</string>
-    <string name="listen_together_in_party">W imprezie · %1$s</string>
+    <string name="listen_together_in_party">W imprezie, %1$s</string>
     <string name="listen_together_sign_in_footer">Wspólne słuchanie wymaga konta, żeby każdy w imprezie widział, kto jeszcze słucha.</string>
     <string name="listen_together_server">Serwer imprezy</string>
-    <string name="listen_together_server_online">Online · %1$d ms</string>
+    <string name="listen_together_server_online">Online, %1$d ms</string>
     <string name="listen_together_server_offline">Teraz nieosiągalny</string>
     <string name="listen_together_server_checking">Sprawdzanie…</string>
     <string name="listen_together_server_unknown">Dotknij, aby sprawdzić</string>
@@ -703,7 +703,7 @@
     <string name="listen_together_share_text">Posłuchaj ze mną w Cosmotune — kod imprezy %1$s</string>
     <string name="listen_together_now_playing">Teraz odtwarzane</string>
     <string name="listen_together_nothing_playing">Jeszcze nic nie gra</string>
-    <string name="listen_together_listening">Słucha · %1$d z %2$d</string>
+    <string name="listen_together_listening">Słucha, %1$d z %2$d</string>
     <string name="listen_together_members_footer">Impreza pomieści %1$d urządzeń. Każdy w niej może sterować muzyką.</string>
     <string name="listen_together_you">Ty</string>
     <string name="listen_together_host">Gospodarz</string>
@@ -712,11 +712,11 @@
     <string name="listen_together_leave_subtitle">Pozostali słuchają dalej</string>
     <string name="listen_together_reconnecting">Ponowne łączenie…</string>
     <string name="listen_together_syncing_clock">Mierzenie zegara…</string>
-    <string name="listen_together_in_sync">Zsynchronizowano · %1$d ms w obie strony</string>
+    <string name="listen_together_in_sync">Zsynchronizowano, %1$d ms w obie strony</string>
     <string name="listen_together_jam">Jam użytkownika %1$s</string>
     <string name="listen_together_jam_unnamed">Wspólne słuchanie</string>
     <string name="listen_together_open">Słuchajcie razem</string>
-    <string name="listen_together_open_count">Wspólne słuchanie · %1$d</string>
+    <string name="listen_together_open_count">Wspólne słuchanie, %1$d</string>
     <string name="miscellaneous_footer">Po włączeniu, zamknięcie aplikacji z listy ostatnio używanych aplikacji zatrzyma odtwarzanie muzyki.</string>
     <string name="artist_signatures">Podpisy artystów</string>
     <string name="artist_signatures_subtitle">Pokazuje własnoręczny podpis, gdy Apple Music nie ma logo tytułowego</string>

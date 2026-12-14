@@ -124,7 +124,7 @@ fun PersonalPlaylistDialog(songs: List<Song>, seed: Song?, onDismiss: () -> Unit
                 }
                 if (kind == MusicPlaylistKind.SEED) Box {
                     PickerChip(
-                        selected?.let { "Based on ${it.title} · ${it.artist}" } ?: "Play or save a song to choose a starting point",
+                        selected?.let { "Based on ${it.title}, ${it.artist}" } ?: "Play or save a song to choose a starting point",
                         enabled = !busy && choices.isNotEmpty(), fonts, look,
                     ) { choosing = true }
                     OrbitMenu(
@@ -193,7 +193,7 @@ fun PersonalPlaylistDialog(songs: List<Song>, seed: Song?, onDismiss: () -> Unit
                                 Text("${index + 1}. ${song.title}", style = fonts.title, color = look.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Text(song.artist, style = fonts.body, color = look.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 result?.recordings?.firstOrNull { it.song.videoId == song.videoId }?.let { recording ->
-                                    Text(recording.explanation.ifBlank { "Available catalogue recording" } + if (recording.alternatives.size > 1) " · ${recording.alternatives.size} source listings" else "",
+                                    Text(recording.explanation.ifBlank { "Available catalogue recording" } + if (recording.alternatives.size > 1) ", ${recording.alternatives.size} source listings" else "",
                                         style = note, color = look.dim)
                                 }
                             }

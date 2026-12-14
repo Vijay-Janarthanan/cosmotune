@@ -5,7 +5,7 @@
     <string name="download_channel_description">正在儲存到你的音樂資料夾的歌曲</string>
     <string name="download_notification_title">正在下載</string>
     <string name="download_notification_starting">正在開始</string>
-    <string name="download_notification_queued">%1$s · 還有%2$d首排隊中</string>
+    <string name="download_notification_queued">%1$s, 還有%2$d首排隊中</string>
     <string name="cancel">取消</string>
     <string name="save">儲存</string>
     <string name="close">關閉</string>
@@ -102,14 +102,14 @@
     <string name="try_again">重試</string>
     <string name="open_releases_page">開啟發布頁面</string>
     <string name="whats_new">新版本說明</string>
-    <string name="log_copied">日誌已複製 · %1$d 行</string>
+    <string name="log_copied">日誌已複製, %1$d 行</string>
     <string name="sign_in_youtube_music">登入 YouTube Music</string>
     <string name="sign_in_discord">登入 Discord</string>
     <string name="personalized_recommendations">獲取個性化推薦</string>
     <string name="play_next">下一首播放</string>
     <string name="queue">播放佇列</string>
     <string name="source_setup_required">點按以完成設定</string>
-    <string name="source_unreachable">目前無法訪問 · %1$s</string>
+    <string name="source_unreachable">目前無法訪問, %1$s</string>
     <string name="checking">正在檢查…</string>
     <string name="failed">失敗</string>
     <string name="widget_square_label">正在播放 2×2</string>
@@ -324,9 +324,9 @@
     <string name="pinned_playlist_limit">最多隻能固定 %1$d 個播放列表</string>
     <string name="downloaded_playlist">已下載的播放列表</string>
     <string name="library_sign_in_description">登入 Google 賬號即可檢視你喜歡的歌曲、播放列表和 YouTube Music 歷史記錄。</string>
-    <string name="downloads_progress">下載 · %1$d%%</string>
-    <string name="downloads_finished">下載 · 已完成</string>
-    <string name="downloading_progress">正在下載 · %1$d%%</string>
+    <string name="downloads_progress">下載, %1$d%%</string>
+    <string name="downloads_finished">下載, 已完成</string>
+    <string name="downloading_progress">正在下載, %1$d%%</string>
     <string name="starting">正在開始</string>
     <string name="saved_to_cosmotune_folder">已儲存到 Music/Cosmotune</string>
     <string name="nothing_downloading">當前沒有下載任務</string>
@@ -343,7 +343,7 @@
     <string name="something_went_wrong">出了點問題</string>
     <string name="unknown_artist">未知藝人</string>
     <plurals name="downloads_failed_count">
-        <item quantity="other">下載 · %1$d 個失敗</item>
+        <item quantity="other">下載, %1$d 個失敗</item>
     </plurals>
     <plurals name="download_waiting_count">
         <item quantity="other">%1$d 個等待中</item>
@@ -377,7 +377,7 @@
         <item quantity="other">已將 %1$d 首歌曲新增到播放佇列</item>
     </plurals>
     <plurals name="log_copied_line_count">
-        <item quantity="other">日誌已複製 · %1$d 行</item>
+        <item quantity="other">日誌已複製, %1$d 行</item>
     </plurals>
     <string name="integrate_spotify_canvas">設定 Spotify Canvas</string>
     <string name="lastfm_login">Last.fm 登入</string>
@@ -415,8 +415,8 @@
     <string name="preview">預覽</string>
     <string name="prioritize_syllable_lyrics">優先使用逐字歌詞</string>
     <string name="prioritize_syllable_lyrics_subtitle">即使已找到逐行同步的歌詞，也繼續搜尋逐字歌詞</string>
-    <string name="quality_hourly">%1$s · %2$s</string>
-    <string name="quality_per_track">%1$s · 每首曲目 %2$s</string>
+    <string name="quality_hourly">%1$s, %2$s</string>
+    <string name="quality_per_track">%1$s, 每首曲目 %2$s</string>
     <string name="queued">已加入佇列</string>
     <string name="remove">移除</string>
     <string name="remove_from_liked">從喜歡的音樂中移除</string>
@@ -569,7 +569,7 @@
     <string name="delete_playlist_confirmation">刪除“%1$s”？再次點按以確認。</string>
     <string name="delete_download_confirmation">從此裝置中移除“%1$s”？再次點按以確認。</string>
     <string name="running">執行中</string>
-    <string name="automix_analysis_status">自動混音 · 當前歌曲：%1$s · 下一首：%2$s</string>
+    <string name="automix_analysis_status">自動混音, 當前歌曲：%1$s, 下一首：%2$s</string>
     <string name="analysis_complete">已分析</string>
     <string name="analysis_refining">已分析，正在最佳化…</string>
     <string name="analysis_in_progress">正在分析…</string>
@@ -633,10 +633,10 @@
     <!-- Listen together -->
     <string name="listen_together">一起聽</string>
     <string name="listen_together_subtitle">分享一個程式碼，同步播放同一首音樂</string>
-    <string name="listen_together_in_party">派對中 · %1$s</string>
+    <string name="listen_together_in_party">派對中, %1$s</string>
     <string name="listen_together_sign_in_footer">一起聽需要賬號，這樣派對裡的每個人都能看到還有誰在。</string>
     <string name="listen_together_server">派對伺服器</string>
-    <string name="listen_together_server_online">線上 · %1$d 毫秒</string>
+    <string name="listen_together_server_online">線上, %1$d 毫秒</string>
     <string name="listen_together_server_offline">目前無法連線</string>
     <string name="listen_together_server_checking">正在檢查…</string>
     <string name="listen_together_server_unknown">點按以檢查</string>
@@ -655,7 +655,7 @@
     <string name="listen_together_share_text">在 Cosmotune 上和我一起聽 — 派對程式碼 %1$s</string>
     <string name="listen_together_now_playing">正在播放</string>
     <string name="listen_together_nothing_playing">還沒有播放任何內容</string>
-    <string name="listen_together_listening">正在收聽 · %1$d / %2$d</string>
+    <string name="listen_together_listening">正在收聽, %1$d / %2$d</string>
     <string name="listen_together_members_footer">一個派對可容納 %1$d 臺裝置。其中任何人都可以控制音樂。</string>
     <string name="listen_together_you">你</string>
     <string name="listen_together_host">主持人</string>
@@ -664,11 +664,11 @@
     <string name="listen_together_leave_subtitle">其他人繼續收聽</string>
     <string name="listen_together_reconnecting">正在重新連線…</string>
     <string name="listen_together_syncing_clock">正在校準時鐘…</string>
-    <string name="listen_together_in_sync">已同步 · 往返 %1$d 毫秒</string>
+    <string name="listen_together_in_sync">已同步, 往返 %1$d 毫秒</string>
     <string name="listen_together_jam">%1$s 的同聽</string>
     <string name="listen_together_jam_unnamed">一起聽</string>
     <string name="listen_together_open">一起聽</string>
-    <string name="listen_together_open_count">一起聽 · %1$d</string>
+    <string name="listen_together_open_count">一起聽, %1$d</string>
     <string name="miscellaneous_footer">啟用後，從最近任務介面關閉應用也會停止音樂播放。</string>
     <string name="lyrics_original_title">用原標題搜歌詞</string>
     <string name="lyrics_original_title_desc">先還原 YouTube 原標題再搜歌詞，翻譯過的標題也能找到</string>

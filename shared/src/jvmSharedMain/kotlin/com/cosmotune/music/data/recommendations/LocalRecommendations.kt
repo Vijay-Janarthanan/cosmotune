@@ -68,6 +68,7 @@ object LocalRecommendations {
     fun configure(cacheDirectory: File, preferenceDirectory: File = File(cacheDirectory, "preferences")) {
         directory = cacheDirectory
         LocalPreferenceLearning.configure(preferenceDirectory)
+        com.cosmotune.music.playback.AutoplayMemory.configure(preferenceDirectory)
         prefetchScope.launch { load() }
     }
 

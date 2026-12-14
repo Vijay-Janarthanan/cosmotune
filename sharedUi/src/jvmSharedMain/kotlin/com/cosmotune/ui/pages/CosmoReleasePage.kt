@@ -209,7 +209,7 @@ fun CosmoReleasePage(
     // The card's mono line says what the page is, then the year and the count ("ALBUM · 2026 · 12 SONGS"); the length goes to the
     // line over the list, with the count again.
     val metaLine = ReleaseMeta.line(type = typeWord, year = parts.year, songs = songsText, duration = null)
-    val listLine = listOfNotNull(songsText, durationText).joinToString(" · ")
+    val listLine = listOfNotNull(songsText, durationText).joinToString(", ")
 
     // Every row of a release carries the same credit, so the first one speaks for the page (the old header's rule); a playlist's credit
     // is its owner, who is that song's artist only when the names say so.
@@ -367,7 +367,7 @@ fun CosmoReleasePage(
                         // The length joins the second line: the row's one trailing button is More.
                         // An album's says the artist only where it isn't the album's own, and keeps its length at the row's end.
                         subtitle = if (album) song.artist.takeIf { !it.equals(credit, ignoreCase = true) }.orEmpty()
-                        else listOfNotNull(song.artist.takeIf { it.isNotBlank() }, song.durationText).joinToString(" · "),
+                        else listOfNotNull(song.artist.takeIf { it.isNotBlank() }, song.durationText).joinToString(", "),
                         onClick = { if (selecting) toggle(entry) else onSongClick(queue, position) },
                         onLongClick = {
                             if (selecting) toggle(entry)

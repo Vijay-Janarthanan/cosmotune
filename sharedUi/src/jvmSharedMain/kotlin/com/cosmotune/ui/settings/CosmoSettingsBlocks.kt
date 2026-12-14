@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,21 +42,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
@@ -66,19 +60,13 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
-import com.cosmotune.design.ColorMix
 import com.cosmotune.design.ControlMetrics
-import com.cosmotune.design.ControlMorph
 import com.cosmotune.design.GroupSegments
 import com.cosmotune.design.SliderSteps
-import com.cosmotune.design.TypeScale
 import com.cosmotune.theme.CoverField
 import com.cosmotune.ui.components.CosmoIcons
 import com.cosmotune.ui.components.CosmoSlider
@@ -93,14 +81,10 @@ import com.cosmotune.ui.components.ink
 import com.cosmotune.ui.components.innerRing
 import com.cosmotune.ui.components.keepRedrawnWith
 import com.cosmotune.ui.components.tonalFill
-import com.cosmotune.ui.components.topLine
 import com.cosmotune.ui.theme.CosmoMotion
 import com.cosmotune.ui.theme.CosmoSpacing
-import com.cosmotune.ui.theme.CosmoType
 import com.cosmotune.ui.theme.LocalCosmoColors
-import com.cosmotune.ui.theme.LocalCosmoType
 import com.cosmotune.ui.theme.LocalReducedMotion
-import com.cosmotune.music.ui.components.thumbnailBorder
 import com.cosmotune.music.ui.haptics.Haptic
 import com.cosmotune.music.ui.haptics.rememberHaptics
 import kotlin.math.min
@@ -284,11 +268,9 @@ fun CosmoSettingsGroup(
     val density = LocalDensity.current.density
     val tiles = remember(density) { Tiles(outerPx = TILE_OUTER_DP * density, innerPx = TILE_INNER_DP * density) }
     if (header != null) {
-        // Orbit's mono label, a little apart, so the sections of a page read at a glance.
-        val overline = remember(header) { header.uppercase() }
         Text(
-            text = overline,
-            style = fonts.label,
+            text = header,
+            style = fonts.title.copy(fontSize = 13.sp, lineHeight = 17.sp),
             color = look.dim,
             maxLines = 2,
             modifier = Modifier
@@ -683,7 +665,6 @@ fun CosmoBadge(text: String) {
     val palette = colors.palette
     val fonts = orbitFonts()
     val look = orbitLook()
-    val label = remember(text) { text.uppercase() }
     Box(
         Modifier
             .height(BADGE_HEIGHT)
@@ -695,8 +676,8 @@ fun CosmoBadge(text: String) {
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = label,
-            style = fonts.label.copy(fontSize = 9.5.sp, letterSpacing = 1.sp),
+            text = text,
+            style = fonts.label.copy(fontSize = 10.5.sp, letterSpacing = 0.sp),
             color = look.ink,
             maxLines = 1,
         )

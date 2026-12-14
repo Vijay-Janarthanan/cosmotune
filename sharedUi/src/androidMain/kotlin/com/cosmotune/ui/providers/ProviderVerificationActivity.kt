@@ -33,7 +33,7 @@ class ProviderVerificationActivity : Activity() {
             target = Json.decodeFromString<ProviderVerificationTarget>(input)
             require(System.currentTimeMillis() < target.expiresAt)
             val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(24, 24, 24)) }
-            status = TextView(this).apply { text = "${target.title} · ${Uri.parse(target.url).host}"; setTextColor(Color.WHITE); setPadding(20, 16, 20, 12) }
+            status = TextView(this).apply { text = "${target.title}, ${Uri.parse(target.url).host}"; setTextColor(Color.WHITE); setPadding(20, 16, 20, 12) }
             val buttons = LinearLayout(this)
             buttons.addView(Button(this).apply { text = "Open in browser"; setOnClickListener {
                 runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target.url))) }.onFailure { status.text = "Could not open browser. Return to the app to retry." }

@@ -27,7 +27,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil3.compose.LocalPlatformContext
 import com.cosmotune.theme.CoverField
 import com.cosmotune.ui.components.CosmoIconButton
@@ -111,7 +110,7 @@ fun KitLargeTopBar(
                 },
         ) {
             if (!overline.isNullOrBlank()) {
-                Text(overline.uppercase(), style = type.overline, color = Color(palette.textSecondary), maxLines = 1)
+                Text(overline, style = type.overline, color = Color(palette.textSecondary), maxLines = 1)
             }
             Text(
                 title,

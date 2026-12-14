@@ -160,7 +160,7 @@ internal fun WatchSearchPage(actions: WatchActions, fonts: OrbitFonts, look: Orb
         shown.error -> CosmoSearchStatus.Failed("Your sources didn't answer. Check the connection.") { retry++ }
         shown.isEmpty -> CosmoSearchStatus.Empty(shown.leftOutNote?.let { "Nothing found. $it." })
         else -> CosmoSearchStatus.Results(shown.titles.size + shown.channels.size,
-            "${shown.countLabel} · ${shown.answered} ${if (shown.answered == 1) "source" else "sources"}")
+            "${shown.countLabel}, ${shown.answered} ${if (shown.answered == 1) "source" else "sources"}")
     }
     val any = "any"
     val filters = buildList {

@@ -82,7 +82,7 @@ internal fun ChooseVideoSheet(song: Song, current: String?, hazeState: HazeState
             found.orEmpty().forEach { choice ->
                 val on = picked != CanvasVideoPicks.NO_VIDEO && choice.videoId == (current ?: picked)
                 VideoChoiceRow(
-                    title = choice.title, line = listOfNotNull(choice.channel.takeIf { it.isNotBlank() }, choice.durationSec.takeIf { it > 0 }?.let { clock(it * 1000) }).joinToString(" · "),
+                    title = choice.title, line = listOfNotNull(choice.channel.takeIf { it.isNotBlank() }, choice.durationSec.takeIf { it > 0 }?.let { clock(it * 1000) }).joinToString(", "),
                     on = on, fonts = fonts, look = look, onClick = { choose(choice.videoId) },
                     still = { m ->
                         Box(m) {

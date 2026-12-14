@@ -30,8 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,9 +38,7 @@ import coil3.compose.AsyncImage
 import com.cosmotune.music.data.model.AccountChannel
 import com.cosmotune.music.data.settings.AppSettings
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
-import dev.chrisbanes.haze.materials.HazeMaterials
 
 /**
  * Which channel to listen as — the Google account's own, or one of its brand
@@ -195,7 +191,7 @@ private fun ChannelRow(channel: AccountChannel, selected: Boolean, onClick: () -
                 if (channel.pageId != null) "Brand channel" else "Your channel"
             }
             Text(
-                text = if (channel.activeOnWeb) "$subtitle · default" else subtitle,
+                text = if (channel.activeOnWeb) "$subtitle, default" else subtitle,
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

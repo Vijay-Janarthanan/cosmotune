@@ -202,7 +202,7 @@ private fun ModeTabs(mode: DesktopEqualizerMode, onSelect: (DesktopEqualizerMode
 @Composable
 private fun SectionLabel(text: String) {
     Text(
-        text.uppercase(Locale.ROOT),
+        text,
         style = MaterialTheme.typography.labelSmall,
         color = dimColor,
         modifier = Modifier.padding(start = panelInset(22.dp), top = 18.dp, bottom = 6.dp),

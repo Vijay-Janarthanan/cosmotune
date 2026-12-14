@@ -38,7 +38,7 @@ fun DesktopListeningTools(
         replay = { window ->
             val period = if (window == ReplayWindow.MONTH) DesktopReplayPeriod.THIS_MONTH else DesktopReplayPeriod.THIS_YEAR
             val summary = DesktopListeningStats.summary(period)
-            ReplayTracks("Replay · ${summary.label}", summary.songs.map { it.song })
+            ReplayTracks("Replay, ${summary.label}", summary.songs.map { it.song })
         }, createPlaylist = createPlaylist, restore = restore, play = play, openRelease = openRelease,
         findMusic = findMusic, importMusic = importMusic, applySetup = applySetup,
         exportFile = { name, text ->

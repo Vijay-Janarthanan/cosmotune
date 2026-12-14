@@ -304,7 +304,7 @@ private fun Stage(
             label = if (label.length == 4 && label.all { it.isDigit() }) {
                 "Replay ${label.takeLast(2)}"
             } else {
-                "Replay · $label"
+                "Replay, $label"
             },
             count = pages.size,
             current = current,
@@ -395,7 +395,7 @@ private fun ColumnScope.Leaderboard(rows: List<ReplayRow>, colors: OrbitStoryCol
     val lead = rows.firstOrNull() ?: return
     OrbitStoryLeader(
         lead = leadRow(lead),
-        leadLine = "${formatListening(context, lead.ms)} · " +
+        leadLine = "${formatListening(context, lead.ms)}, " +
             context.replayCount(lead.plays, R.plurals.replay_play_count),
         rest = rows.drop(1).map { it.orbit(context).copy(subtitle = formatListening(context, it.ms), plays = 0) },
         colors = colors,

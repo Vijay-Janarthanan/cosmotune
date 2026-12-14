@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SwipeToDismissBox
@@ -44,34 +42,23 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.cosmotune.design.BlockMetrics
-import com.cosmotune.design.TitleArt
-import com.cosmotune.music.data.canvas.CanvasArtwork
 import com.cosmotune.music.data.model.ShelfItem
 import com.cosmotune.music.data.model.Song
-import com.cosmotune.music.data.model.isMatchMissing
-import com.cosmotune.music.data.model.isMatchPending
 import com.cosmotune.music.ui.AppUi
-import com.cosmotune.music.ui.components.DownloadedBadge
-import com.cosmotune.music.ui.components.ExplicitSongTitle
 import com.cosmotune.music.ui.haptics.Haptic
 import com.cosmotune.music.ui.haptics.rememberHaptics
 import com.cosmotune.ui.components.CosmoIcons
-import com.cosmotune.ui.nowplaying.QualityPill
-import com.cosmotune.ui.nowplaying.catalogueQualityBadge
-import com.cosmotune.ui.pages.rememberMotionAllowed
 import kotlin.math.abs
 
 /*
@@ -215,7 +202,7 @@ fun OrbitLatestRelease(item: ShelfItem, year: Int?, saved: Boolean?, onClick: ()
     val fonts = orbitFonts()
     val look = orbitLook()
     OrbitSongRow(
-        title = item.title, subtitle = listOfNotNull("Latest release", year?.toString()).joinToString(" · "), cover = item.thumbnailUrl,
+        title = item.title, subtitle = listOfNotNull("Latest release", year?.toString()).joinToString(", "), cover = item.thumbnailUrl,
         fonts = fonts, look = look, onClick = onClick, modifier = modifier.fillMaxWidth(), onLongClick = onLongClick,
         trailing = {
             if (saved != null && onToggleSaved != null) {

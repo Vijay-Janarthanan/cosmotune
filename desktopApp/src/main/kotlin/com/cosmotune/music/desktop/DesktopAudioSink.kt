@@ -81,12 +81,12 @@ internal class DesktopAudioSink {
                 openedOn = null
                 openedForSelection = selectedDevice
                 format = accepted
-                DesktopOutputMode.status.value = if (DesktopWindowsAudio.exclusiveActive) "WASAPI exclusive · exact accepted format" else if (wantDirect) "Shared fallback · ${directFailure ?: "exclusive unavailable"}" else "WASAPI shared"
+                DesktopOutputMode.status.value = if (DesktopWindowsAudio.exclusiveActive) "WASAPI exclusive, exact accepted format" else if (wantDirect) "Shared fallback, ${directFailure ?: "exclusive unavailable"}" else "WASAPI shared"
                 diagnosticBlocks = 0
                 closeLine(previous)
                 DesktopTrackLog.log(
-                    "audio output opened: ${deviceName ?: "Windows system default"} · " +
-                        "${accepted.sampleRate} Hz · ${accepted.channels} ch · $outputApi",
+                    "audio output opened: ${deviceName ?: "Windows system default"}, " +
+                        "${accepted.sampleRate} Hz, ${accepted.channels} ch, $outputApi",
                 )
                 return@runCatching accepted
             }
@@ -109,7 +109,7 @@ internal class DesktopAudioSink {
                 DesktopOutputMode.status.value = opened.api
                 return@runCatching format
             }
-            DesktopOutputMode.status.value = "System fallback · ${attempt.exceptionOrNull()?.message ?: "direct output unavailable"}"
+            DesktopOutputMode.status.value = "System fallback, ${attempt.exceptionOrNull()?.message ?: "direct output unavailable"}"
             DesktopTrackLog.log("direct output unavailable; using system mixer: ${attempt.exceptionOrNull()?.message}")
         }
         val ladder = buildList {
@@ -161,12 +161,12 @@ internal class DesktopAudioSink {
         openedOn = mixer?.mixerInfo?.name ?: runCatching { AudioSystem.getMixer(null).mixerInfo?.name }.getOrNull()
         openedForSelection = selectedDevice
         format = accepted
-        if (!wantDirect) DesktopOutputMode.status.value = "Java Sound · system output"
+        if (!wantDirect) DesktopOutputMode.status.value = "Java Sound, system output"
         diagnosticBlocks = 0
         closeLine(previous)
         DesktopTrackLog.log(
-            "audio output opened: ${deviceName ?: "system default"} · " +
-                "${accepted.sampleRate} Hz · ${accepted.channels} ch · " +
+            "audio output opened: ${deviceName ?: "system default"}, " +
+                "${accepted.sampleRate} Hz, ${accepted.channels} ch, " +
                 (if (accepted.isFloat) "32-bit float" else "${accepted.bytesPerSample * 8}-bit PCM"),
         )
         accepted
@@ -185,7 +185,7 @@ internal class DesktopAudioSink {
         } else nativePcm = DesktopUnixAudio.openDop(requested, selected).getOrThrow()
         format = requested; openedForSelection = selected; openedDirect = true; renderedOffset = 0
         dsdTransport = transport
-        DesktopOutputMode.status.value = "${transport.label} · exact format · DSP bypassed · DAC support confirmed by you"
+        DesktopOutputMode.status.value = "${transport.label}, exact format, DSP bypassed, DAC support confirmed by you"
         requested
     }
 
@@ -233,7 +233,7 @@ internal class DesktopAudioSink {
                 open(previous, systemFallback = true).getOrThrow()
                 check(format.sampleRate == previous.sampleRate && format.channels == previous.channels) { "Output changed its rate/layout during recovery" }
                 renderedOffset = rendered
-                DesktopOutputMode.status.value = "System fallback · direct device disconnected or stopped"
+                DesktopOutputMode.status.value = "System fallback, direct device disconnected or stopped"
                 DesktopTrackLog.log("direct output stopped; recovered with system output: ${failure.message}")
                 return write(samples, count)
             }

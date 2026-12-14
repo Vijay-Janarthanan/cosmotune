@@ -49,7 +49,7 @@ internal fun WatchAnimeTrackingCard(tracking: AnimeTracking, fonts: OrbitFonts, 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AnimeTracker.entries.forEach { tracker ->
                 val on = statuses.firstOrNull { it.service == tracker }?.connected == true
-                OrbitSelectChip(tracker.label + if (on) " · connected" else "", service == tracker, fonts, look, onClick = { service = tracker }, haptic = false)
+                OrbitSelectChip(tracker.label + if (on) ", connected" else "", service == tracker, fonts, look, onClick = { service = tracker }, haptic = false)
             }
         }
         when {

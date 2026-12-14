@@ -4,8 +4,6 @@ import android.content.Intent
 import android.media.AudioManager
 import android.net.Uri
 import android.provider.Settings
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,7 +23,7 @@ fun AndroidListeningDeviceEntry() {
     var open by remember { mutableStateOf(false) }
     // Inset like the rows around it: edge to edge it touched the card's sides.
     com.cosmotune.ui.orbit.OrbitPillButton(
-        "Listening device · profile and connection", { open = true },
+        "Listening device, profile and connection", { open = true },
         com.cosmotune.ui.orbit.orbitFonts(), com.cosmotune.ui.orbit.orbitLook(),
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
         icon = com.cosmotune.ui.components.CosmoIcons.Devices,

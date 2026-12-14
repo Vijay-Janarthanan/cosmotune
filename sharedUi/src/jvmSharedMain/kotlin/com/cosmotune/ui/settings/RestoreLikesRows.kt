@@ -50,7 +50,7 @@ fun RestoreLikesRows(
         (busy ?: line)?.let { Text(it, style = fonts.body, color = look.ink, modifier = Modifier.padding(top = 4.dp)) }
         if (busy == null && !found.isNullOrEmpty()) {
             found.take(5).forEach { song ->
-                Text(listOf(song.title, song.artist).filter { it.isNotBlank() }.joinToString(" · "), style = fonts.body, color = look.dim,
+                Text(listOf(song.title, song.artist).filter { it.isNotBlank() }.joinToString(", "), style = fonts.body, color = look.dim,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (found.size > 5) Text("and ${found.size - 5} more", style = fonts.body, color = look.dim)

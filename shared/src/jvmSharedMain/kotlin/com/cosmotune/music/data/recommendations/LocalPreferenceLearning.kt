@@ -97,6 +97,7 @@ object LocalPreferenceLearning {
         val current = model ?: OnlinePreferenceModel().also { it.setEnabled(false); model = it }
         explicit = ExplicitMusicFeedback()
         current.reset(); persist(current)
+        com.cosmotune.music.playback.AutoplayMemory.shared.clear()
     } }
 
     private fun publish(current: OnlinePreferenceModel, error: String? = null) {

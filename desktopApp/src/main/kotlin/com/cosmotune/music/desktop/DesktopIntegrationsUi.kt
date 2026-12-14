@@ -401,7 +401,7 @@ internal fun DesktopSpotifyImportDialog(
                 ) {
                     missed.forEach { track ->
                         Text(
-                            if (track.artist.isBlank()) track.title else "${track.title} · ${track.artist}",
+                            if (track.artist.isBlank()) track.title else "${track.title}, ${track.artist}",
                             style = MaterialTheme.typography.bodySmall,
                             color = dimColor,
                         )

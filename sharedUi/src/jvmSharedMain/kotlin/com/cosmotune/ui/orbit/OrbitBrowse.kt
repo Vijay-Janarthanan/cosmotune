@@ -1,6 +1,5 @@
 package com.cosmotune.ui.orbit
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
@@ -25,20 +23,13 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxState
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,12 +38,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.heading
@@ -66,12 +55,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.cosmotune.design.BlockMetrics
 import com.cosmotune.music.data.canvas.AppleArtistArtRepository
 import com.cosmotune.music.data.model.Song
 import com.cosmotune.music.data.model.isMatchMissing
 import com.cosmotune.music.data.model.isMatchPending
-import com.cosmotune.music.ui.AppUi
 import com.cosmotune.music.ui.components.DownloadedBadge
 import com.cosmotune.music.ui.components.ExplicitSongTitle
 import com.cosmotune.music.ui.components.contextClick
@@ -86,7 +73,6 @@ import com.cosmotune.ui.nowplaying.catalogueQualityBadge
 import com.cosmotune.ui.pages.ArtistMotionArtwork
 import com.cosmotune.ui.pages.artistMotionPlays
 import com.cosmotune.ui.theme.LocalReducedMotion
-import kotlin.math.abs
 
 /*
  * The pieces Search, Explore and Library share (Canvas repo, design/cosmotune/pages-orbit/board.html, sections 3 and 4): the big
@@ -439,5 +425,5 @@ internal fun OrbitArtistDisc(name: String, url: String?, size: Dp, modifier: Mod
  */
 @Composable
 fun OrbitReplayCard(label: String, value: String, detail: String?, artworkUrl: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    OrbitColourTile(value, listOfNotNull(label, detail).joinToString(" · "), artworkUrl, OrbitTile.CARD, orbitFonts(), onClick = onClick, modifier = modifier.width(172.dp))
+    OrbitColourTile(value, listOfNotNull(label, detail).joinToString(", "), artworkUrl, OrbitTile.CARD, orbitFonts(), onClick = onClick, modifier = modifier.width(172.dp))
 }

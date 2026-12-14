@@ -27,14 +27,14 @@ suspend fun spotlightFollowing(listening: File, podcasts: File, watch: WatchRepo
     withContext(Dispatchers.IO) {
         val music = ListeningStore(listening).state.value.inbox.asSequence().filterNot { it.read }.take(6).map { release ->
             val address = release.id.takeIf { it.matches(Regex("[A-Za-z0-9_-]{8,120}")) }?.let { "https://music.youtube.com/browse/$it" }
-            SpotlightUpdate(release.title, "Music · ${release.artist}", release.discoveredAt, address)
+            SpotlightUpdate(release.title, "Music, ${release.artist}", release.discoveredAt, address)
         }.toList()
         val today = LocalDate.now().toString()
         val shows = async {
             if (!watch.profileUnlocked.value) emptyList() else
                 withTimeoutOrNull(6_000) { watch.calendar(today, pastDays = 7, days = 14) }.orEmpty()
                     .filter { it.date > today || it.isNew }.takeLast(12).map { entry ->
-                        SpotlightUpdate(entry.episode.name, "Watch · ${entry.summary.name} · ${entry.date}", null, open = settings?.let {
+                        SpotlightUpdate(entry.episode.name, "Watch, ${entry.summary.name}, ${entry.date}", null, open = settings?.let {
                             { WatchNav.go(WatchTab.HOME); WatchNav.openTitle(entry.summary); it.setMode(AppMode.WATCH) }
                         })
                     }
@@ -49,7 +49,7 @@ suspend fun spotlightFollowing(listening: File, podcasts: File, watch: WatchRepo
                     catch (_: Exception) { null }
                     feed?.episodes.orEmpty().asSequence().filterNot { "podio:episode:${it.id}" in library.seenEpisodes }.take(2)
                         .map { episode ->
-                            SpotlightUpdate(episode.title, "Podio · ${show.title}", PodioFormat.publishedAt(episode.published), open = settings?.let {
+                            SpotlightUpdate(episode.title, "Podio, ${show.title}", PodioFormat.publishedAt(episode.published), open = settings?.let {
                                 { SpotlightPodcast.pending.value = show; it.setMode(AppMode.PODIO) }
                             })
                         }.toList()

@@ -79,7 +79,7 @@ internal fun NowPlayingRelated(
             }
             if (similar.isNotEmpty()) {
                 item(key = "h:similar") {
-                    Text("SIMILAR, UP NEXT", style = fonts.label, color = look.dim, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
+                    Text("Similar songs", style = fonts.label, color = look.dim, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
                 }
                 items(similar, key = { "s:" + it.index + ":" + (it.value.queueEntryId ?: it.value.videoId) }) { (index, next) ->
                     OrbitSongRow(

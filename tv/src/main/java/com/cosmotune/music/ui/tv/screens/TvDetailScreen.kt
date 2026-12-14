@@ -8,25 +8,17 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,13 +31,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.media3.session.MediaController
 import com.cosmotune.music.data.model.BrowseType
 import com.cosmotune.music.data.model.DetailPage
@@ -56,7 +45,6 @@ import com.cosmotune.music.playback.playSongs
 import com.cosmotune.music.ui.MainViewModel
 import com.cosmotune.music.ui.tv.components.ProvideTvComfortScrolling
 import com.cosmotune.music.ui.tv.components.TvActivityIndicator
-import com.cosmotune.music.ui.tv.components.TvArtwork
 import com.cosmotune.music.ui.tv.components.TvButton
 import com.cosmotune.music.ui.tv.components.TvChromeScrollEffect
 import com.cosmotune.music.ui.tv.components.TvEmptyState
@@ -334,7 +322,7 @@ private fun TvReleaseHeader(
     TvColourCard(
         cover = artworkUrl,
         key = title,
-        label = listOfNotNull(kind, summary).joinToString(" · "),
+        label = listOfNotNull(kind, summary).joinToString(", "),
         title = title,
         subtitle = subtitle,
         playing = playing,

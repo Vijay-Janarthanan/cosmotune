@@ -319,7 +319,7 @@ private fun RoomJoinConfirmation(preview: RoomPreview, busy: Boolean, error: Str
             }
         }
         Spacer(Modifier.height(18.dp))
-        OrbitLabel("${preview.memberCount} of ${preview.maxMembers} people · ${preview.code}", fonts, look.dim)
+        OrbitLabel("${preview.memberCount} of ${preview.maxMembers} people, ${preview.code}", fonts, look.dim)
         Spacer(Modifier.height(10.dp))
         Text(
             if (preview.hostName.isBlank()) "Join this room?" else "Join ${preview.hostName}'s room?",

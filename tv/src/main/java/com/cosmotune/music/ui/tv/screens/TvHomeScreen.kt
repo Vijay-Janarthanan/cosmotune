@@ -155,11 +155,11 @@ private fun TvHomeCard(
         val duration = playerState.durationMs
         val head = rememberLivePlayhead(position, playerState.isPlaying)
         val second by remember(position) { derivedStateOf { position.positionMs / 1000L } }
-        val state = if (playerState.isPlaying) "Now orbiting" else "Paused"
+        val state = if (playerState.isPlaying) "Playing" else "Paused"
         TvColourCard(
             cover = song.thumbnailUrl,
             key = song.videoId,
-            label = if (duration > 0) state + " · " + formatClock(second * 1000L) + " / " + formatClock(duration) else state,
+            label = if (duration > 0) state + ", " + formatClock(second * 1000L) + " / " + formatClock(duration) else state,
             title = song.title,
             subtitle = song.artist,
             playing = playerState.isPlaying,

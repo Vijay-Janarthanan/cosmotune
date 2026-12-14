@@ -65,6 +65,7 @@ import com.cosmotune.ui.orbit.WatchRowFrame
 import com.cosmotune.ui.orbit.WatchSkeleton
 import com.cosmotune.ui.orbit.channelMark
 import com.cosmotune.ui.orbit.coverFill
+import com.cosmotune.ui.orbit.orbitCardLift
 import com.cosmotune.ui.orbit.logoFill
 import com.cosmotune.watch.ContinueItem
 import com.cosmotune.watch.Featured
@@ -315,7 +316,7 @@ private fun LiveCard(item: LiveNowItem, fonts: OrbitFonts, clock: () -> Long, on
     val fill = channelFill(c)
     val press = remember { MutableInteractionSource() }
     Column(
-        Modifier.width(156.dp).cosmoFocusRing(press, 22.dp).clip(RoundedCornerShape(20.dp))
+        Modifier.width(156.dp).orbitCardLift(press, 20.dp, c.logoUrl, c.name).cosmoFocusRing(press, 22.dp).clip(RoundedCornerShape(20.dp))
             .background(Brush.linearGradient(listOf(fill, lerp(fill, Color.Black, 0.45f))))
             .clickable(press, LocalIndication.current, role = Role.Button, onClick = onClick).padding(12.dp),
     ) {
@@ -346,8 +347,8 @@ internal fun LiveRow(item: LiveNowItem, fonts: OrbitFonts, look: OrbitLook, cloc
         WatchLogoTile(channelMark(c.name), logoFill(c.categories.firstOrNull() ?: c.name), fonts, logoUrl = c.logoUrl)
         Column(Modifier.weight(1f)) {
             Text(c.name, style = fonts.title.copy(fontSize = 14.sp), color = look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            item.now?.let { p -> WatchLiveLine("Now · ${hm(p.startMs)}–${hm(p.stopMs)} · ${p.title}", fonts, look) }
-            item.next?.let { p -> WatchLiveLine("Next · ${hm(p.startMs)} · ${p.title}", fonts, look) }
+            item.now?.let { p -> WatchLiveLine("Now, ${hm(p.startMs)}–${hm(p.stopMs)}, ${p.title}", fonts, look) }
+            item.next?.let { p -> WatchLiveLine("Next, ${hm(p.startMs)}, ${p.title}", fonts, look) }
         }
     }
 }

@@ -64,7 +64,7 @@ object DesktopSearchClient {
         com.cosmotune.providers.ProviderBrowseKey.parse(browseId)?.let { key ->
             return try {
                 val page = DesktopSourceCatalogue.load(key)
-                Result.success(DesktopCollection(browseId, page.collection.title, page.collection.subtitle + if (page.fromCache) " · Saved copy" else "",
+                Result.success(DesktopCollection(browseId, page.collection.title, page.collection.subtitle + if (page.fromCache) ", Saved copy" else "",
                     page.collection.artwork?.takeIf(com.cosmotune.providers.CatalogueArtwork::handles),
                     browseTypeOf(browseId), page.songs))
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }

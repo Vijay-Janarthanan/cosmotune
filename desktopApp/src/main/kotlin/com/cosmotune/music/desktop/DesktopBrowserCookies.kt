@@ -35,7 +35,7 @@ internal object DesktopBrowserCookies {
         val secretAttribute: String? = null,
         val localState: Path? = null,
     ) {
-        val label: String get() = if (profile.isBlank()) browser else "$browser · $profile"
+        val label: String get() = if (profile.isBlank()) browser else "$browser, $profile"
     }
 
     /** What a profile turned out to hold. */

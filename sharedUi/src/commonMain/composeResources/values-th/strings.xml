@@ -8,7 +8,7 @@
     <string name="audio_output">Audio output</string>
     <string name="audio_output_playing">Playing here</string>
     <string name="audio_pipeline">Audio Pipeline</string>
-    <string name="automix_analysis_status">Automix · เพลงนี้: %1$s · ถัดไป: %2$s</string>
+    <string name="automix_analysis_status">Automix, เพลงนี้: %1$s, ถัดไป: %2$s</string>
     <string name="automix_not_supported_video">Automix ไม่รองรับเพลงแบบวิดีโอ</string>
     <string name="automix_stopped_in_party">Automix: หยุดทำงานขณะฟังด้วยกัน</string>
     <string name="autoplay">AutoPlay</string>
@@ -40,12 +40,12 @@
     <string name="listen_together">ฟังด้วยกัน</string>
     <string name="listen_together_away">ไม่อยู่ — ที่นั่งยังถูกจองไว้</string>
     <string name="listen_together_host">เจ้าของปาร์ตี้</string>
-    <string name="listen_together_in_party">อยู่ในปาร์ตี้ · %1$s</string>
+    <string name="listen_together_in_party">อยู่ในปาร์ตี้, %1$s</string>
     <string name="listen_together_jam">แจมของ %1$s</string>
     <string name="listen_together_jam_unnamed">กำลังฟังด้วยกัน</string>
     <string name="listen_together_manage">จัดการ</string>
     <string name="listen_together_open">ฟังด้วยกัน</string>
-    <string name="listen_together_open_count">กำลังฟังด้วยกัน · %1$d</string>
+    <string name="listen_together_open_count">กำลังฟังด้วยกัน, %1$d</string>
     <string name="listen_together_you">คุณ</string>
     <string name="mixing">กำลังมิกซ์</string>
     <string name="lossless">ไม่สูญเสียคุณภาพ</string>
@@ -86,7 +86,7 @@
     <string name="lyrics_offset_reset">Reset</string>
     <string name="lyrics_provider_current">ผู้ให้บริการปัจจุบัน</string>
     <string name="lyrics_provider_fetching">กำลังดึงเนื้อเพลง…</string>
-    <string name="lyrics_provider_found">พบเนื้อเพลง · แตะเพื่อใช้</string>
+    <string name="lyrics_provider_found">พบเนื้อเพลง, แตะเพื่อใช้</string>
     <string name="lyrics_provider_not_fetched">แตะเพื่อดึงข้อมูล</string>
     <string name="lyrics_provider_not_found">ไม่พบเนื้อเพลง</string>
     <string name="lyrics_romanization_unavailable">ไม่สามารถแปลงเนื้อเพลงนี้เป็นอักษรโรมันได้</string>
@@ -491,7 +491,7 @@
     <string name="music_feedback_show_again">Show this again</string>
     <string name="cosmo_mode_watch">Watch</string>
     <string name="cosmo_mode_watch_summary">Films, series and live TV</string>
-    <string name="cosmo_room_kind_watch">From Watch · found in your own plugins</string>
+    <string name="cosmo_room_kind_watch">From Watch, found in your own plugins</string>
     <string name="cosmo_room_needs_update">Update Cosmotune to play this</string>
     <string name="cosmo_theme">Theme</string>
     <string name="cosmo_theme_system">System</string>
@@ -499,5 +499,5 @@
     <string name="cosmo_theme_dark">Dark</string>
     <string name="cosmo_theme_summary">Follow the system, or keep Cosmotune light or dark</string>
     <string name="cosmo_keep_downloaded">เก็บไว้ในเครื่อง</string>
-    <string name="cosmo_keep_downloaded_line">เพลงใหม่ผ่าน Wi‑Fi · บันทึกแล้ว %1$d จาก %2$d</string>
+    <string name="cosmo_keep_downloaded_line">เพลงใหม่ผ่าน Wi‑Fi, บันทึกแล้ว %1$d จาก %2$d</string>
 </resources>

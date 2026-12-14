@@ -351,7 +351,7 @@ fun SongRecognitionRows(
                         SongRecognition.State.NoMatch -> "No match. Try again closer to the music."
                         is SongRecognition.State.Failed -> shown.reason
                         is SongRecognition.State.Found ->
-                            "${shown.match.title} · ${shown.match.artist}" + (shown.match.album?.let { " ($it)" } ?: "")
+                            "${shown.match.title}, ${shown.match.artist}" + (shown.match.album?.let { " ($it)" } ?: "")
                     },
                     style = fonts.body,
                     color = look.ink,
@@ -375,7 +375,7 @@ fun SongRecognitionRows(
                 Text("Recent matches", style = fonts.title, color = look.ink)
                 recent.forEach { entry ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("${entry.match.title} · ${entry.match.artist}", style = fonts.body,
+                        Text("${entry.match.title}, ${entry.match.artist}", style = fonts.body,
                             color = look.ink, modifier = Modifier.weight(1f))
                         val track = entry.song
                         if (track != null && onPlay != null) {

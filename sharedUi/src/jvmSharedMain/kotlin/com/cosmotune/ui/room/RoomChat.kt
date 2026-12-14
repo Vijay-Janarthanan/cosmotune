@@ -130,7 +130,7 @@ private fun ChatRun(run: RoomChatEntry.Run, avatarUrl: String?, speaking: Boolea
 @Composable
 private fun SystemLine(message: RoomChatMessage, fonts: OrbitFonts, look: OrbitLook) {
     Text(
-        message.text + "  ·  " + formatRoomChatTime(message.atMs),
+        message.text + ", " + formatRoomChatTime(message.atMs),
         style = fonts.body.copy(fontSize = 12.5.sp),
         color = look.dim,
         textAlign = TextAlign.Center,

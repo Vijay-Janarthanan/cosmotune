@@ -5,8 +5,6 @@ import com.cosmotune.ui.components.lineInput
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,7 +25,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -107,7 +104,7 @@ private fun SeekLineOf(t: NowPlayingTransport, ink: Color, fonts: OrbitFonts, mo
         WaveLine(t, ink, bars, comments)
         if (comments.isNotEmpty()) {
             Text(
-                passing?.let { "“${it.text}” · ${it.author}" }.orEmpty(),
+                passing?.let { "“${it.text}”, ${it.author}" }.orEmpty(),
                 style = fonts.label, color = ink.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp).testTag("nowplaying:card:comment"),
             )

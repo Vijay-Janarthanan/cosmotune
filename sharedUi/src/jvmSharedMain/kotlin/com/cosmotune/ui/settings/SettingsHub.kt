@@ -475,7 +475,7 @@ fun SettingsSearchResults(
         results.forEach { item ->
             val where = listOfNotNull(item.category.title().takeIf { it.isNotEmpty() }, item.group?.takeIf { it.isNotBlank() && it != item.title })
                 .distinct()
-                .joinToString(" · ")
+                .joinToString(", ")
             val summary = listOfNotNull(where.takeIf { it.isNotEmpty() }, item.summary?.takeIf { it.isNotBlank() && it != item.title })
                 .joinToString(" — ")
             OrbitSettingsRow(

@@ -75,7 +75,7 @@ internal fun WatchCalendarPage(actions: WatchActions, fonts: OrbitFonts, look: O
             frame.header?.let { header -> item(key = "cal:header") { header() } }
             item(key = "cal:heading") {
                 val coming = entries?.count { it.date > today }
-                OrbitPageHeading("Calendar", listOfNotNull("Your series", coming?.let { "$it coming" }).joinToString(" · "), fonts, look,
+                OrbitPageHeading("Calendar", listOfNotNull("Your series", coming?.let { "$it coming" }).joinToString(", "), fonts, look,
                     Modifier.padding(horizontal = frame.side + 6.dp).padding(top = if (frame.wide) 24.dp else 18.dp))
             }
             val list = entries
@@ -107,7 +107,7 @@ private fun CalendarRow(entry: CalendarEntry, fonts: OrbitFonts, look: OrbitLook
         WatchPicture(e.stillUrl ?: entry.summary.backdropUrl, e.key.value, Modifier.padding(start = 2.dp).size(104.dp, 58.dp), radius = 12.dp)
         Column(Modifier.weight(1f)) {
             Text(entry.summary.name, style = fonts.title.copy(fontSize = 14.sp), color = look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(if (entry.isNew) "New" else null, "S${e.season} E${e.number}", e.name).joinToString(" · "),
+            Text(listOfNotNull(if (entry.isNew) "New" else null, "S${e.season} E${e.number}", e.name).joinToString(", "),
                 style = fonts.body.copy(fontSize = 12.sp), color = if (entry.isNew) look.accent else look.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

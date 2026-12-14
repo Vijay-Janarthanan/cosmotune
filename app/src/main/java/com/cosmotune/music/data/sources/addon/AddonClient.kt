@@ -539,7 +539,7 @@ class AddonClient(rawBaseUrl: String, val userSettings: Map<String, String> = em
         /**
          * The shared client, with a ceiling on the whole call.
          *
-         * Derived from [Http.client] rather than built beside it, so the
+         * Derived from [Http.transportClient] rather than built beside it, so the
          * connection pool, dispatcher and DNS stay shared with the rest of the
          * app. What is added is [OkHttpClient.Builder.callTimeout]: the base
          * client bounds each *read*, which a server dribbling a byte at a time
@@ -548,7 +548,7 @@ class AddonClient(rawBaseUrl: String, val userSettings: Map<String, String> = em
          * search in under five seconds and streams in under three.
          */
         private val client: OkHttpClient by lazy {
-            Http.client.newBuilder()
+            Http.transportClient.newBuilder()
                 .callTimeout(20, TimeUnit.SECONDS)
                 .build()
         }

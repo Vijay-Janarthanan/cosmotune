@@ -45,7 +45,7 @@ internal fun WatchTrackingCard(tracking: WatchTracking, fonts: OrbitFonts, look:
             WatchCardChip("Sync now", look.ink, fonts, enabled = !status.busy, onClick = { scope.launch { tracking.sync(service) } })
             WatchCardChip("Disconnect", look.ink, fonts, enabled = !status.busy, onClick = { scope.launch { tracking.disconnect(service) } })
         }
-        status.userCode?.let { code -> Text("Approval code · $code", style = fonts.title, color = look.ink) }
+        status.userCode?.let { code -> Text("Approval code, $code", style = fonts.title, color = look.ink) }
         status.verificationUrl?.let { url ->
             WatchCardChip("Open approval page", look.ink, fonts, onClick = { uri.openUri(url) })
             LocalWatchQrCode.current?.invoke(url, 140.dp)

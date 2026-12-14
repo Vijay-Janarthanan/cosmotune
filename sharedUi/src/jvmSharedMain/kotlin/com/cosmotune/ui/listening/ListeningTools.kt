@@ -3,8 +3,6 @@ package com.cosmotune.ui.listening
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
@@ -215,7 +213,7 @@ private fun ColumnScope.SessionsPage(state: ListeningState, host: ListeningTools
         items(state.sessions, key = { it.id }) { session ->
             ToolCard {
                 ToolTitle(session.name)
-                ToolNote("${session.tracks.size} tracks · ${session.tracks[session.index].title} · ${stamp(session.savedAt)}")
+                ToolNote("${session.tracks.size} tracks, ${session.tracks[session.index].title}, ${stamp(session.savedAt)}")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ToolButton("Open session", kind = ToolKind.QUIET, enabled = !busy, onClick = {
                         run {
@@ -284,13 +282,13 @@ private fun ColumnScope.SmartPage(state: ListeningState, host: ListeningToolsHos
                     withContext(Dispatchers.IO) { store.saveSmart(draft) }; draft = SmartPlaylist(name = ""); "Smart playlist saved"
                 } })
             }
-            if (preview) songs.take(10).forEach { ToolNote("${it.title} · ${it.artist}", Modifier.padding(vertical = 4.dp)) }
+            if (preview) songs.take(10).forEach { ToolNote("${it.title}, ${it.artist}", Modifier.padding(vertical = 4.dp)) }
         }
         if (state.smartPlaylists.isEmpty()) item { EmptyHint("Your first smart playlist", "Choose a rule, preview its tracks, then save it. No account is needed.", host.findMusic, close) }
         items(state.smartPlaylists.sortedByDescending { it.pinned }, key = { it.id }) { rule ->
             val matching = remember(rule, host.library) { rule.songs(host.library) }
             ToolCard {
-                ToolTitle((if (rule.pinned) "Pinned · " else "") + rule.name)
+                ToolTitle((if (rule.pinned) "Pinned, " else "") + rule.name)
                 ToolNote("${matching.size} matching tracks")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ToolButton("Play", { run { host.play(matching); close(); null } }, enabled = !busy && matching.isNotEmpty(), kind = ToolKind.QUIET)
@@ -321,12 +319,12 @@ private fun ColumnScope.ReplayPage(host: ListeningToolsHost, busy: Boolean, run:
         }
         result?.let { replay ->
             item {
-                ToolSection("${replay.title} · ${replay.songs.size} tracks")
+                ToolSection("${replay.title}, ${replay.songs.size} tracks")
                 ToolButton(if (replay.title in created) "Playlist saved" else "Create playlist", enabled = !busy && replay.songs.isNotEmpty() && replay.title !in created, tag = "listening:replay:create", onClick = { run {
                     host.createPlaylist(replay.title, replay.songs.distinctBy { it.videoId }); created = created + replay.title; "Playlist saved to your library"
                 } })
             }
-            items(replay.songs.take(50), key = { it.videoId }) { song -> Text("${song.title} · ${song.artist}") }
+            items(replay.songs.take(50), key = { it.videoId }) { song -> Text("${song.title}, ${song.artist}") }
         }
     }
 }
@@ -358,7 +356,7 @@ private fun ColumnScope.ReleasesPage(state: ListeningState, host: ListeningTools
         if (suggestions.isNotEmpty() && state.artists.size < 50) {
             item { ToolSection("From your library") }
             items(suggestions, key = { "library:${it.first.id}" }) { (artist, count) ->
-                ToolLine("${artist.name} · $count tracks") {
+                ToolLine("${artist.name}, $count tracks") {
                     ToolButton("Follow", enabled = !busy, kind = ToolKind.QUIET, tag = "listening:releases:library:${artist.id}", onClick = { run {
                         withContext(Dispatchers.IO) { store.watchArtist(artist.id, artist.name) }
                         val releases = host.releases(artist)
@@ -387,7 +385,7 @@ private fun ColumnScope.ReleasesPage(state: ListeningState, host: ListeningTools
         if (state.inbox.isEmpty()) item { Text("No newly discovered releases yet. Your saved inbox will stay available offline.", color = orbitLook().dim) }
         items(state.inbox, key = { "release:${it.artistId}:${it.id}" }) { release ->
             ToolCard {
-                ToolTitle((if (!release.read) "New · " else "") + release.title)
+                ToolTitle((if (!release.read) "New, " else "") + release.title)
                 ToolNote(release.artist)
                 ToolButton("Open release", enabled = !busy, kind = ToolKind.QUIET, onClick = { run {
                     withContext(Dispatchers.IO) { store.markRead(release.id) }; host.openRelease(release.id, release.title); close(); null
@@ -415,7 +413,7 @@ private fun ColumnScope.ConnectionPage(state: ListeningState, host: ListeningToo
             item { ToolNote("Last checked ${stamp(report.checkedAt)}") }
             items(report.checks, key = { it.name }) { check ->
                 ToolCard {
-                    ToolTitle("${check.name} · ${if (check.ok) "Connected" else "Needs attention"}", color = if (check.ok) orbitLook().ink else MaterialTheme.colorScheme.error)
+                    ToolTitle("${check.name}, ${if (check.ok) "Connected" else "Needs attention"}", color = if (check.ok) orbitLook().ink else MaterialTheme.colorScheme.error)
                     Text(check.detail, color = orbitLook().dim)
                 }
             }

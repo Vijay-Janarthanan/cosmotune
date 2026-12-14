@@ -5,11 +5,9 @@ import androidx.compose.ui.semantics.contentDescription
 import com.cosmotune.ui.orbit.OrbitRoundButton
 import com.cosmotune.ui.orbit.OrbitSongRow
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -51,7 +49,6 @@ import com.cosmotune.music.sharedui.resources.cosmo_releases_empty_message
 import com.cosmotune.music.sharedui.resources.cosmo_releases_empty_title
 import com.cosmotune.music.sharedui.resources.cosmo_releases_failed
 import com.cosmotune.music.sharedui.resources.cosmo_releases_follow
-import com.cosmotune.music.sharedui.resources.cosmo_releases_hide_singles
 import com.cosmotune.music.sharedui.resources.cosmo_releases_last_week
 import com.cosmotune.music.sharedui.resources.cosmo_releases_manage
 import com.cosmotune.music.sharedui.resources.cosmo_releases_none_message
@@ -66,7 +63,6 @@ import com.cosmotune.ui.orbit.OrbitFonts
 import com.cosmotune.ui.orbit.OrbitLabel
 import com.cosmotune.ui.orbit.OrbitLook
 import com.cosmotune.ui.orbit.OrbitPageHeading
-import com.cosmotune.ui.orbit.OrbitRecord
 import com.cosmotune.ui.orbit.OrbitSelectChip
 import com.cosmotune.ui.orbit.OrbitStatCard
 import com.cosmotune.ui.orbit.orbitFonts
@@ -159,7 +155,7 @@ fun CosmoReleasesPage(
                     title = stringResource(Res.string.cosmo_releases),
                     label = when {
                         state == null -> "New music"
-                        unread > 0 -> "$unread new · $artists"
+                        unread > 0 -> "$unread new, $artists"
                         else -> artists
                     },
                     fonts = fonts, look = look,
@@ -288,7 +284,7 @@ private fun ReleaseRow(release: ReleaseNotice, kind: String?, fonts: OrbitFonts,
     val disc = com.cosmotune.ui.orbit.orbitRowDisc()
     OrbitSongRow(
         title = release.title,
-        subtitle = listOfNotNull(kind, release.artist.takeIf { it.isNotBlank() }, day).joinToString(" · "),
+        subtitle = listOfNotNull(kind, release.artist.takeIf { it.isNotBlank() }, day).joinToString(", "),
         cover = release.artwork, fonts = fonts, look = look, onClick = onClick,
         modifier = modifier.fillMaxWidth().testTag("music:releases:row:${release.id}"),
         discContent = {

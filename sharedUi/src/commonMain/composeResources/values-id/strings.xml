@@ -8,7 +8,7 @@
     <string name="audio_output">Audio output</string>
     <string name="audio_output_playing">Playing here</string>
     <string name="audio_pipeline">Audio Pipeline</string>
-    <string name="automix_analysis_status">Automix · lagu ini: %1$s · berikutnya: %2$s</string>
+    <string name="automix_analysis_status">Automix, lagu ini: %1$s, berikutnya: %2$s</string>
     <string name="automix_not_supported_video">Automix tidak didukung pada lagu video</string>
     <string name="automix_stopped_in_party">Automix: dihentikan saat Dengar bersama</string>
     <string name="autoplay">AutoPlay</string>
@@ -40,12 +40,12 @@
     <string name="listen_together">Dengar bersama</string>
     <string name="listen_together_away">Sedang menjauh — tempatnya ditahan</string>
     <string name="listen_together_host">Tuan rumah</string>
-    <string name="listen_together_in_party">Dalam pesta · %1$s</string>
+    <string name="listen_together_in_party">Dalam pesta, %1$s</string>
     <string name="listen_together_jam">Sesi %1$s</string>
     <string name="listen_together_jam_unnamed">Mendengar bersama</string>
     <string name="listen_together_manage">Kelola</string>
     <string name="listen_together_open">Dengar bersama</string>
-    <string name="listen_together_open_count">Mendengar bersama · %1$d</string>
+    <string name="listen_together_open_count">Mendengar bersama, %1$d</string>
     <string name="listen_together_you">Kamu</string>
     <string name="mixing">Mixing</string>
     <string name="lossless">Lossless</string>
@@ -86,7 +86,7 @@
     <string name="lyrics_offset_reset">Reset</string>
     <string name="lyrics_provider_current">Penyedia saat ini</string>
     <string name="lyrics_provider_fetching">Mengambil lirik…</string>
-    <string name="lyrics_provider_found">Lirik ditemukan · Ketuk untuk memakai</string>
+    <string name="lyrics_provider_found">Lirik ditemukan, Ketuk untuk memakai</string>
     <string name="lyrics_provider_not_fetched">Ketuk untuk mengambil</string>
     <string name="lyrics_provider_not_found">Lirik tidak ditemukan</string>
     <string name="lyrics_romanization_unavailable">Romanisasi tidak tersedia untuk lirik ini</string>
@@ -491,7 +491,7 @@
     <string name="music_feedback_show_again">Show this again</string>
     <string name="cosmo_mode_watch">Watch</string>
     <string name="cosmo_mode_watch_summary">Films, series and live TV</string>
-    <string name="cosmo_room_kind_watch">From Watch · found in your own plugins</string>
+    <string name="cosmo_room_kind_watch">From Watch, found in your own plugins</string>
     <string name="cosmo_room_needs_update">Update Cosmotune to play this</string>
     <string name="cosmo_theme">Theme</string>
     <string name="cosmo_theme_system">System</string>
@@ -499,5 +499,5 @@
     <string name="cosmo_theme_dark">Dark</string>
     <string name="cosmo_theme_summary">Follow the system, or keep Cosmotune light or dark</string>
     <string name="cosmo_keep_downloaded">Tetap diunduh</string>
-    <string name="cosmo_keep_downloaded_line">Lagu baru lewat Wi‑Fi · %1$d dari %2$d tersimpan</string>
+    <string name="cosmo_keep_downloaded_line">Lagu baru lewat Wi‑Fi, %1$d dari %2$d tersimpan</string>
 </resources>

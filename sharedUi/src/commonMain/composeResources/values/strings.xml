@@ -10,7 +10,7 @@
     <string name="audio_output">Audio output</string>
     <string name="audio_output_playing">Playing here</string>
     <string name="audio_pipeline">Audio Pipeline</string>
-    <string name="automix_analysis_status">Automix · this song: %1$s · next: %2$s</string>
+    <string name="automix_analysis_status">Automix, this song: %1$s, next: %2$s</string>
     <string name="automix_not_supported_video">Automix not supported on video songs</string>
     <string name="automix_stopped_in_party">Automix: stopped in listen together</string>
     <string name="autoplay">AutoPlay</string>
@@ -42,12 +42,12 @@
     <string name="listen_together">Listen together</string>
     <string name="listen_together_away">Away — their slot is held</string>
     <string name="listen_together_host">Host</string>
-    <string name="listen_together_in_party">In a party · %1$s</string>
+    <string name="listen_together_in_party">In a party, %1$s</string>
     <string name="listen_together_jam">%1$s’s Jam</string>
     <string name="listen_together_jam_unnamed">Listening together</string>
     <string name="listen_together_manage">Manage</string>
     <string name="listen_together_open">Listen together</string>
-    <string name="listen_together_open_count">Listening together · %1$d</string>
+    <string name="listen_together_open_count">Listening together, %1$d</string>
     <string name="listen_together_you">You</string>
     <string name="mixing">Mixing</string>
     <string name="lossless">Lossless</string>
@@ -89,7 +89,7 @@
     <string name="lyrics_offset_reset">Reset</string>
     <string name="lyrics_provider_current">Current provider</string>
     <string name="lyrics_provider_fetching">Fetching lyrics…</string>
-    <string name="lyrics_provider_found">Lyrics found · Tap to use</string>
+    <string name="lyrics_provider_found">Lyrics found, Tap to use</string>
     <string name="lyrics_provider_not_fetched">Tap to fetch</string>
     <string name="lyrics_provider_not_found">Lyrics not found</string>
     <string name="lyrics_romanization_unavailable">Romanization is unavailable for these lyrics</string>
@@ -320,7 +320,7 @@
     <string name="cosmo_settings_cat_downloads">Downloads &amp; storage</string>
     <string name="cosmo_settings_cat_downloads_summary">Download quality, song cache and local music</string>
     <string name="cosmo_keep_downloaded">Keep downloaded</string>
-    <string name="cosmo_keep_downloaded_line">New songs on Wi‑Fi · %1$d of %2$d saved</string>
+    <string name="cosmo_keep_downloaded_line">New songs on Wi‑Fi, %1$d of %2$d saved</string>
     <string name="cosmo_settings_cat_lyrics">Lyrics and video</string>
     <string name="cosmo_settings_cat_lyrics_summary">Synced lyrics, animated covers and OpenCanvas</string>
     <string name="cosmo_settings_cat_appearance">Appearance</string>
@@ -488,7 +488,7 @@
     <string name="cosmo_room_kind_video">Video</string>
     <string name="cosmo_room_kind_radio">Live radio</string>
     <string name="cosmo_room_kind_podcast">Podcast episode</string>
-    <string name="cosmo_room_kind_watch">From Watch · found in your own plugins</string>
+    <string name="cosmo_room_kind_watch">From Watch, found in your own plugins</string>
     <string name="cosmo_room_needs_update">Update Cosmotune to play this</string>
     <string name="cosmo_room_live_badge">LIVE</string>
     <string name="cosmo_room_live_note">Everyone hears the station live</string>

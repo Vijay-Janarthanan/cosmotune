@@ -68,7 +68,7 @@ internal fun WatchTorrentPage(route: WatchRoute.Torrent, actions: WatchActions, 
     LazyColumn(Modifier.fillMaxSize().testTag("watch:torrent"), contentPadding = frame.padding) {
         frame.header?.let { header -> item(key = "torrent:header") { header() } }
         item(key = "torrent:heading") {
-            OrbitPageHeading(listing?.name ?: "Torrent", listOfNotNull("Torrent", listing?.let { "${it.files.size} files" }, listing?.files?.sumOf { it.length }?.let(::sizeText)).joinToString(" · "),
+            OrbitPageHeading(listing?.name ?: "Torrent", listOfNotNull("Torrent", listing?.let { "${it.files.size} files" }, listing?.files?.sumOf { it.length }?.let(::sizeText)).joinToString(", "),
                 fonts, look, Modifier.padding(horizontal = frame.side + 6.dp).padding(top = if (frame.wide) 24.dp else 18.dp), maxLines = 2)
         }
         when {
@@ -82,7 +82,7 @@ internal fun WatchTorrentPage(route: WatchRoute.Torrent, actions: WatchActions, 
                     Column(Modifier.padding(horizontal = frame.side + 6.dp).padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             listing.videos.firstOrNull()?.let { first ->
-                                WatchCardChip(if (listing.videos.size > 1) "Play all · ${listing.videos.size} videos" else "Play", look.ink, fonts,
+                                WatchCardChip(if (listing.videos.size > 1) "Play all, ${listing.videos.size} videos" else "Play", look.ink, fonts,
                                     onClick = { playTorrentFile(listing, first) }, solid = true, onSolid = look.ground, icon = CosmoIcons.Play)
                             }
                             val downloads = actions.downloads
@@ -112,7 +112,7 @@ private fun TorrentFileRow(file: TorrentFile, chosen: Boolean, fonts: OrbitFonts
         WatchRoundButton(CosmoIcons.Check, if (chosen) "Leave ${file.name} out of the download" else "Download ${file.name}", look, onClick = onChoose, on = chosen, size = 34.dp)
         Column(Modifier.weight(1f)) {
             Text(file.name, style = fonts.title.copy(fontSize = 14.sp), color = if (file.video) look.ink else look.dim, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(file.path.substringBeforeLast('/', "").takeIf { it.isNotBlank() }, sizeText(file.length)).joinToString(" · "),
+            Text(listOfNotNull(file.path.substringBeforeLast('/', "").takeIf { it.isNotBlank() }, sizeText(file.length)).joinToString(", "),
                 style = fonts.body.copy(fontSize = 12.sp), color = look.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (onPlay != null) WatchRoundButton(CosmoIcons.Play, "Play ${file.name}", look, onClick = onPlay)

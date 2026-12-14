@@ -8,7 +8,7 @@
     <string name="audio_output">Audio output</string>
     <string name="audio_output_playing">Playing here</string>
     <string name="audio_pipeline">Audio Pipeline</string>
-    <string name="automix_analysis_status">Automix · השיר הזה: %1$s · הבא: %2$s</string>
+    <string name="automix_analysis_status">Automix, השיר הזה: %1$s, הבא: %2$s</string>
     <string name="automix_not_supported_video">Automix אינו נתמך בקטעי וידאו</string>
     <string name="automix_stopped_in_party">Automix: הופסק בהאזנה ביחד</string>
     <string name="autoplay">הפעלה אוטומטית</string>
@@ -40,12 +40,12 @@
     <string name="listen_together">להאזין ביחד</string>
     <string name="listen_together_away">מרוחק — המקום נשמר</string>
     <string name="listen_together_host">מארח</string>
-    <string name="listen_together_in_party">במסיבה · %1$s</string>
+    <string name="listen_together_in_party">במסיבה, %1$s</string>
     <string name="listen_together_jam">הג׳אם של %1$s</string>
     <string name="listen_together_jam_unnamed">מאזינים ביחד</string>
     <string name="listen_together_manage">ניהול</string>
     <string name="listen_together_open">להאזין ביחד</string>
-    <string name="listen_together_open_count">מאזינים ביחד · %1$d</string>
+    <string name="listen_together_open_count">מאזינים ביחד, %1$d</string>
     <string name="listen_together_you">אתם</string>
     <string name="mixing">מיקס</string>
     <string name="lossless">Lossless</string>
@@ -86,7 +86,7 @@
     <string name="lyrics_offset_reset">Reset</string>
     <string name="lyrics_provider_current">הספק הנוכחי</string>
     <string name="lyrics_provider_fetching">מביא מילים…</string>
-    <string name="lyrics_provider_found">נמצאו מילים · הקישו לשימוש</string>
+    <string name="lyrics_provider_found">נמצאו מילים, הקישו לשימוש</string>
     <string name="lyrics_provider_not_fetched">הקישו כדי להביא</string>
     <string name="lyrics_provider_not_found">לא נמצאו מילים</string>
     <string name="lyrics_romanization_unavailable">תעתיק לטיני לא זמין למילים האלה</string>
@@ -493,7 +493,7 @@
     <string name="music_feedback_show_again">Show this again</string>
     <string name="cosmo_mode_watch">Watch</string>
     <string name="cosmo_mode_watch_summary">Films, series and live TV</string>
-    <string name="cosmo_room_kind_watch">From Watch · found in your own plugins</string>
+    <string name="cosmo_room_kind_watch">From Watch, found in your own plugins</string>
     <string name="cosmo_room_needs_update">Update Cosmotune to play this</string>
     <string name="cosmo_theme">Theme</string>
     <string name="cosmo_theme_system">System</string>
@@ -501,5 +501,5 @@
     <string name="cosmo_theme_dark">Dark</string>
     <string name="cosmo_theme_summary">Follow the system, or keep Cosmotune light or dark</string>
     <string name="cosmo_keep_downloaded">להשאיר מורדת</string>
-    <string name="cosmo_keep_downloaded_line">שירים חדשים ב-Wi‑Fi · %1$d מתוך %2$d נשמרו</string>
+    <string name="cosmo_keep_downloaded_line">שירים חדשים ב-Wi‑Fi, %1$d מתוך %2$d נשמרו</string>
 </resources>

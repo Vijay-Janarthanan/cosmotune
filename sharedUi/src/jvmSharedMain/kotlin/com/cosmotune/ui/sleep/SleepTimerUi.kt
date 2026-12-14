@@ -119,7 +119,7 @@ fun SleepTimerMenu(
     val reading = rememberSleepTimer(control)
     val minutes by control.minutes.collectAsState()
     val items = sleepTimerMenuItems(control, reading, minutes, afterLabel)
-    val header = reading?.let { "Sleep timer · ${it.line(afterLabel)}" } ?: "Sleep timer"
+    val header = reading?.let { "Sleep timer, ${it.line(afterLabel)}" } ?: "Sleep timer"
     OrbitMenu(open, onDismiss, items, fonts, look, header = header, width = width)
 }
 

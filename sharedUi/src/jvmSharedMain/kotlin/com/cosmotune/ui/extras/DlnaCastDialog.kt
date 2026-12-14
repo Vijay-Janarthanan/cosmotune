@@ -133,7 +133,7 @@ private fun RendererControls(renderer: DlnaRenderer, casting: Song?, asked: Song
         }
     }
     OrbitOptionRow(
-        title = casting?.let { "${it.title} · ${it.artist}" } ?: "Nothing sent yet",
+        title = casting?.let { "${it.title}, ${it.artist}" } ?: "Nothing sent yet",
         subtitle = "On ${renderer.device.name}",
         icon = Icons.Rounded.CastConnected,
         onClick = null,
@@ -164,7 +164,7 @@ private fun RendererControls(renderer: DlnaRenderer, casting: Song?, asked: Song
                         onSeek = { fraction -> scope.launch { runCatching { renderer.seek((fraction * state.durationMs).toLong()) } } },
                     )
                     OrbitLabel(
-                        "${DlnaRenderer.clock(position)} / ${DlnaRenderer.clock(state.durationMs)}" + if (state.buffering) " · loading" else "",
+                        "${DlnaRenderer.clock(position)} / ${DlnaRenderer.clock(state.durationMs)}" + if (state.buffering) ", loading" else "",
                         fonts, look.dim,
                     )
                 }

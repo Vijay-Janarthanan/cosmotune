@@ -115,7 +115,7 @@ fun MediaFinder(initialQuery: String, close: () -> Unit, songs: List<Song>, down
                 val episode = entry.episode
                 val target = if (episode != null) PlayTarget.EpisodeOf(episode.key, title.ids, title.name,
                     episode.season, episode.number, episode.ids, episode.name, title.year) else watch.targetOf(title)
-                val label = listOfNotNull(title.name, entry.episodeLabel).joinToString(" · ")
+                val label = listOfNotNull(title.name, entry.episodeLabel).joinToString(", ")
                 if (watchFiles.none { it.key == target.key && it.status != com.cosmotune.watch.WatchDownload.Status.FAILED }) {
                     val duration = entry.progress.durationMs.takeIf { it > 0 }
                     add(TripDownload("watch:${target.key.value}", label, "Watch", duration?.let { ((it + 59_999L) / 60_000L).toInt() },
@@ -134,10 +134,10 @@ fun MediaFinder(initialQuery: String, close: () -> Unit, songs: List<Song>, down
                 matches(it.title, it.artist, it.albumName.orEmpty(), if (it.videoId in have) "Download" else "Music")
             }.take(if (terms.isEmpty()) 10 else 100).forEach { song ->
                 val category = if (song.videoId in have) "Download" else "Music"
-                add(ContinueEntry(song.title, "$category · ${song.artist}") { playSong(song) })
+                add(ContinueEntry(song.title, "$category, ${song.artist}") { playSong(song) })
             }
             episodes.filter { matches(it.title, it.author, "Podio") }.take(40).forEach { episode ->
-                add(ContinueEntry(episode.title, "Podio · ${episode.author}") { openPodcast(episode, 0) })
+                add(ContinueEntry(episode.title, "Podio, ${episode.author}") { openPodcast(episode, 0) })
             }
             if (unlocked) {
                 (savedTitles.map { it.summary } + resumeTitles.map { it.summary }).distinctBy { it.key }
@@ -148,7 +148,7 @@ fun MediaFinder(initialQuery: String, close: () -> Unit, songs: List<Song>, down
                     add(ContinueEntry(channel.name, "Live TV") { WatchNav.go(WatchTab.LIVE); WatchNav.playChannel(channel); openWatch() })
                 }
                 watchFiles.filter { matches(it.title, "Downloads", "Watch") }.take(50).forEach { file ->
-                    add(ContinueEntry(file.title, "Watch · Downloads") {
+                    add(ContinueEntry(file.title, "Watch, Downloads") {
                         WatchNav.go(WatchTab.DOWNLOADS)
                         val target = file.target
                         if (watchDownloads != null && target != null && file.status == com.cosmotune.watch.WatchDownload.Status.DONE &&
@@ -169,7 +169,7 @@ fun MediaFinder(initialQuery: String, close: () -> Unit, songs: List<Song>, down
             if (episode == null && videoId == null) return@forEach
             doc.excerpts.asSequence().filter { matches(it.text, doc.title) && (!markedOnly || it.marked) }.take(30).forEach { line ->
                 val seconds = line.positionMs / 1000
-                val clock = if (line.positionMs >= 0) " · ${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}" else ""
+                val clock = if (line.positionMs >= 0) ", ${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}" else ""
                 add(ContinueEntry(line.text, doc.title + clock) {
                     if (episode != null) openPodcast(episode, line.positionMs.coerceAtLeast(0))
                     else video?.watchMusicVideo(requireNotNull(videoId), doc.title, "", line.positionMs.takeIf { it >= 0 })
@@ -235,8 +235,8 @@ fun MediaFinder(initialQuery: String, close: () -> Unit, songs: List<Song>, down
             val sizeMissing = pack.count { it.bytes == null }
             val megabytes = pack.sumOf { it.bytes ?: 0 } / 1_000_000
             Text(if (pack.isEmpty()) "Choose items to keep offline." else
-                "${pack.size} selected · about $estimated min · about $megabytes MB" + (if (unknown > 0) " · $unknown untimed" else "") +
-                    (if (sizeMissing > 0) " · $sizeMissing unknown sizes" else ""))
+                "${pack.size} selected, about $estimated min, about $megabytes MB" + (if (unknown > 0) ", $unknown untimed" else "") +
+                    (if (sizeMissing > 0) ", $sizeMissing unknown sizes" else ""))
             result?.let { Text(it) }
             if (filteredTrips.isEmpty()) Text("No downloadable items match.")
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
@@ -245,13 +245,13 @@ fun MediaFinder(initialQuery: String, close: () -> Unit, songs: List<Song>, down
                         Checkbox(item.id in selected, enabled = !busy, onCheckedChange = { checked ->
                             if (checked) selected.add(item.id) else selected.remove(item.id)
                         })
-                        FinderText(item.title, listOfNotNull(item.category, item.minutes?.let { "$it min" }).joinToString(" · "))
+                        FinderText(item.title, listOfNotNull(item.category, item.minutes?.let { "$it min" }).joinToString(", "))
                     }
                 }
             }
         } else if (comparing) {
             Text("Choose two local audio files. Cosmotune compares a short sample on this device.")
-            Text(comparison.joinToString(" · ") { it.title }.ifBlank { "No files selected" })
+            Text(comparison.joinToString(", ") { it.title }.ifBlank { "No files selected" })
             result?.let { Text(it) }
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
                 items(local) { song ->

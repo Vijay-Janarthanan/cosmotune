@@ -31,7 +31,7 @@ internal class CoreAudioDop(
     @Volatile private var invalid = false
     private val fifo = DoPCarrierFifo(format.channels, capacity = (format.sampleRate / 5).coerceAtLeast(4096))
     private val callbackBuffer = ByteArray(65_536 * format.frameBytes)
-    override val api = "CoreAudio HAL · exclusive DoP"
+    override val api = "CoreAudio HAL, exclusive DoP"
     override val device = hal.string(id, "lnam") ?: "CoreAudio USB DAC"
     override val bufferBytes = fifo.capacity * format.frameBytes
 

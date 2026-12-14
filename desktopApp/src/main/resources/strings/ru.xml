@@ -5,7 +5,7 @@
     <string name="download_channel_description">Песни сохраняются в папку «Музыка»</string>
     <string name="download_notification_title">Загрузка</string>
     <string name="download_notification_starting">Начало</string>
-    <string name="download_notification_queued">%1$s · ещё %2$d в очереди</string>
+    <string name="download_notification_queued">%1$s, ещё %2$d в очереди</string>
     <string name="cancel">Отмена</string>
     <string name="save">Сохранить</string>
     <string name="close">Закрыть</string>
@@ -114,14 +114,14 @@
     <string name="try_again">Повторить попытку</string>
     <string name="open_releases_page">Открыть страницу релизов</string>
     <string name="whats_new">Что нового</string>
-    <string name="log_copied">Журнал скопирован · %1$d строк</string>
+    <string name="log_copied">Журнал скопирован, %1$d строк</string>
     <string name="sign_in_youtube_music">Войти в YouTube Music</string>
     <string name="sign_in_discord">Войти в Discord</string>
     <string name="personalized_recommendations">Получайте персональные рекомендации</string>
     <string name="play_next">Следующим</string>
     <string name="queue">Очередь</string>
     <string name="source_setup_required">Нажмите, чтобы завершить настройку</string>
-    <string name="source_unreachable">Сейчас недоступно · %1$s</string>
+    <string name="source_unreachable">Сейчас недоступно, %1$s</string>
     <string name="checking">Проверка…</string>
     <string name="failed">Ошибка</string>
     <string name="widget_square_label">Сейчас играет 2×2</string>
@@ -334,9 +334,9 @@
     <string name="pinned_playlist_limit">Можно закрепить не более %1$d плейлистов</string>
     <string name="downloaded_playlist">Загруженный плейлист</string>
     <string name="library_sign_in_description">Войдите в свой аккаунт Google, чтобы видеть понравившиеся песни, плейлисты и историю YouTube Music.</string>
-    <string name="downloads_progress">Загрузки · %1$d%%</string>
-    <string name="downloads_finished">Загрузки · завершено</string>
-    <string name="downloading_progress">Загрузка · %1$d%%</string>
+    <string name="downloads_progress">Загрузки, %1$d%%</string>
+    <string name="downloads_finished">Загрузки, завершено</string>
+    <string name="downloading_progress">Загрузка, %1$d%%</string>
     <string name="starting">Начало</string>
     <string name="saved_to_cosmotune_folder">Сохранено в Музыка/Cosmotune</string>
     <string name="nothing_downloading">Ничего не загружается</string>
@@ -353,9 +353,9 @@
     <string name="something_went_wrong">Что-то пошло не так</string>
     <string name="unknown_artist">Неизвестный исполнитель</string>
     <plurals name="downloads_failed_count">
-        <item quantity="one">Загрузки · %1$d файл не загружен</item>
-        <item quantity="few">Загрузки · %1$d файла не загружены</item>
-        <item quantity="many">Загрузки · %1$d файлов не загружено</item>
+        <item quantity="one">Загрузки, %1$d файл не загружен</item>
+        <item quantity="few">Загрузки, %1$d файла не загружены</item>
+        <item quantity="many">Загрузки, %1$d файлов не загружено</item>
     </plurals>
     <plurals name="download_waiting_count">
         <item quantity="one">%1$d файл ожидает</item>
@@ -403,9 +403,9 @@
         <item quantity="many">Добавлено %1$d песен в очередь</item>
     </plurals>
     <plurals name="log_copied_line_count">
-        <item quantity="one">Журнал скопирован · %1$d строка</item>
-        <item quantity="few">Журнал скопирован · %1$d строки</item>
-        <item quantity="many">Журнал скопирован · %1$d строк</item>
+        <item quantity="one">Журнал скопирован, %1$d строка</item>
+        <item quantity="few">Журнал скопирован, %1$d строки</item>
+        <item quantity="many">Журнал скопирован, %1$d строк</item>
     </plurals>
     <string name="integrate_spotify_canvas">Настроить Spotify Canvas</string>
     <string name="lastfm_login">Вход в Last.fm</string>
@@ -443,8 +443,8 @@
     <string name="preview">Предпросмотр</string>
     <string name="prioritize_syllable_lyrics">Приоритизировать текст по слогам</string>
     <string name="prioritize_syllable_lyrics_subtitle">Продолжать поиск после нахождения совпадения по строкам, чтобы найти текст по словам</string>
-    <string name="quality_hourly">%1$s · %2$s</string>
-    <string name="quality_per_track">%1$s · %2$s за трек</string>
+    <string name="quality_hourly">%1$s, %2$s</string>
+    <string name="quality_per_track">%1$s, %2$s за трек</string>
     <string name="queued">В очереди</string>
     <string name="remove">Удалить</string>
     <string name="remove_from_liked">Удалить из понравившейся музыки</string>
@@ -605,7 +605,7 @@
     <string name="delete_playlist_confirmation">Удалить «%1$s»? Нажмите ещё раз для подтверждения.</string>
     <string name="delete_download_confirmation">Удалить «%1$s» с этого устройства? Нажмите ещё раз для подтверждения.</string>
     <string name="running">Выполняется</string>
-    <string name="automix_analysis_status">Автомикс · эта песня: %1$s · следующая: %2$s</string>
+    <string name="automix_analysis_status">Автомикс, эта песня: %1$s, следующая: %2$s</string>
     <string name="analysis_complete">анализ завершён</string>
     <string name="analysis_refining">анализ завершён, уточняется…</string>
     <string name="analysis_in_progress">анализируется…</string>
@@ -671,10 +671,10 @@
     <!-- Listen together -->
     <string name="listen_together">Слушать вместе</string>
     <string name="listen_together_subtitle">Поделитесь кодом и слушайте одну музыку синхронно</string>
-    <string name="listen_together_in_party">В вечеринке · %1$s</string>
+    <string name="listen_together_in_party">В вечеринке, %1$s</string>
     <string name="listen_together_sign_in_footer">Для совместного прослушивания нужен аккаунт, чтобы все участники видели, кто ещё слушает.</string>
     <string name="listen_together_server">Сервер вечеринки</string>
-    <string name="listen_together_server_online">В сети · %1$d мс</string>
+    <string name="listen_together_server_online">В сети, %1$d мс</string>
     <string name="listen_together_server_offline">Сейчас недоступен</string>
     <string name="listen_together_server_checking">Проверка…</string>
     <string name="listen_together_server_unknown">Нажмите, чтобы проверить</string>
@@ -693,7 +693,7 @@
     <string name="listen_together_share_text">Слушай со мной в Cosmotune — код вечеринки %1$s</string>
     <string name="listen_together_now_playing">Сейчас играет</string>
     <string name="listen_together_nothing_playing">Пока ничего не играет</string>
-    <string name="listen_together_listening">Слушают · %1$d из %2$d</string>
+    <string name="listen_together_listening">Слушают, %1$d из %2$d</string>
     <string name="listen_together_members_footer">В вечеринке до %1$d устройств. Управлять музыкой может любой участник.</string>
     <string name="listen_together_you">Вы</string>
     <string name="listen_together_host">Хост</string>
@@ -702,11 +702,11 @@
     <string name="listen_together_leave_subtitle">Остальные продолжат слушать</string>
     <string name="listen_together_reconnecting">Переподключение…</string>
     <string name="listen_together_syncing_clock">Сверяем часы…</string>
-    <string name="listen_together_in_sync">Синхронно · %1$d мс на круг</string>
+    <string name="listen_together_in_sync">Синхронно, %1$d мс на круг</string>
     <string name="listen_together_jam">Джем %1$s</string>
     <string name="listen_together_jam_unnamed">Слушаем вместе</string>
     <string name="listen_together_open">Слушать вместе</string>
-    <string name="listen_together_open_count">Слушаем вместе · %1$d</string>
+    <string name="listen_together_open_count">Слушаем вместе, %1$d</string>
     <string name="miscellaneous_footer">При включении закрытие приложения из недавних также останавливает воспроизведение музыки.</string>
     <string name="artist_signatures">Подписи исполнителей</string>
     <string name="artist_signatures_subtitle">Показывает подпись от руки, если в Apple Music нет заголовочного логотипа</string>

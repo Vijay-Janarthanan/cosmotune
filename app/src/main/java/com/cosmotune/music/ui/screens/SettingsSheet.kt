@@ -658,11 +658,11 @@ fun SettingsScreen(
                     title = outputPrecisionTitle,
                     subtitle = buildString {
                         append(outputStatus.sink)
-                        append(" · ")
+                        append(", ")
                         append(outputStatus.deviceName)
                         (outputStatus.actualSampleRateHz ?: outputStatus.sampleRatesHz.firstOrNull())
                             ?.let { append(" · ${it / 1000.0} kHz") }
-                        append(" · ")
+                        append(", ")
                         append(AudioOutputStatus.encodingLabel(outputStatus))
                     },
                 )
@@ -695,7 +695,7 @@ fun SettingsScreen(
                     subtitle = listOfNotNull(
                         outputStatus.bitPerfect.detail.takeIf { bitPerfectUsb },
                         stringResource(R.string.bit_perfect_usb_subtitle),
-                    ).joinToString(" · "),
+                    ).joinToString(", "),
                 )
             }
         }
@@ -2385,7 +2385,7 @@ private fun AutomixPerformanceMode.localizedLabel(): String = stringResource(
 /** Who the cloud account is and how its last sync went, as one line: "Signed in as Ann · Last synced 5 minutes ago". */
 @Composable
 private fun cloudStatusLine(status: com.cosmotune.cloud.CloudStatus): String {
-    val who = listOfNotNull(status.name, status.email).filter { it.isNotBlank() }.distinct().joinToString(" · ")
+    val who = listOfNotNull(status.name, status.email).filter { it.isNotBlank() }.distinct().joinToString(", ")
     val identity = if (status.signedIn && !status.isGuest && who.isNotEmpty()) {
         stringResource(R.string.cloud_sync_signed_in_as, who)
     } else {
@@ -2404,7 +2404,7 @@ private fun cloudStatusLine(status: com.cosmotune.cloud.CloudStatus): String {
         )
         else -> stringResource(R.string.cloud_sync_not_yet)
     }
-    return "$identity · $state"
+    return "$identity, $state"
 }
 
 /**
@@ -2458,8 +2458,8 @@ internal fun AccountCard(
             account?.email?.takeIf { it.isNotBlank() }
                 ?: stringResource(if (signedIn) R.string.youtube_music_account else R.string.tap_to_sign_in_google),
             syncLine?.takeIf { signedIn },
-        ).joinToString(" · "),
-        label = if (signedIn) "Account · Google" else "Account",
+        ).joinToString(", "),
+        label = if (signedIn) "Account, Google" else "Account",
         avatarUrl = account?.thumbnailUrl,
         // The Settings hub's card opens the Account page signed in or not: that page holds cloud sync, which works without a
         // YouTube sign-in, and its own way to sign in. Without a page to open, a signed-out card signs in.

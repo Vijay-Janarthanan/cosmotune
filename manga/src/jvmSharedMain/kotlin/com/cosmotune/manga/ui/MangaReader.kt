@@ -73,7 +73,7 @@ import kotlinx.coroutines.launch
 
 /**
  * The manga reader (board D): the pages full screen on black with nothing over them until a tap on the middle third, which brings
- * up the slim card at the foot in the series' colour: back, the mono "CHAPTER 12, PAGE 6 OF 22", the page line with its moon
+ * up the slim card at the foot in the series' colour: back, "Chapter 12, page 6 of 22", the page line with its moon
  * (tap or drag to go to a page), and the round buttons (previous, next page or chapter, zoom out and in, the reading mode, the
  * chapters). A swipe puts the card away again; the outer thirds turn the page (mirrored for right-to-left). Pinch and double-tap
  * zoom. Music keeps playing.

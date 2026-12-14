@@ -53,7 +53,7 @@ fun LazyListScope.downloadHistoryItems(
             val look = orbitLook()
             Column(Modifier.fillMaxWidth().padding(horizontal = horizontal, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(entry.title, style = fonts.body, color = look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val line = listOf(entry.artist, entry.failed?.let { "Failed: $it" } ?: "Saved").filter { it.isNotBlank() }.joinToString(" · ")
+                val line = listOf(entry.artist, entry.failed?.let { "Failed: $it" } ?: "Saved").filter { it.isNotBlank() }.joinToString(", ")
                 Text(
                     line, style = fonts.body.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
                     color = if (entry.failed != null) MaterialTheme.colorScheme.error else look.dim,

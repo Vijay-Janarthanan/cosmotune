@@ -89,7 +89,7 @@ private class AlsaPcm(
     private var memory = Memory(1)
     private val carrierFramesPerWord = dsdWord?.carrierFramesPerWord ?: 1
     private val hardwareFrameBytes = dsdWord?.let { it.bytes * format.channels } ?: format.frameBytes
-    override val api = dsdWord?.let { "ALSA hardware · ${it.name}" } ?: "ALSA hardware (resampling disabled)"
+    override val api = dsdWord?.let { "ALSA hardware, ${it.name}" } ?: "ALSA hardware (resampling disabled)"
     override var bufferBytes = 0
         private set
     private fun call(name: String, vararg args: Any?): Int = lib.getFunction(name).invokeInt(args)
@@ -175,7 +175,7 @@ private class CoreAudioPcm(override val format: DesktopPcmFormat, selection: Str
     private val completed = AtomicLong()
     private var running = false
     private var ownsHog = false
-    override val api = "CoreAudio AudioQueue · hog ownership"
+    override val api = "CoreAudio AudioQueue, hog ownership"
     override val device = name(hardware, id)
     override val bufferBytes = (format.byteRate / 10).coerceAtLeast(format.frameBytes) / format.frameBytes * format.frameBytes
     private interface OutputCallback : Callback { fun invoke(user: Pointer?, queue: Pointer?, buffer: Pointer?) }
@@ -273,7 +273,7 @@ private class CoreAudioPcm(override val format: DesktopPcmFormat, selection: Str
                 val id = data.getInt(index * 4L)
                 val streams = IntByReference()
                 val ok = lib.getFunction("AudioObjectGetPropertyDataSize").invokeInt(arrayOf(id, address("stm#", true), 0, null, streams)) == 0
-                if (ok && streams.value > 0) DesktopAudioDevice("coreaudio:$id", name(lib, id), "CoreAudio output · requires hog ownership and source rate") else null
+                if (ok && streams.value > 0) DesktopAudioDevice("coreaudio:$id", name(lib, id), "CoreAudio output, requires hog ownership and source rate") else null
             }
         }
     }

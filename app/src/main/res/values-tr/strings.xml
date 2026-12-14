@@ -8,11 +8,11 @@
     <string name="download_channel_description">Müzik klasörüne kaydedilen şarkılar</string>
     <string name="download_notification_title">İndiriliyor</string>
     <string name="download_notification_starting">Başlatılıyor</string>
-    <string name="download_notification_queued">%1$s · %2$d tane daha sırada</string>
+    <string name="download_notification_queued">%1$s, %2$d tane daha sırada</string>
     <string name="upload_channel_name">Yüklemeler</string>
     <string name="upload_channel_description">WebDAV sunucuna gönderilen şarkılar</string>
     <string name="upload_notification_title">Yükleniyor</string>
-    <string name="upload_notification_queued">%1$s · %2$d tane daha sırada</string>
+    <string name="upload_notification_queued">%1$s, %2$d tane daha sırada</string>
     <plurals name="uploading_song_count">
         <item quantity="one">%1$d şarkı yükleniyor</item>
         <item quantity="other">%1$d şarkı yükleniyor</item>
@@ -123,7 +123,7 @@
     <string name="try_again">Tekrar Dene</string>
     <string name="open_releases_page">Sürümler Sayfasını Aç</string>
     <string name="whats_new">Yenilikler</string>
-    <string name="log_copied">Günlük kopyalandı · %1$d satır</string>
+    <string name="log_copied">Günlük kopyalandı, %1$d satır</string>
     <string name="sign_in_youtube_music">YouTube Music\'e giriş yap</string>
     <string name="choose_a_channel">Bir kanal seç</string>
     <string name="channel_session_unavailable">Bu sayfada henüz oturum yok — önce YouTube Music\'i aç</string>
@@ -134,7 +134,7 @@
     <string name="play_next">Sonra çal</string>
     <string name="queue">Sıra</string>
     <string name="source_setup_required">Kurulumu tamamlamak için dokun</string>
-    <string name="source_unreachable">Şu anda ulaşılamıyor · %1$s</string>
+    <string name="source_unreachable">Şu anda ulaşılamıyor, %1$s</string>
     <string name="checking">Kontrol ediliyor…</string>
     <string name="failed">Başarısız</string>
     <string name="widget_square_label">Şu an çalıyor 2×2</string>
@@ -217,11 +217,11 @@
     <string name="automix_performance_subtitle">Arka plan analizinin ne kadar CPU kullanabileceğini ayarlar</string>
     <string name="automix_performance_warning">Daha yüksek performans, parçaları daha hızlı analiz eder ancak daha fazla pil kullanabilir ve telefonu ısıtabilir.</string>
     <string name="automix_mode_efficient">Verimli</string>
-    <string name="automix_mode_efficient_subtitle">1 iş parçacığı · en düşük ısı ve pil kullanımı · analiz daha uzun sürebilir</string>
+    <string name="automix_mode_efficient_subtitle">1 iş parçacığı, en düşük ısı ve pil kullanımı, analiz daha uzun sürebilir</string>
     <string name="automix_mode_balanced">Dengeli</string>
-    <string name="automix_mode_balanced_subtitle">2 iş parçacığı · hız, ısı ve pil arasında önerilen denge</string>
+    <string name="automix_mode_balanced_subtitle">2 iş parçacığı, hız, ısı ve pil arasında önerilen denge</string>
     <string name="automix_mode_performance">Performans</string>
-    <string name="automix_mode_performance_subtitle">4 iş parçacığı · en hızlı analiz · daha yüksek ısı ve pil kullanımı</string>
+    <string name="automix_mode_performance_subtitle">4 iş parçacığı, en hızlı analiz, daha yüksek ısı ve pil kullanımı</string>
     <string name="skip_silence">Sessizliği atla</string>
     <string name="skip_silence_subtitle">Bir saniyeden uzun boşlukları kırp</string>
     <string name="skip_silence_float_subtitle">32 bit float çıkışta kullanılamaz</string>
@@ -346,9 +346,9 @@
     <string name="pinned_playlist_limit">Yalnızca %1$d çalma listesi sabitlenebilir</string>
     <string name="downloaded_playlist">İndirilen çalma listesi</string>
     <string name="library_sign_in_description">Beğendiğin şarkıları, çalma listelerini ve YouTube Music geçmişini görmek için Google hesabınla giriş yap.</string>
-    <string name="downloads_progress">İndirmeler · %1$d%%</string>
-    <string name="downloads_finished">İndirmeler · tamamlandı</string>
-    <string name="downloading_progress">İndiriliyor · %1$d%%</string>
+    <string name="downloads_progress">İndirmeler, %1$d%%</string>
+    <string name="downloads_finished">İndirmeler, tamamlandı</string>
+    <string name="downloading_progress">İndiriliyor, %1$d%%</string>
     <string name="starting">Başlatılıyor</string>
     <string name="start_radio">Radyoyu başlat</string>
     <string name="radio_started">%1$s radyosu başlatıldı</string>
@@ -367,8 +367,8 @@
     <string name="something_went_wrong">Bir şeyler ters gitti</string>
     <string name="unknown_artist">Bilinmeyen sanatçı</string>
     <plurals name="downloads_failed_count">
-        <item quantity="one">İndirmeler · %1$d başarısız</item>
-        <item quantity="other">İndirmeler · %1$d başarısız</item>
+        <item quantity="one">İndirmeler, %1$d başarısız</item>
+        <item quantity="other">İndirmeler, %1$d başarısız</item>
     </plurals>
     <plurals name="download_waiting_count">
         <item quantity="one">%1$d bekliyor</item>
@@ -409,8 +409,8 @@
         <item quantity="other">%1$d şarkı sıraya eklendi</item>
     </plurals>
     <plurals name="log_copied_line_count">
-        <item quantity="one">Günlük kopyalandı · %1$d satır</item>
-        <item quantity="other">Günlük kopyalandı · %1$d satır</item>
+        <item quantity="one">Günlük kopyalandı, %1$d satır</item>
+        <item quantity="other">Günlük kopyalandı, %1$d satır</item>
     </plurals>
     <string name="integrate_spotify_canvas">Spotify Canvas\'ı kur</string>
     <string name="lastfm_login">Last.fm girişi</string>
@@ -446,8 +446,8 @@
     <string name="preview">Önizleme</string>
     <string name="prioritize_syllable_lyrics">Heceli sözlere öncelik ver</string>
     <string name="prioritize_syllable_lyrics_subtitle">Kelime kelime sözler için satır senkronlu bir eşleşmeyi geçtikten sonra aramaya devam et</string>
-    <string name="quality_hourly">%1$s · %2$s</string>
-    <string name="quality_per_track">%1$s · parça başına %2$s</string>
+    <string name="quality_hourly">%1$s, %2$s</string>
+    <string name="quality_per_track">%1$s, parça başına %2$s</string>
     <string name="queued">Sırada</string>
     <string name="remove">Kaldır</string>
     <string name="remove_from_liked">Beğenilen Müzikten kaldır</string>
@@ -633,7 +633,7 @@
     <string name="webdav_keep_both">İkisini de tut</string>
     <string name="webdav_skip">Atla</string>
     <string name="webdav_apply_to_all">Tümüne uygula</string>
-    <string name="webdav_upload_summary">%1$d yüklendi · %2$d atlandı · %3$d başarısız</string>
+    <string name="webdav_upload_summary">%1$d yüklendi, %2$d atlandı, %3$d başarısız</string>
     <string name="smb">SMB</string>
     <string name="smb_subtitle">Paylaşılan klasördeki müzikler</string>
     <string name="smb_not_configured">Kaynaklar bölümünden bir paylaşım bağla</string>
@@ -657,7 +657,7 @@
     <string name="delete_playlist_confirmation">“%1$s” silinsin mi? Onaylamak için tekrar dokun.</string>
     <string name="delete_download_confirmation">“%1$s” bu cihazdan kaldırılsın mı? Onaylamak için tekrar dokun.</string>
     <string name="running">Çalışıyor</string>
-    <string name="version_alignment_status">%1$s · %2$s</string>
+    <string name="version_alignment_status">%1$s, %2$s</string>
     <string name="version_cut_not_fetched">getirilmedi</string>
     <string name="version_cut_fetching">getiriliyor</string>
     <string name="version_cut_measuring">analiz ediliyor</string>
@@ -713,11 +713,11 @@
     <!-- Listen together -->
     <string name="listen_together">Birlikte dinle</string>
     <string name="listen_together_subtitle">Bir kod paylaş, aynı müziği aynı anda dinleyin</string>
-    <string name="listen_together_in_party">Partide · %1$s</string>
+    <string name="listen_together_in_party">Partide, %1$s</string>
     <string name="listen_together_sign_in_footer">Birlikte dinlemek için hesap gerekir; böylece partideki herkes kimlerin olduğunu görür.</string>
     <string name="listen_together_server">Parti sunucusu</string>
-    <string name="listen_together_server_online">Çevrimiçi · %1$d ms</string>
-    <string name="listen_together_server_online_fallback">Çevrimiçi (varsayılan yedek) · %1$d ms</string>
+    <string name="listen_together_server_online">Çevrimiçi, %1$d ms</string>
+    <string name="listen_together_server_online_fallback">Çevrimiçi (varsayılan yedek), %1$d ms</string>
     <string name="listen_together_server_offline">Şu anda erişilemiyor</string>
     <string name="listen_together_server_checking">Kontrol ediliyor…</string>
     <string name="listen_together_server_unknown">Kontrol etmek için dokun</string>
@@ -737,7 +737,7 @@
     <string name="listen_together_host_controls">Kapasiteyi değiştirmek veya dinleyici çıkarmak yalnızca sende</string>
     <string name="listen_together_remove">Çıkar</string>
     <string name="listen_together_activity">Son etkinlikler</string>
-    <string name="listen_together_activity_footer">Yalnızca bu oturum · en yeni önce · en fazla 100 işlem</string>
+    <string name="listen_together_activity_footer">Yalnızca bu oturum, en yeni önce, en fazla 100 işlem</string>
     <string name="listen_together_activity_played">Çalmayı başlattı</string>
     <string name="listen_together_activity_paused">Çalmayı duraklattı</string>
     <string name="listen_together_activity_seeked">Parçada ileri/geri gitti</string>
@@ -759,7 +759,7 @@
     <string name="listen_together_share_text">Cosmotune’da benimle dinle — parti kodu %1$s</string>
     <string name="listen_together_now_playing">Şu an çalıyor</string>
     <string name="listen_together_nothing_playing">Henüz bir şey çalmıyor</string>
-    <string name="listen_together_listening">Dinliyor · %1$d / %2$d</string>
+    <string name="listen_together_listening">Dinliyor, %1$d / %2$d</string>
     <string name="listen_together_members_footer">Bir parti %1$d cihaz alır. İçindeki herkes müziği kontrol edebilir.</string>
     <string name="listen_together_you">Sen</string>
     <string name="listen_together_host">Kurucu</string>
@@ -788,7 +788,7 @@
     <string name="listen_together_leave_subtitle">Diğerleri dinlemeye devam eder</string>
     <string name="listen_together_reconnecting">Yeniden bağlanılıyor…</string>
     <string name="listen_together_syncing_clock">Saat ölçülüyor…</string>
-    <string name="listen_together_in_sync">Eşzamanlı · %1$d ms gidiş dönüş</string>
+    <string name="listen_together_in_sync">Eşzamanlı, %1$d ms gidiş dönüş</string>
     <string name="listen_together_custom_server_dialog_title">Özel sunucudaki partiye katılınsın mı?</string>
     <string name="listen_together_custom_server_dialog_message">Bu parti harici bir sunucuda barındırılıyor:\n\n%1$s\n\nParti sunucunu değiştirip %2$s partisine katılmak istiyor musun?</string>
     <string name="listen_together_custom_server_switch_and_join">Değiştir ve katıl</string>
@@ -807,10 +807,10 @@
     <string name="listen_together_err_invalid_port">Sunucu portu 1 ile 65535 arasında olmalı</string>
     <string name="listen_together_custom_server_connected">Özel sunucuya bağlanıldı</string>
     <string name="listen_together_custom_server_unreachable_fallback">Özel sunucuya ulaşılamıyor. Varsayılan yedek sunucu kullanılıyor.</string>
-    <string name="listen_together_status_custom_online">Özel sunucuya bağlı · %1$d ms</string>
-    <string name="listen_together_status_custom_fallback">Özel sunucuya ulaşılamıyor · Varsayılan yedek kullanılıyor (%1$d ms)</string>
+    <string name="listen_together_status_custom_online">Özel sunucuya bağlı, %1$d ms</string>
+    <string name="listen_together_status_custom_fallback">Özel sunucuya ulaşılamıyor, Varsayılan yedek kullanılıyor (%1$d ms)</string>
     <string name="listen_together_status_all_offline">Hem özel sunucu hem varsayılan sunucu çevrimdışı</string>
-    <string name="listen_together_top_bar_fallback">Yedek · %1$s</string>
+    <string name="listen_together_top_bar_fallback">Yedek, %1$s</string>
 
     <string name="vietnamese">Vietnamca</string>
 
@@ -952,7 +952,7 @@
 
     <string name="source_unrecognised">Cosmotune bu bağlantıyı tanıyamadı</string>
 
-    <string name="source_skipped_by_quality">%1$s üzerinde kullanılmıyor · kalite %2$s olarak ayarlandı</string>
+    <string name="source_skipped_by_quality">%1$s üzerinde kullanılmıyor, kalite %2$s olarak ayarlandı</string>
 
     <string name="subscribe">Abone ol</string>
 
@@ -1202,9 +1202,9 @@
 
 
 
-    <string name="source_needs_lossless_output">Kayıpsız çıkış gerekir · kayıpsız sesi destekleyen bir cihaz kullanın</string>
-    <string name="source_needs_lossless_bt_codec">Kayıpsız çıkış gerekir · Bluetooth %1$s kullanıyor; kayıpsız sesi destekleyen bir cihaz kullanın</string>
-    <string name="source_needs_lossless_bt_unknown">Kayıpsız çıkış gerekir · hangi Bluetooth kodeğinin kullanıldığı anlaşılamıyor</string>
+    <string name="source_needs_lossless_output">Kayıpsız çıkış gerekir, kayıpsız sesi destekleyen bir cihaz kullanın</string>
+    <string name="source_needs_lossless_bt_codec">Kayıpsız çıkış gerekir, Bluetooth %1$s kullanıyor; kayıpsız sesi destekleyen bir cihaz kullanın</string>
+    <string name="source_needs_lossless_bt_unknown">Kayıpsız çıkış gerekir, hangi Bluetooth kodeğinin kullanıldığı anlaşılamıyor</string>
     <string name="source_downloads_off">Yalnızca akış</string>
     <string name="lossless_output_permission">Bluetooth kodeğini kontrol et</string>
     <string name="lossless_output_permission_detail">LDAC veya LHDC kulaklıkların kayıpsız eklentileri açabilmesi için Yakındaki cihazlar iznini verin</string>
@@ -1219,7 +1219,7 @@
     <string name="clear_song_cache_warning">Önbellekteki tüm şarkılar silinecek ve önbellekteki şarkılar klasörü boşaltılacak. Bir sonraki çalışta yeniden akışla oynatılacaklar.</string>
     <string name="import_spotify">Spotify’den içe aktar</string>
     <string name="import_spotify_subtitle">Bir çalma listesi bağlantısından</string>
-    <string name="local_playlist_subtitle">%1$d şarkı · Bu cihazda</string>
+    <string name="local_playlist_subtitle">%1$d şarkı, Bu cihazda</string>
     <string name="lossless_output_permission_denied">Yakındaki cihazlar izni kapalı</string>
     <string name="lossless_output_permission_denied_detail">Ayarlar’ı açmak ve Yakındaki cihazlara izin vermek için dokunun — olmadan Bluetooth kodunuzu okuyamayız</string>
     <string name="recent_album">Son albüm</string>
@@ -1294,9 +1294,9 @@
     <string name="wear_os_no_watch_subtitle">Önce bir Wear OS saati, eşlik eden uygulamasından bu telefonla eşleştirin.</string>
     <string name="wear_os_checking">Denetleniyor…</string>
     <string name="wear_os_not_installed">Cosmotune bu saatte yüklü değil</string>
-    <string name="wear_os_up_to_date">Güncel · %1$s</string>
+    <string name="wear_os_up_to_date">Güncel, %1$s</string>
     <string name="wear_os_update_available">Güncelleme var</string>
-    <string name="wear_os_unknown">Yüklü · sürüm denetlenemedi</string>
+    <string name="wear_os_unknown">Yüklü, sürüm denetlenemedi</string>
     <string name="wear_os_sending">Saatinize gönderiliyor…</string>
     <string name="wear_os_sent">Gönderildi — istenirse saatinizde tamamlayın</string>
     <string name="wear_os_send_failed">Güncelleme gönderilemedi (%1$s)</string>
@@ -1317,7 +1317,7 @@
     <string name="wear_os_code_hint">Eşleme kodu</string>
     <string name="wear_os_done">Bitti</string>
     <string name="signed_by">%1$s tarafından imzalandı</string>
-    <string name="cached_song_partial">Kısmi · bağlantı gerekli</string>
+    <string name="cached_song_partial">Kısmi, bağlantı gerekli</string>
     <string name="settings_category_all">Tüm ayarlar</string>
     <string name="settings_category_library">Kitaplık ve veriler</string>
     <string name="settings_category_accounts">Hesaplar</string>
@@ -1375,10 +1375,16 @@
     <string name="room_ask_title">Ask to play</string>
     <string name="room_ask_hint">Search for a song</string>
     <string name="room_ask_empty">No songs found</string>
-    <string name="room_chip">In a room · %1$s</string>
+    <string name="room_chip">In a room, %1$s</string>
     <string name="room_open">Open the room</string>
     <string name="room_size_subtitle">Choose 2–8 listeners</string>
     <string name="room_guest_footer">No account needed: you join as a guest, or with your Google sign-in from Account &amp; sync. Your library isn’t synced by joining.</string>
     <string name="room_item_needs_update">Update Cosmotune to play this. You will join in again on the next one.</string>
     <string name="room_item_not_in_watch">%1$s is not in your Watch plugins. You will join in again on the next one.</string>
+    <string name="recognize_music">Müziği tanı</string>
+    <string name="on">Açık</string>
+    <string name="sync_problem_short">Açık, eşitlenemedi</string>
+    <string name="save_to_youtube_music">YouTube Music\'e kaydet</string>
+    <string name="saved_and_kept_in_sync_youtube_music">YouTube Music\'e kaydedildi ve eşitleniyor</string>
+    <string name="keep_in_sync_youtube_music">YouTube Music ile eşitli tut</string>
 </resources>

@@ -1115,9 +1115,9 @@ private fun AlbumGridCard(
             text = buildString {
                 if (entry.playlist) {
                     append(playlistLabel)
-                    append(" · ")
+                    append(", ")
                 } else if (entry.artist.isNotBlank() && entry.artist != entry.title) {
-                    append("${entry.artist} · ")
+                    append("${entry.artist}, ")
                 }
                 append(songCount)
             },
@@ -1175,9 +1175,9 @@ private fun AlbumRow(
                     // of thing it is says more, and is true.
                     if (entry.playlist) {
                         append(playlistLabel)
-                        append(" · ")
+                        append(", ")
                     } else if (entry.artist.isNotBlank() && entry.artist != entry.title) {
-                        append("${entry.artist} · ")
+                        append("${entry.artist}, ")
                     }
                     append(songCount)
                 },
@@ -1306,7 +1306,7 @@ private fun DrillDownHeader(
         )
         Text(
             text = buildString {
-                if (artworkUrl == null) append("Artist").append(" · ")
+                if (artworkUrl == null) append("Artist").append(", ")
                 append(pluralStringResource(R.plurals.track_count_plural, songs.size, songs.size))
             },
             style = MaterialTheme.typography.bodyMedium,

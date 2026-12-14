@@ -8,7 +8,7 @@
     <string name="audio_output">Audio output</string>
     <string name="audio_output_playing">Playing here</string>
     <string name="audio_pipeline">Audio Pipeline</string>
-    <string name="automix_analysis_status">Автомикс · эта песня: %1$s · следующая: %2$s</string>
+    <string name="automix_analysis_status">Автомикс, эта песня: %1$s, следующая: %2$s</string>
     <string name="automix_not_supported_video">Automix не поддерживается для видео-треков</string>
     <string name="automix_stopped_in_party">Automix: остановлен в режиме «Слушать вместе»</string>
     <string name="autoplay">Автовоспроизведение</string>
@@ -40,12 +40,12 @@
     <string name="listen_together">Слушать вместе</string>
     <string name="listen_together_away">Отошёл — место сохранено</string>
     <string name="listen_together_host">Хост</string>
-    <string name="listen_together_in_party">В вечеринке · %1$s</string>
+    <string name="listen_together_in_party">В вечеринке, %1$s</string>
     <string name="listen_together_jam">Джем %1$s</string>
     <string name="listen_together_jam_unnamed">Слушаем вместе</string>
     <string name="listen_together_manage">Управление</string>
     <string name="listen_together_open">Слушать вместе</string>
-    <string name="listen_together_open_count">Слушаем вместе · %1$d</string>
+    <string name="listen_together_open_count">Слушаем вместе, %1$d</string>
     <string name="listen_together_you">Вы</string>
     <string name="mixing">Сведение</string>
     <string name="lossless">Без потерь</string>
@@ -86,7 +86,7 @@
     <string name="lyrics_offset_reset">Reset</string>
     <string name="lyrics_provider_current">Текущий источник</string>
     <string name="lyrics_provider_fetching">Загрузка текста…</string>
-    <string name="lyrics_provider_found">Текст найден · Нажмите, чтобы использовать</string>
+    <string name="lyrics_provider_found">Текст найден, Нажмите, чтобы использовать</string>
     <string name="lyrics_provider_not_fetched">Нажмите, чтобы загрузить</string>
     <string name="lyrics_provider_not_found">Текст не найден</string>
     <string name="lyrics_romanization_unavailable">Транслитерация недоступна для этого текста</string>
@@ -494,7 +494,7 @@
     <string name="music_feedback_show_again">Show this again</string>
     <string name="cosmo_mode_watch">Watch</string>
     <string name="cosmo_mode_watch_summary">Films, series and live TV</string>
-    <string name="cosmo_room_kind_watch">From Watch · found in your own plugins</string>
+    <string name="cosmo_room_kind_watch">From Watch, found in your own plugins</string>
     <string name="cosmo_room_needs_update">Update Cosmotune to play this</string>
     <string name="cosmo_theme">Theme</string>
     <string name="cosmo_theme_system">System</string>
@@ -502,5 +502,5 @@
     <string name="cosmo_theme_dark">Dark</string>
     <string name="cosmo_theme_summary">Follow the system, or keep Cosmotune light or dark</string>
     <string name="cosmo_keep_downloaded">Хранить загруженным</string>
-    <string name="cosmo_keep_downloaded_line">Новые песни по Wi‑Fi · сохранено %1$d из %2$d</string>
+    <string name="cosmo_keep_downloaded_line">Новые песни по Wi‑Fi, сохранено %1$d из %2$d</string>
 </resources>

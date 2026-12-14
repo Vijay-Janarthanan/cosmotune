@@ -81,7 +81,7 @@ internal fun LyricsProviderSheet(
             if (ownLyricsFrom != null) {
                 OrbitOptionRow(
                     title = LyricsSource.OWN.label,
-                    subtitle = if (ownLyricsFrom.isBlank()) "In use · timed by you" else "In use · picked from $ownLyricsFrom",
+                    subtitle = if (ownLyricsFrom.isBlank()) "In use, timed by you" else "In use, picked from $ownLyricsFrom",
                     icon = Icons.Rounded.Check,
                     onClick = null,
                     checked = true,

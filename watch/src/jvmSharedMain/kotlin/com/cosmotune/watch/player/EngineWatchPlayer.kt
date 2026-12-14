@@ -643,7 +643,7 @@ class EngineWatchPlayer(
     }
 
     private fun subtitleLine(target: PlayTarget): String? = when (target) {
-        is PlayTarget.EpisodeOf -> listOfNotNull("S${target.season} · E${target.episode}", target.episodeName).joinToString(" · ")
+        is PlayTarget.EpisodeOf -> listOfNotNull("S${target.season} E${target.episode}", target.episodeName).joinToString(", ")
         is PlayTarget.Live -> "Live"
         else -> null
     }

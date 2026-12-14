@@ -56,7 +56,7 @@ fun RefreshFailedNote(onRetry: (() -> Unit)?, modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(REFRESH_FAILED_TEXT, style = fonts.body.copy(fontSize = 12.5.sp), color = look.dim)
-        if (onRetry != null) Text("· Try again", style = fonts.body.copy(fontSize = 12.5.sp), color = look.ink)
+        if (onRetry != null) Text("Try again", style = fonts.body.copy(fontSize = 12.5.sp), color = look.ink)
     }
 }
 

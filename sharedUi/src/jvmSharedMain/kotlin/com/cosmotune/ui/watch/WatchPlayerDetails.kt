@@ -58,7 +58,7 @@ internal fun WatchPlayerDetails(
                     "S${episodeTarget.season} E${episodeTarget.episode}",
                     currentEpisode?.name ?: episodeTarget.episodeName,
                     runtimeText(currentEpisode?.runtimeMin),
-                ).joinToString(" · ")
+                ).joinToString(", ")
                 Text(episodeLine, style = fonts.title, color = look.ink, modifier = Modifier.padding(top = 8.dp))
                 currentEpisode?.overview?.takeIf { it.isNotBlank() }?.let { Text(it, style = fonts.body, color = look.dim) }
             }
@@ -89,7 +89,7 @@ internal fun WatchTitleFacts(shown: TitleSummary, title: Title?, fonts: OrbitFon
         title?.certification,
         title?.originalLanguage?.let { Locale.forLanguageTag(it).getDisplayLanguage() }?.takeIf { it.isNotBlank() },
         title?.status?.takeUnless { it == "Released" },
-    ).joinToString(" · ")
+    ).joinToString(", ")
     if (extra.isNotEmpty()) Text(extra, style = fonts.body, color = look.dim)
     val hidden = watchRepository().preferences.collectAsState().value.hiddenRatings
     title?.ratings?.filter { it.source !in hidden }?.takeIf { it.isNotEmpty() }?.let { ratings ->
@@ -104,9 +104,9 @@ internal fun WatchTitleFacts(shown: TitleSummary, title: Title?, fonts: OrbitFon
         Text("A synopsis is unavailable for this title.", style = fonts.body, color = look.dim)
     }
     if (shown.type == TitleType.SERIES && shown.genres.isNotEmpty()) {
-        Text(shown.genres.joinToString(" · "), style = fonts.body, color = look.dim)
+        Text(shown.genres.joinToString(", "), style = fonts.body, color = look.dim)
     }
-    val credits = title?.crew.orEmpty().take(4).joinToString(" · ") { person ->
+    val credits = title?.crew.orEmpty().take(4).joinToString(", ") { person ->
         listOfNotNull(person.name, person.role?.let { "($it)" }).joinToString(" ")
     }
     if (credits.isNotEmpty()) Text(credits, style = fonts.body, color = look.dim)

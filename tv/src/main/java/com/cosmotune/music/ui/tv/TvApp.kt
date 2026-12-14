@@ -19,6 +19,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -32,7 +33,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -61,7 +61,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -86,7 +85,6 @@ import com.cosmotune.ui.orbit.OrbitRing
 import com.cosmotune.ui.orbit.coverFill
 import com.cosmotune.music.ui.icons.CosmotuneIcons
 import com.cosmotune.music.ui.tv.theme.TvDimensions
-import androidx.compose.foundation.layout.Spacer
 import com.cosmotune.music.ui.tv.components.tvClick
 import com.cosmotune.music.ui.tv.components.tvLift
 import com.cosmotune.music.ui.tv.dialogs.TvAccountDialog
@@ -104,10 +102,7 @@ import com.cosmotune.ui.watch.WatchNav
 import com.cosmotune.ui.watch.WatchTab
 import kotlinx.coroutines.delay
 
-/**
- * The chips at the top (board batch-be section E: Home, Search, Library, Watch, Radio), with Explore beside Search and Settings
- * as a round chip at the end. Radio is Podio's radio and podcasts.
- */
+/** The pages the pill at the top opens ([TvTopBar]); [PODIO_TOOLS], [LIVE] and [SETTINGS] open from elsewhere. */
 enum class TvDestination(val label: String) {
     HOME("Home"),
     SEARCH("Search"),
@@ -117,7 +112,7 @@ enum class TvDestination(val label: String) {
     VIDEO("Video"),
     READ("Read"),
     MANGA("Manga"),
-    PODIO("Radio"),
+    PODIO("Podio"),
     PODIO_TOOLS("Podio tools"),
     /** "Live now", the page the Live pill of the chips row opens (it is not a chip of its own). */
     LIVE("Live now"),
@@ -635,11 +630,11 @@ private fun TvMainShell(
 }
 
 /**
- * The chips at the top (board batch-be section E): Home, Search, Explore,
- * Library, Watch and Radio as Orbit chips from the safe margin, the selected one
- * solid ink; at the far end Now Playing (the playing cover as a small disc with
- * its orbit), Settings and the account. Home, Explore, Library and Radio switch
- * as focus lands on them, as TV tabs do; Search and Watch act on select.
+ * The pill at the top: the mark, Search, Home, Music, Watch, Live TV, Video,
+ * Podio, Read and Manga, the chosen one white; at the far end the live chip, Now
+ * Playing (the playing cover as a small disc with its orbit), Settings and the
+ * account. Most switch as focus rests on them, as TV tabs do; Search, Video, Read
+ * and Manga act on select.
  *
  * D-pad: Left and Right walk the chips in this order and stop at the ends; Down
  * from any of them enters the page on top ([contentFocus]); coming back up lands
@@ -673,88 +668,95 @@ private fun TvTopBar(
     // Pages fill the screen from its top edge so they can scroll under the chips,
     // which puts them outside a plain "below" search from a chip. Point Down at them.
     val downToContent = Modifier.focusProperties { down = contentFocus }
-    val chips = listOf(TvDestination.HOME, TvDestination.SEARCH, TvDestination.EXPLORE, TvDestination.LIBRARY, TvDestination.WATCH,
-        TvDestination.PODIO, TvDestination.VIDEO, TvDestination.READ, TvDestination.MANGA)
-    val onFocusTabs = setOf(TvDestination.HOME, TvDestination.EXPLORE, TvDestination.LIBRARY, TvDestination.WATCH, TvDestination.PODIO)
-    // In Watch, Watch's own tabs follow the Watch chip in this one row (the Watch chip is Watch's home), rather than a second row.
+    // In Watch, Watch's own tabs follow the Watch chip in this one row (the Watch chip is Watch's home), rather than a second row; in
+    // Music, the library follows the Music chip the same way.
     val watchTab by WatchNav.tab.collectAsState()
     val inWatch = destination == TvDestination.WATCH
+    val inMusic = destination == TvDestination.EXPLORE || destination == TvDestination.LIBRARY
+    fun page(label: String, to: TvDestination, onFocus: Boolean) =
+        TvNavChip(label, destination == to || (to == TvDestination.PODIO && destination == TvDestination.PODIO_TOOLS), onFocus) { onSelect(to) }
+    fun watch(label: String, tab: WatchTab, onFocus: Boolean) = TvNavChip(label, inWatch && watchTab == tab, onFocus) {
+        WatchNav.go(tab)
+        if (!inWatch) onSelect(TvDestination.WATCH)
+    }
+    val chips = buildList {
+        add(page("Search", TvDestination.SEARCH, onFocus = false))
+        add(page("Home", TvDestination.HOME, onFocus = true))
+        add(page("Music", TvDestination.EXPLORE, onFocus = true))
+        if (inMusic) add(page("Library", TvDestination.LIBRARY, onFocus = true))
+        add(watch("Watch", WatchTab.HOME, onFocus = true))
+        if (inWatch) tvWatchSubTabs().forEach { add(watch(tvWatchTabLabel(it), it, onFocus = it != WatchTab.SEARCH)) }
+        add(watch("Live TV", WatchTab.LIVE, onFocus = true))
+        add(page("Video", TvDestination.VIDEO, onFocus = false))
+        add(page("Podio", TvDestination.PODIO, onFocus = true))
+        add(page("Read", TvDestination.READ, onFocus = false))
+        add(page("Manga", TvDestination.MANGA, onFocus = false))
+    }
+    val ground = TvThemeColors.current.ground
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 26.dp - ChipRowBleed, start = TvDimensions.SafeMarginHorizontal - ChipRowBleed, end = TvDimensions.SafeMarginHorizontal)
+            .padding(top = 20.dp, start = TvDimensions.SafeMarginHorizontal, end = TvDimensions.SafeMarginHorizontal)
             .focusRestorer(tabFocus)
             .focusGroup(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val chipScroll = rememberScrollState()
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .chipEdgeFade(chipScroll)
-                .horizontalScroll(chipScroll)
-                .padding(ChipRowBleed),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            chips.forEach { tab ->
-                val interaction = remember { MutableInteractionSource() }
-                val focused by interaction.collectIsFocusedAsState()
-                val selected = (destination == tab && (tab != TvDestination.WATCH || watchTab == WatchTab.HOME)) ||
-                    (destination == TvDestination.PODIO_TOOLS && tab == TvDestination.PODIO)
-                if (tab in onFocusTabs && destination != TvDestination.SETTINGS) {
-                    LaunchedEffect(focused) {
-                        if (focused && !selected) {
-                            delay(TabSwitchDelayMs)
-                            // The Watch chip is Watch's home: it opens there, not on whichever Watch tab was last left open.
-                            if (tab == TvDestination.WATCH) WatchNav.go(WatchTab.HOME)
-                            if (destination != tab) onSelect(tab)
-                        }
-                    }
-                }
-                TvTabPill(
-                    label = tab.label,
-                    selected = selected,
-                    interactionSource = interaction,
-                    onClick = {
-                        if (tab == TvDestination.WATCH) WatchNav.go(WatchTab.HOME)
-                        if (destination != tab || tab != TvDestination.WATCH) onSelect(tab)
-                    },
-                    modifier = downToContent.then(if (selected) Modifier.focusRequester(tabFocus) else Modifier),
-                )
-                if (tab == TvDestination.WATCH && inWatch) {
-                    tvWatchSubTabs().forEach { sub ->
-                        val subInteraction = remember { MutableInteractionSource() }
-                        val subFocused by subInteraction.collectIsFocusedAsState()
-                        val subSelected = watchTab == sub
-                        if (sub != WatchTab.SEARCH) {
-                            LaunchedEffect(subFocused) {
-                                if (subFocused && !subSelected) {
-                                    delay(TabSwitchDelayMs)
-                                    WatchNav.go(sub)
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            Row(
+                Modifier
+                    .height(NavPillHeight)
+                    .clip(CircleShape)
+                    .background(ground.copy(alpha = 0.55f))
+                    .background(TvGlass.Fill)
+                    .border(1.dp, TvGlass.Hairline, CircleShape)
+                    .padding(start = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(painterResource(R.drawable.ic_logo), contentDescription = null, tint = TvGlass.Peach, modifier = Modifier.size(22.dp))
+                val chipScroll = rememberScrollState()
+                Row(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .chipEdgeFade(chipScroll)
+                        .horizontalScroll(chipScroll)
+                        .padding(horizontal = ChipRowBleed),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    chips.forEach { chip ->
+                        androidx.compose.runtime.key(chip.label) {
+                            val interaction = remember { MutableInteractionSource() }
+                            val focused by interaction.collectIsFocusedAsState()
+                            val open by androidx.compose.runtime.rememberUpdatedState(chip.open)
+                            if (chip.onFocus && destination != TvDestination.SETTINGS) {
+                                LaunchedEffect(focused) {
+                                    if (focused && !chip.selected) {
+                                        delay(TabSwitchDelayMs)
+                                        open()
+                                    }
                                 }
                             }
+                            TvTabPill(
+                                label = chip.label,
+                                selected = chip.selected,
+                                interactionSource = interaction,
+                                bare = true,
+                                onClick = { open() },
+                                modifier = downToContent.then(if (chip.selected) Modifier.focusRequester(tabFocus) else Modifier),
+                            )
                         }
-                        TvTabPill(
-                            label = tvWatchTabLabel(sub),
-                            selected = subSelected,
-                            interactionSource = subInteraction,
-                            onClick = { WatchNav.go(sub) },
-                            modifier = downToContent.then(if (subSelected) Modifier.focusRequester(tabFocus) else Modifier),
-                        )
                     }
                 }
             }
-            // The Live pill after the chips, while something followed is live: it opens the Live now page. It scrolls with the
-            // chips, so the chips themselves (Radio last) always fit beside it.
-            TvLiveChip(
-                selected = destination == TvDestination.LIVE,
-                onClick = { onSelect(TvDestination.LIVE) },
-                modifier = downToContent.then(if (destination == TvDestination.LIVE) Modifier.focusRequester(tabFocus) else Modifier),
-            )
         }
+        // The live chip beside the pill, while something followed is live: it opens the Live now page.
+        TvLiveChip(
+            selected = destination == TvDestination.LIVE,
+            onClick = { onSelect(TvDestination.LIVE) },
+            modifier = downToContent.then(if (destination == TvDestination.LIVE) Modifier.focusRequester(tabFocus) else Modifier),
+        )
         TvNowPlayingChip(
             playerState = playerState,
             onClick = onOpenNowPlaying,
@@ -813,8 +815,13 @@ private fun Modifier.chipEdgeFade(scroll: androidx.compose.foundation.ScrollStat
         )
     }
 
-/** Room round the scrolling chips for the focus ring, taken back out of the row's margins so the chips stay where they were. */
-private val ChipRowBleed = 10.dp
+/** Room round the chips inside the pill for the focus ring. */
+private val ChipRowBleed = 8.dp
+
+private val NavPillHeight = 48.dp
+
+/** A chip of the pill at the top: whether focus resting on it is enough to [open] it, as TV tabs do, or it waits for select. */
+private class TvNavChip(val label: String, val selected: Boolean, val onFocus: Boolean, val open: () -> Unit)
 
 /**
  * Now Playing at the end of the chips: the playing cover as a small disc with
@@ -901,10 +908,10 @@ fun TvAppMark(modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp =
 
 /**
  * Watch's own tabs as the TV's chip row shows them after the Watch chip: Search first, so finding a film, a series or a channel
- * is one step to the right of Watch instead of off the edge of the screen past Live TV.
+ * is one step to the right of Watch. Live TV has a chip of its own in the pill.
  */
 internal fun tvWatchSubTabs(): List<WatchTab> =
-    listOf(WatchTab.SEARCH) + WatchTab.entries.filter { it != WatchTab.HOME && it != WatchTab.SEARCH && it != WatchTab.SETTINGS }
+    listOf(WatchTab.SEARCH) + WatchTab.entries.filter { it != WatchTab.HOME && it != WatchTab.SEARCH && it != WatchTab.LIVE && it != WatchTab.SETTINGS }
 
 /** A Watch tab's chip label on the TV: Watch's search says what it finds, so it is not mistaken for Music's Search chip. */
 internal fun tvWatchTabLabel(tab: WatchTab): String = if (tab == WatchTab.SEARCH) "Search films & TV" else tab.label

@@ -74,7 +74,7 @@ fun SongTagsDialog(song: Song, onDismiss: () -> Unit) {
     CosmoAlertDialog(
         onDismissRequest = onDismiss,
         title = "Rate and tag",
-        message = "${song.title} · ${song.artist}",
+        message = "${song.title}, ${song.artist}",
         confirmLabel = "Save",
         onConfirm = {
             val pending = SongTags.tidyTag(typed).takeIf { it.isNotEmpty() && tags.none { t -> t.equals(it, ignoreCase = true) } }
@@ -154,7 +154,7 @@ fun SongTagsSheet(onDismiss: () -> Unit, onPlay: ((List<Song>, Int) -> Unit)?) {
                 val stars = if (tagged.rating > 0) "★".repeat(tagged.rating) else null
                 OrbitSongRow(
                     title = tagged.title,
-                    subtitle = listOfNotNull(stars, tagged.artist).joinToString(" · "),
+                    subtitle = listOfNotNull(stars, tagged.artist).joinToString(", "),
                     cover = tagged.thumbnailUrl,
                     fonts = fonts,
                     look = look,

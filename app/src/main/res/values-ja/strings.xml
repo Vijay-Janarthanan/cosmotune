@@ -8,11 +8,11 @@
     <string name="download_channel_description">ミュージックフォルダに保存中の曲</string>
     <string name="download_notification_title">ダウンロード中</string>
     <string name="download_notification_starting">開始しています</string>
-    <string name="download_notification_queued">%1$s · あと%2$d件が待機中</string>
+    <string name="download_notification_queued">%1$s, あと%2$d件が待機中</string>
     <string name="upload_channel_name">アップロード</string>
     <string name="upload_channel_description">WebDAVサーバーへ送信中の曲</string>
     <string name="upload_notification_title">アップロード中</string>
-    <string name="upload_notification_queued">%1$s · ほか%2$d曲が待機中</string>
+    <string name="upload_notification_queued">%1$s, ほか%2$d曲が待機中</string>
     <plurals name="uploading_song_count">
         <item quantity="other">%1$d曲をアップロード中</item>
     </plurals>
@@ -113,14 +113,14 @@
     <string name="try_again">再試行</string>
     <string name="open_releases_page">リリースページを開く</string>
     <string name="whats_new">新機能</string>
-    <string name="log_copied">ログをコピーしました · %1$d行</string>
+    <string name="log_copied">ログをコピーしました, %1$d行</string>
     <string name="sign_in_youtube_music">YouTube Musicにログイン</string>
     <string name="sign_in_discord">Discordにログイン</string>
     <string name="personalized_recommendations">あなたに合わせたおすすめを受け取る</string>
     <string name="play_next">次に再生</string>
     <string name="queue">再生キュー</string>
     <string name="source_setup_required">タップして設定を完了</string>
-    <string name="source_unreachable">現在アクセスできません · %1$s</string>
+    <string name="source_unreachable">現在アクセスできません, %1$s</string>
     <string name="checking">確認中…</string>
     <string name="failed">失敗しました</string>
     <string name="widget_square_label">再生中 2×2</string>
@@ -316,9 +316,9 @@
     <string name="pinned_playlist_limit">ピン留めできるプレイリストは%1$d件までです</string>
     <string name="downloaded_playlist">ダウンロード済みのプレイリスト</string>
     <string name="library_sign_in_description">Googleアカウントにログインすると、高評価した曲、プレイリスト、YouTube Musicの履歴が表示されます。</string>
-    <string name="downloads_progress">ダウンロード · %1$d%%</string>
-    <string name="downloads_finished">ダウンロード · 完了</string>
-    <string name="downloading_progress">ダウンロード中 · %1$d%%</string>
+    <string name="downloads_progress">ダウンロード, %1$d%%</string>
+    <string name="downloads_finished">ダウンロード, 完了</string>
+    <string name="downloading_progress">ダウンロード中, %1$d%%</string>
     <string name="starting">開始しています</string>
     <string name="saved_to_cosmotune_folder">Music/Cosmotuneに保存済み</string>
     <string name="nothing_downloading">ダウンロード中の項目はありません</string>
@@ -335,7 +335,7 @@
     <string name="something_went_wrong">問題が発生しました</string>
     <string name="unknown_artist">不明なアーティスト</string>
     <plurals name="downloads_failed_count">
-        <item quantity="other">ダウンロード · %1$d件失敗</item>
+        <item quantity="other">ダウンロード, %1$d件失敗</item>
     </plurals>
     <plurals name="download_waiting_count">
         <item quantity="other">%1$d件待機中</item>
@@ -369,7 +369,7 @@
         <item quantity="other">%1$d曲を再生キューに追加しました</item>
     </plurals>
     <plurals name="log_copied_line_count">
-        <item quantity="other">ログをコピーしました · %1$d行</item>
+        <item quantity="other">ログをコピーしました, %1$d行</item>
     </plurals>
     <string name="integrate_spotify_canvas">Spotify Canvasを設定</string>
     <string name="lastfm_login">Last.fmログイン</string>
@@ -403,8 +403,8 @@
     <string name="preview">プレビュー</string>
     <string name="prioritize_syllable_lyrics">音節単位の歌詞を優先</string>
     <string name="prioritize_syllable_lyrics_subtitle">行単位で一致しても、単語ごとの歌詞を求めて検索を続けます</string>
-    <string name="quality_hourly">%1$s · %2$s</string>
-    <string name="quality_per_track">%1$s · 1トラックあたり%2$s</string>
+    <string name="quality_hourly">%1$s, %2$s</string>
+    <string name="quality_per_track">%1$s, 1トラックあたり%2$s</string>
     <string name="queued">待機中</string>
     <string name="remove">削除</string>
     <string name="remove_from_liked">高く評価した音楽から削除</string>
@@ -585,7 +585,7 @@
     <string name="webdav_keep_both">両方残す</string>
     <string name="webdav_skip">スキップ</string>
     <string name="webdav_apply_to_all">すべてに適用</string>
-    <string name="webdav_upload_summary">アップロード %1$d · スキップ %2$d · 失敗 %3$d</string>
+    <string name="webdav_upload_summary">アップロード %1$d, スキップ %2$d, 失敗 %3$d</string>
     <string name="smb">SMB</string>
     <string name="smb_subtitle">共有フォルダーの音楽</string>
     <string name="smb_not_configured">「ソース」で共有フォルダーを接続してください</string>
@@ -608,7 +608,7 @@
     <string name="delete_playlist_confirmation">「%1$s」を削除しますか？もう一度タップして確定します。</string>
     <string name="delete_download_confirmation">「%1$s」をこのデバイスから削除しますか？もう一度タップして確定します。</string>
     <string name="running">実行中</string>
-    <string name="version_alignment_status">%1$s · %2$s</string>
+    <string name="version_alignment_status">%1$s, %2$s</string>
     <string name="version_cut_not_fetched">未取得</string>
     <string name="version_cut_fetching">取得中</string>
     <string name="version_cut_measuring">解析中</string>
@@ -646,11 +646,11 @@
     <!-- Listen together -->
     <string name="listen_together">一緒に聴く</string>
     <string name="listen_together_subtitle">コードを共有して、同じ音楽を同時に再生</string>
-    <string name="listen_together_in_party">パーティー中 · %1$s</string>
+    <string name="listen_together_in_party">パーティー中, %1$s</string>
     <string name="listen_together_sign_in_footer">一緒に聴くにはアカウントが必要です。パーティーの全員が、ほかに誰がいるかを見られるようにするためです。</string>
     <string name="listen_together_server">パーティーサーバー</string>
-    <string name="listen_together_server_online">オンライン · %1$d ms</string>
-    <string name="listen_together_server_online_fallback">オンライン（既定のフォールバック） · %1$d ms</string>
+    <string name="listen_together_server_online">オンライン, %1$d ms</string>
+    <string name="listen_together_server_online_fallback">オンライン（既定のフォールバック）, %1$d ms</string>
     <string name="listen_together_server_offline">今は接続できません</string>
     <string name="listen_together_server_checking">確認中…</string>
     <string name="listen_together_server_unknown">タップして確認</string>
@@ -670,7 +670,7 @@
     <string name="listen_together_host_controls">人数の変更やリスナーの削除はあなただけが行えます</string>
     <string name="listen_together_remove">削除</string>
     <string name="listen_together_activity">最近のアクティビティ</string>
-    <string name="listen_together_activity_footer">このセッションのみ · 新しい順 · 最大100件</string>
+    <string name="listen_together_activity_footer">このセッションのみ, 新しい順, 最大100件</string>
     <string name="listen_together_activity_played">再生を開始</string>
     <string name="listen_together_activity_paused">再生を一時停止</string>
     <string name="listen_together_activity_seeked">再生位置を移動</string>
@@ -692,7 +692,7 @@
     <string name="listen_together_share_text">Cosmotune で一緒に聴こう — パーティーコード %1$s</string>
     <string name="listen_together_now_playing">再生中</string>
     <string name="listen_together_nothing_playing">まだ何も再生していません</string>
-    <string name="listen_together_listening">参加中 · %1$d / %2$d</string>
+    <string name="listen_together_listening">参加中, %1$d / %2$d</string>
     <string name="listen_together_members_footer">パーティーには %1$d 台まで入れます。参加者は誰でも音楽を操作できます。</string>
     <string name="listen_together_you">あなた</string>
     <string name="listen_together_host">ホスト</string>
@@ -721,7 +721,7 @@
     <string name="listen_together_leave_subtitle">ほかの人はそのまま聴き続けます</string>
     <string name="listen_together_reconnecting">再接続中…</string>
     <string name="listen_together_syncing_clock">時刻を計測中…</string>
-    <string name="listen_together_in_sync">同期中 · 往復 %1$d ms</string>
+    <string name="listen_together_in_sync">同期中, 往復 %1$d ms</string>
     <string name="listen_together_custom_server_dialog_title">カスタムサーバーのパーティーに参加しますか？</string>
     <string name="listen_together_custom_server_dialog_message">このパーティーは外部サーバーでホストされています:\n\n%1$s\n\nパーティーサーバーを切り替えて、パーティー %2$s に参加しますか？</string>
     <string name="listen_together_custom_server_switch_and_join">切り替えて参加</string>
@@ -740,10 +740,10 @@
     <string name="listen_together_err_invalid_port">サーバーのポートは1〜65535の範囲で指定してください</string>
     <string name="listen_together_custom_server_connected">カスタムサーバーに接続しました</string>
     <string name="listen_together_custom_server_unreachable_fallback">カスタムサーバーに接続できません。既定のサーバーを使用します。</string>
-    <string name="listen_together_status_custom_online">カスタムサーバーに接続中 · %1$d ms</string>
-    <string name="listen_together_status_custom_fallback">カスタムサーバーに接続できません · 既定のフォールバックを使用中（%1$d ms）</string>
+    <string name="listen_together_status_custom_online">カスタムサーバーに接続中, %1$d ms</string>
+    <string name="listen_together_status_custom_fallback">カスタムサーバーに接続できません, 既定のフォールバックを使用中（%1$d ms）</string>
     <string name="listen_together_status_all_offline">カスタムサーバーと既定のサーバーの両方がオフラインです</string>
-    <string name="listen_together_top_bar_fallback">フォールバック · %1$s</string>
+    <string name="listen_together_top_bar_fallback">フォールバック, %1$s</string>
 
     <string name="vietnamese">ベトナム語</string>
 
@@ -910,15 +910,15 @@
 
     <string name="automix_mode_balanced">バランス</string>
 
-    <string name="automix_mode_balanced_subtitle">2 スレッド · 速度、発熱、バッテリーのバランスを推奨</string>
+    <string name="automix_mode_balanced_subtitle">2 スレッド, 速度、発熱、バッテリーのバランスを推奨</string>
 
     <string name="automix_mode_efficient">省電力</string>
 
-    <string name="automix_mode_efficient_subtitle">1 スレッド · 最低限の発熱とバッテリー消費 · 分析に時間がかかる場合があります</string>
+    <string name="automix_mode_efficient_subtitle">1 スレッド, 最低限の発熱とバッテリー消費, 分析に時間がかかる場合があります</string>
 
     <string name="automix_mode_performance">高パフォーマンス</string>
 
-    <string name="automix_mode_performance_subtitle">4 スレッド · 最速分析 · 発熱とバッテリー消費が高くなります</string>
+    <string name="automix_mode_performance_subtitle">4 スレッド, 最速分析, 発熱とバッテリー消費が高くなります</string>
 
 
     <string name="automix_performance">Automix パフォーマンス</string>
@@ -979,7 +979,7 @@
 
     <string name="source_already_added">%1$s として追加済み</string>
 
-    <string name="source_skipped_by_quality">%1$s では使用されていません · 音質は %2$s に設定されています</string>
+    <string name="source_skipped_by_quality">%1$s では使用されていません, 音質は %2$s に設定されています</string>
 
     <string name="source_unrecognised">Cosmotune はそのリンクを認識できませんでした</string>
 
@@ -1223,9 +1223,9 @@
 
 
 
-    <string name="source_needs_lossless_output">ロスレス出力が必要 · ロスレス対応のデバイスを使用してください</string>
-    <string name="source_needs_lossless_bt_codec">ロスレス出力が必要 · Bluetoothは%1$sです。ロスレス対応のデバイスを使用してください</string>
-    <string name="source_needs_lossless_bt_unknown">ロスレス出力が必要 · 使用中のBluetoothコーデックを判別できません</string>
+    <string name="source_needs_lossless_output">ロスレス出力が必要, ロスレス対応のデバイスを使用してください</string>
+    <string name="source_needs_lossless_bt_codec">ロスレス出力が必要, Bluetoothは%1$sです。ロスレス対応のデバイスを使用してください</string>
+    <string name="source_needs_lossless_bt_unknown">ロスレス出力が必要, 使用中のBluetoothコーデックを判別できません</string>
     <string name="source_downloads_off">ストリーミングのみ</string>
     <string name="lossless_output_permission">Bluetoothコーデックを確認</string>
     <string name="lossless_output_permission_detail">付近のデバイスを許可すると、LDACまたはLHDCのヘッドホンでロスレス専用アドオンを使えます</string>
@@ -1240,7 +1240,7 @@
     <string name="clear_song_cache_warning">キャッシュ済みの曲はすべて削除され、キャッシュ済みの曲フォルダは空になります。次回再生時に再びストリーミングされます。</string>
     <string name="import_spotify">Spotify からインポート</string>
     <string name="import_spotify_subtitle">プレイリストのリンクから</string>
-    <string name="local_playlist_subtitle">%1$d 曲 · この端末内</string>
+    <string name="local_playlist_subtitle">%1$d 曲, この端末内</string>
     <string name="lossless_output_permission_denied">近くのデバイスの権限がオフです</string>
     <string name="lossless_output_permission_denied_detail">タップして設定を開き、「近くのデバイス」を許可してください — 許可しないと Bluetooth コーデックを読み取れません</string>
     <string name="recent_album">最近のアルバム</string>
@@ -1315,9 +1315,9 @@
     <string name="wear_os_no_watch_subtitle">まず、ウォッチのコンパニオンアプリで Wear OS ウォッチをこのスマートフォンとペア設定してください。</string>
     <string name="wear_os_checking">確認中…</string>
     <string name="wear_os_not_installed">このウォッチには Cosmotune がインストールされていません</string>
-    <string name="wear_os_up_to_date">最新 · %1$s</string>
+    <string name="wear_os_up_to_date">最新, %1$s</string>
     <string name="wear_os_update_available">アップデートあり</string>
-    <string name="wear_os_unknown">インストール済み · バージョンを確認できませんでした</string>
+    <string name="wear_os_unknown">インストール済み, バージョンを確認できませんでした</string>
     <string name="wear_os_sending">ウォッチに送信中…</string>
     <string name="wear_os_sent">送信しました。ウォッチで求められたら完了してください</string>
     <string name="wear_os_send_failed">アップデートを送信できませんでした（%1$s）</string>
@@ -1338,7 +1338,7 @@
     <string name="wear_os_code_hint">ペア設定コード</string>
     <string name="wear_os_done">完了</string>
     <string name="signed_by">%1$s のサイン</string>
-    <string name="cached_song_partial">一部のみ · 接続が必要</string>
+    <string name="cached_song_partial">一部のみ, 接続が必要</string>
     <string name="settings_category_all">すべての設定</string>
     <string name="settings_category_library">ライブラリとデータ</string>
     <string name="settings_category_accounts">アカウント</string>
@@ -1396,10 +1396,16 @@
     <string name="room_ask_title">Ask to play</string>
     <string name="room_ask_hint">Search for a song</string>
     <string name="room_ask_empty">No songs found</string>
-    <string name="room_chip">In a room · %1$s</string>
+    <string name="room_chip">In a room, %1$s</string>
     <string name="room_open">Open the room</string>
     <string name="room_size_subtitle">Choose 2–8 listeners</string>
     <string name="room_guest_footer">No account needed: you join as a guest, or with your Google sign-in from Account &amp; sync. Your library isn’t synced by joining.</string>
     <string name="room_item_needs_update">Update Cosmotune to play this. You will join in again on the next one.</string>
     <string name="room_item_not_in_watch">%1$s is not in your Watch plugins. You will join in again on the next one.</string>
+    <string name="recognize_music">音楽を認識</string>
+    <string name="on">オン</string>
+    <string name="sync_problem_short">オン、同期できませんでした</string>
+    <string name="save_to_youtube_music">YouTube Music に保存</string>
+    <string name="saved_and_kept_in_sync_youtube_music">YouTube Music に保存し、同期しています</string>
+    <string name="keep_in_sync_youtube_music">YouTube Music と同期し続ける</string>
 </resources>

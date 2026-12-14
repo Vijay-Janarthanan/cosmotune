@@ -8,11 +8,11 @@
     <string name="download_channel_description">เพลงที่กำลังบันทึกลงในโฟลเดอร์เพลงของคุณ</string>
     <string name="download_notification_title">กำลังดาวน์โหลด</string>
     <string name="download_notification_starting">กำลังเริ่ม</string>
-    <string name="download_notification_queued">%1$s · อีก %2$d รายการในคิว</string>
+    <string name="download_notification_queued">%1$s, อีก %2$d รายการในคิว</string>
     <string name="upload_channel_name">การอัปโหลด</string>
     <string name="upload_channel_description">เพลงที่กำลังส่งไปยังเซิร์ฟเวอร์ WebDAV ของคุณ</string>
     <string name="upload_notification_title">กำลังอัปโหลด</string>
-    <string name="upload_notification_queued">%1$s · รออีก %2$d เพลง</string>
+    <string name="upload_notification_queued">%1$s, รออีก %2$d เพลง</string>
     <plurals name="uploading_song_count">
         <item quantity="other">กำลังอัปโหลด %1$d เพลง</item>
     </plurals>
@@ -117,7 +117,7 @@
     <string name="try_again">ลองอีกครั้ง</string>
     <string name="open_releases_page">เปิดหน้าเวอร์ชันที่เผยแพร่</string>
     <string name="whats_new">มีอะไรใหม่</string>
-    <string name="log_copied">คัดลอกล็อกแล้ว · %1$d บรรทัด</string>
+    <string name="log_copied">คัดลอกล็อกแล้ว, %1$d บรรทัด</string>
     <string name="sign_in_youtube_music">ลงชื่อเข้าใช้ YouTube Music</string>
     <string name="choose_a_channel">เลือกช่อง</string>
     <string name="channel_session_unavailable">ยังไม่มีเซสชันในหน้านี้ — เปิด YouTube Music ก่อน</string>
@@ -128,7 +128,7 @@
     <string name="play_next">เล่นต่อไป</string>
     <string name="queue">คิว</string>
     <string name="source_setup_required">แตะเพื่อตั้งค่าให้เสร็จสมบูรณ์</string>
-    <string name="source_unreachable">ตอนนี้เชื่อมต่อไม่ได้ · %1$s</string>
+    <string name="source_unreachable">ตอนนี้เชื่อมต่อไม่ได้, %1$s</string>
     <string name="checking">กำลังตรวจสอบ…</string>
     <string name="failed">ล้มเหลว</string>
     <string name="widget_square_label">กำลังเล่น 2×2</string>
@@ -211,11 +211,11 @@
     <string name="automix_performance_subtitle">กำหนดปริมาณ CPU ที่ใช้วิเคราะห์ในพื้นหลัง</string>
     <string name="automix_performance_warning">ประสิทธิภาพที่สูงขึ้นจะวิเคราะห์แทร็กได้เร็วขึ้น แต่อาจใช้แบตเตอรี่มากขึ้นและทำให้เครื่องร้อนขึ้น</string>
     <string name="automix_mode_efficient">ประหยัด</string>
-    <string name="automix_mode_efficient_subtitle">1 เธรด · ใช้ความร้อนและแบตเตอรี่น้อยที่สุด · การวิเคราะห์อาจใช้เวลานานขึ้น</string>
+    <string name="automix_mode_efficient_subtitle">1 เธรด, ใช้ความร้อนและแบตเตอรี่น้อยที่สุด, การวิเคราะห์อาจใช้เวลานานขึ้น</string>
     <string name="automix_mode_balanced">สมดุล</string>
-    <string name="automix_mode_balanced_subtitle">2 เธรด · จุดสมดุลที่แนะนำระหว่างความเร็ว ความร้อน และแบตเตอรี่</string>
+    <string name="automix_mode_balanced_subtitle">2 เธรด, จุดสมดุลที่แนะนำระหว่างความเร็ว ความร้อน และแบตเตอรี่</string>
     <string name="automix_mode_performance">ประสิทธิภาพสูง</string>
-    <string name="automix_mode_performance_subtitle">4 เธรด · วิเคราะห์เร็วที่สุด · ใช้ความร้อนและแบตเตอรี่มากขึ้น</string>
+    <string name="automix_mode_performance_subtitle">4 เธรด, วิเคราะห์เร็วที่สุด, ใช้ความร้อนและแบตเตอรี่มากขึ้น</string>
     <string name="skip_silence">ข้ามช่วงเงียบ</string>
     <string name="skip_silence_subtitle">ตัดช่วงเงียบที่นานกว่าหนึ่งวินาที</string>
     <string name="skip_silence_float_subtitle">ใช้ไม่ได้กับเอาต์พุตแบบ float 32 บิต</string>
@@ -340,9 +340,9 @@
     <string name="pinned_playlist_limit">ปักหมุดได้สูงสุด %1$d เพลย์ลิสต์</string>
     <string name="downloaded_playlist">เพลย์ลิสต์ที่ดาวน์โหลดไว้</string>
     <string name="library_sign_in_description">ลงชื่อเข้าใช้บัญชี Google เพื่อดูเพลงที่ถูกใจ เพลย์ลิสต์ และประวัติ YouTube Music ของคุณ</string>
-    <string name="downloads_progress">การดาวน์โหลด · %1$d%%</string>
-    <string name="downloads_finished">การดาวน์โหลด · เสร็จสิ้น</string>
-    <string name="downloading_progress">กำลังดาวน์โหลด · %1$d%%</string>
+    <string name="downloads_progress">การดาวน์โหลด, %1$d%%</string>
+    <string name="downloads_finished">การดาวน์โหลด, เสร็จสิ้น</string>
+    <string name="downloading_progress">กำลังดาวน์โหลด, %1$d%%</string>
     <string name="starting">กำลังเริ่ม</string>
     <string name="start_radio">เริ่มวิทยุ</string>
     <string name="radio_started">เริ่มวิทยุ %1$s แล้ว</string>
@@ -361,7 +361,7 @@
     <string name="something_went_wrong">เกิดข้อผิดพลาดบางอย่าง</string>
     <string name="unknown_artist">ศิลปินที่ไม่ทราบชื่อ</string>
     <plurals name="downloads_failed_count">
-        <item quantity="other">การดาวน์โหลด · ล้มเหลว %1$d รายการ</item>
+        <item quantity="other">การดาวน์โหลด, ล้มเหลว %1$d รายการ</item>
     </plurals>
     <plurals name="download_waiting_count">
         <item quantity="other">รอดำเนินการ %1$d รายการ</item>
@@ -395,7 +395,7 @@
         <item quantity="other">เพิ่ม %1$d เพลงลงในคิวแล้ว</item>
     </plurals>
     <plurals name="log_copied_line_count">
-        <item quantity="other">คัดลอกล็อกแล้ว · %1$d บรรทัด</item>
+        <item quantity="other">คัดลอกล็อกแล้ว, %1$d บรรทัด</item>
     </plurals>
     <string name="integrate_spotify_canvas">ตั้งค่า Spotify Canvas</string>
     <string name="lastfm_login">เข้าสู่ระบบ Last.fm</string>
@@ -431,8 +431,8 @@
     <string name="preview">ตัวอย่าง</string>
     <string name="prioritize_syllable_lyrics">จัดลำดับความสำคัญเนื้อเพลงแบบพยางค์</string>
     <string name="prioritize_syllable_lyrics_subtitle">ค้นหาต่อแม้เจอเนื้อเพลงแบบซิงค์รายบรรทัดแล้ว เพื่อหาแบบซิงค์ทีละคำ</string>
-    <string name="quality_hourly">%1$s · %2$s</string>
-    <string name="quality_per_track">%1$s · %2$s ต่อแทร็ก</string>
+    <string name="quality_hourly">%1$s, %2$s</string>
+    <string name="quality_per_track">%1$s, %2$s ต่อแทร็ก</string>
     <string name="queued">อยู่ในคิว</string>
     <string name="remove">นำออก</string>
     <string name="remove_from_liked">นำออกจากเพลงที่ถูกใจ</string>
@@ -613,7 +613,7 @@
     <string name="webdav_keep_both">เก็บทั้งสอง</string>
     <string name="webdav_skip">ข้าม</string>
     <string name="webdav_apply_to_all">ใช้กับทั้งหมด</string>
-    <string name="webdav_upload_summary">อัปโหลด %1$d · ข้าม %2$d · ล้มเหลว %3$d</string>
+    <string name="webdav_upload_summary">อัปโหลด %1$d, ข้าม %2$d, ล้มเหลว %3$d</string>
     <string name="smb">SMB</string>
     <string name="smb_subtitle">เพลงในโฟลเดอร์ที่แชร์</string>
     <string name="smb_not_configured">เชื่อมต่อโฟลเดอร์แชร์ในส่วนแหล่งข้อมูล</string>
@@ -637,7 +637,7 @@
     <string name="delete_playlist_confirmation">ลบ “%1$s” หรือไม่ แตะอีกครั้งเพื่อยืนยัน</string>
     <string name="delete_download_confirmation">นำ “%1$s” ออกจากอุปกรณ์นี้หรือไม่ แตะอีกครั้งเพื่อยืนยัน</string>
     <string name="running">กำลังทำงาน</string>
-    <string name="version_alignment_status">%1$s · %2$s</string>
+    <string name="version_alignment_status">%1$s, %2$s</string>
     <string name="version_cut_not_fetched">ยังไม่ได้ดึง</string>
     <string name="version_cut_fetching">กำลังดึง</string>
     <string name="version_cut_measuring">กำลังวิเคราะห์</string>
@@ -692,11 +692,11 @@
     <!-- Listen together -->
     <string name="listen_together">ฟังด้วยกัน</string>
     <string name="listen_together_subtitle">แชร์รหัสแล้วเล่นเพลงเดียวกันพร้อมกัน</string>
-    <string name="listen_together_in_party">อยู่ในปาร์ตี้ · %1$s</string>
+    <string name="listen_together_in_party">อยู่ในปาร์ตี้, %1$s</string>
     <string name="listen_together_sign_in_footer">การฟังด้วยกันต้องมีบัญชี เพื่อให้ทุกคนในปาร์ตี้เห็นว่ามีใครอยู่ด้วย</string>
     <string name="listen_together_server">เซิร์ฟเวอร์ปาร์ตี้</string>
-    <string name="listen_together_server_online">ออนไลน์ · %1$d มิลลิวินาที</string>
-    <string name="listen_together_server_online_fallback">ออนไลน์ (สำรองเริ่มต้น) · %1$d มิลลิวินาที</string>
+    <string name="listen_together_server_online">ออนไลน์, %1$d มิลลิวินาที</string>
+    <string name="listen_together_server_online_fallback">ออนไลน์ (สำรองเริ่มต้น), %1$d มิลลิวินาที</string>
     <string name="listen_together_server_offline">ติดต่อไม่ได้ในตอนนี้</string>
     <string name="listen_together_server_checking">กำลังตรวจสอบ…</string>
     <string name="listen_together_server_unknown">แตะเพื่อตรวจสอบ</string>
@@ -716,7 +716,7 @@
     <string name="listen_together_host_controls">มีเพียงคุณที่เปลี่ยนจำนวนหรือนำผู้ฟังออกได้</string>
     <string name="listen_together_remove">นำออก</string>
     <string name="listen_together_activity">กิจกรรมล่าสุด</string>
-    <string name="listen_together_activity_footer">เฉพาะเซสชันนี้ · ล่าสุดก่อน · สูงสุด 100 รายการ</string>
+    <string name="listen_together_activity_footer">เฉพาะเซสชันนี้, ล่าสุดก่อน, สูงสุด 100 รายการ</string>
     <string name="listen_together_activity_played">เริ่มเล่น</string>
     <string name="listen_together_activity_paused">หยุดเล่นชั่วคราว</string>
     <string name="listen_together_activity_seeked">เลื่อนตำแหน่งในแทร็ก</string>
@@ -738,7 +738,7 @@
     <string name="listen_together_share_text">มาฟังกับฉันใน Cosmotune — รหัสปาร์ตี้ %1$s</string>
     <string name="listen_together_now_playing">กำลังเล่น</string>
     <string name="listen_together_nothing_playing">ยังไม่มีอะไรเล่น</string>
-    <string name="listen_together_listening">กำลังฟัง · %1$d จาก %2$d</string>
+    <string name="listen_together_listening">กำลังฟัง, %1$d จาก %2$d</string>
     <string name="listen_together_members_footer">ปาร์ตี้รับได้ %1$d เครื่อง ใครที่อยู่ในนั้นก็ควบคุมเพลงได้</string>
     <string name="listen_together_you">คุณ</string>
     <string name="listen_together_host">เจ้าของปาร์ตี้</string>
@@ -767,7 +767,7 @@
     <string name="listen_together_leave_subtitle">คนอื่นยังฟังต่อไป</string>
     <string name="listen_together_reconnecting">กำลังเชื่อมต่ออีกครั้ง…</string>
     <string name="listen_together_syncing_clock">กำลังวัดเวลา…</string>
-    <string name="listen_together_in_sync">ตรงกัน · ไปกลับ %1$d มิลลิวินาที</string>
+    <string name="listen_together_in_sync">ตรงกัน, ไปกลับ %1$d มิลลิวินาที</string>
     <string name="listen_together_custom_server_dialog_title">เข้าร่วมปาร์ตี้บนเซิร์ฟเวอร์ที่กำหนดเองไหม</string>
     <string name="listen_together_custom_server_dialog_message">ปาร์ตี้นี้โฮสต์อยู่บนเซิร์ฟเวอร์ภายนอก:\n\n%1$s\n\nต้องการเปลี่ยนเซิร์ฟเวอร์ปาร์ตี้และเข้าร่วมปาร์ตี้ %2$s หรือไม่</string>
     <string name="listen_together_custom_server_switch_and_join">เปลี่ยนและเข้าร่วม</string>
@@ -786,10 +786,10 @@
     <string name="listen_together_err_invalid_port">พอร์ตของเซิร์ฟเวอร์ต้องอยู่ระหว่าง 1 ถึง 65535</string>
     <string name="listen_together_custom_server_connected">เชื่อมต่อกับเซิร์ฟเวอร์ที่กำหนดเองแล้ว</string>
     <string name="listen_together_custom_server_unreachable_fallback">เชื่อมต่อเซิร์ฟเวอร์ที่กำหนดเองไม่ได้ กำลังใช้เซิร์ฟเวอร์สำรองเริ่มต้น</string>
-    <string name="listen_together_status_custom_online">เชื่อมต่อกับเซิร์ฟเวอร์ที่กำหนดเอง · %1$d มิลลิวินาที</string>
-    <string name="listen_together_status_custom_fallback">เชื่อมต่อเซิร์ฟเวอร์ที่กำหนดเองไม่ได้ · ใช้สำรองเริ่มต้น (%1$d มิลลิวินาที)</string>
+    <string name="listen_together_status_custom_online">เชื่อมต่อกับเซิร์ฟเวอร์ที่กำหนดเอง, %1$d มิลลิวินาที</string>
+    <string name="listen_together_status_custom_fallback">เชื่อมต่อเซิร์ฟเวอร์ที่กำหนดเองไม่ได้, ใช้สำรองเริ่มต้น (%1$d มิลลิวินาที)</string>
     <string name="listen_together_status_all_offline">ทั้งเซิร์ฟเวอร์ที่กำหนดเองและเซิร์ฟเวอร์เริ่มต้นออฟไลน์อยู่</string>
-    <string name="listen_together_top_bar_fallback">สำรอง · %1$s</string>
+    <string name="listen_together_top_bar_fallback">สำรอง, %1$s</string>
 
     <string name="lyrics_offset">Lyrics offset</string>
 
@@ -843,7 +843,7 @@
 
     <string name="source_already_added">Already added as %1$s</string>
 
-    <string name="source_skipped_by_quality">Not used on %1$s · quality is set to %2$s</string>
+    <string name="source_skipped_by_quality">Not used on %1$s, quality is set to %2$s</string>
 
     <string name="upgrade_quality">Upgrade quality</string>
 
@@ -1228,9 +1228,9 @@
     <string name="card_songs_format">%1$s songs</string>
 
 
-    <string name="source_needs_lossless_output">ต้องใช้เอาต์พุตแบบ lossless · ใช้อุปกรณ์ที่รองรับ lossless</string>
-    <string name="source_needs_lossless_bt_codec">ต้องใช้เอาต์พุตแบบ lossless · Bluetooth ใช้ %1$s อยู่ ใช้อุปกรณ์ที่รองรับ lossless</string>
-    <string name="source_needs_lossless_bt_unknown">ต้องใช้เอาต์พุตแบบ lossless · ไม่ทราบว่ากำลังใช้ตัวแปลงสัญญาณ Bluetooth ใด</string>
+    <string name="source_needs_lossless_output">ต้องใช้เอาต์พุตแบบ lossless, ใช้อุปกรณ์ที่รองรับ lossless</string>
+    <string name="source_needs_lossless_bt_codec">ต้องใช้เอาต์พุตแบบ lossless, Bluetooth ใช้ %1$s อยู่ ใช้อุปกรณ์ที่รองรับ lossless</string>
+    <string name="source_needs_lossless_bt_unknown">ต้องใช้เอาต์พุตแบบ lossless, ไม่ทราบว่ากำลังใช้ตัวแปลงสัญญาณ Bluetooth ใด</string>
     <string name="source_downloads_off">สตรีมมิงเท่านั้น</string>
     <string name="lossless_output_permission">ตรวจสอบตัวแปลงสัญญาณ Bluetooth</string>
     <string name="lossless_output_permission_detail">อนุญาตอุปกรณ์ใกล้เคียงเพื่อให้หูฟัง LDAC หรือ LHDC ปลดล็อกส่วนเสริมแบบ lossless</string>
@@ -1245,7 +1245,7 @@
     <string name="clear_song_cache_warning">เพลงในแคชทั้งหมดจะถูกลบและโฟลเดอร์เพลงในแคชจะว่างเปล่า เพลงจะสตรีมใหม่ในครั้งถัดไปที่เล่น</string>
     <string name="import_spotify">นำเข้าจาก Spotify</string>
     <string name="import_spotify_subtitle">จากลิงก์เพลย์ลิสต์</string>
-    <string name="local_playlist_subtitle">%1$d เพลง · ในเครื่องนี้</string>
+    <string name="local_playlist_subtitle">%1$d เพลง, ในเครื่องนี้</string>
     <string name="lossless_output_permission_denied">สิทธิ์อุปกรณ์ใกล้เคียงปิดอยู่</string>
     <string name="lossless_output_permission_denied_detail">แตะเพื่อเปิดการตั้งค่าและอนุญาตอุปกรณ์ใกล้เคียง — หากไม่มีจะอ่านโคเดกบลูทูธของคุณไม่ได้</string>
     <string name="recent_album">อัลบั้มล่าสุด</string>
@@ -1320,9 +1320,9 @@
     <string name="wear_os_no_watch_subtitle">ให้จับคู่นาฬิกา Wear OS กับโทรศัพท์เครื่องนี้ในแอปคู่หูของนาฬิกาก่อน</string>
     <string name="wear_os_checking">กำลังตรวจสอบ…</string>
     <string name="wear_os_not_installed">Cosmotune ยังไม่ได้ติดตั้งบนนาฬิกาเครื่องนี้</string>
-    <string name="wear_os_up_to_date">เป็นเวอร์ชันล่าสุด · %1$s</string>
+    <string name="wear_os_up_to_date">เป็นเวอร์ชันล่าสุด, %1$s</string>
     <string name="wear_os_update_available">มีอัปเดต</string>
-    <string name="wear_os_unknown">ติดตั้งแล้ว · ตรวจสอบเวอร์ชันไม่ได้</string>
+    <string name="wear_os_unknown">ติดตั้งแล้ว, ตรวจสอบเวอร์ชันไม่ได้</string>
     <string name="wear_os_sending">กำลังส่งไปยังนาฬิกาของคุณ…</string>
     <string name="wear_os_sent">ส่งแล้ว — ทำต่อให้เสร็จบนนาฬิกาหากมีการขอ</string>
     <string name="wear_os_send_failed">ส่งอัปเดตไม่ได้ (%1$s)</string>
@@ -1343,7 +1343,7 @@
     <string name="wear_os_code_hint">รหัสจับคู่</string>
     <string name="wear_os_done">เสร็จสิ้น</string>
     <string name="signed_by">ลงนามโดย %1$s</string>
-    <string name="cached_song_partial">บางส่วน · ต้องเชื่อมต่อ</string>
+    <string name="cached_song_partial">บางส่วน, ต้องเชื่อมต่อ</string>
     <string name="settings_category_all">การตั้งค่าทั้งหมด</string>
     <string name="settings_category_library">คลังและข้อมูล</string>
     <string name="settings_category_accounts">บัญชี</string>
@@ -1401,10 +1401,16 @@
     <string name="room_ask_title">Ask to play</string>
     <string name="room_ask_hint">Search for a song</string>
     <string name="room_ask_empty">No songs found</string>
-    <string name="room_chip">In a room · %1$s</string>
+    <string name="room_chip">In a room, %1$s</string>
     <string name="room_open">Open the room</string>
     <string name="room_size_subtitle">Choose 2–8 listeners</string>
     <string name="room_guest_footer">No account needed: you join as a guest, or with your Google sign-in from Account &amp; sync. Your library isn’t synced by joining.</string>
     <string name="room_item_needs_update">Update Cosmotune to play this. You will join in again on the next one.</string>
     <string name="room_item_not_in_watch">%1$s is not in your Watch plugins. You will join in again on the next one.</string>
+    <string name="recognize_music">ระบุเพลง</string>
+    <string name="on">เปิด</string>
+    <string name="sync_problem_short">เปิดอยู่ แต่ซิงค์ไม่สำเร็จ</string>
+    <string name="save_to_youtube_music">บันทึกไปยัง YouTube Music</string>
+    <string name="saved_and_kept_in_sync_youtube_music">บันทึกไปยัง YouTube Music และซิงค์อยู่เสมอ</string>
+    <string name="keep_in_sync_youtube_music">ซิงค์กับ YouTube Music อยู่เสมอ</string>
 </resources>

@@ -73,6 +73,7 @@ internal object DesktopAutoplay {
             }
         },
         allowed = { !LocalPreferenceLearning.lessLikeThis(it) && MusicBlocks.allows(it) },
+        memory = { com.cosmotune.music.playback.AutoplayMemory.shared },
     )
 
     /**

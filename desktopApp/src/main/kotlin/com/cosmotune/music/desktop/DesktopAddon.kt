@@ -1,6 +1,5 @@
 package com.cosmotune.music.desktop
 
-import com.cosmotune.music.data.model.SearchFilter
 import com.cosmotune.music.data.model.SearchResult
 import com.cosmotune.music.data.model.Song
 import com.cosmotune.music.data.sources.MAX_ADDON_JSON_BYTES
@@ -10,7 +9,6 @@ import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.get
 import io.ktor.client.request.prepareGet
 import io.ktor.client.request.header
-import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.utils.io.readAvailable
 import io.ktor.http.URLBuilder
@@ -660,7 +658,7 @@ internal object DesktopAddonSource {
             },
             onFailure = { failure ->
                 if (addon.probeSearch().isSuccess) {
-                    Result.success("No manifest · search works")
+                    Result.success("No manifest, search works")
                 } else {
                     Result.failure(failure)
                 }

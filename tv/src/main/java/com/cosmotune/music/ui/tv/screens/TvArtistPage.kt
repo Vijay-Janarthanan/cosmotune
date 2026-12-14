@@ -26,9 +26,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,7 +61,6 @@ import com.cosmotune.music.data.model.artworkAt
 import com.cosmotune.music.ui.tv.components.ProvideTvComfortScrolling
 import com.cosmotune.music.ui.tv.components.TvActivityIndicator
 import com.cosmotune.music.ui.tv.components.TvArtwork
-import com.cosmotune.music.ui.tv.components.TvButton
 import com.cosmotune.music.ui.tv.components.TvChromeScrollEffect
 import com.cosmotune.music.ui.tv.components.TvErrorState
 import com.cosmotune.music.ui.tv.components.TvLockup
@@ -73,7 +69,6 @@ import com.cosmotune.music.ui.tv.components.TvShelf
 import com.cosmotune.music.ui.tv.components.TvShelfTitle
 import com.cosmotune.music.ui.tv.components.TvSongRow
 import com.cosmotune.music.ui.tv.components.tvClick
-import com.cosmotune.music.ui.tv.components.tvInitialFocus
 import com.cosmotune.music.ui.tv.components.tvLift
 import com.cosmotune.music.ui.tv.components.tvPlatter
 import com.cosmotune.music.ui.tv.theme.TvDimensions
@@ -140,7 +135,7 @@ internal fun TvArtistContent(
                         name = page?.title ?: title,
                         heroUrl = appleArt?.heroUrl ?: (page?.thumbnailUrl ?: artworkUrl).artworkAt(1280),
                         appleArt = appleArt,
-                        stats = listOfNotNull(page?.monthlyListenerCount, page?.subscriberCountText).joinToString(" · "),
+                        stats = listOfNotNull(page?.monthlyListenerCount, page?.subscriberCountText).joinToString(", "),
                         height = heroHeight,
                         canPlay = songs.isNotEmpty(),
                         subscribed = page?.subscription?.subscribed,
@@ -419,7 +414,7 @@ private fun TvAbout(text: String?, stats: List<String>, modifier: Modifier = Mod
         if (stats.isNotEmpty()) {
             if (text != null) Spacer(Modifier.height(10.dp))
             Text(
-                text = stats.joinToString(" · "),
+                text = stats.joinToString(", "),
                 style = TvType.Callout.copy(fontWeight = FontWeight.W600),
                 color = if (focused) TvGlass.OnPlatter else TvGlass.TextPrimary,
             )

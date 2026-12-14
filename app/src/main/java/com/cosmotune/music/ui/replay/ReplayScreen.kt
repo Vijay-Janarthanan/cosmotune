@@ -230,7 +230,7 @@ internal fun ReplayRow.orbit(context: Context) = OrbitReplayRow(
     key = key,
     rank = rank,
     title = title,
-    subtitle = listOfNotNull(subtitle, formatListening(context, ms)).joinToString(" · "),
+    subtitle = listOfNotNull(subtitle, formatListening(context, ms)).joinToString(", "),
     cover = artworkUrl,
     plays = plays,
 )

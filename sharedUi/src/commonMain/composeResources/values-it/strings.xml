@@ -8,7 +8,7 @@
     <string name="audio_output">Audio output</string>
     <string name="audio_output_playing">Playing here</string>
     <string name="audio_pipeline">Audio Pipeline</string>
-    <string name="automix_analysis_status">Automix · questo brano: %1$s · successivo: %2$s</string>
+    <string name="automix_analysis_status">Automix, questo brano: %1$s, successivo: %2$s</string>
     <string name="automix_not_supported_video">Automix non supportato sui video musicali</string>
     <string name="automix_stopped_in_party">Automix: interrotto in “Ascoltare insieme”</string>
     <string name="autoplay">AutoPlay</string>
@@ -40,12 +40,12 @@
     <string name="listen_together">Ascoltare insieme</string>
     <string name="listen_together_away">Assente — il posto è tenuto</string>
     <string name="listen_together_host">Host</string>
-    <string name="listen_together_in_party">In un party · %1$s</string>
+    <string name="listen_together_in_party">In un party, %1$s</string>
     <string name="listen_together_jam">Jam di %1$s</string>
     <string name="listen_together_jam_unnamed">Ascolto insieme</string>
     <string name="listen_together_manage">Gestisci</string>
     <string name="listen_together_open">Ascolta insieme</string>
-    <string name="listen_together_open_count">Ascolto insieme · %1$d</string>
+    <string name="listen_together_open_count">Ascolto insieme, %1$d</string>
     <string name="listen_together_you">Tu</string>
     <string name="mixing">Mixaggio</string>
     <string name="lossless">Lossless</string>
@@ -86,7 +86,7 @@
     <string name="lyrics_offset_reset">Reset</string>
     <string name="lyrics_provider_current">Fonte attuale</string>
     <string name="lyrics_provider_fetching">Recupero del testo…</string>
-    <string name="lyrics_provider_found">Testo trovato · Tocca per usarlo</string>
+    <string name="lyrics_provider_found">Testo trovato, Tocca per usarlo</string>
     <string name="lyrics_provider_not_fetched">Tocca per recuperare</string>
     <string name="lyrics_provider_not_found">Testo non trovato</string>
     <string name="lyrics_romanization_unavailable">La traslitterazione non è disponibile per questo testo</string>
@@ -492,7 +492,7 @@
     <string name="music_feedback_show_again">Show this again</string>
     <string name="cosmo_mode_watch">Watch</string>
     <string name="cosmo_mode_watch_summary">Films, series and live TV</string>
-    <string name="cosmo_room_kind_watch">From Watch · found in your own plugins</string>
+    <string name="cosmo_room_kind_watch">From Watch, found in your own plugins</string>
     <string name="cosmo_room_needs_update">Update Cosmotune to play this</string>
     <string name="cosmo_theme">Theme</string>
     <string name="cosmo_theme_system">System</string>
@@ -500,5 +500,5 @@
     <string name="cosmo_theme_dark">Dark</string>
     <string name="cosmo_theme_summary">Follow the system, or keep Cosmotune light or dark</string>
     <string name="cosmo_keep_downloaded">Mantieni scaricata</string>
-    <string name="cosmo_keep_downloaded_line">Nuovi brani su Wi‑Fi · %1$d di %2$d salvati</string>
+    <string name="cosmo_keep_downloaded_line">Nuovi brani su Wi‑Fi, %1$d di %2$d salvati</string>
 </resources>

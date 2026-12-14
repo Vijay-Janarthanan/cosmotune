@@ -3,6 +3,7 @@ package com.cosmotune.music.desktop
 import com.cosmotune.music.data.model.Song
 import com.cosmotune.music.data.settings.AutomixPerformanceMode
 import com.cosmotune.music.data.settings.TrackAnalysisState
+import com.cosmotune.music.playback.smart.AnalysisLimit
 import com.cosmotune.music.playback.smart.AnalysisStore
 import com.cosmotune.music.playback.smart.BeatTracker
 import com.cosmotune.music.playback.smart.MelSpectrogram
@@ -104,6 +105,11 @@ internal class DesktopTrackAnalyzer(
         val trackId = song.videoId
         if (trackId.isBlank()) return
         if (durationSeconds <= 0) return
+        // A mix of hours has no outro to blend; it keeps the plain crossfade.
+        if (AnalysisLimit.tooLong(durationSeconds)) {
+            failed += trackId
+            return
+        }
         if (stopped()) return
         if (!DesktopAnalysisRuntime.available) {
             if (warnedNoAnalyser.compareAndSet(false, true)) {
@@ -184,9 +190,15 @@ internal class DesktopTrackAnalyzer(
         stream: DesktopStream,
         durationSeconds: Double,
     ): TrackAnalysis? {
-        val features = decode(stream, TrackFeatures.sampleRate)
-            ?.let { TrackFeatures.analyze(it, durationSeconds) }
-            ?: return null
+        val samples = decode(stream, TrackFeatures.sampleRate) ?: return null
+        // A stream that stopped early would read as a song that goes quiet there, and be faded out minutes before its end.
+        // Not measured at all is the better answer: it is tried again, and until then the song gets the plain crossfade.
+        val decodedSeconds = samples.size / TrackFeatures.sampleRate
+        if (decodedSeconds < durationSeconds * MIN_DECODED_FRACTION) {
+            DesktopTrackLog.log("automix: only ${"%.0f".format(decodedSeconds)}s of ${"%.0f".format(durationSeconds)}s could be read")
+            return null
+        }
+        val features = TrackFeatures.analyze(samples, durationSeconds) ?: return null
 
         if (stopped()) return null
         // The model runs at its own rate, so it gets its own decode rather than a resample of the
@@ -247,7 +259,7 @@ internal class DesktopTrackAnalyzer(
                 if (count <= 0) continue
                 out += block.copyOf(count)
                 total += count
-                if (total > MAX_SAMPLES) break
+                if (total > rate * MAX_DECODED_SECONDS) break
             }
             if (total == 0) return null
             val samples = FloatArray(total)
@@ -275,11 +287,11 @@ internal class DesktopTrackAnalyzer(
         /** How long a track that failed to be measured waits before it is tried again. */
         const val RETRY_AFTER_MS = 60_000L
 
-        /**
-         * A ceiling of about twenty minutes at the analyser's rate, so a mis-tagged eight-hour
-         * upload cannot eat the heap.
-         */
-        const val MAX_SAMPLES = 20 * 60 * 11_025
+        /** A ceiling for an upload longer than it says it is, at either rate, so it cannot eat the heap. */
+        const val MAX_DECODED_SECONDS = AnalysisLimit.MAX_SECONDS + 60
+
+        /** The share of a song that has to be read before its measurements mean anything; the phone's. */
+        const val MIN_DECODED_FRACTION = 0.95
 
         /** Stack for the analysis thread. */
         const val ANALYSIS_STACK_BYTES = 64L * 1024 * 1024

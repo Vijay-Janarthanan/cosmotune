@@ -24,7 +24,7 @@ internal fun visualFrame(samples: FloatArray, count: Int, gain: Float): DesktopV
 @Composable
 internal fun DesktopVisualsPresentation(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     Window(
-        onCloseRequest = onDismiss, title = "Cosmotune · Visuals",
+        onCloseRequest = onDismiss, title = "Cosmotune, Visuals",
         state = rememberWindowState(placement = WindowPlacement.Fullscreen), undecorated = true,
         onKeyEvent = { event ->
             if (event.key == Key.Escape && event.type == KeyEventType.KeyDown) { onDismiss(); true } else false

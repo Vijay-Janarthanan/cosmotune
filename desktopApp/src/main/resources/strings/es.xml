@@ -5,7 +5,7 @@
     <string name="download_channel_description">Canciones guardadas en tu carpeta Música</string>
     <string name="download_notification_title">Descargando</string>
     <string name="download_notification_starting">Iniciando</string>
-    <string name="download_notification_queued">%1$s · %2$d más en cola</string>
+    <string name="download_notification_queued">%1$s, %2$d más en cola</string>
     <string name="cancel">Cancelar</string>
     <string name="save">Guardar</string>
     <string name="close">Cerrar</string>
@@ -106,14 +106,14 @@
     <string name="try_again">Intentar de nuevo</string>
     <string name="open_releases_page">Abrir página de lanzamientos</string>
     <string name="whats_new">Novedades</string>
-    <string name="log_copied">Registro copiado · %1$d líneas</string>
+    <string name="log_copied">Registro copiado, %1$d líneas</string>
     <string name="sign_in_youtube_music">Iniciar sesión en YouTube Music</string>
     <string name="sign_in_discord">Iniciar sesión en Discord</string>
     <string name="personalized_recommendations">Recibe recomendaciones personalizadas</string>
     <string name="play_next">Reproducir después</string>
     <string name="queue">Cola</string>
     <string name="source_setup_required">Toca para terminar la configuración</string>
-    <string name="source_unreachable">No se puede acceder ahora · %1$s</string>
+    <string name="source_unreachable">No se puede acceder ahora, %1$s</string>
     <string name="checking">Comprobando…</string>
     <string name="failed">Error</string>
     <string name="widget_square_label">Reproduciendo 2×2</string>
@@ -188,11 +188,11 @@
     <string name="automix_performance_subtitle">Define cuánta CPU puede usar el análisis en segundo plano</string>
     <string name="automix_performance_warning">El rendimiento alto analiza más rápido, pero puede consumir más batería y calentar el teléfono.</string>
     <string name="automix_mode_efficient">Eficiente</string>
-    <string name="automix_mode_efficient_subtitle">1 hilo · menor calor y consumo · el análisis puede tardar más</string>
+    <string name="automix_mode_efficient_subtitle">1 hilo, menor calor y consumo, el análisis puede tardar más</string>
     <string name="automix_mode_balanced">Equilibrado</string>
-    <string name="automix_mode_balanced_subtitle">2 hilos · equilibrio recomendado entre velocidad, calor y batería</string>
+    <string name="automix_mode_balanced_subtitle">2 hilos, equilibrio recomendado entre velocidad, calor y batería</string>
     <string name="automix_mode_performance">Rendimiento</string>
-    <string name="automix_mode_performance_subtitle">4 hilos · análisis más rápido · mayor calor y consumo</string>
+    <string name="automix_mode_performance_subtitle">4 hilos, análisis más rápido, mayor calor y consumo</string>
     <string name="skip_silence">Omitir silencios</string>
     <string name="skip_silence_subtitle">Recorta pausas de más de un segundo</string>
     <string name="equalizer">Ecualizador</string>
@@ -338,9 +338,9 @@
     <string name="pinned_playlist_limit">Solo se pueden fijar %1$d playlists</string>
     <string name="downloaded_playlist">Playlist descargada</string>
     <string name="library_sign_in_description">Inicia sesión en tu cuenta de Google para ver tus canciones favoritas, playlists e historial de YouTube Music.</string>
-    <string name="downloads_progress">Descargas · %1$d%%</string>
-    <string name="downloads_finished">Descargas · finalizadas</string>
-    <string name="downloading_progress">Descargando · %1$d%%</string>
+    <string name="downloads_progress">Descargas, %1$d%%</string>
+    <string name="downloads_finished">Descargas, finalizadas</string>
+    <string name="downloading_progress">Descargando, %1$d%%</string>
     <string name="starting">Iniciando</string>
     <string name="saved_to_cosmotune_folder">Guardada en Music/Cosmotune</string>
     <string name="nothing_downloading">No hay descargas activas</string>
@@ -357,8 +357,8 @@
     <string name="something_went_wrong">Algo salió mal</string>
     <string name="unknown_artist">Artista desconocido</string>
     <plurals name="downloads_failed_count">
-        <item quantity="one">Descargas · %1$d fallida</item>
-        <item quantity="other">Descargas · %1$d fallidas</item>
+        <item quantity="one">Descargas, %1$d fallida</item>
+        <item quantity="other">Descargas, %1$d fallidas</item>
     </plurals>
     <plurals name="download_waiting_count">
         <item quantity="one">%1$d en espera</item>
@@ -399,8 +399,8 @@
         <item quantity="other">Se añadieron %1$d canciones a la cola</item>
     </plurals>
     <plurals name="log_copied_line_count">
-        <item quantity="one">Registro copiado · %1$d línea</item>
-        <item quantity="other">Registro copiado · %1$d líneas</item>
+        <item quantity="one">Registro copiado, %1$d línea</item>
+        <item quantity="other">Registro copiado, %1$d líneas</item>
     </plurals>
     <string name="integrate_spotify_canvas">Configurar Spotify Canvas</string>
     <string name="lastfm_login">Inicio de sesión en Last.fm</string>
@@ -438,8 +438,8 @@
     <string name="preview">Vista previa</string>
     <string name="prioritize_syllable_lyrics">Priorizar letras por sílabas</string>
     <string name="prioritize_syllable_lyrics_subtitle">Sigue buscando letras palabra por palabra aunque ya haya una sincronizada por líneas</string>
-    <string name="quality_hourly">%1$s · %2$s</string>
-    <string name="quality_per_track">%1$s · %2$s por canción</string>
+    <string name="quality_hourly">%1$s, %2$s</string>
+    <string name="quality_per_track">%1$s, %2$s por canción</string>
     <string name="queued">En cola</string>
     <string name="remove">Quitar</string>
     <string name="remove_from_liked">Quitar de canciones favoritas</string>
@@ -596,7 +596,7 @@
     <string name="delete_playlist_confirmation">¿Eliminar “%1$s”? Toca de nuevo para confirmar.</string>
     <string name="delete_download_confirmation">¿Quitar “%1$s” de este dispositivo? Toca de nuevo para confirmar.</string>
     <string name="running">Activo</string>
-    <string name="automix_analysis_status">Automix · canción actual: %1$s · siguiente: %2$s</string>
+    <string name="automix_analysis_status">Automix, canción actual: %1$s, siguiente: %2$s</string>
     <string name="analysis_complete">analizada</string>
     <string name="analysis_refining">analizada, ajustando…</string>
     <string name="analysis_in_progress">analizando…</string>
@@ -678,10 +678,10 @@
     <!-- Listen together -->
     <string name="listen_together">Escuchar juntos</string>
     <string name="listen_together_subtitle">Comparte un código para escuchar la misma música al mismo tiempo</string>
-    <string name="listen_together_in_party">En una fiesta · %1$s</string>
+    <string name="listen_together_in_party">En una fiesta, %1$s</string>
     <string name="listen_together_sign_in_footer">Escuchar juntos requiere una cuenta, para que todos en la fiesta vean quién más está.</string>
     <string name="listen_together_server">Servidor de la fiesta</string>
-    <string name="listen_together_server_online">En línea · %1$d ms</string>
+    <string name="listen_together_server_online">En línea, %1$d ms</string>
     <string name="listen_together_server_offline">Ahora mismo no responde</string>
     <string name="listen_together_server_checking">Comprobando…</string>
     <string name="listen_together_server_unknown">Toca para comprobar</string>
@@ -700,7 +700,7 @@
     <string name="listen_together_share_text">Escucha conmigo en Cosmotune — código de fiesta %1$s</string>
     <string name="listen_together_now_playing">Reproduciendo</string>
     <string name="listen_together_nothing_playing">Todavía no suena nada</string>
-    <string name="listen_together_listening">Escuchando · %1$d de %2$d</string>
+    <string name="listen_together_listening">Escuchando, %1$d de %2$d</string>
     <string name="listen_together_members_footer">Una fiesta admite %1$d dispositivos. Cualquiera que esté en ella puede controlar la música.</string>
     <string name="listen_together_you">Tú</string>
     <string name="listen_together_host">Anfitrión</string>
@@ -709,11 +709,11 @@
     <string name="listen_together_leave_subtitle">Los demás siguen escuchando</string>
     <string name="listen_together_reconnecting">Reconectando…</string>
     <string name="listen_together_syncing_clock">Midiendo el reloj…</string>
-    <string name="listen_together_in_sync">Sincronizado · %1$d ms de ida y vuelta</string>
+    <string name="listen_together_in_sync">Sincronizado, %1$d ms de ida y vuelta</string>
     <string name="listen_together_jam">Jam de %1$s</string>
     <string name="listen_together_jam_unnamed">Escuchando juntos</string>
     <string name="listen_together_open">Escuchar juntos</string>
-    <string name="listen_together_open_count">Escuchando juntos · %1$d</string>
+    <string name="listen_together_open_count">Escuchando juntos, %1$d</string>
     <string name="miscellaneous_footer">Al activarlo, cerrar la app desde recientes también detiene la música.</string>
     <string name="artist_signatures">Firmas de artistas</string>
     <string name="artist_signatures_subtitle">Muestra una firma manuscrita cuando Apple Music no tiene logotipo de título</string>

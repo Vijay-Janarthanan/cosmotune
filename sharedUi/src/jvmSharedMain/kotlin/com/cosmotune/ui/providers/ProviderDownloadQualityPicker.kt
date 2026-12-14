@@ -24,7 +24,7 @@ fun rememberProviderDownloadQualityPicker(onDownload: (Song, ProviderDownloadCho
     val currentDownload by rememberUpdatedState(onDownload)
     requested?.let { (song, manifest) ->
         com.cosmotune.ui.sheets.CosmoAlertDialog(
-            onDismissRequest = { requested = null }, title = "Download quality · ${manifest.title}",
+            onDismissRequest = { requested = null }, title = "Download quality, ${manifest.title}",
             content = {
                 Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     CosmoActionRow(CosmoIcons.Download, "Use download settings", menu = true,

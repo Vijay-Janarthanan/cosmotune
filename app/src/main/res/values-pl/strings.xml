@@ -9,11 +9,11 @@
     <string name="download_channel_description">Utwory są zapisywane do folderu Muzyka</string>
     <string name="download_notification_title">Pobieranie</string>
     <string name="download_notification_starting">Rozpoczynanie</string>
-    <string name="download_notification_queued">%1$s · %2$d jeszcze w kolejce</string>
+    <string name="download_notification_queued">%1$s, %2$d jeszcze w kolejce</string>
     <string name="upload_channel_name">Przesyłanie</string>
     <string name="upload_channel_description">Utwory wysyłane na twój serwer WebDAV</string>
     <string name="upload_notification_title">Przesyłanie</string>
-    <string name="upload_notification_queued">%1$s · jeszcze %2$d w kolejce</string>
+    <string name="upload_notification_queued">%1$s, jeszcze %2$d w kolejce</string>
     <plurals name="uploading_song_count">
         <item quantity="one">Przesyłanie %1$d utworu</item>
         <item quantity="few">Przesyłanie %1$d utworów</item>
@@ -121,14 +121,14 @@
     <string name="try_again">Spróbuj ponownie</string>
     <string name="open_releases_page">Otwórz stronę wydań</string>
     <string name="whats_new">Co nowego</string>
-    <string name="log_copied">Logi zostały skopiowane · %1$d lines</string>
+    <string name="log_copied">Logi zostały skopiowane, %1$d lines</string>
     <string name="sign_in_youtube_music">Zaloguj się do YouTube Music</string>
     <string name="sign_in_discord">Zaloguj się do Discorda</string>
     <string name="personalized_recommendations">Otrzymuj spersonalizowane rekomendacje</string>
     <string name="play_next">Odtwarzaj dalej</string>
     <string name="queue">Kolejka</string>
     <string name="source_setup_required">Dotknij, aby zakończyć konfigurację</string>
-    <string name="source_unreachable">Nie można się teraz połączyć · %1$s</string>
+    <string name="source_unreachable">Nie można się teraz połączyć, %1$s</string>
     <string name="checking">Sprawdzanie…</string>
     <string name="failed">Błąd</string>
     <string name="widget_square_label">Now playing 2×2</string>
@@ -319,9 +319,9 @@
     <string name="pinned_playlist_limit">Tylko %1$d playlist może być przypiętych</string>
     <string name="downloaded_playlist">Pobrana playlista</string>
     <string name="library_sign_in_description">Zaloguj się na swoje konto Google, aby zobaczyć polubione piosenki, playlisty i historię YouTube Music.</string>
-    <string name="downloads_progress">Pobieranie · %1$d%%</string>
-    <string name="downloads_finished">Pobieranie · zakończone</string>
-    <string name="downloading_progress">Pobieranie · %1$d%%</string>
+    <string name="downloads_progress">Pobieranie, %1$d%%</string>
+    <string name="downloads_finished">Pobieranie, zakończone</string>
+    <string name="downloading_progress">Pobieranie, %1$d%%</string>
     <string name="starting">Rozpoczynanie</string>
     <string name="saved_to_cosmotune_folder">Zapisano w Music/Cosmotune</string>
     <string name="nothing_downloading">Nic się nie pobiera</string>
@@ -379,8 +379,8 @@
     <string name="preview">Podgląd</string>
     <string name="prioritize_syllable_lyrics">Preferuj teksty po sylabach</string>
     <string name="prioritize_syllable_lyrics_subtitle">Kontynuuj wyszukiwanie w poszukiwaniu tekstów słowo po słowie</string>
-    <string name="quality_hourly">%1$s · %2$s</string>
-    <string name="quality_per_track">%1$s · %2$s na utwór</string>
+    <string name="quality_hourly">%1$s, %2$s</string>
+    <string name="quality_per_track">%1$s, %2$s na utwór</string>
     <string name="queued">W kolejce</string>
     <string name="remove">Usuń</string>
     <string name="remove_from_liked">Usuń z Polubionych Utworów</string>
@@ -555,7 +555,7 @@
     <string name="webdav_keep_both">Zachowaj obie</string>
     <string name="webdav_skip">Pomiń</string>
     <string name="webdav_apply_to_all">Zastosuj do wszystkich</string>
-    <string name="webdav_upload_summary">Przesłano: %1$d · pominięto: %2$d · błędy: %3$d</string>
+    <string name="webdav_upload_summary">Przesłano: %1$d, pominięto: %2$d, błędy: %3$d</string>
     <string name="smb">SMB</string>
     <string name="smb_subtitle">Muzyka w udziale sieciowym</string>
     <string name="smb_not_configured">Połącz udział w Źródłach</string>
@@ -578,7 +578,7 @@
     <string name="delete_playlist_confirmation">Usunąć „%1$s”? Stuknij ponownie, by potwierdzić.</string>
     <string name="delete_download_confirmation">Usunąć „%1$s” z urządzenia? Stuknij ponownie, by potwierdzić.</string>
     <string name="running">Uruchomiono</string>
-    <string name="version_alignment_status">%1$s · %2$s</string>
+    <string name="version_alignment_status">%1$s, %2$s</string>
     <string name="version_cut_not_fetched">nie pobrano</string>
     <string name="version_cut_fetching">pobieranie</string>
     <string name="version_cut_measuring">analiza</string>
@@ -610,10 +610,10 @@
     <string name="this_year">Ten rok</string>
     <string name="all_time">Cały czas</string>
     <plurals name="downloads_failed_count">
-        <item quantity="one">Pobrania · %1$d zakończone niepowodzeniem</item>
-        <item quantity="few">Pobrania · %1$d zakończone niepowodzeniem</item>
-        <item quantity="many">Pobrania · %1$d zakończonych niepowodzeniem</item>
-        <item quantity="other">Pobrania · %1$d zakończonych niepowodzeniem</item>
+        <item quantity="one">Pobrania, %1$d zakończone niepowodzeniem</item>
+        <item quantity="few">Pobrania, %1$d zakończone niepowodzeniem</item>
+        <item quantity="many">Pobrania, %1$d zakończonych niepowodzeniem</item>
+        <item quantity="other">Pobrania, %1$d zakończonych niepowodzeniem</item>
     </plurals>
     <plurals name="download_waiting_count">
         <item quantity="one">%1$d oczekuje</item>
@@ -658,10 +658,10 @@
         <item quantity="other">Dodano %1$d piosenek do kolejki</item>
     </plurals>
     <plurals name="log_copied_line_count">
-        <item quantity="one">Log skopiowany · %1$d linia</item>
-        <item quantity="few">Log skopiowany · %1$d linie</item>
-        <item quantity="many">Log skopiowany · %1$d linii</item>
-        <item quantity="other">Log skopiowany · %1$d linii</item>
+        <item quantity="one">Log skopiowany, %1$d linia</item>
+        <item quantity="few">Log skopiowany, %1$d linie</item>
+        <item quantity="many">Log skopiowany, %1$d linii</item>
+        <item quantity="other">Log skopiowany, %1$d linii</item>
     </plurals>
     <plurals name="minute_count">
         <item quantity="one">%1$d minuta</item>
@@ -702,11 +702,11 @@
     <!-- Listen together -->
     <string name="listen_together">Słuchajcie razem</string>
     <string name="listen_together_subtitle">Podziel się kodem i słuchajcie tej samej muzyki, równocześnie</string>
-    <string name="listen_together_in_party">W imprezie · %1$s</string>
+    <string name="listen_together_in_party">W imprezie, %1$s</string>
     <string name="listen_together_sign_in_footer">Wspólne słuchanie wymaga konta, żeby każdy w imprezie widział, kto jeszcze słucha.</string>
     <string name="listen_together_server">Serwer imprezy</string>
-    <string name="listen_together_server_online">Online · %1$d ms</string>
-    <string name="listen_together_server_online_fallback">Online (domyślny zapasowy) · %1$d ms</string>
+    <string name="listen_together_server_online">Online, %1$d ms</string>
+    <string name="listen_together_server_online_fallback">Online (domyślny zapasowy), %1$d ms</string>
     <string name="listen_together_server_offline">Teraz nieosiągalny</string>
     <string name="listen_together_server_checking">Sprawdzanie…</string>
     <string name="listen_together_server_unknown">Dotknij, aby sprawdzić</string>
@@ -726,7 +726,7 @@
     <string name="listen_together_host_controls">Tylko ty możesz zmienić limit lub usunąć słuchaczy</string>
     <string name="listen_together_remove">Usuń</string>
     <string name="listen_together_activity">Ostatnia aktywność</string>
-    <string name="listen_together_activity_footer">Tylko ta sesja · najnowsze na górze · do 100 działań</string>
+    <string name="listen_together_activity_footer">Tylko ta sesja, najnowsze na górze, do 100 działań</string>
     <string name="listen_together_activity_played">Rozpoczęto odtwarzanie</string>
     <string name="listen_together_activity_paused">Wstrzymano odtwarzanie</string>
     <string name="listen_together_activity_seeked">Przewinięto utwór</string>
@@ -748,7 +748,7 @@
     <string name="listen_together_share_text">Posłuchaj ze mną w Cosmotune — kod imprezy %1$s</string>
     <string name="listen_together_now_playing">Teraz odtwarzane</string>
     <string name="listen_together_nothing_playing">Jeszcze nic nie gra</string>
-    <string name="listen_together_listening">Słucha · %1$d z %2$d</string>
+    <string name="listen_together_listening">Słucha, %1$d z %2$d</string>
     <string name="listen_together_members_footer">Impreza pomieści %1$d urządzeń. Każdy w niej może sterować muzyką.</string>
     <string name="listen_together_you">Ty</string>
     <string name="listen_together_host">Gospodarz</string>
@@ -777,7 +777,7 @@
     <string name="listen_together_leave_subtitle">Pozostali słuchają dalej</string>
     <string name="listen_together_reconnecting">Ponowne łączenie…</string>
     <string name="listen_together_syncing_clock">Mierzenie zegara…</string>
-    <string name="listen_together_in_sync">Zsynchronizowano · %1$d ms w obie strony</string>
+    <string name="listen_together_in_sync">Zsynchronizowano, %1$d ms w obie strony</string>
     <string name="listen_together_custom_server_dialog_title">Dołączyć do imprezy na własnym serwerze?</string>
     <string name="listen_together_custom_server_dialog_message">Ta impreza działa na zewnętrznym serwerze:\n\n%1$s\n\nCzy chcesz zmienić serwer imprez i dołączyć do imprezy %2$s?</string>
     <string name="listen_together_custom_server_switch_and_join">Zmień i dołącz</string>
@@ -796,10 +796,10 @@
     <string name="listen_together_err_invalid_port">Port serwera musi mieścić się w zakresie od 1 do 65535</string>
     <string name="listen_together_custom_server_connected">Połączono z własnym serwerem</string>
     <string name="listen_together_custom_server_unreachable_fallback">Własny serwer jest niedostępny. Używany jest serwer domyślny.</string>
-    <string name="listen_together_status_custom_online">Połączono z własnym serwerem · %1$d ms</string>
-    <string name="listen_together_status_custom_fallback">Własny serwer niedostępny · Używany domyślny zapasowy (%1$d ms)</string>
+    <string name="listen_together_status_custom_online">Połączono z własnym serwerem, %1$d ms</string>
+    <string name="listen_together_status_custom_fallback">Własny serwer niedostępny, Używany domyślny zapasowy (%1$d ms)</string>
     <string name="listen_together_status_all_offline">Zarówno własny, jak i domyślny serwer są offline</string>
-    <string name="listen_together_top_bar_fallback">Zapasowy · %1$s</string>
+    <string name="listen_together_top_bar_fallback">Zapasowy, %1$s</string>
 
     <string name="vietnamese">Wietnamski</string>
 
@@ -829,15 +829,15 @@
 
     <string name="automix_mode_balanced">Zrównoważony</string>
 
-    <string name="automix_mode_balanced_subtitle">2 wątki · zalecana równowaga szybkości i baterii</string>
+    <string name="automix_mode_balanced_subtitle">2 wątki, zalecana równowaga szybkości i baterii</string>
 
     <string name="automix_mode_efficient">Oszczędny</string>
 
-    <string name="automix_mode_efficient_subtitle">1 wątek · najmniejsze zużycie baterii · dłuższa analiza</string>
+    <string name="automix_mode_efficient_subtitle">1 wątek, najmniejsze zużycie baterii, dłuższa analiza</string>
 
     <string name="automix_mode_performance">Wydajność</string>
 
-    <string name="automix_mode_performance_subtitle">4 wątki · najszybsza analiza · większe zużycie baterii</string>
+    <string name="automix_mode_performance_subtitle">4 wątki, najszybsza analiza, większe zużycie baterii</string>
 
 
     <string name="automix_performance">Wydajność Automix</string>
@@ -1029,7 +1029,7 @@
 
     <string name="source_already_added">Już dodano jako %1$s</string>
 
-    <string name="source_skipped_by_quality">Nie używane na %1$s · jakość ustawiona na %2$s</string>
+    <string name="source_skipped_by_quality">Nie używane na %1$s, jakość ustawiona na %2$s</string>
 
     <string name="source_unrecognised">Cosmotune nie rozpoznał tego linku</string>
 
@@ -1285,9 +1285,9 @@
 
 
 
-    <string name="source_needs_lossless_output">Wymaga wyjścia bezstratnego · użyj urządzenia obsługującego dźwięk bezstratny</string>
-    <string name="source_needs_lossless_bt_codec">Wymaga wyjścia bezstratnego · Bluetooth używa %1$s; użyj urządzenia obsługującego dźwięk bezstratny</string>
-    <string name="source_needs_lossless_bt_unknown">Wymaga wyjścia bezstratnego · nie można ustalić, jaki kodek Bluetooth jest używany</string>
+    <string name="source_needs_lossless_output">Wymaga wyjścia bezstratnego, użyj urządzenia obsługującego dźwięk bezstratny</string>
+    <string name="source_needs_lossless_bt_codec">Wymaga wyjścia bezstratnego, Bluetooth używa %1$s; użyj urządzenia obsługującego dźwięk bezstratny</string>
+    <string name="source_needs_lossless_bt_unknown">Wymaga wyjścia bezstratnego, nie można ustalić, jaki kodek Bluetooth jest używany</string>
     <string name="source_downloads_off">Tylko streaming</string>
     <string name="lossless_output_permission">Sprawdź kodek Bluetooth</string>
     <string name="lossless_output_permission_detail">Zezwól na Urządzenia w pobliżu, by słuchawki LDAC lub LHDC odblokowały dodatki bezstratne</string>
@@ -1302,7 +1302,7 @@
     <string name="clear_song_cache_warning">Wszystkie utwory z pamięci podręcznej zostaną usunięte, a folder utworów w pamięci podręcznej zostanie opróżniony. Przy następnym odtworzeniu zostaną ponownie przesłane strumieniowo.</string>
     <string name="import_spotify">Importuj z Spotify</string>
     <string name="import_spotify_subtitle">Z linku do playlisty</string>
-    <string name="local_playlist_subtitle">%1$d utworów · Na tym urządzeniu</string>
+    <string name="local_playlist_subtitle">%1$d utworów, Na tym urządzeniu</string>
     <string name="lossless_output_permission_denied">Uprawnienie Urządzenia w pobliżu jest wyłączone</string>
     <string name="lossless_output_permission_denied_detail">Dotknij, aby otworzyć ustawienia i zezwolić na Urządzenia w pobliżu — bez tego nie odczytamy Twojego kodeka Bluetooth</string>
     <string name="recent_album">Ostatni album</string>
@@ -1377,9 +1377,9 @@
     <string name="wear_os_no_watch_subtitle">Najpierw sparuj zegarek Wear OS z tym telefonem w jego aplikacji towarzyszącej.</string>
     <string name="wear_os_checking">Sprawdzanie…</string>
     <string name="wear_os_not_installed">Cosmotune nie jest zainstalowany na tym zegarku</string>
-    <string name="wear_os_up_to_date">Aktualna · %1$s</string>
+    <string name="wear_os_up_to_date">Aktualna, %1$s</string>
     <string name="wear_os_update_available">Dostępna aktualizacja</string>
-    <string name="wear_os_unknown">Zainstalowano · nie udało się sprawdzić wersji</string>
+    <string name="wear_os_unknown">Zainstalowano, nie udało się sprawdzić wersji</string>
     <string name="wear_os_sending">Wysyłanie na zegarek…</string>
     <string name="wear_os_sent">Wysłano — dokończ na zegarku, jeśli o to poprosi</string>
     <string name="wear_os_send_failed">Nie udało się wysłać aktualizacji (%1$s)</string>
@@ -1400,7 +1400,7 @@
     <string name="wear_os_code_hint">Kod parowania</string>
     <string name="wear_os_done">Gotowe</string>
     <string name="signed_by">Podpisano przez %1$s</string>
-    <string name="cached_song_partial">Częściowo · wymaga połączenia</string>
+    <string name="cached_song_partial">Częściowo, wymaga połączenia</string>
     <string name="settings_category_all">Wszystkie ustawienia</string>
     <string name="settings_category_library">Biblioteka i dane</string>
     <string name="settings_category_accounts">Konta</string>
@@ -1458,10 +1458,16 @@
     <string name="room_ask_title">Ask to play</string>
     <string name="room_ask_hint">Search for a song</string>
     <string name="room_ask_empty">No songs found</string>
-    <string name="room_chip">In a room · %1$s</string>
+    <string name="room_chip">In a room, %1$s</string>
     <string name="room_open">Open the room</string>
     <string name="room_size_subtitle">Choose 2–8 listeners</string>
     <string name="room_guest_footer">No account needed: you join as a guest, or with your Google sign-in from Account &amp; sync. Your library isn’t synced by joining.</string>
     <string name="room_item_needs_update">Update Cosmotune to play this. You will join in again on the next one.</string>
     <string name="room_item_not_in_watch">%1$s is not in your Watch plugins. You will join in again on the next one.</string>
+    <string name="recognize_music">Rozpoznaj muzykę</string>
+    <string name="on">Włączone</string>
+    <string name="sync_problem_short">Włączone, nie udało się zsynchronizować</string>
+    <string name="save_to_youtube_music">Zapisz w YouTube Music</string>
+    <string name="saved_and_kept_in_sync_youtube_music">Zapisano w YouTube Music i synchronizowane</string>
+    <string name="keep_in_sync_youtube_music">Synchronizuj z YouTube Music</string>
 </resources>

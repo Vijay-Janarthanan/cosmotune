@@ -63,7 +63,7 @@ fun NerdStats.Snapshot.measuredQualityBadge(): QualityBadge? {
             bits != null -> "$bits-bit"
             else -> null
         }
-        return QualityBadge(if (isHiRes) QualityTone.HI_RES else QualityTone.LOSSLESS, listOfNotNull(name, detail).joinToString(" · "), QualityEvidence.MEASURED)
+        return QualityBadge(if (isHiRes) QualityTone.HI_RES else QualityTone.LOSSLESS, listOfNotNull(name, detail).joinToString(", "), QualityEvidence.MEASURED)
     }
     val measured = bitrateProvenance == TelemetryProvenance.MEASURED || bitrateProvenance == TelemetryProvenance.AUTHORITATIVE
     val kbps = bitrateKbps?.takeIf { it > 0 && measured }

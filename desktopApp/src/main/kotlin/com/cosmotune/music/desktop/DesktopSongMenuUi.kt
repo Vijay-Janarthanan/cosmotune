@@ -240,7 +240,7 @@ internal fun DesktopSongMenu(
         }
         if (pickingSleepTimer) {
             val running = com.cosmotune.ui.sleep.rememberSleepTimer(DesktopSleepTimerControl)
-            DesktopMenuHeader(running?.let { "Sleep timer · ${it.line("end of this track")}" } ?: "Sleep timer") { pickingSleepTimer = false }
+            DesktopMenuHeader(running?.let { "Sleep timer, ${it.line("end of this track")}" } ?: "Sleep timer") { pickingSleepTimer = false }
             DesktopMenuDivider()
             if (running != null) {
                 DesktopMenuRow(Icons.Rounded.Bedtime, "Extend by ${DesktopSleepTimer.EXTEND_MINUTES} minutes") { DesktopSleepTimer.extend() }

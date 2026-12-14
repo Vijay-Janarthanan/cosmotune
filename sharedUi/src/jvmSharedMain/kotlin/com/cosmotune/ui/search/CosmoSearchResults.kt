@@ -5,13 +5,10 @@ import com.cosmotune.ui.orbit.OrbitSpace
 import com.cosmotune.ui.orbit.OrbitHeaderSize
 import com.cosmotune.ui.orbit.OrbitPageHeader
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -19,16 +16,13 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.cosmotune.music.data.model.BrowseItem
 import com.cosmotune.music.data.model.BrowseType
 import com.cosmotune.music.data.model.SearchFilter
@@ -50,25 +44,18 @@ import com.cosmotune.music.sharedui.resources.search_addons_no_results
 import com.cosmotune.music.sharedui.resources.search_library_empty
 import com.cosmotune.music.sharedui.resources.search_library_no_results
 import com.cosmotune.music.ui.components.MessageState
-import com.cosmotune.music.ui.components.contextClick
-import com.cosmotune.music.ui.components.longPressMenuClickable
 import com.cosmotune.music.ui.components.rememberShelfFlingBehavior
 import com.cosmotune.music.ui.components.songListSkeleton
 import com.cosmotune.ui.components.CosmoIcons
-import com.cosmotune.ui.orbit.Disc
 import com.cosmotune.ui.orbit.OrbitArtistDisc
-import com.cosmotune.ui.orbit.OrbitBiteCard
 import com.cosmotune.ui.orbit.OrbitFonts
-import com.cosmotune.ui.orbit.OrbitLabel
 import com.cosmotune.ui.orbit.OrbitLook
-import com.cosmotune.ui.orbit.OrbitPlayButton
 import com.cosmotune.ui.orbit.OrbitPortrait
 import com.cosmotune.ui.orbit.OrbitRecord
 import com.cosmotune.ui.orbit.OrbitRoundButton
 import com.cosmotune.ui.orbit.OrbitSectionHeader
 import com.cosmotune.ui.orbit.OrbitSongRow
 import com.cosmotune.ui.orbit.OrbitSongRowFor
-import com.cosmotune.ui.orbit.coverFill
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import java.util.Locale
@@ -410,7 +397,7 @@ private fun TopResultCard(top: SearchResult, actions: SearchRowActions, page: Se
     val song = (top as? SearchResult.TopTrack)?.song ?: (top as? SearchResult.Track)?.song
     val item = (top as? SearchResult.Browse)?.item
     val title = song?.title ?: item?.title.orEmpty()
-    val subtitle = song?.let { listOfNotNull(it.artist.takeIf(String::isNotBlank), it.durationText).joinToString(" · ") }
+    val subtitle = song?.let { listOfNotNull(it.artist.takeIf(String::isNotBlank), it.durationText).joinToString(", ") }
         ?: item?.let { it.subtitle.ifBlank { typeLabel(it.type.name) } }.orEmpty()
     val cover = song?.thumbnailUrl ?: item?.thumbnailUrl
     val kind = when {
@@ -428,7 +415,7 @@ private fun TopResultCard(top: SearchResult, actions: SearchRowActions, page: Se
     }
     val addLabel = stringResource(Res.string.playlist_action)
     OrbitPageHeader(
-        cover = cover, label = "Top result · $kind", title = title, subtitle = subtitle, playing = false, onPlay = open,
+        cover = cover, label = "Top result, $kind", title = title, subtitle = subtitle, playing = false, onPlay = open,
         modifier = modifier.testTag("search:top-result"), size = OrbitHeaderSize.RESULT, onClick = open, onLongClick = hold,
         lead = if (item?.type == BrowseType.ARTIST) { _ -> OrbitArtistDisc(item.title, cover, OrbitHeaderSize.RESULT.disc, artistIdentity = item.browseId) } else null,
         corner = if (song != null) { colors -> OrbitRoundButton(CosmoIcons.Plus, addLabel, colors.ink, onClick = { actions.onTopResultPlaylist(song) }, size = 36.dp, touch = 48.dp) } else null,

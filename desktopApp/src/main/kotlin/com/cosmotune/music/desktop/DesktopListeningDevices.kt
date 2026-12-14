@@ -46,7 +46,7 @@ internal fun DesktopListeningDevicesHost() {
 @Composable
 internal fun DesktopListeningDeviceEntry(pipeline: DesktopAudioPipeline? = null) {
     var open by remember { mutableStateOf(false) }
-    OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) { Text("Listening device · profile and connection") }
+    OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) { Text("Listening device, profile and connection") }
     if (open) DesktopListeningDeviceDialog(pipeline) { open = false }
 }
 
@@ -64,8 +64,8 @@ private fun DesktopListeningDeviceDialog(pipeline: DesktopAudioPipeline?, onDism
             pipeline?.outputApi?.let { add("Output API" to it) }
             pipeline?.outputSampleRateHz?.let { add("Accepted app rate" to "$it Hz") }
             pipeline?.outputBytesPerSample?.let { add("Accepted app PCM" to if (pipeline.outputIsFloat == true) "32-bit float" else "${it * 8}-bit integer") }
-            if (pipeline?.dsdOverPcm == true) add("Transport" to "DoP · software DSP bypassed")
-            if (pipeline?.nativeDsd == true) add("Transport" to "Native DSD · software DSP bypassed")
+            if (pipeline?.dsdOverPcm == true) add("Transport" to "DoP, software DSP bypassed")
+            if (pipeline?.nativeDsd == true) add("Transport" to "Native DSD, software DSP bypassed")
         },
         unavailable = "Bluetooth codec / air bitrate, headset internal DAC and ANC are not exposed by this desktop backend",
         spatial = "System spatial processing and head tracking are not reported by this backend. The optional app effect is stereo widening.",

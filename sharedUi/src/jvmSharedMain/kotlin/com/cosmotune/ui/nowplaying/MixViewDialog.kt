@@ -47,7 +47,7 @@ internal fun MixViewDialog(song: Song, next: Song?, onDismiss: () -> Unit) {
             return@CosmoAlertDialog
         }
         Column(Modifier.fillMaxWidth().testTag("mix-view"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(listOfNotNull(shown.tempo, shown.key).joinToString(" · "), style = fonts.title, color = look.ink)
+            Text(listOfNotNull(shown.tempo, shown.key).joinToString(", "), style = fonts.title, color = look.ink)
             val ink = look.ink; val dim = look.dim; val accent = look.accent; val row = look.row
             Canvas(Modifier.fillMaxWidth().height(72.dp).testTag("mix-view:chart")) {
                 drawRoundRect(row, cornerRadius = CornerRadius(12.dp.toPx()))

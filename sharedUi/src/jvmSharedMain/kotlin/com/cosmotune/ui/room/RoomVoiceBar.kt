@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -138,8 +137,8 @@ private fun MicButton(mode: RoomMicMode, meterLevel: Float?, onClick: () -> Unit
         },
     )
     val (title, subtitle) = when (mode) {
-        RoomMicMode.MUTED -> "Tap to talk" to "You join muted · your mic is off"
-        RoomMicMode.LIVE -> "You are talking" to "The room hears you · tap to mute"
+        RoomMicMode.MUTED -> "Tap to talk" to "You join muted, your mic is off"
+        RoomMicMode.LIVE -> "You are talking" to "The room hears you, tap to mute"
         RoomMicMode.UNAVAILABLE -> "Voice soon" to "Talk to the room in the chat for now"
         RoomMicMode.BLOCKED -> "Microphone blocked" to "Allow it in the system settings"
     }

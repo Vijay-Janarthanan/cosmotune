@@ -9,11 +9,11 @@
     <string name="download_channel_description">Các bài hát đang được lưu vào thư mục Nhạc của bạn</string>
     <string name="download_notification_title">Đang tải xuống</string>
     <string name="download_notification_starting">Đang bắt đầu</string>
-    <string name="download_notification_queued">%1$s · %2$d bài khác đang chờ</string>
+    <string name="download_notification_queued">%1$s, %2$d bài khác đang chờ</string>
     <string name="upload_channel_name">Tải lên</string>
     <string name="upload_channel_description">Các bài hát đang được gửi tới máy chủ WebDAV của bạn</string>
     <string name="upload_notification_title">Đang tải lên</string>
-    <string name="upload_notification_queued">%1$s · %2$d bài khác đang chờ</string>
+    <string name="upload_notification_queued">%1$s, %2$d bài khác đang chờ</string>
     <plurals name="uploading_song_count">
         <item quantity="other">Đang tải lên %1$d bài hát</item>
     </plurals>
@@ -120,7 +120,7 @@
     <string name="try_again">Thử lại</string>
     <string name="open_releases_page">Mở trang Bản phát hành</string>
     <string name="whats_new">Có gì mới</string>
-    <string name="log_copied">Đã sao chép nhật ký · %1$d dòng</string>
+    <string name="log_copied">Đã sao chép nhật ký, %1$d dòng</string>
     <string name="sign_in_youtube_music">Đăng nhập vào YouTube Music</string>
     <string name="choose_a_channel">Chọn một kênh</string>
     <string name="channel_session_unavailable">Chưa có phiên nào trên trang này — hãy mở YouTube Music trước</string>
@@ -133,8 +133,8 @@
     <string name="source_unrecognised">Cosmotune không nhận dạng được liên kết đó</string>
     <string name="source_already_added">Đã được thêm dưới tên %1$s</string>
     <string name="source_setup_required">Nhấn để hoàn tất thiết lập</string>
-    <string name="source_skipped_by_quality">Không dùng trên %1$s · chất lượng được đặt thành %2$s</string>
-    <string name="source_unreachable">Hiện không thể truy cập · %1$s</string>
+    <string name="source_skipped_by_quality">Không dùng trên %1$s, chất lượng được đặt thành %2$s</string>
+    <string name="source_unreachable">Hiện không thể truy cập, %1$s</string>
     <string name="checking">Đang kiểm tra…</string>
     <string name="failed">Thất bại</string>
     <string name="widget_square_label">Đang phát 2×2</string>
@@ -221,11 +221,11 @@
     <string name="automix_performance_subtitle">Đặt mức sử dụng CPU cho phân tích nền</string>
     <string name="automix_performance_warning">Hiệu năng cao hơn phân tích nhanh hơn, nhưng có thể tốn pin hơn và làm máy ấm lên.</string>
     <string name="automix_mode_efficient">Tiết kiệm</string>
-    <string name="automix_mode_efficient_subtitle">1 luồng · ít nóng và tốn ít pin nhất · phân tích có thể lâu hơn</string>
+    <string name="automix_mode_efficient_subtitle">1 luồng, ít nóng và tốn ít pin nhất, phân tích có thể lâu hơn</string>
     <string name="automix_mode_balanced">Cân bằng</string>
-    <string name="automix_mode_balanced_subtitle">2 luồng · mức cân bằng khuyên dùng giữa tốc độ, nhiệt độ và pin</string>
+    <string name="automix_mode_balanced_subtitle">2 luồng, mức cân bằng khuyên dùng giữa tốc độ, nhiệt độ và pin</string>
     <string name="automix_mode_performance">Hiệu năng cao</string>
-    <string name="automix_mode_performance_subtitle">4 luồng · phân tích nhanh nhất · tỏa nhiệt và tốn pin hơn</string>
+    <string name="automix_mode_performance_subtitle">4 luồng, phân tích nhanh nhất, tỏa nhiệt và tốn pin hơn</string>
     <string name="skip_silence">Bỏ qua đoạn im lặng</string>
     <string name="skip_silence_subtitle">Cắt bớt các khoảng lặng dài hơn 1 giây</string>
     <string name="skip_silence_float_subtitle">Không khả dụng với đầu ra float 32-bit</string>
@@ -355,9 +355,9 @@
     <string name="pinned_playlist_limit">Chỉ có thể ghim tối đa %1$d danh sách phát</string>
     <string name="downloaded_playlist">Danh sách phát đã tải</string>
     <string name="library_sign_in_description">Đăng nhập vào tài khoản Google của bạn để xem các bài hát đã thích, danh sách phát và lịch sử YouTube Music.</string>
-    <string name="downloads_progress">Tải xuống · %1$d%%</string>
-    <string name="downloads_finished">Tải xuống · hoàn tất</string>
-    <string name="downloading_progress">Đang tải xuống · %1$d%%</string>
+    <string name="downloads_progress">Tải xuống, %1$d%%</string>
+    <string name="downloads_finished">Tải xuống, hoàn tất</string>
+    <string name="downloading_progress">Đang tải xuống, %1$d%%</string>
     <string name="starting">Đang bắt đầu</string>
     <string name="start_radio">Phát radio</string>
     <string name="radio_started">Đã bắt đầu radio %1$s</string>
@@ -376,7 +376,7 @@
     <string name="something_went_wrong">Đã xảy ra lỗi</string>
     <string name="unknown_artist">Nghệ sĩ không xác định</string>
     <plurals name="downloads_failed_count">
-        <item quantity="other">Tải xuống · %1$d bài thất bại</item>
+        <item quantity="other">Tải xuống, %1$d bài thất bại</item>
     </plurals>
     <plurals name="download_waiting_count">
         <item quantity="other">%1$d đang chờ</item>
@@ -410,7 +410,7 @@
         <item quantity="other">Đã thêm %1$d bài hát vào hàng đợi</item>
     </plurals>
     <plurals name="log_copied_line_count">
-        <item quantity="other">Đã sao chép nhật ký · %1$d dòng</item>
+        <item quantity="other">Đã sao chép nhật ký, %1$d dòng</item>
     </plurals>
     <string name="integrate_spotify_canvas">Thiết lập Spotify Canvas</string>
     <string name="lastfm_login">Đăng nhập Last.fm</string>
@@ -447,8 +447,8 @@
     <string name="preview">Xem trước</string>
     <string name="prioritize_syllable_lyrics">Ưu tiên lời đồng bộ từng từ</string>
     <string name="prioritize_syllable_lyrics_subtitle">Tiếp tục tìm kiếm thay vì dừng lại ở lời đồng bộ từng dòng để tìm lời bài hát đồng bộ từng từ</string>
-    <string name="quality_hourly">%1$s · %2$s</string>
-    <string name="quality_per_track">%1$s · %2$s mỗi bài</string>
+    <string name="quality_hourly">%1$s, %2$s</string>
+    <string name="quality_per_track">%1$s, %2$s mỗi bài</string>
     <string name="queued">Đã thêm vào hàng đợi</string>
     <string name="remove">Xóa</string>
     <string name="remove_from_liked">Xóa khỏi Nhạc đã thích</string>
@@ -627,7 +627,7 @@
     <string name="webdav_keep_both">Giữ cả hai</string>
     <string name="webdav_skip">Bỏ qua</string>
     <string name="webdav_apply_to_all">Áp dụng cho tất cả</string>
-    <string name="webdav_upload_summary">%1$d đã tải lên · %2$d bỏ qua · %3$d thất bại</string>
+    <string name="webdav_upload_summary">%1$d đã tải lên, %2$d bỏ qua, %3$d thất bại</string>
     <string name="smb">SMB</string>
     <string name="smb_subtitle">Nhạc trên thư mục chia sẻ</string>
     <string name="smb_not_configured">Kết nối thư mục chia sẻ trong mục Nguồn</string>
@@ -651,7 +651,7 @@
     <string name="delete_playlist_confirmation">Xóa “%1$s”? Nhấn lần nữa để xác nhận.</string>
     <string name="delete_download_confirmation">Xóa “%1$s” khỏi thiết bị này? Nhấn lần nữa để xác nhận.</string>
     <string name="running">Đang chạy</string>
-    <string name="version_alignment_status">%1$s · %2$s</string>
+    <string name="version_alignment_status">%1$s, %2$s</string>
     <string name="version_cut_not_fetched">chưa tải</string>
     <string name="version_cut_fetching">đang tải</string>
     <string name="version_cut_measuring">đang phân tích</string>
@@ -1004,13 +1004,13 @@
 
     <string name="listen_together_subtitle">Share a code and play the same music, in time</string>
 
-    <string name="listen_together_in_party">In a party · %1$s</string>
+    <string name="listen_together_in_party">In a party, %1$s</string>
 
     <string name="listen_together_sign_in_footer">Listening together needs an account, so everyone in the party can see who else is in it.</string>
 
     <string name="listen_together_server">Party server</string>
 
-    <string name="listen_together_server_online">Online · %1$d ms</string>
+    <string name="listen_together_server_online">Online, %1$d ms</string>
 
     <string name="listen_together_server_offline">Can’t be reached right now</string>
 
@@ -1051,7 +1051,7 @@
 
     <string name="listen_together_nothing_playing">Nothing playing yet</string>
 
-    <string name="listen_together_listening">Listening · %1$d of %2$d</string>
+    <string name="listen_together_listening">Listening, %1$d of %2$d</string>
 
     <string name="listen_together_members_footer">A party holds %1$d devices. Anyone in it can control the music.</string>
 
@@ -1090,7 +1090,7 @@
 
     <string name="listen_together_syncing_clock">Measuring the clock…</string>
 
-    <string name="listen_together_in_sync">In sync · %1$d ms round trip</string>
+    <string name="listen_together_in_sync">In sync, %1$d ms round trip</string>
 
 
 
@@ -1103,7 +1103,7 @@
     <string name="listen_together_host_controls">Only you can change capacity or remove listeners</string>
     <string name="listen_together_remove">Remove</string>
     <string name="listen_together_activity">Recent activity</string>
-    <string name="listen_together_activity_footer">This session only · latest first · up to 100 actions</string>
+    <string name="listen_together_activity_footer">This session only, latest first, up to 100 actions</string>
     <string name="listen_together_activity_played">Started playback</string>
     <string name="listen_together_activity_paused">Paused playback</string>
     <string name="listen_together_activity_seeked">Sought in the track</string>
@@ -1141,7 +1141,7 @@
     <plurals name="added_to_playlists_notice">
         <item quantity="other">Đã thêm vào %1$d danh sách phát</item>
     </plurals>
-    <string name="listen_together_server_online_fallback">Trực tuyến (dự phòng mặc định) · %1$d ms</string>
+    <string name="listen_together_server_online_fallback">Trực tuyến (dự phòng mặc định), %1$d ms</string>
     <string name="listen_together_ping">%1$d ms</string>
     <string name="listen_together_server_offline_dash">—</string>
     <string name="listen_together_invalid_server_url">URL máy chủ không hợp lệ. Vui lòng nhập địa chỉ hợp lệ (ví dụ: https://your-server.com)</string>
@@ -1153,18 +1153,18 @@
     <string name="listen_together_err_invalid_port">Cổng máy chủ phải nằm trong khoảng từ 1 đến 65535</string>
     <string name="listen_together_custom_server_connected">Đã kết nối với máy chủ tùy chỉnh</string>
     <string name="listen_together_custom_server_unreachable_fallback">Không thể kết nối máy chủ tùy chỉnh. Đang sử dụng máy chủ mặc định dự phòng.</string>
-    <string name="listen_together_status_custom_online">Đã kết nối với máy chủ tùy chỉnh · %1$d ms</string>
-    <string name="listen_together_status_custom_fallback">Máy chủ tùy chỉnh không thể kết nối · Đang dùng mặc định dự phòng (%1$d ms)</string>
+    <string name="listen_together_status_custom_online">Đã kết nối với máy chủ tùy chỉnh, %1$d ms</string>
+    <string name="listen_together_status_custom_fallback">Máy chủ tùy chỉnh không thể kết nối, Đang dùng mặc định dự phòng (%1$d ms)</string>
     <string name="listen_together_status_all_offline">Cả máy chủ tùy chỉnh và máy chủ mặc định đều ngoại tuyến</string>
-    <string name="listen_together_top_bar_fallback">Dự phòng · %1$s</string>
+    <string name="listen_together_top_bar_fallback">Dự phòng, %1$s</string>
     <string name="spotify_canvas_auto_hide">Tự động ẩn điều khiển trình phát</string>
     <string name="spotify_canvas_auto_hide_subtitle">Thu gọn nửa trình phát sau 5 giây khi Spotify Canvas đang phát</string>
     <string name="prioritize_spotify_canvas">Ưu tiên Spotify Canvas</string>
     <string name="prioritize_spotify_canvas_subtitle">Thử Spotify trước Apple Music và các nhà cung cấp ảnh bìa động khác</string>
 
-    <string name="source_needs_lossless_output">Cần đầu ra lossless · hãy dùng thiết bị hỗ trợ lossless</string>
-    <string name="source_needs_lossless_bt_codec">Cần đầu ra lossless · Bluetooth đang dùng %1$s; hãy dùng thiết bị hỗ trợ lossless</string>
-    <string name="source_needs_lossless_bt_unknown">Cần đầu ra lossless · không xác định được codec Bluetooth đang dùng</string>
+    <string name="source_needs_lossless_output">Cần đầu ra lossless, hãy dùng thiết bị hỗ trợ lossless</string>
+    <string name="source_needs_lossless_bt_codec">Cần đầu ra lossless, Bluetooth đang dùng %1$s; hãy dùng thiết bị hỗ trợ lossless</string>
+    <string name="source_needs_lossless_bt_unknown">Cần đầu ra lossless, không xác định được codec Bluetooth đang dùng</string>
     <string name="source_downloads_off">Chỉ phát trực tuyến</string>
     <string name="lossless_output_permission">Kiểm tra codec Bluetooth</string>
     <string name="lossless_output_permission_detail">Cho phép Thiết bị lân cận để tai nghe LDAC hoặc LHDC mở khóa addon lossless</string>
@@ -1179,7 +1179,7 @@
     <string name="clear_song_cache_warning">Tất cả bài hát trong bộ nhớ đệm sẽ bị xóa và thư mục bài hát trong bộ nhớ đệm sẽ trống. Chúng sẽ được phát trực tuyến lại vào lần phát tiếp theo.</string>
     <string name="import_spotify">Nhập từ Spotify</string>
     <string name="import_spotify_subtitle">Từ liên kết danh sách phát</string>
-    <string name="local_playlist_subtitle">%1$d bài hát · Trên thiết bị này</string>
+    <string name="local_playlist_subtitle">%1$d bài hát, Trên thiết bị này</string>
     <string name="lossless_output_permission_denied">Quyền thiết bị gần đang tắt</string>
     <string name="lossless_output_permission_denied_detail">Nhấn để mở Cài đặt và cho phép Thiết bị gần — thiếu quyền này chúng tôi không đọc được bộ giải mã Bluetooth của bạn</string>
     <string name="recent_album">Album gần đây</string>
@@ -1254,9 +1254,9 @@
     <string name="wear_os_no_watch_subtitle">Trước tiên hãy ghép nối đồng hồ Wear OS với điện thoại này trong ứng dụng đồng hành của đồng hồ.</string>
     <string name="wear_os_checking">Đang kiểm tra…</string>
     <string name="wear_os_not_installed">Cosmotune chưa có trên đồng hồ này</string>
-    <string name="wear_os_up_to_date">Mới nhất · %1$s</string>
+    <string name="wear_os_up_to_date">Mới nhất, %1$s</string>
     <string name="wear_os_update_available">Có bản cập nhật</string>
-    <string name="wear_os_unknown">Đã cài đặt · không thể kiểm tra phiên bản</string>
+    <string name="wear_os_unknown">Đã cài đặt, không thể kiểm tra phiên bản</string>
     <string name="wear_os_sending">Đang gửi đến đồng hồ của bạn…</string>
     <string name="wear_os_sent">Đã gửi — hãy hoàn tất trên đồng hồ nếu được yêu cầu</string>
     <string name="wear_os_send_failed">Không thể gửi bản cập nhật (%1$s)</string>
@@ -1277,7 +1277,7 @@
     <string name="wear_os_code_hint">Mã ghép nối</string>
     <string name="wear_os_done">Xong</string>
     <string name="signed_by">Được ký bởi %1$s</string>
-    <string name="cached_song_partial">Một phần · cần kết nối</string>
+    <string name="cached_song_partial">Một phần, cần kết nối</string>
     <string name="settings_category_all">Tất cả cài đặt</string>
     <string name="settings_category_library">Thư viện và dữ liệu</string>
     <string name="settings_category_accounts">Tài khoản</string>
@@ -1335,10 +1335,16 @@
     <string name="room_ask_title">Ask to play</string>
     <string name="room_ask_hint">Search for a song</string>
     <string name="room_ask_empty">No songs found</string>
-    <string name="room_chip">In a room · %1$s</string>
+    <string name="room_chip">In a room, %1$s</string>
     <string name="room_open">Open the room</string>
     <string name="room_size_subtitle">Choose 2–8 listeners</string>
     <string name="room_guest_footer">No account needed: you join as a guest, or with your Google sign-in from Account &amp; sync. Your library isn’t synced by joining.</string>
     <string name="room_item_needs_update">Update Cosmotune to play this. You will join in again on the next one.</string>
     <string name="room_item_not_in_watch">%1$s is not in your Watch plugins. You will join in again on the next one.</string>
+    <string name="recognize_music">Nhận dạng nhạc</string>
+    <string name="on">Bật</string>
+    <string name="sync_problem_short">Đang bật, không đồng bộ được</string>
+    <string name="save_to_youtube_music">Lưu vào YouTube Music</string>
+    <string name="saved_and_kept_in_sync_youtube_music">Đã lưu vào YouTube Music và luôn đồng bộ</string>
+    <string name="keep_in_sync_youtube_music">Luôn đồng bộ với YouTube Music</string>
 </resources>

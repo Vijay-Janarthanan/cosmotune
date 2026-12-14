@@ -257,7 +257,9 @@ fun LiveNowTopBarPill(modifier: Modifier = Modifier) {
     val look = orbitLook()
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
-        com.cosmotune.ui.orbit.OrbitLiveChip(lists.live().size, top, lists.moreThan(top), now, fonts, look, onClick = { open = !open })
+        com.cosmotune.ui.orbit.OrbitOverFramePicture {
+            com.cosmotune.ui.orbit.OrbitLiveChip(lists.live().size, top, lists.moreThan(top), now, orbitFonts(), orbitLook(), onClick = { open = !open })
+        }
         if (open) {
             Popup(popupPositionProvider = LivePanelPosition, onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
                 val density = LocalDensity.current
@@ -394,7 +396,7 @@ fun LiveNowPanel(
                     Section("Following", fonts, look)
                     following.forEach { update ->
                         val time = update.time?.let { agoText(it, now) }.orEmpty()
-                        val detail = listOf(update.detail, time).filter(String::isNotEmpty).joinToString(" · ")
+                        val detail = listOf(update.detail, time).filter(String::isNotEmpty).joinToString(", ")
                         val click = update.open ?: update.link?.let { address -> { runCatching { uri.openUri(address) }; Unit } }
                         if (click != null) {
                             androidx.compose.material3.TextButton(onClick = { click(); onPlayed() }) {
@@ -451,7 +453,7 @@ private fun SheetHeading(host: LiveNowHost, events: List<LiveEvent>, lists: Spot
             val scores = events.filter { it.isMatch }
             val updated = updatedText((scores.ifEmpty { events }).maxOfOrNull { it.updatedAtMs } ?: 0, now)
             Spacer(Modifier.height(6.dp))
-            SpotlightFreshness(listOfNotNull("$live live".takeIf { live > 0 }, updated).joinToString(" · ").ifBlank { null }, SpotlightSchedule.isBehind(events, now), fonts, look)
+            SpotlightFreshness(listOfNotNull("$live live".takeIf { live > 0 }, updated).joinToString(", ").ifBlank { null }, SpotlightSchedule.isBehind(events, now), fonts, look)
         }
         WatchRoundButton(CosmoIcons.Replay, "Refresh", look, onClick = host::refreshNow)
         if (onClose != null) WatchRoundButton(CosmoIcons.Close, "Close", look, onClose)
@@ -482,7 +484,7 @@ private fun Credits(events: List<LiveEvent>, tab: SpotlightTab, fonts: OrbitFont
         if (events.any { it.kind == LiveEventKind.EVENT } && tab == SpotlightTab.COMING) add("Events: Wikidata, Wikipedia")
     }
     if (parts.isEmpty()) return
-    Text(parts.joinToString(" · "), style = fonts.body.copy(fontSize = 11.sp, lineHeight = 14.sp), color = look.dim.copy(alpha = 0.85f), modifier = Modifier.padding(start = 2.dp, top = 8.dp))
+    Text(parts.joinToString(", "), style = fonts.body.copy(fontSize = 11.sp, lineHeight = 14.sp), color = look.dim.copy(alpha = 0.85f), modifier = Modifier.padding(start = 2.dp, top = 8.dp))
 }
 
 // ---- a match's detail -------------------------------------------------------------------------------------------------------
@@ -579,7 +581,7 @@ fun LiveNowReminders(host: LiveNowHost) {
     LaunchedEffect(goal) {
         val g = goal ?: return@LaunchedEffect
         val told = runCatching { host.notify?.invoke(g.title, g.text) == true }.getOrDefault(false)
-        if (!told) due = "${g.title} · ${g.text}"
+        if (!told) due = "${g.title}, ${g.text}"
     }
     val shown = due ?: return
     LaunchedEffect(shown) { delay(10_000); if (due == shown) due = null }
@@ -628,7 +630,7 @@ fun LiveNowSettingsSection(settings: LiveNowSettings = rememberLiveNowSettings()
                 OrbitSelectChip(k.label(), k in sports, fonts, look, onClick = { settings.setSport(k, k !in sports) }, icon = if (k in sports) CosmoIcons.Check else null, haptic = false)
             }
         }
-        OrbitLabel(if (teams.isEmpty() && competitions.isEmpty()) "Follow · listed first, and told when they score" else "You follow", fonts, look.dim, Modifier.padding(top = 8.dp))
+        OrbitLabel(if (teams.isEmpty() && competitions.isEmpty()) "Follow, listed first, and told when they score" else "You follow", fonts, look.dim, Modifier.padding(top = 8.dp))
         if (teams.isNotEmpty() || competitions.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 competitions.forEach { id ->
@@ -655,7 +657,7 @@ fun LiveNowSettingsSection(settings: LiveNowSettings = rememberLiveNowSettings()
                 FollowRow(c.name, if (c.kind == LiveEventKind.CRICKET) "Cricket" else "Football", null, fonts, look) { settings.setCompetition(c.id, true); typed = "" }
             }
             teamHits.forEach { t ->
-                FollowRow(t.name, listOfNotNull(t.competition, t.kind.label()).joinToString(" · "), t, fonts, look) { settings.setTeam(t.name, true); typed = "" }
+                FollowRow(t.name, listOfNotNull(t.competition, t.kind.label()).joinToString(", "), t, fonts, look) { settings.setTeam(t.name, true); typed = "" }
             }
             if (compHits.isEmpty() && teamHits.isEmpty()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

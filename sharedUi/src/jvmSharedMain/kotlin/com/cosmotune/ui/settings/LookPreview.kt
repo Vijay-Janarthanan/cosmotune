@@ -183,7 +183,7 @@ internal fun LookPreviewScreen(onClose: () -> Unit, startDark: Boolean = isSyste
                     Text("01", color = look.accent, style = fonts.number)
                     Text("Songs you keep coming back to", color = look.ink, style = fonts.title)
                     Text("Body text in Hanken Grotesk, with a line height that reads easily over many lines of text.", color = look.ink, style = fonts.body)
-                    OrbitLabel("Label · 3:42", fonts, look.dim)
+                    OrbitLabel("Label, 3:42", fonts, look.dim)
                 }
 
                 Section("Colour card", fonts, look) { CoverCard(selected, fonts, look) }
@@ -255,7 +255,7 @@ private fun CoverCard(selected: Int, fonts: OrbitFonts, look: OrbitLook) {
                 OrbitRing(140.dp, tint.ink, progress = null, spinning = playing)
             }
             Column(Modifier.weight(1f).padding(start = 18.dp, end = 64.dp)) {
-                OrbitLabel("Album · 12 songs", fonts, tint.ink.copy(alpha = 0.75f))
+                OrbitLabel("Album, 12 songs", fonts, tint.ink.copy(alpha = 0.75f))
                 Text(LookSamples.all[selected].name, style = fonts.heroTitle, color = tint.ink, maxLines = 2, modifier = Modifier.padding(top = 8.dp))
                 Text("One bite, one play button, nothing on the cover.", style = fonts.body, color = tint.ink.copy(alpha = 0.85f), modifier = Modifier.padding(top = 6.dp))
             }

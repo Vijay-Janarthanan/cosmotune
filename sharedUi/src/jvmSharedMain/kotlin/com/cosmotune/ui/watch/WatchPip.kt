@@ -86,7 +86,7 @@ internal fun watchPipWish(
         val to = (player.engine.positionMs() + delta).coerceAtLeast(0L)
         player.engine.seekTo(if (duration > 0) to.coerceAtMost(duration) else to)
     }
-    val title = listOfNotNull(state.summary?.name, state.subtitleLine).joinToString(" · ")
+    val title = listOfNotNull(state.summary?.name, state.subtitleLine).joinToString(", ")
     val (aspectWidth, aspectHeight) = watchPipAspect(videoWidth, videoHeight)
     fun controls(next: (() -> Unit)?) = PipControls(
         playPause = { if (player.engine.snapshot.value.playing) player.engine.pause() else player.engine.play() },

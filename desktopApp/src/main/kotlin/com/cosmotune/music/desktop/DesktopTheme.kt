@@ -1,5 +1,7 @@
 package com.cosmotune.music.desktop
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -109,6 +111,7 @@ internal fun DesktopThemeRows(visible: @Composable (String, String) -> Boolean) 
     if (visible(blackTitle, blackSummary)) {
         // Only the dark theme has a black page; in light it stays as it was set, drawn disabled.
         com.cosmotune.ui.settings.CosmoSettingsRow(
+            icon = Icons.Outlined.DarkMode,
             title = blackTitle,
             subtitle = blackSummary,
             enabled = dark,

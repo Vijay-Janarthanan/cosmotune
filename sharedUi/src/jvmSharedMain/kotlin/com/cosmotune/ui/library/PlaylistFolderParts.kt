@@ -183,7 +183,7 @@ internal fun PlaylistFolderChooseDialog(name: String, playlists: List<ShelfItem>
                 val id = item.browseId ?: continue
                 val elsewhere = PlaylistFolders.folderOf(folders, id)?.takeIf { it != name }
                 OrbitCheckRow(
-                    title = if (elsewhere != null) "${item.title} · in $elsewhere" else item.title,
+                    title = if (elsewhere != null) "${item.title}, in $elsewhere" else item.title,
                     checked = id in chosen,
                     onChange = { on -> chosen = if (on) chosen + id else chosen - id },
                     modifier = Modifier.testTag("music:library:folder-pick"),

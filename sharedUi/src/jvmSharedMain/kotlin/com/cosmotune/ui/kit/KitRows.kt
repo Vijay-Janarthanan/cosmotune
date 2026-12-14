@@ -1,14 +1,9 @@
 package com.cosmotune.ui.kit
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -16,24 +11,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import com.cosmotune.ui.components.CosmoIconButton
-import com.cosmotune.ui.components.CosmoIconButtonStyle
 import com.cosmotune.ui.components.CosmoIcons
 import com.cosmotune.ui.nowplaying.QualityBadge
 import com.cosmotune.ui.nowplaying.QualityPill
@@ -41,7 +31,6 @@ import com.cosmotune.ui.theme.CosmoRadii
 import com.cosmotune.ui.theme.CosmoSpacing
 import com.cosmotune.ui.theme.LocalCosmoColors
 import com.cosmotune.ui.theme.LocalCosmoType
-import com.cosmotune.ui.theme.tabular
 import com.cosmotune.ui.orbit.OrbitRoundButton
 import com.cosmotune.ui.orbit.OrbitSongRow
 import com.cosmotune.ui.orbit.orbitFonts
@@ -148,7 +137,7 @@ fun KitGroup(modifier: Modifier = Modifier, title: String? = null, content: @Com
     val type = LocalCosmoType.current
     Column(modifier.fillMaxWidth().padding(horizontal = CosmoSpacing.margin)) {
         if (!title.isNullOrBlank()) {
-            Text(title.uppercase(), style = type.overline, color = Color(palette.textSecondary), modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp))
+            Text(title, style = type.overline, color = Color(palette.textSecondary), modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp))
         }
         Column(Modifier.fillMaxWidth().clip(GROUP_SHAPE).background(Color(palette.surface)), content = content)
     }

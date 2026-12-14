@@ -8,8 +8,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.clip
@@ -67,7 +65,7 @@ internal fun MusicPlaylistImportPanel(host: ListeningToolsHost, busy: Boolean, r
         preview?.let { current ->
             ToolField(title, { title = it.take(80) }, "Playlist name", Modifier.fillMaxWidth(), tag = "listening:playlist:name", enabled = !busy && !saved, labelled = true)
             val chosen = current.rows.filter { it.number !in excluded }.mapNotNull { it.song }
-            ToolTitle("${chosen.size} ready · ${current.pending} need matching · ${current.skipped} skipped",
+            ToolTitle("${chosen.size} ready, ${current.pending} need matching, ${current.skipped} skipped",
                 Modifier.testTag("listening:playlist:status"))
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 260.dp).testTag("listening:playlist:preview"),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {

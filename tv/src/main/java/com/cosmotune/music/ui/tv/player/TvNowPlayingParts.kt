@@ -470,7 +470,7 @@ internal fun TvTransport(
                     Column(modifier = Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
-                                text = (if (isPlaying) "Now orbiting" else "Paused").uppercase(),
+                                text = if (isPlaying) "Playing" else "Paused",
                                 style = TvType.Label,
                                 color = ink.copy(alpha = 0.75f),
                             )
@@ -613,7 +613,7 @@ private fun TvScrubber(
     val moon by animateDpAsState(if (focused) 9.dp else 6.dp, tween(160), label = "scrubMoon")
     val ring by animateFloatAsState(if (focused) 1f else 0f, tween(120), label = "scrubRing")
 
-    // Focus here is the peach ring round the line and its times, as everywhere else on the TV.
+    // Focus here is the white ring round the line and its times, as everywhere else on the TV.
     Column(Modifier.drawBehind { drawFocusRing(RoundedCornerShape(18.dp), ring, gap = 6.dp) }) {
         Box(
             modifier = Modifier
@@ -748,7 +748,7 @@ private fun TvQualityLine(showStats: Boolean, ink: Color, modifier: Modifier = M
                     )
                 }
                 Text(
-                    text = label.uppercase(),
+                    text = label,
                     style = TvType.Label,
                     color = ink.copy(alpha = 0.85f),
                 )
@@ -783,7 +783,7 @@ private fun streamDetail(s: NerdStats.Snapshot): String {
         else -> null
     }
     val bitrate = s.bitrateKbps?.takeIf { it > 0 }?.let { "$it kbps" }
-    return listOfNotNull(codec, format, bitrate, s.sourceName).joinToString(" · ")
+    return listOfNotNull(codec, format, bitrate, s.sourceName).joinToString(", ")
 }
 
 private fun khz(hz: Int): String {

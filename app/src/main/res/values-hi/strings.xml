@@ -8,11 +8,11 @@
     <string name="download_channel_description">आपके संगीत फ़ोल्डर में सेव हो रहे गाने</string>
     <string name="download_notification_title">डाउनलोड हो रहा है</string>
     <string name="download_notification_starting">शुरू हो रहा है</string>
-    <string name="download_notification_queued">%1$s · %2$d और कतार में</string>
+    <string name="download_notification_queued">%1$s, %2$d और कतार में</string>
     <string name="upload_channel_name">अपलोड</string>
     <string name="upload_channel_description">आपके WebDAV सर्वर पर भेजे जा रहे गाने</string>
     <string name="upload_notification_title">अपलोड हो रहा है</string>
-    <string name="upload_notification_queued">%1$s · %2$d और कतार में</string>
+    <string name="upload_notification_queued">%1$s, %2$d और कतार में</string>
     <plurals name="uploading_song_count">
         <item quantity="one">%1$d गाना अपलोड हो रहा है</item>
         <item quantity="other">%1$d गाने अपलोड हो रहे हैं</item>
@@ -118,14 +118,14 @@
     <string name="try_again">फिर से कोशिश करें</string>
     <string name="open_releases_page">रिलीज़ पेज खोलें</string>
     <string name="whats_new">नया क्या है</string>
-    <string name="log_copied">लॉग कॉपी किया गया · %1$d लाइनें</string>
+    <string name="log_copied">लॉग कॉपी किया गया, %1$d लाइनें</string>
     <string name="sign_in_youtube_music">YouTube Music में साइन इन करें</string>
     <string name="sign_in_discord">Discord में साइन इन करें</string>
     <string name="personalized_recommendations">अपने लिए पर्सनलाइज़्ड सुझाव पाएं</string>
     <string name="play_next">आगे चलाएं</string>
     <string name="queue">कतार</string>
     <string name="source_setup_required">सेटअप पूरा करने के लिए टैप करें</string>
-    <string name="source_unreachable">अभी पहुंचा नहीं जा सकता · %1$s</string>
+    <string name="source_unreachable">अभी पहुंचा नहीं जा सकता, %1$s</string>
     <string name="checking">जांच हो रही है…</string>
     <string name="failed">विफल</string>
     <string name="widget_square_label">अभी चल रहा है 2×2</string>
@@ -321,9 +321,9 @@
     <string name="pinned_playlist_limit">केवल %1$d प्लेलिस्ट पिन की जा सकती हैं</string>
     <string name="downloaded_playlist">डाउनलोड की गई प्लेलिस्ट</string>
     <string name="library_sign_in_description">अपने पसंदीदा गाने, प्लेलिस्ट और YouTube Music इतिहास देखने के लिए अपने Google खाते में साइन इन करें।</string>
-    <string name="downloads_progress">डाउनलोड · %1$d%%</string>
-    <string name="downloads_finished">डाउनलोड · पूरे हुए</string>
-    <string name="downloading_progress">डाउनलोड हो रहा है · %1$d%%</string>
+    <string name="downloads_progress">डाउनलोड, %1$d%%</string>
+    <string name="downloads_finished">डाउनलोड, पूरे हुए</string>
+    <string name="downloading_progress">डाउनलोड हो रहा है, %1$d%%</string>
     <string name="starting">शुरू हो रहा है</string>
     <string name="saved_to_cosmotune_folder">Music/Cosmotune में सेव किया गया</string>
     <string name="nothing_downloading">कुछ भी डाउनलोड नहीं हो रहा</string>
@@ -340,8 +340,8 @@
     <string name="something_went_wrong">कुछ गड़बड़ हो गई</string>
     <string name="unknown_artist">अज्ञात कलाकार</string>
     <plurals name="downloads_failed_count">
-        <item quantity="one">डाउनलोड · %1$d विफल</item>
-        <item quantity="other">डाउनलोड · %1$d विफल</item>
+        <item quantity="one">डाउनलोड, %1$d विफल</item>
+        <item quantity="other">डाउनलोड, %1$d विफल</item>
     </plurals>
     <plurals name="download_waiting_count">
         <item quantity="one">%1$d प्रतीक्षा में</item>
@@ -382,8 +382,8 @@
         <item quantity="other">%1$d गाने कतार में जोड़े गए</item>
     </plurals>
     <plurals name="log_copied_line_count">
-        <item quantity="one">लॉग कॉपी किया गया · %1$d लाइन</item>
-        <item quantity="other">लॉग कॉपी किया गया · %1$d लाइनें</item>
+        <item quantity="one">लॉग कॉपी किया गया, %1$d लाइन</item>
+        <item quantity="other">लॉग कॉपी किया गया, %1$d लाइनें</item>
     </plurals>
     <string name="integrate_spotify_canvas">Spotify Canvas सेट अप करें</string>
     <string name="lastfm_login">Last.fm लॉगिन</string>
@@ -417,8 +417,8 @@
     <string name="preview">प्रीव्यू</string>
     <string name="prioritize_syllable_lyrics">सिलेबल लिरिक्स को प्राथमिकता दें</string>
     <string name="prioritize_syllable_lyrics_subtitle">शब्द-दर-शब्द लिरिक्स के लिए लाइन-सिंक मैच के बाद भी खोजना जारी रखें</string>
-    <string name="quality_hourly">%1$s · %2$s</string>
-    <string name="quality_per_track">%1$s · प्रति ट्रैक %2$s</string>
+    <string name="quality_hourly">%1$s, %2$s</string>
+    <string name="quality_per_track">%1$s, प्रति ट्रैक %2$s</string>
     <string name="queued">कतार में</string>
     <string name="remove">हटाएं</string>
     <string name="remove_from_liked">पसंदीदा संगीत से हटाएं</string>
@@ -604,7 +604,7 @@
     <string name="webdav_keep_both">दोनों रखें</string>
     <string name="webdav_skip">छोड़ें</string>
     <string name="webdav_apply_to_all">सभी पर लागू करें</string>
-    <string name="webdav_upload_summary">%1$d अपलोड · %2$d छोड़े · %3$d विफल</string>
+    <string name="webdav_upload_summary">%1$d अपलोड, %2$d छोड़े, %3$d विफल</string>
     <string name="smb">SMB</string>
     <string name="smb_subtitle">शेयर किए गए फ़ोल्डर में संगीत</string>
     <string name="smb_not_configured">स्रोत में जाकर शेयर कनेक्ट करें</string>
@@ -627,7 +627,7 @@
     <string name="delete_playlist_confirmation">“%1$s” मिटाएं? पुष्टि के लिए फिर से टैप करें।</string>
     <string name="delete_download_confirmation">“%1$s” को इस डिवाइस से हटाएं? पुष्टि के लिए फिर से टैप करें।</string>
     <string name="running">चल रहा है</string>
-    <string name="version_alignment_status">%1$s · %2$s</string>
+    <string name="version_alignment_status">%1$s, %2$s</string>
     <string name="version_cut_not_fetched">नहीं लाया गया</string>
     <string name="version_cut_fetching">लाया जा रहा है</string>
     <string name="version_cut_measuring">विश्लेषण हो रहा है</string>
@@ -666,11 +666,11 @@
     <!-- Listen together -->
     <string name="listen_together">साथ में सुनें</string>
     <string name="listen_together_subtitle">एक कोड शेयर करें और एक ही म्यूज़िक, एक साथ सुनें</string>
-    <string name="listen_together_in_party">पार्टी में · %1$s</string>
+    <string name="listen_together_in_party">पार्टी में, %1$s</string>
     <string name="listen_together_sign_in_footer">साथ में सुनने के लिए अकाउंट चाहिए, ताकि पार्टी में सबको दिखे कि और कौन है।</string>
     <string name="listen_together_server">पार्टी सर्वर</string>
-    <string name="listen_together_server_online">ऑनलाइन · %1$d मि.से.</string>
-    <string name="listen_together_server_online_fallback">ऑनलाइन (डिफ़ॉल्ट फ़ॉलबैक) · %1$d मि.से.</string>
+    <string name="listen_together_server_online">ऑनलाइन, %1$d मि.से.</string>
+    <string name="listen_together_server_online_fallback">ऑनलाइन (डिफ़ॉल्ट फ़ॉलबैक), %1$d मि.से.</string>
     <string name="listen_together_server_offline">अभी पहुँच में नहीं है</string>
     <string name="listen_together_server_checking">जाँच हो रही है…</string>
     <string name="listen_together_server_unknown">जाँचने के लिए टैप करें</string>
@@ -690,7 +690,7 @@
     <string name="listen_together_host_controls">सिर्फ़ आप क्षमता बदल सकते हैं या श्रोताओं को हटा सकते हैं</string>
     <string name="listen_together_remove">हटाएँ</string>
     <string name="listen_together_activity">हाल की गतिविधि</string>
-    <string name="listen_together_activity_footer">सिर्फ़ यह सेशन · नया पहले · अधिकतम 100 गतिविधियाँ</string>
+    <string name="listen_together_activity_footer">सिर्फ़ यह सेशन, नया पहले, अधिकतम 100 गतिविधियाँ</string>
     <string name="listen_together_activity_played">प्लेबैक शुरू किया</string>
     <string name="listen_together_activity_paused">प्लेबैक रोका</string>
     <string name="listen_together_activity_seeked">ट्रैक में आगे-पीछे किया</string>
@@ -712,7 +712,7 @@
     <string name="listen_together_share_text">Cosmotune पर मेरे साथ सुनो — पार्टी कोड %1$s</string>
     <string name="listen_together_now_playing">अभी चल रहा है</string>
     <string name="listen_together_nothing_playing">अभी कुछ नहीं चल रहा</string>
-    <string name="listen_together_listening">सुन रहे हैं · %2$d में से %1$d</string>
+    <string name="listen_together_listening">सुन रहे हैं, %2$d में से %1$d</string>
     <string name="listen_together_members_footer">एक पार्टी में %1$d डिवाइस आते हैं। इसमें कोई भी म्यूज़िक कंट्रोल कर सकता है।</string>
     <string name="listen_together_you">आप</string>
     <string name="listen_together_host">होस्ट</string>
@@ -741,7 +741,7 @@
     <string name="listen_together_leave_subtitle">बाकी लोग सुनते रहेंगे</string>
     <string name="listen_together_reconnecting">दोबारा जुड़ रहे हैं…</string>
     <string name="listen_together_syncing_clock">घड़ी मिलाई जा रही है…</string>
-    <string name="listen_together_in_sync">सिंक में · %1$d मि.से. राउंड ट्रिप</string>
+    <string name="listen_together_in_sync">सिंक में, %1$d मि.से. राउंड ट्रिप</string>
     <string name="listen_together_custom_server_dialog_title">कस्टम सर्वर की पार्टी में शामिल हों?</string>
     <string name="listen_together_custom_server_dialog_message">यह पार्टी एक बाहरी सर्वर पर चल रही है:\n\n%1$s\n\nक्या आप अपना पार्टी सर्वर बदलकर पार्टी %2$s में शामिल होना चाहते हैं?</string>
     <string name="listen_together_custom_server_switch_and_join">बदलें और शामिल हों</string>
@@ -760,10 +760,10 @@
     <string name="listen_together_err_invalid_port">सर्वर पोर्ट 1 से 65535 के बीच होना चाहिए</string>
     <string name="listen_together_custom_server_connected">कस्टम सर्वर से कनेक्ट हो गया</string>
     <string name="listen_together_custom_server_unreachable_fallback">कस्टम सर्वर तक नहीं पहुँच सके। डिफ़ॉल्ट फ़ॉलबैक सर्वर इस्तेमाल हो रहा है।</string>
-    <string name="listen_together_status_custom_online">कस्टम सर्वर से कनेक्टेड · %1$d मि.से.</string>
-    <string name="listen_together_status_custom_fallback">कस्टम सर्वर तक नहीं पहुँच सके · डिफ़ॉल्ट फ़ॉलबैक इस्तेमाल हो रहा है (%1$d मि.से.)</string>
+    <string name="listen_together_status_custom_online">कस्टम सर्वर से कनेक्टेड, %1$d मि.से.</string>
+    <string name="listen_together_status_custom_fallback">कस्टम सर्वर तक नहीं पहुँच सके, डिफ़ॉल्ट फ़ॉलबैक इस्तेमाल हो रहा है (%1$d मि.से.)</string>
     <string name="listen_together_status_all_offline">कस्टम सर्वर और डिफ़ॉल्ट सर्वर दोनों ऑफ़लाइन हैं</string>
-    <string name="listen_together_top_bar_fallback">फ़ॉलबैक · %1$s</string>
+    <string name="listen_together_top_bar_fallback">फ़ॉलबैक, %1$s</string>
 
     <string name="vietnamese">वियतनामी</string>
 
@@ -791,15 +791,15 @@
 
     <string name="automix_mode_balanced">संतुलित</string>
 
-    <string name="automix_mode_balanced_subtitle">2 थ्रेड्स · गति और बैटरी का अनुशंसित संतुलन</string>
+    <string name="automix_mode_balanced_subtitle">2 थ्रेड्स, गति और बैटरी का अनुशंसित संतुलन</string>
 
     <string name="automix_mode_efficient">कुशल</string>
 
-    <string name="automix_mode_efficient_subtitle">1 थ्रेड · न्यूनतम बैटरी और ताप</string>
+    <string name="automix_mode_efficient_subtitle">1 थ्रेड, न्यूनतम बैटरी और ताप</string>
 
     <string name="automix_mode_performance">उच्च प्रदर्शन</string>
 
-    <string name="automix_mode_performance_subtitle">4 थ्रेड्स · सबसे तेज़ विश्लेषण · अधिक बैटरी उपयोग</string>
+    <string name="automix_mode_performance_subtitle">4 थ्रेड्स, सबसे तेज़ विश्लेषण, अधिक बैटरी उपयोग</string>
 
 
     <string name="automix_performance">Automix प्रदर्शन</string>
@@ -991,7 +991,7 @@
 
     <string name="source_already_added">पहले से %1$s के रूप में जोड़ा गया</string>
 
-    <string name="source_skipped_by_quality">%1$s पर उपयोग नहीं किया गया · गुणवत्ता %2$s पर सेट है</string>
+    <string name="source_skipped_by_quality">%1$s पर उपयोग नहीं किया गया, गुणवत्ता %2$s पर सेट है</string>
 
     <string name="source_unrecognised">Cosmotune इस लिंक को पहचान नहीं सका</string>
 
@@ -1245,9 +1245,9 @@
 
 
 
-    <string name="source_needs_lossless_output">लॉसलेस आउटपुट चाहिए · लॉसलेस सपोर्ट करने वाला डिवाइस इस्तेमाल करें</string>
-    <string name="source_needs_lossless_bt_codec">लॉसलेस आउटपुट चाहिए · Bluetooth %1$s पर है; लॉसलेस सपोर्ट करने वाला डिवाइस इस्तेमाल करें</string>
-    <string name="source_needs_lossless_bt_unknown">लॉसलेस आउटपुट चाहिए · पता नहीं चल रहा कि कौन-सा Bluetooth कोडेक चल रहा है</string>
+    <string name="source_needs_lossless_output">लॉसलेस आउटपुट चाहिए, लॉसलेस सपोर्ट करने वाला डिवाइस इस्तेमाल करें</string>
+    <string name="source_needs_lossless_bt_codec">लॉसलेस आउटपुट चाहिए, Bluetooth %1$s पर है; लॉसलेस सपोर्ट करने वाला डिवाइस इस्तेमाल करें</string>
+    <string name="source_needs_lossless_bt_unknown">लॉसलेस आउटपुट चाहिए, पता नहीं चल रहा कि कौन-सा Bluetooth कोडेक चल रहा है</string>
     <string name="source_downloads_off">सिर्फ़ स्ट्रीमिंग</string>
     <string name="lossless_output_permission">Bluetooth कोडेक जाँचें</string>
     <string name="lossless_output_permission_detail">आस-पास के डिवाइस की अनुमति दें ताकि LDAC या LHDC हेडफ़ोन लॉसलेस ऐड-ऑन खोल सकें</string>
@@ -1262,7 +1262,7 @@
     <string name="clear_song_cache_warning">सभी कैश किए गए गाने हटा दिए जाएँगे और कैश किए गए गानों का फ़ोल्डर खाली हो जाएगा। अगली बार चलाने पर वे फिर से स्ट्रीम होंगे।</string>
     <string name="import_spotify">Spotify से आयात करें</string>
     <string name="import_spotify_subtitle">प्लेलिस्ट लिंक से</string>
-    <string name="local_playlist_subtitle">%1$d गाने · इस डिवाइस पर</string>
+    <string name="local_playlist_subtitle">%1$d गाने, इस डिवाइस पर</string>
     <string name="lossless_output_permission_denied">नज़दीकी डिवाइस अनुमति बंद है</string>
     <string name="lossless_output_permission_denied_detail">सेटिंग्स खोलने और नज़दीकी डिवाइस अनुमति देने के लिए टैप करें — इसके बिना आपका ब्लूटूथ कोडेक नहीं पढ़ा जा सकता</string>
     <string name="recent_album">हाल का एल्बम</string>
@@ -1337,9 +1337,9 @@
     <string name="wear_os_no_watch_subtitle">पहले Wear OS घड़ी को उसके कंपेनियन ऐप में इस फ़ोन से पेयर करें।</string>
     <string name="wear_os_checking">जाँच हो रही है…</string>
     <string name="wear_os_not_installed">Cosmotune इस घड़ी पर नहीं है</string>
-    <string name="wear_os_up_to_date">अप-टू-डेट · %1$s</string>
+    <string name="wear_os_up_to_date">अप-टू-डेट, %1$s</string>
     <string name="wear_os_update_available">अपडेट उपलब्ध है</string>
-    <string name="wear_os_unknown">इंस्टॉल है · वर्शन की जाँच नहीं हो सकी</string>
+    <string name="wear_os_unknown">इंस्टॉल है, वर्शन की जाँच नहीं हो सकी</string>
     <string name="wear_os_sending">आपकी घड़ी पर भेजा जा रहा है…</string>
     <string name="wear_os_sent">भेज दिया — घड़ी पूछे तो उसी पर पूरा करें</string>
     <string name="wear_os_send_failed">अपडेट नहीं भेजा जा सका (%1$s)</string>
@@ -1360,7 +1360,7 @@
     <string name="wear_os_code_hint">पेयरिंग कोड</string>
     <string name="wear_os_done">हो गया</string>
     <string name="signed_by">%1$s द्वारा हस्ताक्षरित</string>
-    <string name="cached_song_partial">आंशिक · कनेक्शन ज़रूरी है</string>
+    <string name="cached_song_partial">आंशिक, कनेक्शन ज़रूरी है</string>
     <string name="settings_category_all">सभी सेटिंग</string>
     <string name="settings_category_library">लाइब्रेरी और डेटा</string>
     <string name="settings_category_accounts">खाते</string>
@@ -1418,10 +1418,16 @@
     <string name="room_ask_title">Ask to play</string>
     <string name="room_ask_hint">Search for a song</string>
     <string name="room_ask_empty">No songs found</string>
-    <string name="room_chip">In a room · %1$s</string>
+    <string name="room_chip">In a room, %1$s</string>
     <string name="room_open">Open the room</string>
     <string name="room_size_subtitle">Choose 2–8 listeners</string>
     <string name="room_guest_footer">No account needed: you join as a guest, or with your Google sign-in from Account &amp; sync. Your library isn’t synced by joining.</string>
     <string name="room_item_needs_update">Update Cosmotune to play this. You will join in again on the next one.</string>
     <string name="room_item_not_in_watch">%1$s is not in your Watch plugins. You will join in again on the next one.</string>
+    <string name="recognize_music">संगीत पहचानें</string>
+    <string name="on">चालू</string>
+    <string name="sync_problem_short">चालू, सिंक नहीं हो सका</string>
+    <string name="save_to_youtube_music">YouTube Music में सहेजें</string>
+    <string name="saved_and_kept_in_sync_youtube_music">YouTube Music में सहेजा गया और सिंक में रखा गया</string>
+    <string name="keep_in_sync_youtube_music">YouTube Music के साथ सिंक में रखें</string>
 </resources>

@@ -5,7 +5,7 @@
     <string name="download_channel_description">आपके संगीत फ़ोल्डर में सेव हो रहे गाने</string>
     <string name="download_notification_title">डाउनलोड हो रहा है</string>
     <string name="download_notification_starting">शुरू हो रहा है</string>
-    <string name="download_notification_queued">%1$s · %2$d और कतार में</string>
+    <string name="download_notification_queued">%1$s, %2$d और कतार में</string>
     <string name="cancel">रद्द करें</string>
     <string name="save">सेव करें</string>
     <string name="close">बंद करें</string>
@@ -106,14 +106,14 @@
     <string name="try_again">फिर से कोशिश करें</string>
     <string name="open_releases_page">रिलीज़ पेज खोलें</string>
     <string name="whats_new">नया क्या है</string>
-    <string name="log_copied">लॉग कॉपी किया गया · %1$d लाइनें</string>
+    <string name="log_copied">लॉग कॉपी किया गया, %1$d लाइनें</string>
     <string name="sign_in_youtube_music">YouTube Music में साइन इन करें</string>
     <string name="sign_in_discord">Discord में साइन इन करें</string>
     <string name="personalized_recommendations">अपने लिए पर्सनलाइज़्ड सुझाव पाएं</string>
     <string name="play_next">आगे चलाएं</string>
     <string name="queue">कतार</string>
     <string name="source_setup_required">सेटअप पूरा करने के लिए टैप करें</string>
-    <string name="source_unreachable">अभी पहुंचा नहीं जा सकता · %1$s</string>
+    <string name="source_unreachable">अभी पहुंचा नहीं जा सकता, %1$s</string>
     <string name="checking">जांच हो रही है…</string>
     <string name="failed">विफल</string>
     <string name="widget_square_label">अभी चल रहा है 2×2</string>
@@ -326,9 +326,9 @@
     <string name="pinned_playlist_limit">केवल %1$d प्लेलिस्ट पिन की जा सकती हैं</string>
     <string name="downloaded_playlist">डाउनलोड की गई प्लेलिस्ट</string>
     <string name="library_sign_in_description">अपने पसंदीदा गाने, प्लेलिस्ट और YouTube Music इतिहास देखने के लिए अपने Google खाते में साइन इन करें।</string>
-    <string name="downloads_progress">डाउनलोड · %1$d%%</string>
-    <string name="downloads_finished">डाउनलोड · पूरे हुए</string>
-    <string name="downloading_progress">डाउनलोड हो रहा है · %1$d%%</string>
+    <string name="downloads_progress">डाउनलोड, %1$d%%</string>
+    <string name="downloads_finished">डाउनलोड, पूरे हुए</string>
+    <string name="downloading_progress">डाउनलोड हो रहा है, %1$d%%</string>
     <string name="starting">शुरू हो रहा है</string>
     <string name="saved_to_cosmotune_folder">Music/Cosmotune में सेव किया गया</string>
     <string name="nothing_downloading">कुछ भी डाउनलोड नहीं हो रहा</string>
@@ -345,8 +345,8 @@
     <string name="something_went_wrong">कुछ गड़बड़ हो गई</string>
     <string name="unknown_artist">अज्ञात कलाकार</string>
     <plurals name="downloads_failed_count">
-        <item quantity="one">डाउनलोड · %1$d विफल</item>
-        <item quantity="other">डाउनलोड · %1$d विफल</item>
+        <item quantity="one">डाउनलोड, %1$d विफल</item>
+        <item quantity="other">डाउनलोड, %1$d विफल</item>
     </plurals>
     <plurals name="download_waiting_count">
         <item quantity="one">%1$d प्रतीक्षा में</item>
@@ -387,8 +387,8 @@
         <item quantity="other">%1$d गाने कतार में जोड़े गए</item>
     </plurals>
     <plurals name="log_copied_line_count">
-        <item quantity="one">लॉग कॉपी किया गया · %1$d लाइन</item>
-        <item quantity="other">लॉग कॉपी किया गया · %1$d लाइनें</item>
+        <item quantity="one">लॉग कॉपी किया गया, %1$d लाइन</item>
+        <item quantity="other">लॉग कॉपी किया गया, %1$d लाइनें</item>
     </plurals>
     <string name="integrate_spotify_canvas">Spotify Canvas सेट अप करें</string>
     <string name="lastfm_login">Last.fm लॉगिन</string>
@@ -426,8 +426,8 @@
     <string name="preview">प्रीव्यू</string>
     <string name="prioritize_syllable_lyrics">सिलेबल लिरिक्स को प्राथमिकता दें</string>
     <string name="prioritize_syllable_lyrics_subtitle">शब्द-दर-शब्द लिरिक्स के लिए लाइन-सिंक मैच के बाद भी खोजना जारी रखें</string>
-    <string name="quality_hourly">%1$s · %2$s</string>
-    <string name="quality_per_track">%1$s · प्रति ट्रैक %2$s</string>
+    <string name="quality_hourly">%1$s, %2$s</string>
+    <string name="quality_per_track">%1$s, प्रति ट्रैक %2$s</string>
     <string name="queued">कतार में</string>
     <string name="remove">हटाएं</string>
     <string name="remove_from_liked">पसंदीदा संगीत से हटाएं</string>
@@ -584,7 +584,7 @@
     <string name="delete_playlist_confirmation">“%1$s” मिटाएं? पुष्टि के लिए फिर से टैप करें।</string>
     <string name="delete_download_confirmation">“%1$s” को इस डिवाइस से हटाएं? पुष्टि के लिए फिर से टैप करें।</string>
     <string name="running">चल रहा है</string>
-    <string name="automix_analysis_status">ऑटोमिक्स · यह गाना: %1$s · अगला: %2$s</string>
+    <string name="automix_analysis_status">ऑटोमिक्स, यह गाना: %1$s, अगला: %2$s</string>
     <string name="analysis_complete">विश्लेषित</string>
     <string name="analysis_refining">विश्लेषित, सुधार हो रहा है…</string>
     <string name="analysis_in_progress">विश्लेषण हो रहा है…</string>
@@ -649,10 +649,10 @@
     <!-- Listen together -->
     <string name="listen_together">साथ में सुनें</string>
     <string name="listen_together_subtitle">एक कोड शेयर करें और एक ही म्यूज़िक, एक साथ सुनें</string>
-    <string name="listen_together_in_party">पार्टी में · %1$s</string>
+    <string name="listen_together_in_party">पार्टी में, %1$s</string>
     <string name="listen_together_sign_in_footer">साथ में सुनने के लिए अकाउंट चाहिए, ताकि पार्टी में सबको दिखे कि और कौन है।</string>
     <string name="listen_together_server">पार्टी सर्वर</string>
-    <string name="listen_together_server_online">ऑनलाइन · %1$d मि.से.</string>
+    <string name="listen_together_server_online">ऑनलाइन, %1$d मि.से.</string>
     <string name="listen_together_server_offline">अभी पहुँच में नहीं है</string>
     <string name="listen_together_server_checking">जाँच हो रही है…</string>
     <string name="listen_together_server_unknown">जाँचने के लिए टैप करें</string>
@@ -671,7 +671,7 @@
     <string name="listen_together_share_text">Cosmotune पर मेरे साथ सुनो — पार्टी कोड %1$s</string>
     <string name="listen_together_now_playing">अभी चल रहा है</string>
     <string name="listen_together_nothing_playing">अभी कुछ नहीं चल रहा</string>
-    <string name="listen_together_listening">सुन रहे हैं · %2$d में से %1$d</string>
+    <string name="listen_together_listening">सुन रहे हैं, %2$d में से %1$d</string>
     <string name="listen_together_members_footer">एक पार्टी में %1$d डिवाइस आते हैं। इसमें कोई भी म्यूज़िक कंट्रोल कर सकता है।</string>
     <string name="listen_together_you">आप</string>
     <string name="listen_together_host">होस्ट</string>
@@ -680,11 +680,11 @@
     <string name="listen_together_leave_subtitle">बाकी लोग सुनते रहेंगे</string>
     <string name="listen_together_reconnecting">दोबारा जुड़ रहे हैं…</string>
     <string name="listen_together_syncing_clock">घड़ी मिलाई जा रही है…</string>
-    <string name="listen_together_in_sync">सिंक में · %1$d मि.से. राउंड ट्रिप</string>
+    <string name="listen_together_in_sync">सिंक में, %1$d मि.से. राउंड ट्रिप</string>
     <string name="listen_together_jam">%1$s का जैम</string>
     <string name="listen_together_jam_unnamed">साथ में सुन रहे हैं</string>
     <string name="listen_together_open">साथ में सुनें</string>
-    <string name="listen_together_open_count">साथ में सुन रहे हैं · %1$d</string>
+    <string name="listen_together_open_count">साथ में सुन रहे हैं, %1$d</string>
     <string name="miscellaneous_footer">चालू होने पर, हाल के ऐप्स स्क्रीन से ऐप बंद करने पर संगीत प्लेबैक भी रुक जाएगा।</string>
     <string name="artist_signatures">कलाकारों के हस्ताक्षर</string>
     <string name="artist_signatures_subtitle">Apple Music में शीर्षक लोगो न होने पर हस्तलिखित हस्ताक्षर दिखाता है</string>

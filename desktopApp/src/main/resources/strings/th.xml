@@ -5,7 +5,7 @@
     <string name="download_channel_description">เพลงที่กำลังบันทึกลงในโฟลเดอร์เพลงของคุณ</string>
     <string name="download_notification_title">กำลังดาวน์โหลด</string>
     <string name="download_notification_starting">กำลังเริ่ม</string>
-    <string name="download_notification_queued">%1$s · อีก %2$d รายการในคิว</string>
+    <string name="download_notification_queued">%1$s, อีก %2$d รายการในคิว</string>
     <string name="cancel">ยกเลิก</string>
     <string name="save">บันทึก</string>
     <string name="close">ปิด</string>
@@ -106,7 +106,7 @@
     <string name="try_again">ลองอีกครั้ง</string>
     <string name="open_releases_page">เปิดหน้าเวอร์ชันที่เผยแพร่</string>
     <string name="whats_new">มีอะไรใหม่</string>
-    <string name="log_copied">คัดลอกล็อกแล้ว · %1$d บรรทัด</string>
+    <string name="log_copied">คัดลอกล็อกแล้ว, %1$d บรรทัด</string>
     <string name="sign_in_youtube_music">ลงชื่อเข้าใช้ YouTube Music</string>
     <string name="choose_a_channel">เลือกช่อง</string>
     <string name="channel_session_unavailable">ยังไม่มีเซสชันในหน้านี้ — เปิด YouTube Music ก่อน</string>
@@ -117,7 +117,7 @@
     <string name="play_next">เล่นต่อไป</string>
     <string name="queue">คิว</string>
     <string name="source_setup_required">แตะเพื่อตั้งค่าให้เสร็จสมบูรณ์</string>
-    <string name="source_unreachable">ตอนนี้เชื่อมต่อไม่ได้ · %1$s</string>
+    <string name="source_unreachable">ตอนนี้เชื่อมต่อไม่ได้, %1$s</string>
     <string name="checking">กำลังตรวจสอบ…</string>
     <string name="failed">ล้มเหลว</string>
     <string name="widget_square_label">กำลังเล่น 2×2</string>
@@ -195,11 +195,11 @@
     <string name="automix_performance_subtitle">กำหนดปริมาณ CPU ที่ใช้วิเคราะห์ในพื้นหลัง</string>
     <string name="automix_performance_warning">ประสิทธิภาพที่สูงขึ้นจะวิเคราะห์แทร็กได้เร็วขึ้น แต่อาจใช้แบตเตอรี่มากขึ้นและทำให้เครื่องร้อนขึ้น</string>
     <string name="automix_mode_efficient">ประหยัด</string>
-    <string name="automix_mode_efficient_subtitle">1 เธรด · ใช้ความร้อนและแบตเตอรี่น้อยที่สุด · การวิเคราะห์อาจใช้เวลานานขึ้น</string>
+    <string name="automix_mode_efficient_subtitle">1 เธรด, ใช้ความร้อนและแบตเตอรี่น้อยที่สุด, การวิเคราะห์อาจใช้เวลานานขึ้น</string>
     <string name="automix_mode_balanced">สมดุล</string>
-    <string name="automix_mode_balanced_subtitle">2 เธรด · จุดสมดุลที่แนะนำระหว่างความเร็ว ความร้อน และแบตเตอรี่</string>
+    <string name="automix_mode_balanced_subtitle">2 เธรด, จุดสมดุลที่แนะนำระหว่างความเร็ว ความร้อน และแบตเตอรี่</string>
     <string name="automix_mode_performance">ประสิทธิภาพสูง</string>
-    <string name="automix_mode_performance_subtitle">4 เธรด · วิเคราะห์เร็วที่สุด · ใช้ความร้อนและแบตเตอรี่มากขึ้น</string>
+    <string name="automix_mode_performance_subtitle">4 เธรด, วิเคราะห์เร็วที่สุด, ใช้ความร้อนและแบตเตอรี่มากขึ้น</string>
     <string name="skip_silence">ข้ามช่วงเงียบ</string>
     <string name="skip_silence_subtitle">ตัดช่วงเงียบที่นานกว่าหนึ่งวินาที</string>
     <string name="equalizer">อีควอไลเซอร์</string>
@@ -345,9 +345,9 @@
     <string name="pinned_playlist_limit">ปักหมุดได้สูงสุด %1$d เพลย์ลิสต์</string>
     <string name="downloaded_playlist">เพลย์ลิสต์ที่ดาวน์โหลดไว้</string>
     <string name="library_sign_in_description">ลงชื่อเข้าใช้บัญชี Google เพื่อดูเพลงที่ถูกใจ เพลย์ลิสต์ และประวัติ YouTube Music ของคุณ</string>
-    <string name="downloads_progress">การดาวน์โหลด · %1$d%%</string>
-    <string name="downloads_finished">การดาวน์โหลด · เสร็จสิ้น</string>
-    <string name="downloading_progress">กำลังดาวน์โหลด · %1$d%%</string>
+    <string name="downloads_progress">การดาวน์โหลด, %1$d%%</string>
+    <string name="downloads_finished">การดาวน์โหลด, เสร็จสิ้น</string>
+    <string name="downloading_progress">กำลังดาวน์โหลด, %1$d%%</string>
     <string name="starting">กำลังเริ่ม</string>
     <string name="start_radio">เริ่มวิทยุ</string>
     <string name="playing_radio">กำลังเล่นวิทยุ %1$s</string>
@@ -367,7 +367,7 @@
     <string name="something_went_wrong">เกิดข้อผิดพลาดบางอย่าง</string>
     <string name="unknown_artist">ศิลปินที่ไม่ทราบชื่อ</string>
     <plurals name="downloads_failed_count">
-        <item quantity="other">การดาวน์โหลด · ล้มเหลว %1$d รายการ</item>
+        <item quantity="other">การดาวน์โหลด, ล้มเหลว %1$d รายการ</item>
     </plurals>
     <plurals name="download_waiting_count">
         <item quantity="other">รอดำเนินการ %1$d รายการ</item>
@@ -401,7 +401,7 @@
         <item quantity="other">เพิ่ม %1$d เพลงลงในคิวแล้ว</item>
     </plurals>
     <plurals name="log_copied_line_count">
-        <item quantity="other">คัดลอกล็อกแล้ว · %1$d บรรทัด</item>
+        <item quantity="other">คัดลอกล็อกแล้ว, %1$d บรรทัด</item>
     </plurals>
     <string name="integrate_spotify_canvas">ตั้งค่า Spotify Canvas</string>
     <string name="lastfm_login">เข้าสู่ระบบ Last.fm</string>
@@ -441,8 +441,8 @@
     <string name="preview">ตัวอย่าง</string>
     <string name="prioritize_syllable_lyrics">จัดลำดับความสำคัญเนื้อเพลงแบบพยางค์</string>
     <string name="prioritize_syllable_lyrics_subtitle">ค้นหาต่อแม้เจอเนื้อเพลงแบบซิงค์รายบรรทัดแล้ว เพื่อหาแบบซิงค์ทีละคำ</string>
-    <string name="quality_hourly">%1$s · %2$s</string>
-    <string name="quality_per_track">%1$s · %2$s ต่อแทร็ก</string>
+    <string name="quality_hourly">%1$s, %2$s</string>
+    <string name="quality_per_track">%1$s, %2$s ต่อแทร็ก</string>
     <string name="queued">อยู่ในคิว</string>
     <string name="remove">นำออก</string>
     <string name="remove_from_liked">นำออกจากเพลงที่ถูกใจ</string>
@@ -596,7 +596,7 @@
     <string name="delete_playlist_confirmation">ลบ “%1$s” หรือไม่ แตะอีกครั้งเพื่อยืนยัน</string>
     <string name="delete_download_confirmation">นำ “%1$s” ออกจากอุปกรณ์นี้หรือไม่ แตะอีกครั้งเพื่อยืนยัน</string>
     <string name="running">กำลังทำงาน</string>
-    <string name="automix_analysis_status">Automix · เพลงนี้: %1$s · ถัดไป: %2$s</string>
+    <string name="automix_analysis_status">Automix, เพลงนี้: %1$s, ถัดไป: %2$s</string>
     <string name="automix_not_supported_video">Automix ไม่รองรับเพลงแบบวิดีโอ</string>
     <string name="analysis_complete">วิเคราะห์แล้ว</string>
     <string name="analysis_refining">วิเคราะห์แล้ว กำลังปรับแต่ง…</string>
@@ -678,10 +678,10 @@
     <!-- Listen together -->
     <string name="listen_together">ฟังด้วยกัน</string>
     <string name="listen_together_subtitle">แชร์รหัสแล้วเล่นเพลงเดียวกันพร้อมกัน</string>
-    <string name="listen_together_in_party">อยู่ในปาร์ตี้ · %1$s</string>
+    <string name="listen_together_in_party">อยู่ในปาร์ตี้, %1$s</string>
     <string name="listen_together_sign_in_footer">การฟังด้วยกันต้องมีบัญชี เพื่อให้ทุกคนในปาร์ตี้เห็นว่ามีใครอยู่ด้วย</string>
     <string name="listen_together_server">เซิร์ฟเวอร์ปาร์ตี้</string>
-    <string name="listen_together_server_online">ออนไลน์ · %1$d มิลลิวินาที</string>
+    <string name="listen_together_server_online">ออนไลน์, %1$d มิลลิวินาที</string>
     <string name="listen_together_server_offline">ติดต่อไม่ได้ในตอนนี้</string>
     <string name="listen_together_server_checking">กำลังตรวจสอบ…</string>
     <string name="listen_together_server_unknown">แตะเพื่อตรวจสอบ</string>
@@ -700,7 +700,7 @@
     <string name="listen_together_share_text">มาฟังกับฉันใน Cosmotune — รหัสปาร์ตี้ %1$s</string>
     <string name="listen_together_now_playing">กำลังเล่น</string>
     <string name="listen_together_nothing_playing">ยังไม่มีอะไรเล่น</string>
-    <string name="listen_together_listening">กำลังฟัง · %1$d จาก %2$d</string>
+    <string name="listen_together_listening">กำลังฟัง, %1$d จาก %2$d</string>
     <string name="listen_together_members_footer">ปาร์ตี้รับได้ %1$d เครื่อง ใครที่อยู่ในนั้นก็ควบคุมเพลงได้</string>
     <string name="listen_together_you">คุณ</string>
     <string name="listen_together_host">เจ้าของปาร์ตี้</string>
@@ -709,11 +709,11 @@
     <string name="listen_together_leave_subtitle">คนอื่นยังฟังต่อไป</string>
     <string name="listen_together_reconnecting">กำลังเชื่อมต่ออีกครั้ง…</string>
     <string name="listen_together_syncing_clock">กำลังวัดเวลา…</string>
-    <string name="listen_together_in_sync">ตรงกัน · ไปกลับ %1$d มิลลิวินาที</string>
+    <string name="listen_together_in_sync">ตรงกัน, ไปกลับ %1$d มิลลิวินาที</string>
     <string name="listen_together_jam">แจมของ %1$s</string>
     <string name="listen_together_jam_unnamed">กำลังฟังด้วยกัน</string>
     <string name="listen_together_open">ฟังด้วยกัน</string>
-    <string name="listen_together_open_count">กำลังฟังด้วยกัน · %1$d</string>
+    <string name="listen_together_open_count">กำลังฟังด้วยกัน, %1$d</string>
     <string name="artist_signatures">ลายเซ็นศิลปิน</string>
     <string name="artist_signatures_subtitle">แสดงลายเซ็นลายมือเมื่อ Apple Music ไม่มีโลโก้ชื่อเรื่อง</string>
     <string name="artist_signatures_url">URL API ลายเซ็น</string>

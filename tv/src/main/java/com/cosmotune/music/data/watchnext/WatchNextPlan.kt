@@ -49,7 +49,7 @@ internal object WatchNextPlan {
             Entry(
                 id = item.key.value,
                 title = item.summary.name,
-                description = if (ep != null) "S${ep.season} E${ep.number} · ${ep.name}" else item.summary.year?.toString(),
+                description = if (ep != null) "S${ep.season} E${ep.number}, ${ep.name}" else item.summary.year?.toString(),
                 imageUrl = ep?.stillUrl ?: item.summary.backdropUrl ?: item.summary.posterUrl,
                 durationMs = item.progress.durationMs,
                 positionMs = item.progress.positionMs,

@@ -1,27 +1,14 @@
 package com.cosmotune.ui.home
 
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.derivedStateOf
 import com.cosmotune.ui.orbit.clock
 import com.cosmotune.ui.orbit.OrbitRoomLine
 import com.cosmotune.ui.orbit.OrbitSpace
 import com.cosmotune.ui.orbit.OrbitRoundButton
 import com.cosmotune.ui.orbit.OrbitPageHeading
-import com.cosmotune.ui.orbit.OrbitHeaderSize
-import com.cosmotune.ui.orbit.OrbitPageHeader
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,25 +16,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -63,36 +45,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathOperation
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontVariation
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import coil3.compose.LocalPlatformContext
-import com.cosmotune.design.HomePlan
-import com.cosmotune.design.TitleArt
 import com.cosmotune.music.data.model.HomeShelf
 import com.cosmotune.music.data.model.MoodGenre
 import com.cosmotune.music.data.model.ShelfItem
@@ -100,12 +55,8 @@ import com.cosmotune.music.data.recommendations.HomeLead
 import com.cosmotune.music.data.model.Song
 import com.cosmotune.music.data.model.UiState
 import com.cosmotune.music.data.model.playingShelfItemMatcher
-import com.cosmotune.music.sharedui.resources.Res
-import com.cosmotune.music.sharedui.resources.archivo_variable
 import com.cosmotune.music.ui.components.PullToRefresh
 import com.cosmotune.music.ui.components.SignInBanner
-import com.cosmotune.music.ui.components.contextClick
-import com.cosmotune.music.ui.components.longPressMenuClickable
 import androidx.compose.ui.platform.testTag
 import com.cosmotune.music.ui.components.feedMoreSkeleton
 import com.cosmotune.music.ui.components.feedSkeleton
@@ -118,20 +69,12 @@ import com.cosmotune.music.ui.screens.localizeCardSubtitle
 import com.cosmotune.browse.BrowseSplit
 import com.cosmotune.ui.browse.CosmoBrowse
 import com.cosmotune.ui.components.CosmoIcons
-import com.cosmotune.ui.components.CoverImage
 import com.cosmotune.ui.room.LocalRoomLauncher
-import com.cosmotune.ui.room.RoomLauncher
-import com.cosmotune.ui.theme.CoverPaletteLoader
-import com.cosmotune.ui.theme.LocalCosmoColors
 import com.cosmotune.ui.theme.LocalCosmoShell
-import com.cosmotune.ui.theme.cosmoFontFamilies
 import com.cosmotune.ui.orbit.*
-import org.jetbrains.compose.resources.Font
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
  * A song another device of the same Cosmotune account was playing, which this one can carry on with: the host reads it from the
@@ -224,7 +167,7 @@ fun OrbitHome(
             elsewhere == null && onPlayPause != null && com.cosmotune.music.data.recommendations.MusicBlocks.allows(it)
     }
     val resume = listOfNotNull(
-        resumableMusic?.let { ContinueEntry(it.title, "Music · ${it.artist}", it.thumbnailUrl, requireNotNull(onPlayPause)) },
+        resumableMusic?.let { ContinueEntry(it.title, "Music, ${it.artist}", it.thumbnailUrl, requireNotNull(onPlayPause)) },
     ) + continueEntries
 
     PullToRefresh(refreshing = refreshing, onRefresh = onRefresh, state = pullState, modifier = modifier) {
@@ -414,11 +357,11 @@ private fun pickUp(shelves: List<HomeShelf>, elsewhere: ElsewhereOffer?, loaded:
             shelf.items.firstOrNull { it.browseId != null && it.browseId?.startsWith("UC") != true }?.let { it to shelf.title }
         }
         when {
-            again != null -> PickUp(again.first, "Pick up · ${kindOf(again.first)}", again.second)
+            again != null -> PickUp(again.first, "Pick up, ${kindOf(again.first)}", again.second)
             first != null -> HomeLead.index(first.items, turn, loaded)?.let { at ->
                 val isMix = first.sourceId?.startsWith("discovery:mix:") == true
                 val mix = if (isMix) (first.items.drop(at) + first.items.take(at)).mapNotNull { it.song } else emptyList()
-                PickUp(first.items[at], if (mix.size > 1) "$from · ${mix.size} songs" else "Start here · $from", first.title, mix)
+                PickUp(first.items[at], if (mix.size > 1) "$from, ${mix.size} songs" else "Start here, $from", first.title, mix)
             }
             else -> null
         }
@@ -446,8 +389,8 @@ private fun PickUpMix(pick: PickUp, elsewhere: ElsewhereOffer?, shelves: List<Ho
     }
     if (elsewhere != null) {
         val song = elsewhere.song
-        val next = if (elsewhere.upNext > 0) " · ${elsewhere.upNext} up next" else ""
-        val time = if (elsewhere.durationMs > 0) " · ${clock(elsewhere.positionMs)} / ${clock(elsewhere.durationMs)}" else ""
+        val next = if (elsewhere.upNext > 0) ", ${elsewhere.upNext} up next" else ""
+        val time = if (elsewhere.durationMs > 0) ", ${clock(elsewhere.positionMs)} / ${clock(elsewhere.durationMs)}" else ""
         OrbitMix(song.thumbnailUrl, song.videoId, song.title, "${song.artist}\nOn ${elsewhere.where}$time$next", satellites, turning, elsewhere.onContinue, elsewhere.onContinue,
             fonts, look, modifier.testTag("music:home:hero"), onLongPress = elsewhere.onPutAside,
             progress = { if (elsewhere.durationMs > 0) elsewhere.positionMs.toFloat() / elsewhere.durationMs else null })

@@ -80,7 +80,7 @@ fun AudioDetailsSheet(song: Song, hazeState: HazeState, onDismiss: () -> Unit, o
                 DetailFact("Decoder input", stats?.audioFormatLabel() ?: "Waiting for decoder measurements", small, look)
                 stats?.channels?.let { DetailFact("Input channels", if (it == 2) "Stereo" else "$it channels", small, look) }
                 stats?.pcmDataRateKbps?.let { DetailFact("Decoded PCM data rate", "$it kbps (not encoded bitrate)", small, look) }
-                stats?.claimed?.let { DetailFact("Source offer", it.summary + " · declared by provider", small, look) }
+                stats?.claimed?.let { DetailFact("Source offer", it.summary + ", declared by provider", small, look) }
                 if (stats?.downgraded == true) Text("Received sample rate or bit depth is below the source offer.", style = small, color = MaterialTheme.colorScheme.error)
                 OrbitSheetButton("Decoder, processing and output device", onPipeline, Modifier.padding(top = 6.dp), icon = CosmoIcons.Equaliser)
             }
@@ -95,7 +95,7 @@ fun AudioDetailsSheet(song: Song, hazeState: HazeState, onDismiss: () -> Unit, o
                 }
                 report?.offers.orEmpty().forEach { offer ->
                     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(offer.name + if (offer == current) " · Playing" else "", style = strong, color = if (offer == current) look.accent else look.ink)
+                        Text(offer.name + if (offer == current) ", Playing" else "", style = strong, color = if (offer == current) look.accent else look.ink)
                         Text(offer.status.label + (offer.httpStatus?.let { " (HTTP $it)" } ?: ""), style = small, color = look.dim)
                         val recovery = when (offer.status) {
                             AudioSourceComparisons.Status.ACCESS_REQUIRED -> "Open Sources to reconnect this provider."
@@ -144,10 +144,10 @@ fun AudioDetailsSheet(song: Song, hazeState: HazeState, onDismiss: () -> Unit, o
                 installed.forEach { item ->
                     val attempted = report?.offers?.any { it.id == "sflx-${item.manifest.name}" } == true
                     val status = when {
-                        !item.enabled -> "Disabled · not queried"
-                        "download_provider" !in item.manifest.type -> "Metadata/lyrics provider · no audio resolution"
+                        !item.enabled -> "Disabled, not queried"
+                        "download_provider" !in item.manifest.type -> "Metadata/lyrics provider, no audio resolution"
                         attempted -> "Included in comparison above"
-                        else -> "Enabled · not queried in this lookup; source policy or item type may exclude it"
+                        else -> "Enabled, not queried in this lookup; source policy or item type may exclude it"
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(item.manifest.title, style = strong, color = look.ink)
@@ -192,7 +192,7 @@ private fun ListeningHealth(stats: NerdStats.Snapshot?, output: OutputFormatUi?,
         if (score == null) {
             Text("Waiting for the first measurement", style = small, color = look.dim)
         } else {
-            Text("${score.value} out of 100 · ${score.label}", style = fonts.title.copy(fontSize = 20.sp), color = look.accent)
+            Text("${score.value} out of 100, ${score.label}", style = fonts.title.copy(fontSize = 20.sp), color = look.accent)
             if (score.deductions.isEmpty()) Text("Nothing changes the sound on its way to the speakers.", style = small, color = look.dim)
             score.deductions.forEach { Text("−${it.points}  ${it.reason}", style = small, color = look.dim) }
         }
@@ -220,7 +220,7 @@ private class PathStep(val title: String, val value: String, val evidence: Strin
 private fun SignalPath(stats: NerdStats.Snapshot?, source: String, output: String?, fonts: OrbitFonts, look: OrbitLook) {
     val offer = stats?.claimed?.summary
     val steps = listOf(
-        PathStep("Source", if (offer != null) "$source · offers $offer" else source, if (offer != null) "Catalogue-reported" else null),
+        PathStep("Source", if (offer != null) "$source, offers $offer" else source, if (offer != null) "Catalogue-reported" else null),
         PathStep("Decoder input", stats?.audioFormatLabel() ?: "Waiting for the first measurement", if (stats != null) "Measured" else null, stats?.measuredQualityBadge()),
         PathStep("Processing", "Equaliser, normalisation and effects: see the full pipeline below", null),
         PathStep("Output", output ?: "Not reported by this device", if (output != null) "Negotiated with the output" else null),

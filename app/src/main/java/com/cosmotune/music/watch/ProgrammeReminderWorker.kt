@@ -40,7 +40,7 @@ class ProgrammeReminderWorker(context: Context, parameters: WorkerParameters) : 
         val channel = inputData.getString("channel").orEmpty()
         manager.notify(id, code, NotificationCompat.Builder(applicationContext, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification_logo).setContentTitle(reminder.title)
-            .setContentText(if (now < reminder.startMs) "Starting soon on $channel" else "On now · $channel")
+            .setContentText(if (now < reminder.startMs) "Starting soon on $channel" else "On now, $channel")
             .setContentIntent(open).setAutoCancel(true).build())
         return Result.success()
     }

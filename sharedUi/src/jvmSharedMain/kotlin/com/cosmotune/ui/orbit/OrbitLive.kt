@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,7 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
@@ -50,7 +48,6 @@ import coil3.compose.AsyncImage
 import com.cosmotune.ui.components.CosmoIcons
 import com.cosmotune.ui.components.cosmoFocusRing
 import com.cosmotune.ui.live.ScorerLine
-import com.cosmotune.ui.live.agoText
 import com.cosmotune.ui.live.comingLine
 import com.cosmotune.ui.live.cricketScore
 import com.cosmotune.ui.live.initials
@@ -226,7 +223,7 @@ fun SpotlightMatchCard(event: LiveEvent, nowMs: Long, fonts: OrbitFonts, look: O
     ) {
         val pill = SpotlightClock.pill(event, nowMs) ?: if (event.status == LiveEventStatus.UPCOMING) com.cosmotune.ui.live.startText(event.startMs, nowMs) else null
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val head = if (event.kind == LiveEventKind.CRICKET) listOfNotNull(event.format, event.competition).joinToString(" · ") else event.competition.orEmpty()
+            val head = if (event.kind == LiveEventKind.CRICKET) listOfNotNull(event.format, event.competition).joinToString(", ") else event.competition.orEmpty()
             Text(head, style = fonts.body.copy(fontSize = 11.5.sp, lineHeight = 14.sp), color = look.dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (pill != null) { Spacer(Modifier.width(8.dp)); SpotlightPill(pill, SpotlightClock.inPlay(event), fonts, look) }
         }
@@ -306,13 +303,13 @@ private fun CricketSides(event: LiveEvent, fonts: OrbitFonts, look: OrbitLook) {
             if (now != null) {
                 Column(horizontalAlignment = Alignment.End) {
                     Text(now.first, style = fonts.title.copy(fontSize = 14.sp), color = if (team.batting || !event.isLive) look.ink else look.ink.copy(alpha = 0.8f), maxLines = 1)
-                    val small = listOfNotNull(now.second, innings.dropLast(1).lastOrNull()?.let { "1st inns $it" }).joinToString(" · ")
+                    val small = listOfNotNull(now.second, innings.dropLast(1).lastOrNull()?.let { "1st inns $it" }).joinToString(", ")
                     if (small.isNotEmpty()) Text(small, style = fonts.body.copy(fontSize = 11.5.sp, lineHeight = 14.sp), color = look.dim, maxLines = 1)
                 }
             }
         }
     }
-    val status = listOfNotNull(event.statusText, event.batting).joinToString(" · ")
+    val status = listOfNotNull(event.statusText, event.batting).joinToString(", ")
     if (status.isNotBlank()) Text(status, style = fonts.body.copy(fontSize = 12.5.sp, lineHeight = 16.sp, fontWeight = FontWeight(600)), color = look.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
@@ -397,7 +394,7 @@ fun SpotlightShowRow(event: LiveEvent, fonts: OrbitFonts, look: OrbitLook, onWat
 fun SpotlightDetailHead(event: LiveEvent, nowMs: Long, fonts: OrbitFonts, look: OrbitLook) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(listOfNotNull(if (event.kind == LiveEventKind.CRICKET) event.format else null, event.competition, event.venue).joinToString(" · "),
+            Text(listOfNotNull(if (event.kind == LiveEventKind.CRICKET) event.format else null, event.competition, event.venue).joinToString(", "),
                 style = fonts.body.copy(fontSize = 12.sp, lineHeight = 15.sp), color = look.dim, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             (SpotlightClock.pill(event, nowMs) ?: com.cosmotune.ui.live.startText(event.startMs, nowMs).takeIf { event.status == LiveEventStatus.UPCOMING })?.let {
                 Spacer(Modifier.width(8.dp)); SpotlightPill(it, SpotlightClock.inPlay(event), fonts, look)
@@ -430,12 +427,12 @@ fun SpotlightTimeline(entries: List<TimelineEntry>, teams: List<LiveTeam>, fonts
                 Spacer(Modifier.width(8.dp))
                 val side = e.side?.let { teams.getOrNull(it)?.name }
                 val words = when (e.kind) {
-                    TimelineKind.GOAL -> listOfNotNull(e.player?.let(::surname), e.other?.let { "assist ${surname(it)}" }, side).joinToString(" · ")
-                    TimelineKind.PENALTY_GOAL -> listOfNotNull(e.player?.let { "${surname(it)} (penalty)" }, side).joinToString(" · ")
-                    TimelineKind.OWN_GOAL -> listOfNotNull(e.player?.let { "${surname(it)} (own goal)" }, side).joinToString(" · ")
-                    TimelineKind.MISSED_PENALTY -> listOfNotNull(e.player?.let { "${surname(it)} misses a penalty" }, side).joinToString(" · ")
-                    TimelineKind.SUB -> listOfNotNull(e.player?.let { "${surname(it)} on" }, e.other?.let { "${surname(it)} off" }, side).joinToString(" · ")
-                    else -> listOfNotNull(e.player?.let(::surname), side).joinToString(" · ")
+                    TimelineKind.GOAL -> listOfNotNull(e.player?.let(::surname), e.other?.let { "assist ${surname(it)}" }, side).joinToString(", ")
+                    TimelineKind.PENALTY_GOAL -> listOfNotNull(e.player?.let { "${surname(it)} (penalty)" }, side).joinToString(", ")
+                    TimelineKind.OWN_GOAL -> listOfNotNull(e.player?.let { "${surname(it)} (own goal)" }, side).joinToString(", ")
+                    TimelineKind.MISSED_PENALTY -> listOfNotNull(e.player?.let { "${surname(it)} misses a penalty" }, side).joinToString(", ")
+                    TimelineKind.SUB -> listOfNotNull(e.player?.let { "${surname(it)} on" }, e.other?.let { "${surname(it)} off" }, side).joinToString(", ")
+                    else -> listOfNotNull(e.player?.let(::surname), side).joinToString(", ")
                 }
                 Text(words, style = style.copy(fontWeight = if (e.kind == TimelineKind.GOAL || e.kind == TimelineKind.PENALTY_GOAL || e.kind == TimelineKind.OWN_GOAL) FontWeight(700) else FontWeight(500)),
                     color = look.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -471,7 +468,7 @@ fun SpotlightLineups(lineups: List<Lineup>, fonts: OrbitFonts, look: OrbitLook) 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         lineups.forEach { l ->
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                OrbitLabel(listOfNotNull(l.team, l.formation).joinToString(" · "), fonts, look.dim)
+                OrbitLabel(listOfNotNull(l.team, l.formation).joinToString(", "), fonts, look.dim)
                 Spacer(Modifier.height(4.dp))
                 l.starters.forEach { PlayerLine(it, fonts, look) }
                 val on = l.bench.filter { it.subbedIn }
@@ -489,7 +486,7 @@ private fun PlayerLine(p: LineupPlayer, fonts: OrbitFonts, look: OrbitLook) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(p.number.orEmpty(), style = fonts.label.copy(fontSize = 11.sp), color = look.dim, modifier = Modifier.width(28.dp), maxLines = 1)
         Text(p.name, style = fonts.body.copy(fontSize = 13.sp), color = look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        val mark = listOfNotNull(p.position, "off".takeIf { p.subbedOut }).joinToString(" · ")
+        val mark = listOfNotNull(p.position, "off".takeIf { p.subbedOut }).joinToString(", ")
         Text(mark, style = fonts.body.copy(fontSize = 11.5.sp), color = look.dim, maxLines = 1)
     }
 }
@@ -508,7 +505,7 @@ fun SpotlightScorecard(detail: CricketDetail, fonts: OrbitFonts, look: OrbitLook
         }
         detail.innings.sortedByDescending { it.number }.forEach { inn ->
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                OrbitLabel(listOfNotNull("Innings ${inn.number}", inn.team.ifBlank { null }, inn.total).joinToString(" · "), fonts, look.dim)
+                OrbitLabel(listOfNotNull("Innings ${inn.number}", inn.team.ifBlank { null }, inn.total).joinToString(", "), fonts, look.dim)
                 if (inn.batting.isNotEmpty()) {
                     Spacer(Modifier.height(4.dp))
                     TableRow(listOf("Batting", "R", "B", "4s", "6s"), fonts, look, head = true)
@@ -526,7 +523,7 @@ fun SpotlightScorecard(detail: CricketDetail, fonts: OrbitFonts, look: OrbitLook
                     Spacer(Modifier.height(8.dp))
                     Text("Partnerships", style = small.copy(fontWeight = FontWeight(700)), color = look.ink)
                     inn.partnerships.forEach { p ->
-                        Text("${p.wicket} · ${p.runs} (${p.overs} ov) · ${p.first}, ${p.second}", style = small, color = look.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${p.wicket}, ${p.runs} (${p.overs} ov), ${p.first}, ${p.second}", style = small, color = look.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

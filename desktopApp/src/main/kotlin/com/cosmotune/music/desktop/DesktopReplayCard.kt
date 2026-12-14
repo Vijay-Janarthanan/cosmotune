@@ -3,16 +3,10 @@ package com.cosmotune.music.desktop
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,12 +14,9 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import com.cosmotune.ui.theme.CosmoRadii
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -48,7 +39,7 @@ internal fun DesktopReplaySummary.cardText(holder: String): DesktopReplayCardTex
         "$distinctSongs songs".takeIf { distinctSongs > 0 },
         "$distinctArtists artists".takeIf { distinctArtists > 0 },
     ),
-    songs = songs.take(5).mapIndexed { i, entry -> "${i + 1}. ${entry.song.title} · ${entry.song.artist}" },
+    songs = songs.take(5).mapIndexed { i, entry -> "${i + 1}. ${entry.song.title}, ${entry.song.artist}" },
     artists = artists.take(5).mapIndexed { i, entry -> "${i + 1}. ${entry.title}" },
 )
 
@@ -121,7 +112,7 @@ internal fun renderReplayCard(text: DesktopReplayCardText, wide: Font? = null): 
         line(text.title, 64, heading = true, width = 640)
         line(text.period, 40, heading = false, alpha = 190, gap = 90, width = 640)
         line(text.headline, 120, heading = true, gap = 16)
-        line(text.stats.joinToString("  ·  "), 38, heading = false, alpha = 200, gap = 90)
+        line(text.stats.joinToString(", "), 38, heading = false, alpha = 200, gap = 90)
         if (text.songs.isNotEmpty()) {
             label("Top songs")
             text.songs.forEach { line(it, 36, heading = false, alpha = 235, gap = 14) }

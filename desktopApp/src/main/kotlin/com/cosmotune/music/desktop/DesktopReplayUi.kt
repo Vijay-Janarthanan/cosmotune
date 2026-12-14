@@ -157,7 +157,7 @@ internal fun DesktopReplayPage(
             onClick = { index ->
                 summary.albums.getOrNull(index)?.let {
                     detail = DesktopReplayHeroCard(
-                        "Album", it.title, "${formatListening(it.ms)} · ${plays(it.plays)}", it.artworkUrl, DesktopReplayDetail.ALBUMS,
+                        "Album", it.title, "${formatListening(it.ms)}, ${plays(it.plays)}", it.artworkUrl, DesktopReplayDetail.ALBUMS,
                     )
                 }
             },
@@ -173,7 +173,7 @@ private fun DesktopReplayRow.orbit() = OrbitReplayRow(
     key = key,
     rank = rank,
     title = title,
-    subtitle = listOfNotNull(subtitle, formatListening(ms)).joinToString(" · "),
+    subtitle = listOfNotNull(subtitle, formatListening(ms)).joinToString(", "),
     cover = artworkUrl,
     plays = plays,
 )
@@ -259,13 +259,13 @@ private fun ReplayDetails(summary: DesktopReplaySummary, card: DesktopReplayHero
                     DesktopReplayDetail.SONGS -> itemsIndexed(summary.songs.take(30), key = { _, it -> it.song.videoId }) { index, entry ->
                         OrbitReplayChartRow(
                             OrbitReplayRow(entry.song.videoId, index + 1, entry.song.title,
-                                "${entry.song.artist} · ${formatListening(entry.listenedMs)} · ${plays(entry.plays)}", entry.song.thumbnailUrl, 0),
+                                "${entry.song.artist}, ${formatListening(entry.listenedMs)}, ${plays(entry.plays)}", entry.song.thumbnailUrl, 0),
                             onClick = { close(); playSong(entry.song) },
                         )
                     }
                     DesktopReplayDetail.ARTISTS -> itemsIndexed(summary.artists.take(30)) { index, artist ->
                         OrbitReplayChartRow(
-                            OrbitReplayRow(artist.title, index + 1, artist.title, "${formatListening(artist.ms)} · ${plays(artist.plays)}", artist.artworkUrl, 0),
+                            OrbitReplayRow(artist.title, index + 1, artist.title, "${formatListening(artist.ms)}, ${plays(artist.plays)}", artist.artworkUrl, 0),
                             onClick = { close(); openArtist(artist.title) },
                         )
                     }
@@ -274,12 +274,12 @@ private fun ReplayDetails(summary: DesktopReplaySummary, card: DesktopReplayHero
                         if (tracks.isNotEmpty()) itemsIndexed(tracks, key = { _, it -> it.song.videoId }) { index, entry ->
                             OrbitReplayChartRow(
                                 OrbitReplayRow(entry.song.videoId, index + 1, entry.song.title,
-                                    "${formatListening(entry.listenedMs)} · ${plays(entry.plays)}", entry.song.thumbnailUrl, 0),
+                                    "${formatListening(entry.listenedMs)}, ${plays(entry.plays)}", entry.song.thumbnailUrl, 0),
                                 onClick = { close(); playSong(entry.song) },
                             )
                         } else itemsIndexed(summary.albums.take(30)) { index, album ->
                             OrbitReplayChartRow(
-                                OrbitReplayRow(album.title, index + 1, album.title, "${formatListening(album.ms)} · ${plays(album.plays)}", album.artworkUrl, 0),
+                                OrbitReplayRow(album.title, index + 1, album.title, "${formatListening(album.ms)}, ${plays(album.plays)}", album.artworkUrl, 0),
                                 onClick = null,
                             )
                         }
@@ -332,7 +332,7 @@ internal fun DesktopReplaySummary.heroCards(): List<DesktopReplayHeroCard> = bui
         DesktopReplayHeroCard(
             label = DesktopStrings["minutes_listened", "Minutes listened"],
             value = grouped(minutes),
-            detail = "${plays(totalPlays)} · ${label.ifBlank { period.chip }}",
+            detail = "${plays(totalPlays)}, ${label.ifBlank { period.chip }}",
             artworkUrl = songs.firstOrNull()?.song?.thumbnailUrl,
         ),
     )
@@ -341,7 +341,7 @@ internal fun DesktopReplaySummary.heroCards(): List<DesktopReplayHeroCard> = bui
             DesktopReplayHeroCard(
                 label = DesktopStrings["top_artist", "Top artist"],
                 value = it.title,
-                detail = "${formatListening(it.ms)} · ${plays(it.plays)}",
+                detail = "${formatListening(it.ms)}, ${plays(it.plays)}",
                 artworkUrl = it.artworkUrl,
                 kind = DesktopReplayDetail.ARTISTS,
             ),
@@ -352,7 +352,7 @@ internal fun DesktopReplaySummary.heroCards(): List<DesktopReplayHeroCard> = bui
             DesktopReplayHeroCard(
                 label = DesktopStrings["top_song", "Top song"],
                 value = it.song.title,
-                detail = "${it.song.artist} · ${plays(it.plays)}",
+                detail = "${it.song.artist}, ${plays(it.plays)}",
                 artworkUrl = it.song.thumbnailUrl,
                 kind = DesktopReplayDetail.SONGS,
             ),
@@ -363,7 +363,7 @@ internal fun DesktopReplaySummary.heroCards(): List<DesktopReplayHeroCard> = bui
             DesktopReplayHeroCard(
                 label = DesktopStrings["top_album", "Top album"],
                 value = it.title,
-                detail = listOfNotNull(it.subtitle, formatListening(it.ms)).joinToString(" · "),
+                detail = listOfNotNull(it.subtitle, formatListening(it.ms)).joinToString(", "),
                 artworkUrl = it.artworkUrl,
                 kind = DesktopReplayDetail.ALBUMS,
             ),

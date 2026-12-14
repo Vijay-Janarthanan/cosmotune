@@ -67,7 +67,7 @@ class ExploreShelves(
     val charts: List<HomeShelf> = shelves.filter { it.sourceId?.startsWith("discovery:charts:") == true && it.items.isNotEmpty() }
     val languages: List<HomeShelf> = shelves.filter { it.sourceId?.startsWith("discovery:language:") == true && it.items.isNotEmpty() }
 
-    /** The place the charts are for, as its shelves name it ("India charts · Top songs"). */
+    /** The place the charts are for, as its shelves name it ("India charts, Top songs"). */
     val place: String? = charts.firstOrNull()?.title?.substringBefore(" charts", "")?.takeIf { it.isNotBlank() }
 }
 
@@ -91,7 +91,7 @@ private const val CHART_PREVIEW = 6
 private const val CHART_FULL = 50
 
 /** A chart's title without the place, which the heading has already said: "Top songs". */
-private fun chartTitle(shelf: HomeShelf): String = shelf.title.substringAfter(" charts · ", shelf.title)
+private fun chartTitle(shelf: HomeShelf): String = shelf.title.substringAfter(" charts, ", shelf.title)
 
 /**
  * [shelf] as Explore draws it: songs as a chart (the first one on its own card, the rest as numbered rows in [columns]), people as

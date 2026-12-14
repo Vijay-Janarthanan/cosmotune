@@ -36,7 +36,7 @@ fun ListeningActivityPanel(days: Map<String, Long>, hourly: List<Long>, modifier
     val accent = MaterialTheme.colorScheme.primary
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Daily activity", style = MaterialTheme.typography.titleLarge, color = textColor)
-        Text("Last 4 weeks · $active active ${if (active == 1) "day" else "days"} · longest streak $streak ${if (streak == 1) "day" else "days"}",
+        Text("Last 4 weeks, $active active ${if (active == 1) "day" else "days"}, longest streak $streak ${if (streak == 1) "day" else "days"}",
             style = MaterialTheme.typography.bodySmall, color = textColor.copy(alpha = .7f))
         window.chunked(7).forEach { week ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -50,7 +50,7 @@ fun ListeningActivityPanel(days: Map<String, Long>, hourly: List<Long>, modifier
                 }
             }
         }
-        Text("${selectedDay.date.format(DateTimeFormatter.ofPattern("EEE, d MMM"))} · ${duration(selectedDay.listenedMs)}",
+        Text("${selectedDay.date.format(DateTimeFormatter.ofPattern("EEE, d MMM"))}, ${duration(selectedDay.listenedMs)}",
             color = textColor, modifier = Modifier.testTag("activity:selection"))
         Text("Listening rhythm", style = MaterialTheme.typography.titleMedium, color = textColor)
         val bins = (0..7).map { bin -> (bin * 3 until bin * 3 + 3).sumOf { hourly.getOrNull(it)?.coerceAtLeast(0) ?: 0 } }
@@ -69,7 +69,7 @@ fun ListeningActivityPanel(days: Map<String, Long>, hourly: List<Long>, modifier
             }
         }
         selectedHour?.let { hour ->
-            Text("%02d:00–%02d:00 · %s".format(hour * 3, hour * 3 + 3, duration(bins[hour])),
+            Text("%02d:00–%02d:00, %s".format(hour * 3, hour * 3 + 3, duration(bins[hour])),
                 color = textColor, modifier = Modifier.testTag("activity:hour:selection"))
         }
         // The days of the week, Monday first, over every day the period holds.
@@ -95,7 +95,7 @@ fun ListeningActivityPanel(days: Map<String, Long>, hourly: List<Long>, modifier
             Column(Modifier.fillMaxWidth().testTag("activity:sources"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 sources.forEach { (name, ms) ->
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("$name · ${duration(ms)} · ${(ms * 100 / total)}%", style = MaterialTheme.typography.bodySmall, color = textColor)
+                        Text("$name, ${duration(ms)}, ${(ms * 100 / total)}%", style = MaterialTheme.typography.bodySmall, color = textColor)
                         Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(CosmoRadii.rXs)).background(accent.copy(alpha = .12f))) {
                             Box(Modifier.fillMaxWidth(ms.toFloat() / total).fillMaxHeight().clip(RoundedCornerShape(CosmoRadii.rXs)).background(accent))
                         }

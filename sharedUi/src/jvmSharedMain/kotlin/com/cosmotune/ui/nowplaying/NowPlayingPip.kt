@@ -56,7 +56,7 @@ internal fun musicVideoPipWish(
     aspectHeight = PipWish.ASPECT_BASE,
     playing = isPlaying,
     controls = PipControls(playPause = onPlayPause, previous = onPrevious, next = onNext),
-    title = listOf(song.title, song.artist).filter { it.isNotBlank() }.joinToString(" · "),
+    title = listOf(song.title, song.artist).filter { it.isNotBlank() }.joinToString(", "),
     // The desktop's window draws the clip itself, in a window of the clip's own shape: cut to it, every pixel shows.
     picture = canvas?.let { clip -> { m -> CanvasArtworkPlayer(canvas = clip, isPlaying = isPlaying, modifier = m, contentMode = CanvasContentMode.CROP) } },
     // Kept when Now Playing goes while the small window plays: the root's playhead and the song the root says plays.
@@ -105,7 +105,7 @@ internal class MusicVideoSession(private val position: PlaybackPosition) {
         aspectHeight = PipWish.ASPECT_BASE,
         playing = playing(),
         controls = PipControls(playPause = onPlayPause, previous = onPrevious, next = onNext, isPlaying = ::playing),
-        title = NowPlayingFeed.song?.let { listOf(it.title, it.artist).filter(String::isNotBlank).joinToString(" · ") }.orEmpty(),
+        title = NowPlayingFeed.song?.let { listOf(it.title, it.artist).filter(String::isNotBlank).joinToString(", ") }.orEmpty(),
         picture = { m -> KeptMusicVideo(this, m) },
         ended = ::ended,
     )

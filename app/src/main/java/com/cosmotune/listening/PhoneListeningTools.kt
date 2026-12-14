@@ -136,7 +136,7 @@ fun PhoneListeningTools(
         },
         replay = { window ->
             val summary = ListeningStats.summary(if (window == ReplayWindow.MONTH) ReplayPeriod.THIS_MONTH else ReplayPeriod.THIS_YEAR)
-            ReplayTracks("Replay · ${summary.label}", summary.songs.map { it.song })
+            ReplayTracks("Replay, ${summary.label}", summary.songs.map { it.song })
         },
         createPlaylist = { title, songs ->
             require(songs.isNotEmpty()) { "There are no tracks to save." }

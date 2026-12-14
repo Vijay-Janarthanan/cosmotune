@@ -1,6 +1,5 @@
 package com.cosmotune.music.desktop
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -16,9 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Switch
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -80,7 +77,7 @@ internal fun DesktopAudioOutputDialog(onDismiss: () -> Unit) {
             )
             Spacer(Modifier.height(10.dp))
             DesktopListeningDeviceEntry()
-            OutputRow("System output", "Recommended · shares audio with other apps", chosen = !direct) { DesktopOutputMode.select(false) }
+            OutputRow("System output", "Recommended, shares audio with other apps", chosen = !direct) { DesktopOutputMode.select(false) }
             OutputRow("Prefer direct device output", "Exact format negotiation; may take control of the device. Falls back when unavailable.", chosen = direct) { DesktopOutputMode.select(true) }
             Text(status, color = DesktopSecondary, style = MaterialTheme.typography.bodySmall)
             if (DesktopPlatform.isWindows || DesktopPlatform.isLinux || DesktopPlatform.isMac) {

@@ -65,7 +65,7 @@ fun ProviderPackagesEntry(onPlay: ((List<com.cosmotune.music.data.model.Song>, I
             Text("Provider packages", style = fonts.title.copy(fontSize = 14.5.sp), color = look.ink)
             Text("Discover music providers and manage their connections", style = fonts.body.copy(fontSize = 12.5.sp, lineHeight = 16.sp), color = look.dim)
             state?.installed?.takeIf { it.isNotEmpty() }?.let { installed ->
-                OrbitLabel("${installed.count { it.enabled }} enabled · ${installed.size} installed on this device", fonts, look.dim, Modifier.padding(top = 4.dp))
+                OrbitLabel("${installed.count { it.enabled }} enabled, ${installed.size} installed on this device", fonts, look.dim, Modifier.padding(top = 4.dp))
             }
             state?.held?.size?.takeIf { it > 0 }?.let { waiting ->
                 OrbitLabel(if (waiting == 1) "1 update waiting for your OK" else "$waiting updates waiting for your OK", fonts, look.accent,
@@ -242,12 +242,12 @@ private fun ColumnScope.ProviderPackageContent(manager: ProviderManager,
                                 Text(installed.manifest.title, style = fonts.title, color = look.ink)
                                 OrbitLabel(installed.manifest.version, fonts, look.dim, Modifier.padding(vertical = 3.dp))
                                 Text(when (providerAccessState(installed, state.auth[installed.manifest.name])) {
-                                    ProviderAccessState.DISABLED -> "Disabled · saved connection retained"
-                                    ProviderAccessState.CONNECTED -> "Enabled · connected"
-                                    ProviderAccessState.RENEWAL_REQUIRED -> "Enabled · session renewal needed"
-                                    ProviderAccessState.VERIFICATION_REQUIRED -> "Enabled · verification required"
-                                    ProviderAccessState.CONFIGURATION_CHANGED -> "Enabled · connection update needed"
-                                    ProviderAccessState.READY -> "Enabled · ready"
+                                    ProviderAccessState.DISABLED -> "Disabled, saved connection retained"
+                                    ProviderAccessState.CONNECTED -> "Enabled, connected"
+                                    ProviderAccessState.RENEWAL_REQUIRED -> "Enabled, session renewal needed"
+                                    ProviderAccessState.VERIFICATION_REQUIRED -> "Enabled, verification required"
+                                    ProviderAccessState.CONFIGURATION_CHANGED -> "Enabled, connection update needed"
+                                    ProviderAccessState.READY -> "Enabled, ready"
                                 }, style = fonts.body.copy(fontSize = 12.5.sp), color = look.dim,
                                     modifier = Modifier.testTag("provider:${installed.manifest.name}:access"))
                                 val update = state.updateStatus[installed.manifest.name]
@@ -373,12 +373,12 @@ private fun ProviderPackageTrust(review: ProviderPackageReview, busy: Boolean, a
         scroll = false,
         content = {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { OrbitLabel("${review.manifest.name} · ${review.manifest.version}", fonts, look.dim) }
+            item { OrbitLabel("${review.manifest.name}, ${review.manifest.version}", fonts, look.dim) }
             item { SelectionContainer { Text("SHA-256: ${review.sha256}", style = fonts.label.copy(letterSpacing = 0.sp), color = look.dim) } }
             item { Text(review.manifest.description) }
             item { Text("Requested network access", style = fonts.title, color = look.ink, modifier = Modifier.padding(top = 6.dp)) }
             item { Text(review.manifest.permissions.network.joinToString("\n").ifBlank { "None" }, color = look.dim) }
-            item { Text("Storage: ${if (review.manifest.permissions.storage) "requested" else "none"} · Files: ${if (review.manifest.permissions.file) "requested" else "none"}") }
+            item { Text("Storage: ${if (review.manifest.permissions.storage) "requested" else "none"}, Files: ${if (review.manifest.permissions.file) "requested" else "none"}") }
             item { ProviderNote("Packages run code. Only enable code from a publisher you trust.") }
             item { OrbitCheckRow("Download covers from public HTTPS addresses", artwork, { artwork = it }, enabled = !busy) }
             item { OrbitCheckRow("I trust this package", trusted, { trusted = it }, enabled = !busy) }
@@ -448,5 +448,5 @@ internal fun providerUpdateLine(status: ProviderUpdateStatus?, waiting: Boolean,
         minutes < 24 * 60 -> (minutes / 60).let { if (it == 1) "1 hour ago" else "$it hours ago" }
         else -> (minutes / (24 * 60)).let { if (it == 1) "1 day ago" else "$it days ago" }
     }
-    return "Up to date · checked $ago"
+    return "Up to date, checked $ago"
 }

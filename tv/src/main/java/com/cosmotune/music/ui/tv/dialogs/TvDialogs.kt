@@ -9,14 +9,8 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -45,15 +39,11 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
-import androidx.compose.material.icons.rounded.ManageAccounts
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -61,7 +51,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -101,8 +90,6 @@ import com.cosmotune.music.ui.MainViewModel
 import com.cosmotune.music.ui.configureTvSignInWebView
 import com.cosmotune.music.ui.onSignedIn
 import com.cosmotune.music.ui.tv.TvAppMark
-import com.cosmotune.music.ui.tv.auth.TvQrCodeView
-import com.cosmotune.music.ui.tv.components.TvActivityIndicator
 import com.cosmotune.music.ui.tv.components.TvArtwork
 import com.cosmotune.music.ui.tv.components.TvButton
 import com.cosmotune.music.ui.tv.components.TvDialog
@@ -118,8 +105,6 @@ import com.cosmotune.music.ui.tv.display.TvRefreshRatePreference
 import com.cosmotune.music.ui.tv.personalization.AppThemeOption
 import com.cosmotune.music.ui.tv.theme.TvGlass
 import com.cosmotune.music.ui.tv.theme.TvType
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -333,7 +318,7 @@ private fun TvProfileSwitcher(
                         listOfNotNull(
                             current.second.handle.ifBlank { current.first.email }.ifBlank { null },
                             "Library, playlists and recommendations from YouTube Music",
-                        ).joinToString(" · ")
+                        ).joinToString(", ")
                     },
                     signedIn = current != null,
                     modifier = Modifier.width(620.dp),
@@ -460,7 +445,7 @@ private fun TvAccountCard(name: String, pictureUrl: String?, line: String, signe
             }
         }
         Column(Modifier.weight(1f)) {
-            Text((if (signedIn) "Signed in" else "Account").uppercase(), style = TvType.Label, color = ink.copy(alpha = 0.75f))
+            Text(if (signedIn) "Signed in" else "Account", style = TvType.Label, color = ink.copy(alpha = 0.75f))
             Text(
                 name,
                 style = TvType.LargeTitle.copy(fontSize = 26.sp, lineHeight = 29.sp),
@@ -481,7 +466,7 @@ private fun TvAccountCard(name: String, pictureUrl: String?, line: String, signe
     }
 }
 
-/** A profile as a large disc with its name under it; focus is the peach ring round the disc, the current one wears the orbit. */
+/** A profile as a large disc with its name under it; focus is the white ring round the disc, the current one wears the orbit. */
 @Composable
 private fun TvProfileCard(
     account: GoogleAccountSession,

@@ -136,7 +136,7 @@ import java.io.File
         episodeDownloadStatus = activeDownloads.also { eta.keepOnly(it.keys) }.mapValues { (id, status) -> when (status) {
             DownloadState.Queued -> "Queued"
             is DownloadState.Running -> PodioFormatting.downloading(status.fraction, eta.left(id, status.fraction.coerceIn(0f, 1f)))
-            is DownloadState.Failed -> "Download failed: ${status.reason} · tap to retry"
+            is DownloadState.Failed -> "Download failed: ${status.reason}, tap to retry"
         } },
         episodeDownloadsRunning = activeDownloads.filterValues { it !is DownloadState.Failed }.keys,
         onShare = { subject, text ->

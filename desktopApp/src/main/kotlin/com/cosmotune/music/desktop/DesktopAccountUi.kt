@@ -118,7 +118,7 @@ internal fun DesktopAccountSelector(
                 .padding(8.dp),
         ) {
             OrbitAccountCard(
-                label = if (activeProfile != null) "Account · Google" else "Account",
+                label = if (activeProfile != null) "Account, Google" else "Account",
                 name = activeProfile?.name ?: activeAccount?.name?.ifBlank { null } ?: "Sign in",
                 line = activeProfile?.handle?.ifBlank { null } ?: activeAccount?.email?.ifBlank { null }
                     ?: if (accounts.isEmpty()) DesktopStrings[

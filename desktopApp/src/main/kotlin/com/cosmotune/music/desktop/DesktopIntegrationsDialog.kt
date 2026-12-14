@@ -39,7 +39,6 @@ import com.cosmotune.ui.orbit.OrbitProgressLine
 import com.cosmotune.ui.orbit.OrbitSwitch
 import com.cosmotune.ui.orbit.orbitLook
 import com.cosmotune.ui.theme.CosmoRadii
-import java.util.Locale
 import kotlin.math.roundToInt
 
 /** The page's ink and its dim (Orbit), so this window's words read on a light page as on a dark one. */
@@ -486,7 +485,7 @@ private fun RichPresencePreview(
     val artist = song?.artist ?: "Artist"
     Column(Modifier.fillMaxWidth().padding(16.dp)) {
         Text(
-            "$verb $heading".uppercase(Locale.ROOT),
+            "$verb $heading",
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.W700,
             color = inkColor,
@@ -600,7 +599,7 @@ private fun PanelGroup(
     Column(Modifier.fillMaxWidth().padding(horizontal = panelInset(16.dp))) {
         header?.let {
             Text(
-                it.uppercase(Locale.ROOT),
+                it,
                 style = MaterialTheme.typography.labelSmall,
                 color = dimColor,
                 modifier = Modifier.padding(start = panelInset(6.dp), top = 14.dp, bottom = 6.dp),

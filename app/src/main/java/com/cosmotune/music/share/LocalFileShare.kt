@@ -46,7 +46,7 @@ object LocalFileShare {
             }.getOrNull()
         } ?: return false
         val send = Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, shared)
-            .putExtra(Intent.EXTRA_TITLE, "${song.title} · ${song.artist}").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .putExtra(Intent.EXTRA_TITLE, "${song.title}, ${song.artist}").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         context.startActivity(Intent.createChooser(send, "Share the file").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         return true
     }

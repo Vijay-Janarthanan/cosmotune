@@ -96,6 +96,8 @@ import com.cosmotune.music.ui.tv.theme.TvDimensions
 import com.cosmotune.music.ui.tv.theme.TvGlass
 import com.cosmotune.music.ui.tv.theme.TvType
 import com.cosmotune.ui.orbit.OrbitRing
+import com.cosmotune.ui.orbit.coverFill
+import com.cosmotune.ui.orbit.drawCardLight
 import androidx.compose.ui.graphics.Brush
 import kotlin.math.floor
 
@@ -107,7 +109,7 @@ private val LiftSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 420f)
 private val LiftDpSpring = spring<Dp>(dampingRatio = 1f, stiffness = 420f)
 
 /**
- * Orbit focus on the TV: the thick peach ring a little outside the focused
+ * Orbit focus on the TV: the thick white ring a little outside the focused
  * element ([drawFocusRing]), and a slight growth. Ring and content scale on one
  * outer layer; the content is clipped to [shape] on an inner one. Everything is
  * read in the draw phase, so focus moves cost no recomposition beneath this.
@@ -118,6 +120,8 @@ fun Modifier.tvLift(
     shape: Shape,
     focusedScale: Float = 1.04f,
     ringGap: Dp = RingGap,
+    /** The focused piece's own light, spilling past its edges; none by default. */
+    light: Color = Color.Transparent,
 ): Modifier {
     val focused by interactionSource.collectIsFocusedAsState()
     val pressed by interactionSource.collectIsPressedAsState()
@@ -141,7 +145,10 @@ fun Modifier.tvLift(
             scaleX = scale.value
             scaleY = scale.value
         }
-        .drawBehind { drawFocusRing(shape, ring.value, ringGap) }
+        .drawBehind {
+            drawCardLight(light, ring.value)
+            drawFocusRing(shape, ring.value, ringGap)
+        }
         .graphicsLayer {
             this.shape = shape
             clip = true
@@ -430,11 +437,10 @@ fun TvArtwork(
 }
 
 /**
- * A cover with its caption below (Orbit rule 1): a song, album, playlist or
- * artist is a disc; anything that is not square (a video, a mood) keeps its
- * shape with rounded corners. Focus puts the peach ring round it; the caption
- * brightens and steps down out of the ring's way. [now] is the playing item: its
- * disc wears the orbit.
+ * A cover with its caption below; an artist ([circle]) is a disc. In focus the
+ * cover grows, with a white edge and the light of its own colour, and the caption
+ * brightens and steps down out of its way. [now] is the playing item: it wears the
+ * moving bars.
  */
 @Composable
 fun TvLockup(
@@ -452,8 +458,7 @@ fun TvLockup(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val disc = circle || aspectRatio == 1f
-    val shape = if (disc) CircleShape else RoundedCornerShape(18.dp)
+    val shape = if (circle) CircleShape else RoundedCornerShape(14.dp)
     val captionDrop = animateDpAsState(if (focused) 9.dp else 0.dp, LiftDpSpring, label = "captionDrop")
 
     Column(
@@ -465,8 +470,7 @@ fun TvLockup(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(if (now) Modifier.padding(7.dp) else Modifier)
-                    .tvLift(interaction, shape, ringGap = if (now) 9.dp else RingGap)
+                    .tvLift(interaction, shape, focusedScale = 1.08f, ringGap = 0.dp, light = if (focused) coverFill(artworkUrl, title).first else Color.Transparent)
                     .tvClick(interaction, onLongClick = onLongClick, onClick = onClick),
             ) {
                 TvArtwork(
@@ -474,12 +478,10 @@ fun TvLockup(
                     shape = shape,
                     modifier = Modifier.fillMaxSize(),
                 )
-                overlay?.invoke(this)
-            }
-            if (now && disc) {
-                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-                    OrbitRing(maxWidth, TvGlass.Peach, progress = null, spinning = true, stroke = 2.dp, moon = 4.dp)
+                if (now) Box(Modifier.align(Alignment.BottomStart).padding(8.dp).size(30.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+                    TvMiniEqualizer(isPlaying = true, barColor = TvGlass.Peach)
                 }
+                overlay?.invoke(this)
             }
         }
         Column(
@@ -593,7 +595,7 @@ fun <T> TvShelf(
 
 /**
  * An Orbit chip, for the chips at the top and for filters: 40 dp, ink at 8 %;
- * the selected one is solid ink with ground-coloured text. Focus is the peach
+ * the selected one is solid ink with ground-coloured text. Focus is the white
  * ring round it.
  */
 @Composable
@@ -604,19 +606,21 @@ fun TvTabPill(
     modifier: Modifier = Modifier,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     leading: (@Composable () -> Unit)? = null,
+    /** In a pill of its own with others: no fill while it is not chosen, and the ring close to it. */
+    bare: Boolean = false,
 ) {
     val focused by interactionSource.collectIsFocusedAsState()
     Row(
         modifier = modifier
-            .height(40.dp)
-            .tvLift(interactionSource, CircleShape, focusedScale = 1f, ringGap = 3.dp)
+            .height(if (bare) 36.dp else 40.dp)
+            .tvLift(interactionSource, CircleShape, focusedScale = 1f, ringGap = if (bare) 1.dp else 3.dp)
             .tvPlatter(
                 interactionSource,
-                resting = if (selected) TvGlass.Ink else TvGlass.Fill,
+                resting = if (selected) TvGlass.Ink else if (bare) Color.Transparent else TvGlass.Fill,
                 focused = if (selected) TvGlass.Ink else TvGlass.FillSelected,
             )
             .tvClick(interactionSource, onClick = onClick)
-            .padding(start = if (leading != null) 12.dp else 18.dp, end = 18.dp),
+            .padding(start = if (leading != null) 12.dp else if (bare) 15.dp else 18.dp, end = if (bare) 15.dp else 18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -694,7 +698,7 @@ private val RowFocused = TvGlass.Ink.copy(alpha = 0.13f)
 /**
  * An Orbit row, as in Settings and in action menus (rule 8): radius 22, ink at
  * 5 %, the title on the left, the current value or a glyph on the right. Focus
- * brightens it and puts the peach ring round it.
+ * brightens it and puts the white ring round it.
  */
 @Composable
 fun TvListRow(
@@ -779,11 +783,11 @@ fun TvListRow(
     }
 }
 
-/** A group's heading above a run of [TvListRow]s: the mono label. */
+/** A group's heading above a run of [TvListRow]s. */
 @Composable
 fun TvListHeader(title: String, modifier: Modifier = Modifier) {
     Text(
-        text = title.uppercase(),
+        text = title,
         style = TvType.Label,
         color = TvGlass.TextSecondary,
         modifier = modifier.padding(start = 18.dp, top = 16.dp, bottom = 8.dp),
@@ -958,7 +962,7 @@ fun TvShelfPlaceholder(
 
 /**
  * The text field: an Orbit pill at ink 8 % that turns to solid ink, ground text
- * on it, with the peach ring while focused. Typing goes through the system's TV
+ * on it, with the white ring while focused. Typing goes through the system's TV
  * keyboard.
  */
 @Composable

@@ -149,7 +149,7 @@ private fun NothingPlaying(canControl: Boolean, actions: RoomActions, fonts: Orb
         Modifier.fillMaxWidth().clip(RoundedCornerShape(34.dp)).background(look.row).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("NOTHING PLAYING", style = fonts.label, color = look.dim)
+        Text("Nothing playing", style = fonts.label, color = look.dim)
         Text(stringResource(Res.string.cosmo_room_nothing_playing), style = fonts.section, color = look.ink, modifier = Modifier.semantics { heading() })
         if (!canControl) HostOnlyHint()
         AskChip(actions, fonts, look)
@@ -236,8 +236,8 @@ private fun NowPlayingCard(
             Column(Modifier.fillMaxWidth().padding(start = 24.dp, top = 22.dp, end = textEnd, bottom = 58.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (live) { LiveBadge(fonts, ink); Spacer(Modifier.width(8.dp)) }
-                    val clockLine = if (live || durationMs == null || durationMs <= 0L) "" else " · ${formatRoomClock(positionMs)} / ${formatRoomClock(durationMs)}"
-                    Text((if (roomy) "PLAYING FOR EVERYONE" else "FOR EVERYONE") + clockLine, style = fonts.label, color = ink.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val clockLine = if (live || durationMs == null || durationMs <= 0L) "" else ", ${formatRoomClock(positionMs)} / ${formatRoomClock(durationMs)}"
+                    Text((if (roomy) "Playing for everyone" else "For everyone") + clockLine, style = fonts.label, color = ink.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Text(
                     track.title,

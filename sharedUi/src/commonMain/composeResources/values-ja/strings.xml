@@ -8,7 +8,7 @@
     <string name="audio_output">Audio output</string>
     <string name="audio_output_playing">Playing here</string>
     <string name="audio_pipeline">Audio Pipeline</string>
-    <string name="automix_analysis_status">オートミックス · この曲：%1$s · 次：%2$s</string>
+    <string name="automix_analysis_status">オートミックス, この曲：%1$s, 次：%2$s</string>
     <string name="automix_not_supported_video">動画の曲では Automix はサポートされていません</string>
     <string name="automix_stopped_in_party">Automix: 一緒に聴く中は停止</string>
     <string name="autoplay">AutoPlay</string>
@@ -40,12 +40,12 @@
     <string name="listen_together">一緒に聴く</string>
     <string name="listen_together_away">離席中 — 枠は確保されています</string>
     <string name="listen_together_host">ホスト</string>
-    <string name="listen_together_in_party">パーティー中 · %1$s</string>
+    <string name="listen_together_in_party">パーティー中, %1$s</string>
     <string name="listen_together_jam">%1$s のジャム</string>
     <string name="listen_together_jam_unnamed">一緒に聴いています</string>
     <string name="listen_together_manage">管理</string>
     <string name="listen_together_open">一緒に聴く</string>
-    <string name="listen_together_open_count">一緒に聴いています · %1$d</string>
+    <string name="listen_together_open_count">一緒に聴いています, %1$d</string>
     <string name="listen_together_you">あなた</string>
     <string name="mixing">ミキシング</string>
     <string name="lossless">ロスレス</string>
@@ -86,7 +86,7 @@
     <string name="lyrics_offset_reset">Reset</string>
     <string name="lyrics_provider_current">現在の提供元</string>
     <string name="lyrics_provider_fetching">歌詞を取得中…</string>
-    <string name="lyrics_provider_found">歌詞が見つかりました · タップして使用</string>
+    <string name="lyrics_provider_found">歌詞が見つかりました, タップして使用</string>
     <string name="lyrics_provider_not_fetched">タップして取得</string>
     <string name="lyrics_provider_not_found">歌詞が見つかりません</string>
     <string name="lyrics_romanization_unavailable">この歌詞はローマ字化できません</string>
@@ -491,7 +491,7 @@
     <string name="music_feedback_show_again">Show this again</string>
     <string name="cosmo_mode_watch">Watch</string>
     <string name="cosmo_mode_watch_summary">Films, series and live TV</string>
-    <string name="cosmo_room_kind_watch">From Watch · found in your own plugins</string>
+    <string name="cosmo_room_kind_watch">From Watch, found in your own plugins</string>
     <string name="cosmo_room_needs_update">Update Cosmotune to play this</string>
     <string name="cosmo_theme">Theme</string>
     <string name="cosmo_theme_system">System</string>
@@ -499,5 +499,5 @@
     <string name="cosmo_theme_dark">Dark</string>
     <string name="cosmo_theme_summary">Follow the system, or keep Cosmotune light or dark</string>
     <string name="cosmo_keep_downloaded">ダウンロードを保つ</string>
-    <string name="cosmo_keep_downloaded_line">新しい曲をWi‑Fiで保存 · %2$d曲中%1$d曲</string>
+    <string name="cosmo_keep_downloaded_line">新しい曲をWi‑Fiで保存, %2$d曲中%1$d曲</string>
 </resources>

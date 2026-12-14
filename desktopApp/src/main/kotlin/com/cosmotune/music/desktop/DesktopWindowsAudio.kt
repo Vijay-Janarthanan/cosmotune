@@ -53,7 +53,7 @@ internal object DesktopWindowsAudio {
         val wasExclusive = exclusiveActive
         return nativeWrite(samples, count, gain).also {
             refreshOutputName()
-            if (wasExclusive && !exclusiveActive) DesktopOutputMode.status.value = "WASAPI shared fallback · endpoint changed or exclusive access was lost"
+            if (wasExclusive && !exclusiveActive) DesktopOutputMode.status.value = "WASAPI shared fallback, endpoint changed or exclusive access was lost"
         }
     }
 

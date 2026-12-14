@@ -12,7 +12,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,9 +27,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Refresh
-import com.cosmotune.ui.bridge.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import com.cosmotune.ui.bridge.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,8 +35,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -262,7 +257,7 @@ private fun DownloadManagerRow(
         // forty rows off three albums, the credit alone does not say
         // which batch a row belongs to.
         item.from?.takeIf { it.isNotBlank() && it != item.song.artist },
-    ).joinToString(" · ").ifBlank { stringResource(R.string.unknown_artist) }
+    ).joinToString(", ").ifBlank { stringResource(R.string.unknown_artist) }
 
     OrbitSongRow(
         title = item.song.title,
@@ -270,7 +265,7 @@ private fun DownloadManagerRow(
             is DownloadProgress.Done -> stringResource(R.string.saved_to_cosmotune_folder)
             is DownloadProgress.Failed -> progress.reason
             else -> credit
-        }).let { line -> item.quality?.let { "$it · $line" } ?: line },
+        }).let { line -> item.quality?.let { "$it, $line" } ?: line },
         cover = item.song.artworkAt(ROW_ART_PX),
         fonts = fonts,
         look = look,
@@ -333,8 +328,8 @@ private fun DownloadSession.State.summary(): String {
     val parts = listOfNotNull(waitingText, finishedText, failedText)
     return when {
         parts.isEmpty() -> stringResource(R.string.nothing_downloading)
-        busy -> parts.joinToString(" · ")
-        failed > 0 -> parts.joinToString(" · ")
+        busy -> parts.joinToString(", ")
+        failed > 0 -> parts.joinToString(", ")
         else -> pluralStringResource(R.plurals.all_songs_downloaded, finished, finished)
     }
 }

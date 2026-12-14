@@ -569,7 +569,7 @@ internal fun cloudStatusText(status: CloudStatus, activity: DesktopCloud.Activit
         else -> null
     }
     val last = if (status.lastSyncMs > 0) "Last synced ${relativeTime(status.lastSyncMs, nowMs)}" else "Not synced yet"
-    return title to listOfNotNull(detail, last.takeUnless { activity.waitingForBrowser }).joinToString(" · ")
+    return title to listOfNotNull(detail, last.takeUnless { activity.waitingForBrowser }).joinToString(if (detail?.endsWith("...") == true) " " else ", ")
 }
 
 internal fun relativeTime(thenMs: Long, nowMs: Long): String {

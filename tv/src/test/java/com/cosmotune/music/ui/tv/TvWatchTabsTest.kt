@@ -9,8 +9,8 @@ class TvWatchTabsTest {
     fun watchSearchComesFirstAfterTheWatchChipAndSaysWhatItFinds() {
         val tabs = tvWatchSubTabs()
         assertEquals(WatchTab.SEARCH, tabs.first())
-        // Home is the Watch chip itself, and Watch's settings live in the common Settings screen.
-        assertEquals(WatchTab.entries.filter { it != WatchTab.HOME && it != WatchTab.SETTINGS }, tabs.sorted())
+        // Home is the Watch chip itself, Live TV has its own, and Watch's settings live in the common Settings screen.
+        assertEquals(WatchTab.entries.filter { it != WatchTab.HOME && it != WatchTab.LIVE && it != WatchTab.SETTINGS }, tabs.sorted())
         assertEquals("Search films & TV", tvWatchTabLabel(WatchTab.SEARCH))
         assertEquals("Films", tvWatchTabLabel(WatchTab.FILMS))
     }

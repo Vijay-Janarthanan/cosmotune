@@ -19,6 +19,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
@@ -30,18 +31,17 @@ import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.cosmotune.music.ui.tv.theme.TvGlass
 import kotlinx.coroutines.launch
 
 /*
- * Focus on the TV in Orbit (board batch-be section E): a thick peach ring a little outside whatever has focus, the ground showing
+ * Focus on the TV in Orbit (board batch-be section E): a thick white ring a little outside whatever has focus, the ground showing
  * between the two. Every TV piece that takes focus shows it this way: the TV's own lifted pieces through [tvLift], the kit's chips
  * and buttons through [tvFocusRing], Watch's pages through [tvRingHost], and anything else clickable through [TvFocusIndication].
  */
 
 /** The ring's thickness and its distance from the thing in focus. */
-internal val RingWidth = 4.dp
-internal val RingGap = 4.dp
+internal val RingWidth = 3.dp
+internal val RingGap = 3.dp
 
 /** Draws the focus ring of [shape] round the current bounds, [gap] outside them, at [alpha]. */
 internal fun DrawScope.drawFocusRing(shape: Shape, alpha: Float, gap: Dp = RingGap, width: Dp = RingWidth) {
@@ -49,7 +49,7 @@ internal fun DrawScope.drawFocusRing(shape: Shape, alpha: Float, gap: Dp = RingG
     val w = width.toPx()
     val grow = gap.toPx() + w / 2f
     val outline = shape.createOutline(Size(size.width + grow * 2, size.height + grow * 2), layoutDirection, this)
-    translate(-grow, -grow) { drawOutline(outline, TvGlass.Peach.copy(alpha = alpha), style = Stroke(w)) }
+    translate(-grow, -grow) { drawOutline(outline, Color.White.copy(alpha = alpha), style = Stroke(w)) }
 }
 
 /**
@@ -72,7 +72,7 @@ fun Modifier.tvFocusRing(shape: Shape, gap: Dp = RingGap, onFocus: ((Boolean) ->
 }
 
 /**
- * The indication for anything clickable that is not one of the TV's own pieces: the peach ring just inside its edge while it has
+ * The indication for anything clickable that is not one of the TV's own pieces: the white ring just inside its edge while it has
  * focus (the shape is not known here, so the ring rounds its corners up to a pill). No press ripple: on a TV the ring is the answer.
  * Beneath a [tvRingHost] (Watch's pages) it draws nothing, the host ringing the piece from outside instead.
  */
@@ -107,7 +107,7 @@ object TvFocusIndication : IndicationNodeFactory {
             val w = RingWidth.toPx()
             val r = minOf(size.minDimension / 2f, 30.dp.toPx())
             drawRoundRect(
-                TvGlass.Peach.copy(alpha = a),
+                Color.White.copy(alpha = a),
                 topLeft = Offset(w / 2f, w / 2f),
                 size = Size(size.width - w, size.height - w),
                 cornerRadius = CornerRadius(r - w / 2f),

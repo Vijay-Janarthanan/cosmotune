@@ -171,7 +171,7 @@ fun CatalogueBrowserDialog(access: CatalogueBrowserAccess, onDismiss: () -> Unit
         title = track.title,
         content = {
         Column { links(track).forEach { (title, key) ->
-            CosmoActionRow(if (key.kind == "artist") CosmoIcons.User else CosmoIcons.Library, "${if (key.kind == "artist") "Artist" else "Album"} · $title",
+            CosmoActionRow(if (key.kind == "artist") CosmoIcons.User else CosmoIcons.Library, "${if (key.kind == "artist") "Artist" else "Album"}, $title",
                 menu = true, onClick = { selectedTrack = null; path = path + key })
         } }
     },

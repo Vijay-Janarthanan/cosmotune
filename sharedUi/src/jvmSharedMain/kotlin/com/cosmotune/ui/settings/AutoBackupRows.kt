@@ -45,7 +45,7 @@ fun AutoBackupRows(folderLabel: String?, last: String?, onChooseFolder: () -> Un
         }
         if (days > 0 || folderLabel != null) {
             Text(
-                listOfNotNull(folderLabel?.let { "Saved in $it" } ?: "No folder chosen yet", last?.let { "last made $it" }).joinToString(" · "),
+                listOfNotNull(folderLabel?.let { "Saved in $it" } ?: "No folder chosen yet", last?.let { "last made $it" }).joinToString(", "),
                 style = fonts.body, color = ink.dim, modifier = Modifier.padding(top = 4.dp),
             )
             OrbitActionPill(if (folderLabel == null) "Choose a folder" else "Change folder", onChooseFolder, fonts, ink, Modifier.padding(top = 4.dp))

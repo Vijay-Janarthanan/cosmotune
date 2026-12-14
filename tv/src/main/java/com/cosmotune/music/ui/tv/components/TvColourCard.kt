@@ -41,7 +41,7 @@ import com.cosmotune.ui.orbit.coverFill
  * The Orbit colour card made for the sofa (board batch-be section E): flat in the cover's own deep colour, the mono label over the
  * title and the artist on the left, the cover as a disc on the right clear of the bite, and play in the bite at the bottom-end
  * corner ([HeroBite], [OrbitPlayButton]). The card and its play button are the two things on it that take focus: select on the
- * card is [onClick] (open what it shows), select on play is [onPlay]. Focus on the card is the peach ring round its bitten outline;
+ * card is [onClick] (open what it shows), select on play is [onPlay]. Focus on the card is the white ring round its bitten outline;
  * Right from the card goes to play (it sits inside the card's bounds, so a plain search would never find it) and Left from play
  * comes back.
  *
@@ -144,7 +144,7 @@ private fun TvColourCardContent(
                     .fillMaxWidth()
                     .padding(start = 32.dp, end = 118.dp + disc + 40.dp),
             ) {
-                Text(label.uppercase(), style = TvType.Label, color = ink.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(label, style = TvType.Label, color = ink.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     title,
                     style = TvType.LargeTitle.copy(fontSize = if (title.length > 26) 28.sp else 36.sp, lineHeight = if (title.length > 26) 30.sp else 38.sp),

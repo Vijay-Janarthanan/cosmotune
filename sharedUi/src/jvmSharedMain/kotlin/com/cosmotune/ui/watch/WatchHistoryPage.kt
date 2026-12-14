@@ -114,7 +114,7 @@ internal fun WatchHistoryPage(actions: WatchActions, fonts: OrbitFonts, look: Or
 private fun HistoryRow(p: WatchProgress, picked: Boolean, selecting: Boolean, side: androidx.compose.ui.unit.Dp, fonts: OrbitFonts, look: OrbitLook, onClick: () -> Unit) {
     val s = p.summary ?: return
     val time = remember(p.updatedAtMs) { Instant.ofEpochMilli(p.updatedAtMs).atZone(ZoneId.systemDefault()).toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm")) }
-    val episode = p.key.season?.let { season -> listOfNotNull("S$season · E${p.key.episode}", p.episodeName).joinToString(" · ") }
+    val episode = p.key.season?.let { season -> listOfNotNull("S$season, E${p.key.episode}", p.episodeName).joinToString(", ") }
     val state = when { p.completed -> "Finished"; p.durationMs > 0 -> leftText(p.remainingMs); else -> null }
     WatchRowFrame(look, Modifier.padding(horizontal = side), height = 88.dp, highlighted = picked, onClick = onClick) {
         Box(Modifier.size(48.dp, 72.dp)) {
@@ -123,7 +123,7 @@ private fun HistoryRow(p: WatchProgress, picked: Boolean, selecting: Boolean, si
         }
         Column(Modifier.weight(1f)) {
             Text(s.name, style = fonts.title, color = look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(episode, time, state).joinToString(" · "), style = fonts.body, color = look.dim, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(episode, time, state).joinToString(", "), style = fonts.body, color = look.dim, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (selecting) Box(Modifier.size(26.dp).clip(CircleShape).background(if (picked) look.accent else look.ink.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
             if (picked) androidx.compose.material3.Icon(CosmoIcons.Check, "Selected", tint = look.ground, modifier = Modifier.size(16.dp))

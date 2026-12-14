@@ -8,11 +8,11 @@
     <string name="download_channel_description">Песни сохраняются в папку «Музыка»</string>
     <string name="download_notification_title">Загрузка</string>
     <string name="download_notification_starting">Начало</string>
-    <string name="download_notification_queued">%1$s · ещё %2$d в очереди</string>
+    <string name="download_notification_queued">%1$s, ещё %2$d в очереди</string>
     <string name="upload_channel_name">Загрузки на сервер</string>
     <string name="upload_channel_description">Песни, отправляемые на ваш сервер WebDAV</string>
     <string name="upload_notification_title">Отправка</string>
-    <string name="upload_notification_queued">%1$s · ещё %2$d в очереди</string>
+    <string name="upload_notification_queued">%1$s, ещё %2$d в очереди</string>
     <plurals name="uploading_song_count">
         <item quantity="one">Отправка %1$d песни</item>
         <item quantity="few">Отправка %1$d песен</item>
@@ -128,14 +128,14 @@
     <string name="try_again">Повторить попытку</string>
     <string name="open_releases_page">Открыть страницу релизов</string>
     <string name="whats_new">Что нового</string>
-    <string name="log_copied">Журнал скопирован · %1$d строк</string>
+    <string name="log_copied">Журнал скопирован, %1$d строк</string>
     <string name="sign_in_youtube_music">Войти в YouTube Music</string>
     <string name="sign_in_discord">Войти в Discord</string>
     <string name="personalized_recommendations">Получайте персональные рекомендации</string>
     <string name="play_next">Следующим</string>
     <string name="queue">Очередь</string>
     <string name="source_setup_required">Нажмите, чтобы завершить настройку</string>
-    <string name="source_unreachable">Сейчас недоступно · %1$s</string>
+    <string name="source_unreachable">Сейчас недоступно, %1$s</string>
     <string name="checking">Проверка…</string>
     <string name="failed">Ошибка</string>
     <string name="widget_square_label">Сейчас играет 2×2</string>
@@ -331,9 +331,9 @@
     <string name="pinned_playlist_limit">Можно закрепить не более %1$d плейлистов</string>
     <string name="downloaded_playlist">Загруженный плейлист</string>
     <string name="library_sign_in_description">Войдите в свой аккаунт Google, чтобы видеть понравившиеся песни, плейлисты и историю YouTube Music.</string>
-    <string name="downloads_progress">Загрузки · %1$d%%</string>
-    <string name="downloads_finished">Загрузки · завершено</string>
-    <string name="downloading_progress">Загрузка · %1$d%%</string>
+    <string name="downloads_progress">Загрузки, %1$d%%</string>
+    <string name="downloads_finished">Загрузки, завершено</string>
+    <string name="downloading_progress">Загрузка, %1$d%%</string>
     <string name="starting">Начало</string>
     <string name="saved_to_cosmotune_folder">Сохранено в Музыка/Cosmotune</string>
     <string name="nothing_downloading">Ничего не загружается</string>
@@ -350,9 +350,9 @@
     <string name="something_went_wrong">Что-то пошло не так</string>
     <string name="unknown_artist">Неизвестный исполнитель</string>
     <plurals name="downloads_failed_count">
-        <item quantity="one">Загрузки · %1$d файл не загружен</item>
-        <item quantity="few">Загрузки · %1$d файла не загружены</item>
-        <item quantity="many">Загрузки · %1$d файлов не загружено</item>
+        <item quantity="one">Загрузки, %1$d файл не загружен</item>
+        <item quantity="few">Загрузки, %1$d файла не загружены</item>
+        <item quantity="many">Загрузки, %1$d файлов не загружено</item>
     </plurals>
     <plurals name="download_waiting_count">
         <item quantity="one">%1$d файл ожидает</item>
@@ -400,9 +400,9 @@
         <item quantity="many">Добавлено %1$d песен в очередь</item>
     </plurals>
     <plurals name="log_copied_line_count">
-        <item quantity="one">Журнал скопирован · %1$d строка</item>
-        <item quantity="few">Журнал скопирован · %1$d строки</item>
-        <item quantity="many">Журнал скопирован · %1$d строк</item>
+        <item quantity="one">Журнал скопирован, %1$d строка</item>
+        <item quantity="few">Журнал скопирован, %1$d строки</item>
+        <item quantity="many">Журнал скопирован, %1$d строк</item>
     </plurals>
     <string name="integrate_spotify_canvas">Настроить Spotify Canvas</string>
     <string name="lastfm_login">Вход в Last.fm</string>
@@ -436,8 +436,8 @@
     <string name="preview">Предпросмотр</string>
     <string name="prioritize_syllable_lyrics">Приоритизировать текст по слогам</string>
     <string name="prioritize_syllable_lyrics_subtitle">Продолжать поиск после нахождения совпадения по строкам, чтобы найти текст по словам</string>
-    <string name="quality_hourly">%1$s · %2$s</string>
-    <string name="quality_per_track">%1$s · %2$s за трек</string>
+    <string name="quality_hourly">%1$s, %2$s</string>
+    <string name="quality_per_track">%1$s, %2$s за трек</string>
     <string name="queued">В очереди</string>
     <string name="remove">Удалить</string>
     <string name="remove_from_liked">Удалить из понравившейся музыки</string>
@@ -629,7 +629,7 @@
     <string name="webdav_keep_both">Сохранить обе</string>
     <string name="webdav_skip">Пропустить</string>
     <string name="webdav_apply_to_all">Применить ко всем</string>
-    <string name="webdav_upload_summary">Отправлено: %1$d · пропущено: %2$d · ошибок: %3$d</string>
+    <string name="webdav_upload_summary">Отправлено: %1$d, пропущено: %2$d, ошибок: %3$d</string>
     <string name="smb">SMB</string>
     <string name="smb_subtitle">Музыка в общей папке</string>
     <string name="smb_not_configured">Подключите общую папку в разделе «Источники»</string>
@@ -652,7 +652,7 @@
     <string name="delete_playlist_confirmation">Удалить «%1$s»? Нажмите ещё раз для подтверждения.</string>
     <string name="delete_download_confirmation">Удалить «%1$s» с этого устройства? Нажмите ещё раз для подтверждения.</string>
     <string name="running">Выполняется</string>
-    <string name="version_alignment_status">%1$s · %2$s</string>
+    <string name="version_alignment_status">%1$s, %2$s</string>
     <string name="version_cut_not_fetched">не загружено</string>
     <string name="version_cut_fetching">загрузка</string>
     <string name="version_cut_measuring">анализ</string>
@@ -692,11 +692,11 @@
     <!-- Listen together -->
     <string name="listen_together">Слушать вместе</string>
     <string name="listen_together_subtitle">Поделитесь кодом и слушайте одну музыку синхронно</string>
-    <string name="listen_together_in_party">В вечеринке · %1$s</string>
+    <string name="listen_together_in_party">В вечеринке, %1$s</string>
     <string name="listen_together_sign_in_footer">Для совместного прослушивания нужен аккаунт, чтобы все участники видели, кто ещё слушает.</string>
     <string name="listen_together_server">Сервер вечеринки</string>
-    <string name="listen_together_server_online">В сети · %1$d мс</string>
-    <string name="listen_together_server_online_fallback">В сети (резервный по умолчанию) · %1$d мс</string>
+    <string name="listen_together_server_online">В сети, %1$d мс</string>
+    <string name="listen_together_server_online_fallback">В сети (резервный по умолчанию), %1$d мс</string>
     <string name="listen_together_server_offline">Сейчас недоступен</string>
     <string name="listen_together_server_checking">Проверка…</string>
     <string name="listen_together_server_unknown">Нажмите, чтобы проверить</string>
@@ -716,7 +716,7 @@
     <string name="listen_together_host_controls">Только вы можете менять вместимость или удалять слушателей</string>
     <string name="listen_together_remove">Удалить</string>
     <string name="listen_together_activity">Недавние действия</string>
-    <string name="listen_together_activity_footer">Только этот сеанс · сначала новые · до 100 действий</string>
+    <string name="listen_together_activity_footer">Только этот сеанс, сначала новые, до 100 действий</string>
     <string name="listen_together_activity_played">Запустил воспроизведение</string>
     <string name="listen_together_activity_paused">Поставил на паузу</string>
     <string name="listen_together_activity_seeked">Перемотал трек</string>
@@ -738,7 +738,7 @@
     <string name="listen_together_share_text">Слушай со мной в Cosmotune — код вечеринки %1$s</string>
     <string name="listen_together_now_playing">Сейчас играет</string>
     <string name="listen_together_nothing_playing">Пока ничего не играет</string>
-    <string name="listen_together_listening">Слушают · %1$d из %2$d</string>
+    <string name="listen_together_listening">Слушают, %1$d из %2$d</string>
     <string name="listen_together_members_footer">В вечеринке до %1$d устройств. Управлять музыкой может любой участник.</string>
     <string name="listen_together_you">Вы</string>
     <string name="listen_together_host">Хост</string>
@@ -767,7 +767,7 @@
     <string name="listen_together_leave_subtitle">Остальные продолжат слушать</string>
     <string name="listen_together_reconnecting">Переподключение…</string>
     <string name="listen_together_syncing_clock">Сверяем часы…</string>
-    <string name="listen_together_in_sync">Синхронно · %1$d мс на круг</string>
+    <string name="listen_together_in_sync">Синхронно, %1$d мс на круг</string>
     <string name="listen_together_custom_server_dialog_title">Присоединиться к вечеринке на своём сервере?</string>
     <string name="listen_together_custom_server_dialog_message">Эта вечеринка размещена на внешнем сервере:\n\n%1$s\n\nСменить сервер вечеринок и присоединиться к вечеринке %2$s?</string>
     <string name="listen_together_custom_server_switch_and_join">Сменить и войти</string>
@@ -786,10 +786,10 @@
     <string name="listen_together_err_invalid_port">Порт сервера должен быть от 1 до 65535</string>
     <string name="listen_together_custom_server_connected">Подключено к своему серверу</string>
     <string name="listen_together_custom_server_unreachable_fallback">Свой сервер недоступен. Используется сервер по умолчанию.</string>
-    <string name="listen_together_status_custom_online">Подключено к своему серверу · %1$d мс</string>
-    <string name="listen_together_status_custom_fallback">Свой сервер недоступен · Используется резервный по умолчанию (%1$d мс)</string>
+    <string name="listen_together_status_custom_online">Подключено к своему серверу, %1$d мс</string>
+    <string name="listen_together_status_custom_fallback">Свой сервер недоступен, Используется резервный по умолчанию (%1$d мс)</string>
     <string name="listen_together_status_all_offline">И свой сервер, и сервер по умолчанию недоступны</string>
-    <string name="listen_together_top_bar_fallback">Резерв · %1$s</string>
+    <string name="listen_together_top_bar_fallback">Резерв, %1$s</string>
 
     <string name="vietnamese">Вьетнамский</string>
 
@@ -819,15 +819,15 @@
 
     <string name="automix_mode_balanced">Сбалансированный</string>
 
-    <string name="automix_mode_balanced_subtitle">2 потока · рекомендуемый баланс скорости и батареи</string>
+    <string name="automix_mode_balanced_subtitle">2 потока, рекомендуемый баланс скорости и батареи</string>
 
     <string name="automix_mode_efficient">Энергосберегающий</string>
 
-    <string name="automix_mode_efficient_subtitle">1 поток · минимальный нагрев и расход батареи</string>
+    <string name="automix_mode_efficient_subtitle">1 поток, минимальный нагрев и расход батареи</string>
 
     <string name="automix_mode_performance">Производительный</string>
 
-    <string name="automix_mode_performance_subtitle">4 потока · самый быстрый анализ · выше нагрев и расход</string>
+    <string name="automix_mode_performance_subtitle">4 потока, самый быстрый анализ, выше нагрев и расход</string>
 
 
     <string name="automix_performance">Производительность Automix</string>
@@ -1019,7 +1019,7 @@
 
     <string name="source_already_added">Уже добавлено как %1$s</string>
 
-    <string name="source_skipped_by_quality">Не используется на %1$s · качество установлено на %2$s</string>
+    <string name="source_skipped_by_quality">Не используется на %1$s, качество установлено на %2$s</string>
 
     <string name="source_unrecognised">Cosmotune не удалось распознать ссылку</string>
 
@@ -1277,9 +1277,9 @@
 
 
 
-    <string name="source_needs_lossless_output">Нужен выход без потерь · используйте устройство с поддержкой звука без потерь</string>
-    <string name="source_needs_lossless_bt_codec">Нужен выход без потерь · Bluetooth работает на %1$s; используйте устройство с поддержкой звука без потерь</string>
-    <string name="source_needs_lossless_bt_unknown">Нужен выход без потерь · не удаётся определить используемый Bluetooth-кодек</string>
+    <string name="source_needs_lossless_output">Нужен выход без потерь, используйте устройство с поддержкой звука без потерь</string>
+    <string name="source_needs_lossless_bt_codec">Нужен выход без потерь, Bluetooth работает на %1$s; используйте устройство с поддержкой звука без потерь</string>
+    <string name="source_needs_lossless_bt_unknown">Нужен выход без потерь, не удаётся определить используемый Bluetooth-кодек</string>
     <string name="source_downloads_off">Только стриминг</string>
     <string name="lossless_output_permission">Проверить Bluetooth-кодек</string>
     <string name="lossless_output_permission_detail">Разрешите доступ к устройствам поблизости, чтобы наушники LDAC или LHDC открыли аддоны без потерь</string>
@@ -1294,7 +1294,7 @@
     <string name="clear_song_cache_warning">Все кэшированные треки будут удалены, а папка кэшированных треков опустеет. При следующем воспроизведении они снова будут загружаться потоком.</string>
     <string name="import_spotify">Импорт из Spotify</string>
     <string name="import_spotify_subtitle">Из ссылки на плейлист</string>
-    <string name="local_playlist_subtitle">%1$d треков · На этом устройстве</string>
+    <string name="local_playlist_subtitle">%1$d треков, На этом устройстве</string>
     <string name="lossless_output_permission_denied">Разрешение «Устройства поблизости» выключено</string>
     <string name="lossless_output_permission_denied_detail">Нажмите, чтобы открыть настройки и разрешить «Устройства поблизости» — без него мы не сможем определить ваш кодек Bluetooth</string>
     <string name="recent_album">Недавний альбом</string>
@@ -1369,9 +1369,9 @@
     <string name="wear_os_no_watch_subtitle">Сначала подключите часы Wear OS к этому телефону в их приложении-компаньоне.</string>
     <string name="wear_os_checking">Проверка…</string>
     <string name="wear_os_not_installed">Cosmotune не установлен на этих часах</string>
-    <string name="wear_os_up_to_date">Актуальная версия · %1$s</string>
+    <string name="wear_os_up_to_date">Актуальная версия, %1$s</string>
     <string name="wear_os_update_available">Доступно обновление</string>
-    <string name="wear_os_unknown">Установлено · не удалось проверить версию</string>
+    <string name="wear_os_unknown">Установлено, не удалось проверить версию</string>
     <string name="wear_os_sending">Отправка на часы…</string>
     <string name="wear_os_sent">Отправлено — при необходимости завершите на часах</string>
     <string name="wear_os_send_failed">Не удалось отправить обновление (%1$s)</string>
@@ -1392,7 +1392,7 @@
     <string name="wear_os_code_hint">Код подключения</string>
     <string name="wear_os_done">Готово</string>
     <string name="signed_by">Подпись: %1$s</string>
-    <string name="cached_song_partial">Частично · требуется подключение</string>
+    <string name="cached_song_partial">Частично, требуется подключение</string>
     <string name="settings_category_all">Все настройки</string>
     <string name="settings_category_library">Библиотека и данные</string>
     <string name="settings_category_accounts">Учётные записи</string>
@@ -1450,10 +1450,16 @@
     <string name="room_ask_title">Ask to play</string>
     <string name="room_ask_hint">Search for a song</string>
     <string name="room_ask_empty">No songs found</string>
-    <string name="room_chip">In a room · %1$s</string>
+    <string name="room_chip">In a room, %1$s</string>
     <string name="room_open">Open the room</string>
     <string name="room_size_subtitle">Choose 2–8 listeners</string>
     <string name="room_guest_footer">No account needed: you join as a guest, or with your Google sign-in from Account &amp; sync. Your library isn’t synced by joining.</string>
     <string name="room_item_needs_update">Update Cosmotune to play this. You will join in again on the next one.</string>
     <string name="room_item_not_in_watch">%1$s is not in your Watch plugins. You will join in again on the next one.</string>
+    <string name="recognize_music">Распознать музыку</string>
+    <string name="on">Включено</string>
+    <string name="sync_problem_short">Включено, не удалось синхронизировать</string>
+    <string name="save_to_youtube_music">Сохранить в YouTube Music</string>
+    <string name="saved_and_kept_in_sync_youtube_music">Сохранено в YouTube Music и синхронизируется</string>
+    <string name="keep_in_sync_youtube_music">Синхронизировать с YouTube Music</string>
 </resources>

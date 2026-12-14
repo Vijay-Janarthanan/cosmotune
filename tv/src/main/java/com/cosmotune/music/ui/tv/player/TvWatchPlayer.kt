@@ -187,7 +187,7 @@ internal fun TvWatchPlayer(route: WatchRoute.Play, playback: WatchPlayback?, mod
     val seekBy: (Long) -> Unit = { delta ->
         val to = (player.engine.positionMs() + delta).coerceAtLeast(0L).let { if (durationMs > 0) it.coerceAtMost(durationMs) else it }
         player.engine.seekTo(to)
-        seekNote = (if (delta < 0) "− ${-delta / 1000} s" else "+ ${delta / 1000} s") + " · " + clock(to)
+        seekNote = (if (delta < 0) "− ${-delta / 1000} s" else "+ ${delta / 1000} s") + ", " + clock(to)
         seekTick++
     }
 
@@ -335,7 +335,7 @@ internal fun TvWatchPlayer(route: WatchRoute.Play, playback: WatchPlayback?, mod
                 if (matches.isEmpty()) TvListRow("No streams match", subtitle = "Reset filters", onClick = { filter = WatchStreamFilter() })
                 matches.forEach { s ->
                     TvListRow(
-                        title = "${s.source.pluginName} · ${s.label}",
+                        title = "${s.source.pluginName}, ${s.label}",
                         subtitle = listOfNotNull(
                             s.watchMetadata(state.durationMs.takeIf { s == state.stream }, runtime),
                             s.description?.lineSequence()?.firstOrNull { it.isNotBlank() },
@@ -369,7 +369,7 @@ internal fun TvWatchPlayer(route: WatchRoute.Play, playback: WatchPlayback?, mod
                 state.audioTracks.forEach { t ->
                     TvListRow(
                         title = t.label,
-                        subtitle = listOfNotNull(t.codec, t.channels?.let { "$it ch" }).joinToString(" · ").ifBlank { null },
+                        subtitle = listOfNotNull(t.codec, t.channels?.let { "$it ch" }).joinToString(", ").ifBlank { null },
                         value = if (t.selected) "On" else null,
                         onClick = { menu = null; player.selectAudio(t.trackId) },
                         modifier = Modifier.tvInitialFocus(t.selected),
@@ -398,7 +398,7 @@ internal fun TvWatchPlayer(route: WatchRoute.Play, playback: WatchPlayback?, mod
                 state.subtitles.forEach { s ->
                     TvListRow(
                         title = s.label,
-                        subtitle = listOfNotNull(s.sourceLabel, if (s.hearingImpaired) "SDH" else null).joinToString(" · "),
+                        subtitle = listOfNotNull(s.sourceLabel, if (s.hearingImpaired) "SDH" else null).joinToString(", "),
                         value = if (s.id == state.selectedSubtitleId) "On" else null,
                         onClick = { menu = null; player.selectSubtitle(s.id) },
                         modifier = Modifier.tvInitialFocus(s.id == state.selectedSubtitleId),
@@ -527,10 +527,10 @@ private fun TvFilmCard(
         tick
         val p = player.engine.positionMs()
         when {
-            state.isLive -> com.cosmotune.watch.LiveShift.label(durationMs, p) + if (programme != null) " · " + (summary?.name ?: channel?.name.orEmpty()) else ""
+            state.isLive -> com.cosmotune.watch.LiveShift.label(durationMs, p) + if (programme != null) ", " + (summary?.name ?: channel?.name.orEmpty()) else ""
             state.status == WatchPlayerStatus.RESOLVING -> "Finding the best copy"
-            state.status == WatchPlayerStatus.LOADING || state.status == WatchPlayerStatus.BUFFERING -> "Loading · ${clock(p)}"
-            durationMs > 0 -> "${clock(p)} / ${clock(durationMs)}" + if (durationMs > p) " · " + left(durationMs - p) else ""
+            state.status == WatchPlayerStatus.LOADING || state.status == WatchPlayerStatus.BUFFERING -> "Loading, ${clock(p)}"
+            durationMs > 0 -> "${clock(p)} / ${clock(durationMs)}" + if (durationMs > p) ", " + left(durationMs - p) else ""
             else -> clock(p)
         }
     }
@@ -539,11 +539,11 @@ private fun TvFilmCard(
         listOfNotNull(
             programme?.let { hourMinute(it.startMs) + " – " + hourMinute(it.stopMs) },
             onAir?.next?.let { "Next " + hourMinute(it.startMs) + " " + it.title.substringAfter(": ") },
-        ).joinToString(" · ").ifBlank { null }
+        ).joinToString(", ").ifBlank { null }
     } else null
     // A channel's own "Live" line says nothing the label does not; the programme's times and what is next say more.
     val subtitle = listOfNotNull(liveLine ?: state.subtitleLine.takeUnless { state.isLive && it.equals("Live", ignoreCase = true) }, state.failover, state.lengthNote)
-        .joinToString(" · ").ifBlank { null }
+        .joinToString(", ").ifBlank { null }
     TvColourCard(
         cover = summary?.posterUrl ?: summary?.backdropUrl,
         key = summary?.key?.value ?: route.target.key.value,
@@ -605,8 +605,8 @@ private fun TvNextEpisode(state: WatchPlayerState, player: WatchPlayer) {
     ) {
         Column(Modifier.widthIn(max = 520.dp)) {
             val queued = state.target is PlayTarget.Item
-            Text((if (queued) "NEXT VIDEO IN " else "NEXT EPISODE IN ") + "${(inMs + 999) / 1000} S", style = TvType.Label, color = TvGlass.Peach)
-            Text(if (queued) next.name else "S${next.season} E${next.number} · ${next.name}", style = TvType.Headline, color = TvGlass.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text((if (queued) "Next video in " else "Next episode in ") + "${(inMs + 999) / 1000} s", style = TvType.Label, color = TvGlass.Peach)
+            Text(if (queued) next.name else "S${next.season} E${next.number}, ${next.name}", style = TvType.Headline, color = TvGlass.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         TvButton("Play now", onClick = player::playNextEpisode, isPrimary = true, modifier = Modifier.focusRequester(playNow))
         TvButton("Cancel", onClick = player::cancelNextEpisode)

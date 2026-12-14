@@ -55,8 +55,6 @@ import com.cosmotune.theme.CoverField
 import com.cosmotune.ui.components.CosmoIconButton
 import com.cosmotune.ui.components.CosmoIconButtonStyle
 import com.cosmotune.ui.components.CosmoIcons
-import com.cosmotune.ui.components.SuperellipseShape
-import com.cosmotune.ui.components.tonalFill
 import com.cosmotune.ui.theme.LocalCosmoColors
 import com.cosmotune.ui.theme.LocalCosmoType
 import com.cosmotune.ui.theme.tabular
@@ -120,7 +118,7 @@ fun CosmoSongRow(
     // The duration stands at the end unless the caller says something else there (an empty text says nothing).
     val endText = if (trailingText != null) trailingText.takeIf { it.isNotBlank() } else song.durationText
     val subtitle = remember(song.artist, song.downloadFormat) {
-        listOfNotNull(song.artist.takeIf { it.isNotBlank() }, song.downloadFormat).joinToString(" · ")
+        listOfNotNull(song.artist.takeIf { it.isNotBlank() }, song.downloadFormat).joinToString(", ")
     }
     // What the source reports for this row (an offer, not a measurement): a compact outlined pill, worded as the catalogue's.
     val quality = if (showSourceQuality) song.catalogueQualityBadge() else null

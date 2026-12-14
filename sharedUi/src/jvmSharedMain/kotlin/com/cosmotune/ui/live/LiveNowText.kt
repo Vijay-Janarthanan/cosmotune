@@ -169,13 +169,13 @@ data class StripLine(val label: String, val text: String, val inPlay: Boolean)
 fun stripLine(item: LiveEvent, nowMs: Long): StripLine = when {
     item.kind == LiveEventKind.FOOTBALL && item.isLive -> {
         val goal = latestGoal(item)
-        StripLine(SpotlightClock.pill(item, nowMs) ?: "Live", scoreLine(item) + (goal?.let { " · ${surname(it.player)} ${it.minute}" } ?: ""), SpotlightClock.inPlay(item))
+        StripLine(SpotlightClock.pill(item, nowMs) ?: "Live", scoreLine(item) + (goal?.let { ", ${surname(it.player)} ${it.minute}" } ?: ""), SpotlightClock.inPlay(item))
     }
     item.kind == LiveEventKind.CRICKET && item.isLive ->
-        StripLine(SpotlightClock.pill(item, nowMs) ?: "Live", scoreLine(item) + (item.statusText?.let { " · $it" } ?: ""), SpotlightClock.inPlay(item))
+        StripLine(SpotlightClock.pill(item, nowMs) ?: "Live", scoreLine(item) + (item.statusText?.let { ", $it" } ?: ""), SpotlightClock.inPlay(item))
     item.isMatch -> StripLine(if (item.status == LiveEventStatus.UPCOMING) inText(item.startMs, nowMs) ?: "Soon" else "Result", scoreLine(item), false)
     item.kind == LiveEventKind.NEWS -> StripLine(
-        (listOf(item.source) + listOfNotNull(item.startMs?.let { agoText(it, nowMs) })).joinToString(" · "),
+        (listOf(item.source) + listOfNotNull(item.startMs?.let { agoText(it, nowMs) })).joinToString(", "),
         item.title, false,
     )
     item.kind == LiveEventKind.EVENT -> StripLine("Coming", item.title, false)
@@ -191,10 +191,10 @@ fun stripDescription(item: LiveEvent?, more: Int, nowMs: Long): String {
 
 /** "BBC · Guardian · Al Jazeera · 40 min": a story's first three outlets and how old it is. */
 fun outletsLine(event: LiveEvent, nowMs: Long): String =
-    (event.outlets.ifEmpty { listOf(event.source) }.take(3) + listOfNotNull(event.startMs?.let { agoText(it, nowMs) })).joinToString(" · ")
+    (event.outlets.ifEmpty { listOf(event.source) }.take(3) + listOfNotNull(event.startMs?.let { agoText(it, nowMs) })).joinToString(", ")
 
-/** "5 OUTLETS" when two or more carry it; nothing for one. */
-fun outletsTag(event: LiveEvent): String? = event.outlets.size.takeIf { it >= 2 }?.let { "$it OUTLETS" }
+/** "5 outlets" when two or more carry it; nothing for one. */
+fun outletsTag(event: LiveEvent): String? = event.outlets.size.takeIf { it >= 2 }?.let { "$it outlets" }
 
 /** "now", "40 min", "3 h", "2 days". */
 fun agoText(ms: Long, nowMs: Long): String {
@@ -239,8 +239,8 @@ fun dayText(ms: Long, zone: ZoneId = ZoneId.of("UTC")): String =
 
 /** A coming row's line: "Champions League · Emirates Stadium · Today 20:00 · in 2 h"; an event's "Spain · Sun 29 Nov · in 6 days". */
 fun comingLine(event: LiveEvent, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): String = when (event.kind) {
-    LiveEventKind.EVENT -> listOfNotNull(event.competition, event.startMs?.let { dayText(it) }, inText(event.startMs, nowMs)).joinToString(" · ")
-    else -> listOfNotNull(event.competition, event.venue, startText(event.startMs, nowMs, zone), inText(event.startMs, nowMs)).joinToString(" · ")
+    LiveEventKind.EVENT -> listOfNotNull(event.competition, event.startMs?.let { dayText(it) }, inText(event.startMs, nowMs)).joinToString(", ")
+    else -> listOfNotNull(event.competition, event.venue, startText(event.startMs, nowMs, zone), inText(event.startMs, nowMs)).joinToString(", ")
 }
 
 /** "Updated just now", "Updated 12 s ago", "Updated 3 min ago"; nothing when no time is known. */
@@ -275,7 +275,7 @@ fun watchNames(event: LiveEvent): String = event.watchOptions.map { it.channel?.
 fun watchLine(event: LiveEvent): String? {
     if (event.watchOptions.isEmpty()) return null
     val names = watchNames(event)
-    return if (event.watchOptions.any { it.channel != null }) "$names · free" else names
+    return if (event.watchOptions.any { it.channel != null }) "Free on $names" else names
 }
 
 /** The first free stream of [event], or null. */
@@ -307,6 +307,6 @@ fun newGoals(before: List<LiveEvent>, after: List<LiveEvent>, followed: (LiveEve
         // A goal taken back (a review) is not a goal.
         if (goalsNow <= goalsBefore && total(e) <= total(was)) return@mapNotNull null
         val goal = latestGoal(e)
-        GoalAlert(e.id, "Goal · ${scoreLine(e)}", goal?.let { "${surname(it.player)} ${it.minute}" + if (it.type == IncidentType.OWN_GOAL) " (og)" else "" } ?: e.competition.orEmpty())
+        GoalAlert(e.id, "Goal, ${scoreLine(e)}", goal?.let { "${surname(it.player)} ${it.minute}" + if (it.type == IncidentType.OWN_GOAL) " (og)" else "" } ?: e.competition.orEmpty())
     }
 }

@@ -149,7 +149,7 @@ internal fun hitLine(hit: LrcLib.Found, songMs: Long): String = buildList {
     if (hit.durationMs > 0) add(clock(hit.durationMs))
     add(if (hit.synced) "Timed lines" else "Words only")
     if (songMs > 0 && hit.durationMs > 0 && abs(hit.durationMs - songMs) <= SAME_LENGTH_MS) add("Same length")
-}.joinToString(" · ")
+}.joinToString(", ")
 
 /** The two steps of the editor: the words, then their timing. */
 private enum class EditorStep { WORDS, TIMING }
@@ -306,7 +306,7 @@ private fun DraftLineRow(line: LyricsDraft.Line, current: Boolean, word: Int, on
                 if (i == word) withStyle(SpanStyle(color = look.accent, textDecoration = TextDecoration.Underline, fontWeight = FontWeight.Bold)) { append(w) }
                 else append(w)
             }
-            if (line.secondVoice) withStyle(SpanStyle(color = look.dim)) { append("  · second voice") }
+            if (line.secondVoice) withStyle(SpanStyle(color = look.dim)) { append(", second voice") }
         }
         Text(text, style = if (current) fonts.title else fonts.body, color = if (current) look.ink else look.dim, modifier = Modifier.weight(1f))
     }

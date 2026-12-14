@@ -8,7 +8,7 @@
     <string name="audio_output">Audio output</string>
     <string name="audio_output_playing">Playing here</string>
     <string name="audio_pipeline">Audio Pipeline</string>
-    <string name="automix_analysis_status">Automix · bu şarkı: %1$s · sonraki: %2$s</string>
+    <string name="automix_analysis_status">Automix, bu şarkı: %1$s, sonraki: %2$s</string>
     <string name="automix_not_supported_video">Automix video şarkılarında desteklenmiyor</string>
     <string name="automix_stopped_in_party">Automix: Birlikte dinle sırasında durduruldu</string>
     <string name="autoplay">AutoPlay</string>
@@ -40,12 +40,12 @@
     <string name="listen_together">Birlikte dinle</string>
     <string name="listen_together_away">Uzakta — yeri tutuluyor</string>
     <string name="listen_together_host">Kurucu</string>
-    <string name="listen_together_in_party">Partide · %1$s</string>
+    <string name="listen_together_in_party">Partide, %1$s</string>
     <string name="listen_together_jam">%1$s’in Jam’ı</string>
     <string name="listen_together_jam_unnamed">Birlikte dinleme</string>
     <string name="listen_together_manage">Yönet</string>
     <string name="listen_together_open">Birlikte dinle</string>
-    <string name="listen_together_open_count">Birlikte dinleme · %1$d</string>
+    <string name="listen_together_open_count">Birlikte dinleme, %1$d</string>
     <string name="listen_together_you">Sen</string>
     <string name="mixing">Miksleniyor</string>
     <string name="lossless">Kayıpsız</string>
@@ -86,7 +86,7 @@
     <string name="lyrics_offset_reset">Reset</string>
     <string name="lyrics_provider_current">Geçerli sağlayıcı</string>
     <string name="lyrics_provider_fetching">Sözler getiriliyor…</string>
-    <string name="lyrics_provider_found">Sözler bulundu · Kullanmak için dokun</string>
+    <string name="lyrics_provider_found">Sözler bulundu, Kullanmak için dokun</string>
     <string name="lyrics_provider_not_fetched">Getirmek için dokun</string>
     <string name="lyrics_provider_not_found">Sözler bulunamadı</string>
     <string name="lyrics_romanization_unavailable">Bu sözler için Latin harflerine çevirme kullanılamıyor</string>
@@ -492,7 +492,7 @@
     <string name="music_feedback_show_again">Show this again</string>
     <string name="cosmo_mode_watch">Watch</string>
     <string name="cosmo_mode_watch_summary">Films, series and live TV</string>
-    <string name="cosmo_room_kind_watch">From Watch · found in your own plugins</string>
+    <string name="cosmo_room_kind_watch">From Watch, found in your own plugins</string>
     <string name="cosmo_room_needs_update">Update Cosmotune to play this</string>
     <string name="cosmo_theme">Theme</string>
     <string name="cosmo_theme_system">System</string>
@@ -500,5 +500,5 @@
     <string name="cosmo_theme_dark">Dark</string>
     <string name="cosmo_theme_summary">Follow the system, or keep Cosmotune light or dark</string>
     <string name="cosmo_keep_downloaded">İndirilmiş tut</string>
-    <string name="cosmo_keep_downloaded_line">Yeni şarkılar Wi‑Fi ile · %2$d şarkının %1$d tanesi kayıtlı</string>
+    <string name="cosmo_keep_downloaded_line">Yeni şarkılar Wi‑Fi ile, %2$d şarkının %1$d tanesi kayıtlı</string>
 </resources>

@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -43,7 +42,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
@@ -51,11 +49,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.cosmotune.ui.blocks.LocalModeProfileAction
 import com.cosmotune.ui.components.CosmoIcons
-import com.cosmotune.ui.kit.KitModeSwitcher
 import com.cosmotune.ui.orbit.OrbitFonts
-import com.cosmotune.ui.orbit.OrbitLabel
 import com.cosmotune.ui.orbit.OrbitLook
-import com.cosmotune.ui.orbit.WatchRoundButton
 import com.cosmotune.ui.orbit.orbitFonts
 import com.cosmotune.ui.orbit.orbitLook
 import com.cosmotune.watch.WatchRepository
@@ -281,7 +276,7 @@ internal class WatchActions(
     fun playTrailer(summary: TitleSummary, trailer: com.cosmotune.watch.model.Trailer) {
         if (!trailer.youTubeKey.matches(Regex("[A-Za-z0-9_-]{11}"))) return
         val key = com.cosmotune.watch.model.WatchKey.item("trailer", trailer.youTubeKey)
-        val card = summary.copy(key = key, name = "${summary.name} · Trailer", badge = "TRAILER")
+        val card = summary.copy(key = key, name = "${summary.name}, Trailer", badge = "TRAILER")
         val target = PlayTarget.Item(key, "trailer", trailer.youTubeKey, card.name)
         val stream = Stream(com.cosmotune.watch.model.StreamSource("trailer", "YouTube", "TRAILER"), trailer.name,
             url = "https://www.youtube.com/watch?v=${trailer.youTubeKey}", protocol = com.cosmotune.watch.model.StreamProtocol.YOUTUBE)

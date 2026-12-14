@@ -38,7 +38,7 @@ class WatchNextPlanTest {
     @Test fun anEpisodeCarriesItsNumbersAndStill() {
         val e = WatchNextPlan.entries(listOf(episode("9", 2, 4, 10 * 60_000L, 5))).single()
         assertEquals("Lantern Row", e.title)
-        assertEquals("S2 E4 · The Long Night", e.description)
+        assertEquals("S2 E4, The Long Night", e.description)
         assertEquals("https://img.example/s.jpg", e.imageUrl)
         assertTrue(e.episode)
         assertEquals(2, e.season)

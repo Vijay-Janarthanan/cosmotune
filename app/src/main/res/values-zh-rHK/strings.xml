@@ -8,11 +8,11 @@
     <string name="download_channel_description">正在儲存到你的音樂資料夾的歌曲</string>
     <string name="download_notification_title">正在下載</string>
     <string name="download_notification_starting">正在開始</string>
-    <string name="download_notification_queued">%1$s · 還有%2$d首排隊中</string>
+    <string name="download_notification_queued">%1$s, 還有%2$d首排隊中</string>
     <string name="upload_channel_name">上傳</string>
     <string name="upload_channel_description">正在傳送到你的 WebDAV 伺服器的歌曲</string>
     <string name="upload_notification_title">正在上傳</string>
-    <string name="upload_notification_queued">%1$s · 還有 %2$d 首在排隊</string>
+    <string name="upload_notification_queued">%1$s, 還有 %2$d 首在排隊</string>
     <plurals name="uploading_song_count">
         <item quantity="other">正在上傳 %1$d 首歌曲</item>
     </plurals>
@@ -113,14 +113,14 @@
     <string name="try_again">重試</string>
     <string name="open_releases_page">開啟發布頁面</string>
     <string name="whats_new">新版本說明</string>
-    <string name="log_copied">日誌已複製 · %1$d 行</string>
+    <string name="log_copied">日誌已複製, %1$d 行</string>
     <string name="sign_in_youtube_music">登入 YouTube Music</string>
     <string name="sign_in_discord">登入 Discord</string>
     <string name="personalized_recommendations">獲取個性化推薦</string>
     <string name="play_next">下一首播放</string>
     <string name="queue">播放佇列</string>
     <string name="source_setup_required">點按以完成設定</string>
-    <string name="source_unreachable">目前無法訪問 · %1$s</string>
+    <string name="source_unreachable">目前無法訪問, %1$s</string>
     <string name="checking">正在檢查…</string>
     <string name="failed">失敗</string>
     <string name="widget_square_label">正在播放 2×2</string>
@@ -318,9 +318,9 @@
     <string name="pinned_playlist_limit">最多隻能固定 %1$d 個播放列表</string>
     <string name="downloaded_playlist">已下載的播放列表</string>
     <string name="library_sign_in_description">登入 Google 賬號即可檢視你喜歡的歌曲、播放列表和 YouTube Music 歷史記錄。</string>
-    <string name="downloads_progress">下載 · %1$d%%</string>
-    <string name="downloads_finished">下載 · 已完成</string>
-    <string name="downloading_progress">正在下載 · %1$d%%</string>
+    <string name="downloads_progress">下載, %1$d%%</string>
+    <string name="downloads_finished">下載, 已完成</string>
+    <string name="downloading_progress">正在下載, %1$d%%</string>
     <string name="starting">正在開始</string>
     <string name="saved_to_cosmotune_folder">已儲存到 Music/Cosmotune</string>
     <string name="nothing_downloading">當前沒有下載任務</string>
@@ -337,7 +337,7 @@
     <string name="something_went_wrong">出了點問題</string>
     <string name="unknown_artist">未知藝人</string>
     <plurals name="downloads_failed_count">
-        <item quantity="other">下載 · %1$d 個失敗</item>
+        <item quantity="other">下載, %1$d 個失敗</item>
     </plurals>
     <plurals name="download_waiting_count">
         <item quantity="other">%1$d 個等待中</item>
@@ -371,7 +371,7 @@
         <item quantity="other">已將 %1$d 首歌曲新增到播放佇列</item>
     </plurals>
     <plurals name="log_copied_line_count">
-        <item quantity="other">日誌已複製 · %1$d 行</item>
+        <item quantity="other">日誌已複製, %1$d 行</item>
     </plurals>
     <string name="integrate_spotify_canvas">設定 Spotify Canvas</string>
     <string name="lastfm_login">Last.fm 登入</string>
@@ -405,8 +405,8 @@
     <string name="preview">預覽</string>
     <string name="prioritize_syllable_lyrics">優先使用逐字歌詞</string>
     <string name="prioritize_syllable_lyrics_subtitle">即使已找到逐行同步的歌詞，也繼續搜尋逐字歌詞</string>
-    <string name="quality_hourly">%1$s · %2$s</string>
-    <string name="quality_per_track">%1$s · 每首曲目 %2$s</string>
+    <string name="quality_hourly">%1$s, %2$s</string>
+    <string name="quality_per_track">%1$s, 每首曲目 %2$s</string>
     <string name="queued">已加入佇列</string>
     <string name="remove">移除</string>
     <string name="remove_from_liked">從喜歡的音樂中移除</string>
@@ -587,7 +587,7 @@
     <string name="webdav_keep_both">保留兩份</string>
     <string name="webdav_skip">跳過</string>
     <string name="webdav_apply_to_all">全部應用</string>
-    <string name="webdav_upload_summary">已上傳 %1$d · 已跳過 %2$d · 失敗 %3$d</string>
+    <string name="webdav_upload_summary">已上傳 %1$d, 已跳過 %2$d, 失敗 %3$d</string>
     <string name="smb">SMB</string>
     <string name="smb_subtitle">共享資料夾中的音樂</string>
     <string name="smb_not_configured">請在“來源”中連線共享</string>
@@ -610,7 +610,7 @@
     <string name="delete_playlist_confirmation">刪除“%1$s”？再次點按以確認。</string>
     <string name="delete_download_confirmation">從此裝置中移除“%1$s”？再次點按以確認。</string>
     <string name="running">執行中</string>
-    <string name="version_alignment_status">%1$s · %2$s</string>
+    <string name="version_alignment_status">%1$s, %2$s</string>
     <string name="version_cut_not_fetched">未獲取</string>
     <string name="version_cut_fetching">獲取中</string>
     <string name="version_cut_measuring">分析中</string>
@@ -648,10 +648,10 @@
     <!-- Listen together -->
     <string name="listen_together">一起聽</string>
     <string name="listen_together_subtitle">分享一個程式碼，同步播放同一首音樂</string>
-    <string name="listen_together_in_party">派對中 · %1$s</string>
+    <string name="listen_together_in_party">派對中, %1$s</string>
     <string name="listen_together_sign_in_footer">一起聽需要賬號，這樣派對裡的每個人都能看到還有誰在。</string>
     <string name="listen_together_server">派對伺服器</string>
-    <string name="listen_together_server_online">線上 · %1$d 毫秒</string>
+    <string name="listen_together_server_online">線上, %1$d 毫秒</string>
     <string name="listen_together_server_online_fallback">線上（預設備用）· %1$d 毫秒</string>
     <string name="listen_together_server_offline">目前無法連線</string>
     <string name="listen_together_server_checking">正在檢查…</string>
@@ -672,7 +672,7 @@
     <string name="listen_together_host_controls">只有你可以更改人數上限或移除聽眾</string>
     <string name="listen_together_remove">移除</string>
     <string name="listen_together_activity">最近活動</string>
-    <string name="listen_together_activity_footer">僅本次會話 · 最新在前 · 最多 100 條</string>
+    <string name="listen_together_activity_footer">僅本次會話, 最新在前, 最多 100 條</string>
     <string name="listen_together_activity_played">開始播放</string>
     <string name="listen_together_activity_paused">暫停播放</string>
     <string name="listen_together_activity_seeked">調整了播放進度</string>
@@ -694,7 +694,7 @@
     <string name="listen_together_share_text">在 Cosmotune 上和我一起聽 — 派對程式碼 %1$s</string>
     <string name="listen_together_now_playing">正在播放</string>
     <string name="listen_together_nothing_playing">還沒有播放任何內容</string>
-    <string name="listen_together_listening">正在收聽 · %1$d / %2$d</string>
+    <string name="listen_together_listening">正在收聽, %1$d / %2$d</string>
     <string name="listen_together_members_footer">一個派對可容納 %1$d 臺裝置。其中任何人都可以控制音樂。</string>
     <string name="listen_together_you">你</string>
     <string name="listen_together_host">主持人</string>
@@ -723,7 +723,7 @@
     <string name="listen_together_leave_subtitle">其他人繼續收聽</string>
     <string name="listen_together_reconnecting">正在重新連線…</string>
     <string name="listen_together_syncing_clock">正在校準時鐘…</string>
-    <string name="listen_together_in_sync">已同步 · 往返 %1$d 毫秒</string>
+    <string name="listen_together_in_sync">已同步, 往返 %1$d 毫秒</string>
     <string name="listen_together_custom_server_dialog_title">加入自定義伺服器上的派對？</string>
     <string name="listen_together_custom_server_dialog_message">此派對託管在外部伺服器上：\n\n%1$s\n\n要切換派對伺服器並加入派對 %2$s 嗎？</string>
     <string name="listen_together_custom_server_switch_and_join">切換並加入</string>
@@ -742,10 +742,10 @@
     <string name="listen_together_err_invalid_port">伺服器埠必須在 1 到 65535 之間</string>
     <string name="listen_together_custom_server_connected">已連線到自定義伺服器</string>
     <string name="listen_together_custom_server_unreachable_fallback">無法連線自定義伺服器。正在使用預設備用伺服器。</string>
-    <string name="listen_together_status_custom_online">已連線到自定義伺服器 · %1$d 毫秒</string>
-    <string name="listen_together_status_custom_fallback">無法連線自定義伺服器 · 正在使用預設備用（%1$d 毫秒）</string>
+    <string name="listen_together_status_custom_online">已連線到自定義伺服器, %1$d 毫秒</string>
+    <string name="listen_together_status_custom_fallback">無法連線自定義伺服器, 正在使用預設備用（%1$d 毫秒）</string>
     <string name="listen_together_status_all_offline">自定義伺服器和預設伺服器均已離線</string>
-    <string name="listen_together_top_bar_fallback">備用 · %1$s</string>
+    <string name="listen_together_top_bar_fallback">備用, %1$s</string>
 
     <string name="vietnamese">越南語</string>
 
@@ -772,15 +772,15 @@
 
     <string name="automix_mode_balanced">均衡</string>
 
-    <string name="automix_mode_balanced_subtitle">2 個執行緒 · 推薦的平衡方案</string>
+    <string name="automix_mode_balanced_subtitle">2 個執行緒, 推薦的平衡方案</string>
 
     <string name="automix_mode_efficient">省電</string>
 
-    <string name="automix_mode_efficient_subtitle">1 個執行緒 · 發熱和耗電最低 · 分析耗時較長</string>
+    <string name="automix_mode_efficient_subtitle">1 個執行緒, 發熱和耗電最低, 分析耗時較長</string>
 
     <string name="automix_mode_performance">高效能</string>
 
-    <string name="automix_mode_performance_subtitle">4 個執行緒 · 分析最快 · 發熱和耗電較高</string>
+    <string name="automix_mode_performance_subtitle">4 個執行緒, 分析最快, 發熱和耗電較高</string>
 
 
     <string name="automix_performance">Automix 效能</string>
@@ -972,7 +972,7 @@
 
     <string name="source_already_added">已新增為 %1$s</string>
 
-    <string name="source_skipped_by_quality">未在 %1$s 上使用 · 音質已設為 %2$s</string>
+    <string name="source_skipped_by_quality">未在 %1$s 上使用, 音質已設為 %2$s</string>
 
     <string name="source_unrecognised">Cosmotune 無法識別該連結</string>
 
@@ -1224,9 +1224,9 @@
 
 
 
-    <string name="source_needs_lossless_output">需要無損輸出 · 請使用支援無損的裝置</string>
-    <string name="source_needs_lossless_bt_codec">需要無損輸出 · 藍芽當前為 %1$s；請使用支援無損的裝置</string>
-    <string name="source_needs_lossless_bt_unknown">需要無損輸出 · 無法識別正在使用的藍芽編解碼器</string>
+    <string name="source_needs_lossless_output">需要無損輸出, 請使用支援無損的裝置</string>
+    <string name="source_needs_lossless_bt_codec">需要無損輸出, 藍芽當前為 %1$s；請使用支援無損的裝置</string>
+    <string name="source_needs_lossless_bt_unknown">需要無損輸出, 無法識別正在使用的藍芽編解碼器</string>
     <string name="source_downloads_off">僅限線上播放</string>
     <string name="lossless_output_permission">檢查藍芽編解碼器</string>
     <string name="lossless_output_permission_detail">允許“附近的裝置”許可權，LDAC 或 LHDC 耳機即可解鎖僅限無損的外掛</string>
@@ -1241,7 +1241,7 @@
     <string name="clear_song_cache_warning">所有已快取的歌曲都將被刪除，已快取歌曲資料夾也會被清空。下次播放時會重新線上播放。</string>
     <string name="import_spotify">從 Spotify 匯入</string>
     <string name="import_spotify_subtitle">從播放列表連結</string>
-    <string name="local_playlist_subtitle">%1$d 首歌曲 · 本裝置上</string>
+    <string name="local_playlist_subtitle">%1$d 首歌曲, 本裝置上</string>
     <string name="lossless_output_permission_denied">附近裝置許可權未開啟</string>
     <string name="lossless_output_permission_denied_detail">點按以開啟設定並允許「附近裝置」——沒有它就無法讀取你的藍芽編解碼器</string>
     <string name="recent_album">最近的專輯</string>
@@ -1324,7 +1324,7 @@
     <string name="room_ask_title">Ask to play</string>
     <string name="room_ask_hint">Search for a song</string>
     <string name="room_ask_empty">No songs found</string>
-    <string name="room_chip">In a room · %1$s</string>
+    <string name="room_chip">In a room, %1$s</string>
     <string name="room_open">Open the room</string>
     <string name="room_size_subtitle">Choose 2–8 listeners</string>
     <string name="room_guest_footer">No account needed: you join as a guest, or with your Google sign-in from Account &amp; sync. Your library isn’t synced by joining.</string>
@@ -1355,9 +1355,9 @@
     <string name="wear_os_no_watch_subtitle">Pair a Wear OS watch with this phone in its companion app first.</string>
     <string name="wear_os_checking">Checking…</string>
     <string name="wear_os_not_installed">Cosmotune isn’t on this watch</string>
-    <string name="wear_os_up_to_date">Up to date · %1$s</string>
+    <string name="wear_os_up_to_date">Up to date, %1$s</string>
     <string name="wear_os_update_available">Update available</string>
-    <string name="wear_os_unknown">Installed · couldn’t check the version</string>
+    <string name="wear_os_unknown">Installed, couldn’t check the version</string>
     <string name="wear_os_sending">Sending to your watch…</string>
     <string name="wear_os_sent">Sent — finish on your watch if it asks</string>
     <string name="wear_os_send_failed">Couldn’t send the update (%1$s)</string>
@@ -1377,7 +1377,7 @@
     <string name="wear_os_unsupported">Installing on a watch needs Android 11 or later on this phone.</string>
     <string name="wear_os_code_hint">Pairing code</string>
     <string name="wear_os_done">Done</string>
-    <string name="cached_song_partial">Partial · needs a connection</string>
+    <string name="cached_song_partial">Partial, needs a connection</string>
     <string name="cloud_sync">Cloud sync</string>
     <string name="cloud_sync_guest">Guest on this device</string>
     <string name="cloud_sync_signed_in_as">Signed in as %1$s</string>

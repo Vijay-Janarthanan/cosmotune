@@ -5,9 +5,6 @@ import com.cosmotune.listening.VideoTimings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.testTag
 import com.cosmotune.ui.fullscreen.pinchToFill
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -235,7 +232,7 @@ internal fun videoViewItems(
     OrbitMenuItem("Whole", "Nothing cut", selected = videoOn && !cinema && !inPip && view == VideoView.WHOLE) { onVideoOn(true); onCinema(false); onView(VideoView.WHOLE) },
     OrbitMenuItem("Fill", "Fills the frame, cuts the edges", selected = videoOn && !cinema && !inPip && view == VideoView.FILL) { onVideoOn(true); onCinema(false); onView(VideoView.FILL) },
     // The key hint only where there is a keyboard to press it on (the desktop); a phone has none.
-    OrbitMenuItem("Cinema", if (com.cosmotune.ui.components.platformSdkInt == null) "The whole window · F" else "The whole window", selected = videoOn && cinema && !inPip) { onVideoOn(true); onCinema(true) },
+    OrbitMenuItem("Cinema", if (com.cosmotune.ui.components.platformSdkInt == null) "The whole window, F" else "The whole window", selected = videoOn && cinema && !inPip) { onVideoOn(true); onCinema(true) },
     if (pip != null) OrbitMenuItem("Picture in picture", "A small floating video, the music plays on", selected = inPip) { onVideoOn(true); onCinema(false); pip() }
     else OrbitMenuItem("Picture in picture", "Not on this device", enabled = false) {},
     OrbitMenuItem("Off", "The cover. Saves data and battery", selected = !videoOn) { onCinema(false); onVideoOn(false) },
@@ -249,7 +246,7 @@ internal fun videoTimingItems(videoId: String?, timings: Map<String, Long>, onNu
     videoId ?: return emptyList()
     val timing = timings[videoId] ?: 0L
     return listOfNotNull(
-        OrbitMenuItem("Picture earlier", "When it runs behind the sound · ${VideoTimings.label(timing)}", keepOpen = true) { onNudge(videoId, VideoTimings.STEP_MS) },
+        OrbitMenuItem("Picture earlier", "When it runs behind the sound, ${VideoTimings.label(timing)}", keepOpen = true) { onNudge(videoId, VideoTimings.STEP_MS) },
         OrbitMenuItem("Picture later", "When it runs ahead of the sound", keepOpen = true) { onNudge(videoId, -VideoTimings.STEP_MS) },
         if (timing != 0L) OrbitMenuItem("Timing as matched", "Undo your changes for this video") { onNudge(videoId, null) } else null,
     )

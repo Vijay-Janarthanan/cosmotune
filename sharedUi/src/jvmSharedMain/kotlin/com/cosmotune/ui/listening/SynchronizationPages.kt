@@ -11,7 +11,6 @@ import androidx.compose.ui.unit.dp
 import com.cosmotune.listening.*
 import com.cosmotune.remote.*
 import com.cosmotune.ui.orbit.OrbitCheckRow
-import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.currentCoroutineContext
@@ -38,7 +37,7 @@ import kotlinx.coroutines.ensureActive
             val watch = watches.firstOrNull { it.id == playlist.id && it.enabled }
             ToolCard {
                 ToolTitle(playlist.name)
-                ToolNote(if (watch == null) "Automatic additions are off" else "Automatic additions are on · ${watch.seen.size} recording IDs remembered")
+                ToolNote(if (watch == null) "Automatic additions are off" else "Automatic additions are on, ${watch.seen.size} recording IDs remembered")
                 ToolButton(if (watch == null) "Download future additions" else "Stop automatic additions", kind = ToolKind.QUIET, enabled = !busy && updates != null && enqueue != null,
                     onClick = { run { withContext(Dispatchers.IO) {
                         if (watch == null) updates?.follow(playlist) else updates?.unfollow(playlist.id)
@@ -46,7 +45,7 @@ import kotlinx.coroutines.ensureActive
                 watch?.error?.let { ToolError(it) }
                 if (watch?.pending?.isNotEmpty() == true && enqueue != null && updates != null) {
                     ToolTitle("Review ${watch.pending.size} new downloads")
-                    watch.pending.take(20).forEach { ToolNote("${it.title} · ${it.artist}") }
+                    watch.pending.take(20).forEach { ToolNote("${it.title}, ${it.artist}") }
                     ToolButton("Approve ${watch.pending.size} downloads", enabled = !busy, onClick = { run {
                         updates.approve(watch, enqueue); "Approved additions were queued"
                     } })
@@ -158,10 +157,10 @@ import kotlinx.coroutines.ensureActive
                 "Exchange preview is ready. Review both directions before continuing."
             } })
             preview?.let { change ->
-                ToolTitle("${change.incoming.size} incoming changes · ${change.outgoing.size} outgoing changes")
+                ToolTitle("${change.incoming.size} incoming changes, ${change.outgoing.size} outgoing changes")
                 (change.incoming + change.outgoing).take(20).forEach { record ->
-                    ToolNote(if (record.deleted) "Remove: ${record.id}" else record.playlist?.let { "${it.title} · ${it.tracks.size} tracks" }
-                        ?: record.file?.let { "${it.name} · ${it.size / 1024} KB" }.orEmpty())
+                    ToolNote(if (record.deleted) "Remove: ${record.id}" else record.playlist?.let { "${it.title}, ${it.tracks.size} tracks" }
+                        ?: record.file?.let { "${it.name}, ${it.size / 1024} KB" }.orEmpty())
                 }
                 ToolButton("Synchronize reviewed changes", enabled = !busy && store != null, onClick = { run {
                     val count = client!!.apply(store!!, change, includeFiles)
@@ -172,7 +171,7 @@ import kotlinx.coroutines.ensureActive
         }
         item {
             ToolSection("Shared catalogue")
-            Text("${records.count { it.playlist != null && !it.deleted }} playlists · ${records.count { it.file != null && !it.deleted }} files · ${records.count { it.deleted }} retained removal records")
+            Text("${records.count { it.playlist != null && !it.deleted }} playlists, ${records.count { it.file != null && !it.deleted }} files, ${records.count { it.deleted }} retained removal records")
             ToolButton("Refresh received changes", enabled = !busy, kind = ToolKind.QUIET, onClick = { revision++ })
             OrbitCheckRow("Apply reviewed playlist removals too. Audio files are kept.", allowRemovals, { allowRemovals = it }, enabled = !busy)
             if (allowRemovals) records.filter { it.deleted && it.id.startsWith("playlist:") }.take(20).forEach { ToolError("Remove ${it.id}") }
@@ -199,7 +198,7 @@ import kotlinx.coroutines.ensureActive
         items(records.filter { it.playlist != null && !it.deleted }, key = { it.id }) { record ->
             val playlist = requireNotNull(record.playlist)
             ToolCard {
-                ToolTitle("${playlist.title} · ${playlist.tracks.size} tracks")
+                ToolTitle("${playlist.title}, ${playlist.tracks.size} tracks")
                 ToolButton("Remove from shared catalogue", kind = ToolKind.QUIET, enabled = !busy && store != null, onClick = { run {
                     withContext(Dispatchers.IO) { store!!.remove(record.id) }; revision++
                     "Removal recorded for the next exchange. Files and the local playlist were kept."
@@ -209,7 +208,7 @@ import kotlinx.coroutines.ensureActive
         items(records.filter { it.file != null && !it.deleted }, key = { it.id }) { record ->
             val file = requireNotNull(record.file)
             ToolCard {
-                ToolNote("${file.name} · ${file.size / 1024} KB")
+                ToolNote("${file.name}, ${file.size / 1024} KB")
                 if (confirmFileRemoval == file.hash) ToolError("This removes the private sync copy. Imported playlists using it will need another transfer.")
                 ToolButton(if (confirmFileRemoval == file.hash) "Confirm remove local shared copy" else "Remove local shared copy", kind = ToolKind.QUIET, enabled = !busy && store != null,
                     onClick = {

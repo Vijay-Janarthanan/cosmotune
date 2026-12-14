@@ -8,7 +8,7 @@
     <string name="audio_output">Audio output</string>
     <string name="audio_output_playing">Playing here</string>
     <string name="audio_pipeline">Audio Pipeline</string>
-    <string name="automix_analysis_status">自動混音 · 當前歌曲：%1$s · 下一首：%2$s</string>
+    <string name="automix_analysis_status">自動混音, 當前歌曲：%1$s, 下一首：%2$s</string>
     <string name="automix_not_supported_video">影片類歌曲不支援 Automix</string>
     <string name="automix_stopped_in_party">Automix：一起聽期間已停止</string>
     <string name="autoplay">AutoPlay</string>
@@ -40,12 +40,12 @@
     <string name="listen_together">一起聽</string>
     <string name="listen_together_away">暫離 — 位置為其保留</string>
     <string name="listen_together_host">主持人</string>
-    <string name="listen_together_in_party">派對中 · %1$s</string>
+    <string name="listen_together_in_party">派對中, %1$s</string>
     <string name="listen_together_jam">%1$s 的同聽</string>
     <string name="listen_together_jam_unnamed">一起聽</string>
     <string name="listen_together_manage">管理</string>
     <string name="listen_together_open">一起聽</string>
-    <string name="listen_together_open_count">一起聽 · %1$d</string>
+    <string name="listen_together_open_count">一起聽, %1$d</string>
     <string name="listen_together_you">你</string>
     <string name="mixing">混音中</string>
     <string name="lossless">無損</string>
@@ -86,7 +86,7 @@
     <string name="lyrics_offset_reset">Reset</string>
     <string name="lyrics_provider_current">當前來源</string>
     <string name="lyrics_provider_fetching">正在獲取歌詞…</string>
-    <string name="lyrics_provider_found">已找到歌詞 · 點按以使用</string>
+    <string name="lyrics_provider_found">已找到歌詞, 點按以使用</string>
     <string name="lyrics_provider_not_fetched">點按以獲取</string>
     <string name="lyrics_provider_not_found">未找到歌詞</string>
     <string name="lyrics_romanization_unavailable">這些歌詞無法轉換為羅馬音</string>
@@ -494,7 +494,7 @@
     <string name="music_feedback_show_again">Show this again</string>
     <string name="cosmo_mode_watch">Watch</string>
     <string name="cosmo_mode_watch_summary">Films, series and live TV</string>
-    <string name="cosmo_room_kind_watch">From Watch · found in your own plugins</string>
+    <string name="cosmo_room_kind_watch">From Watch, found in your own plugins</string>
     <string name="cosmo_room_needs_update">Update Cosmotune to play this</string>
     <string name="cosmo_theme">Theme</string>
     <string name="cosmo_theme_system">System</string>
@@ -502,5 +502,5 @@
     <string name="cosmo_theme_dark">Dark</string>
     <string name="cosmo_theme_summary">Follow the system, or keep Cosmotune light or dark</string>
     <string name="cosmo_keep_downloaded">保持下載</string>
-    <string name="cosmo_keep_downloaded_line">透過 Wi‑Fi 下載新歌曲 · 已儲存 %1$d/%2$d</string>
+    <string name="cosmo_keep_downloaded_line">透過 Wi‑Fi 下載新歌曲, 已儲存 %1$d/%2$d</string>
 </resources>

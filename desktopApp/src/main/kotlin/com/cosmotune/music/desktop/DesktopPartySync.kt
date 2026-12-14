@@ -767,8 +767,8 @@ internal fun PartyTrack.toDesktopSong(): Song {
         queueTier = if (fromAutoplay) QueueTier.AUTOPLAY else QueueTier.USER_QUEUE,
         localUri = if (podio) DesktopRoomPlayback.streamUrlOf(this) else null,
         albumName = when (kind) {
-            PartyTrack.KIND_RADIO -> "Podio · Live radio"
-            PartyTrack.KIND_PODCAST -> "Podio · Podcast"
+            PartyTrack.KIND_RADIO -> "Podio, Live radio"
+            PartyTrack.KIND_PODCAST -> "Podio, Podcast"
             else -> null
         },
         isVideo = kind == PartyTrack.KIND_VIDEO,

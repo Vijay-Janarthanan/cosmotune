@@ -273,3 +273,19 @@ fun OrbitFrameArt(picture: OrbitFramePicture?, modifier: Modifier = Modifier) {
         }) { picture.art() }
     }
 }
+
+/**
+ * The window's bar over a page's opening picture ([LocalOrbitFramePicture]): while the picture is under it, what stands in the bar
+ * draws with the dark theme's colours in both themes, as the words on the picture do.
+ */
+@Composable
+fun OrbitOverFramePicture(content: @Composable () -> Unit) {
+    val picture = LocalOrbitFramePicture.current?.value
+    val bar = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.toPx() }
+    val over by remember(picture, bar) { androidx.compose.runtime.derivedStateOf { picture != null && picture.bounds.bottom > bar } }
+    val dark = remember {
+        com.cosmotune.ui.theme.CosmoColors(com.cosmotune.ui.theme.CosmoPaletteState(com.cosmotune.theme.OnePalette.of(true), true))
+    }
+    val colors = if (over) dark else com.cosmotune.ui.theme.LocalCosmoColors.current
+    androidx.compose.runtime.CompositionLocalProvider(com.cosmotune.ui.theme.LocalCosmoColors provides colors, content = content)
+}

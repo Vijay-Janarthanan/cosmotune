@@ -73,7 +73,6 @@ import com.cosmotune.ui.videoplayer.PlayerSpec
 import com.cosmotune.ui.videoplayer.PlayerToggle
 import com.cosmotune.ui.videoplayer.PlayerVolume
 import com.cosmotune.ui.videoplayer.FullScreenLayoutBox
-import androidx.compose.ui.platform.testTag
 import com.cosmotune.ui.components.CosmoIcons
 import com.cosmotune.ui.orbit.OrbitFonts
 import com.cosmotune.ui.orbit.OrbitLabel
@@ -133,7 +132,7 @@ internal class WatchPlayerControls(
 /** The Audio menu's rows: the audio tracks when there is a choice, then the sound mixes. */
 internal fun watchAudioItems(state: WatchPlayerState, controls: WatchPlayerControls): List<OrbitMenuItem> = buildList {
     if (state.audioTracks.size > 1) state.audioTracks.forEach { t ->
-        add(OrbitMenuItem(t.label, listOfNotNull(t.codec, t.channels?.let { "$it ch" }).joinToString(" · ").ifBlank { null }, selected = t.selected) { controls.selectAudio(t.trackId) })
+        add(OrbitMenuItem(t.label, listOfNotNull(t.codec, t.channels?.let { "$it ch" }).joinToString(", ").ifBlank { null }, selected = t.selected) { controls.selectAudio(t.trackId) })
     }
     com.cosmotune.watch.WatchSoundChoice.all.forEach { choice ->
         add(OrbitMenuItem(choice.label, choice.detail, selected = controls.sound == choice.mix) { controls.setSound(choice.mix) })
@@ -261,7 +260,7 @@ internal fun WatchPlayerPage(route: WatchRoute.Play, actions: WatchActions, font
                 value = runCatching { actions.repository.episodes(summary.key, episodeTarget.season) }.getOrDefault(emptyList())
             }
             OrbitMenu(open, dismiss, fonts = fonts, look = com.cosmotune.ui.videoplayer.PlayerLook, header = "Season ${episodeTarget.season}", width = 320.dp,
-                items = list.map { e -> OrbitMenuItem("E${e.number} · ${e.name}", e.runtimeMin?.let { "$it min" }, selected = e.number == episodeTarget.episode,
+                items = list.map { e -> OrbitMenuItem("E${e.number}, ${e.name}", e.runtimeMin?.let { "$it min" }, selected = e.number == episodeTarget.episode,
                     testTag = "watch:episode") { actions.playEpisode(summary, e) } })
         }
     } else null
@@ -284,8 +283,8 @@ internal fun WatchPlayerPage(route: WatchRoute.Play, actions: WatchActions, font
         wide = frame.wide,
         padding = frame.padding,
         programme = onNow?.let { schedule -> listOfNotNull(
-            schedule.now?.let { "Now · ${it.title} · ${hm(it.startMs)}–${hm(it.stopMs)}" },
-            schedule.next?.let { "Next · ${hm(it.startMs)} · ${it.title}" },
+            schedule.now?.let { "Now, ${it.title}, ${hm(it.startMs)}–${hm(it.stopMs)}" },
+            schedule.next?.let { "Next, ${hm(it.startMs)}, ${it.title}" },
         ).joinToString("\n").ifBlank { null } },
         channels = otherChannels,
         onChannel = { actions.playChannel(it) },
@@ -592,7 +591,7 @@ private fun PlayerTopRow(state: WatchPlayerState, controls: WatchPlayerControls,
       }
       FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!controls.remote) PlayerSourcesButton(state, controls, fonts, look)
-        controls.cast?.let { cast -> WatchRoundButton(CosmoIcons.Devices, if (controls.remote) "Casting · receiver controls" else "Cast video", look, onClick = cast, on = controls.remote) }
+        controls.cast?.let { cast -> WatchRoundButton(CosmoIcons.Devices, if (controls.remote) "Casting, receiver controls" else "Cast video", look, onClick = cast, on = controls.remote) }
         if (downloads != null && !state.isLive && state.target != null) Box {
             val list by downloads.items.collectAsState()
             val stream = state.stream
@@ -605,8 +604,8 @@ private fun PlayerTopRow(state: WatchPlayerState, controls: WatchPlayerControls,
                     stream?.protocol == com.cosmotune.watch.model.StreamProtocol.LOCAL_FILE -> OrbitMenuItem("On this device", "This copy plays from a file here", enabled = false) {}
                     kept?.status == com.cosmotune.watch.WatchDownload.Status.DONE -> OrbitMenuItem("Downloaded", "In Downloads", CosmoIcons.Downloaded) { controls.close(); WatchNav.go(WatchTab.DOWNLOADS) }
                     kept?.status == com.cosmotune.watch.WatchDownload.Status.DOWNLOADING -> OrbitMenuItem("Downloading", kept.fraction?.let { "${(it * 100).toInt()}%" } ?: "Starting", CosmoIcons.Download) { controls.close(); WatchNav.go(WatchTab.DOWNLOADS) }
-                    stream != null && target != null && downloads.canDownload(stream) -> OrbitMenuItem("Download this copy", listOfNotNull(stream.source.pluginName, stream.label, sizeText(stream.sizeBytes)).joinToString(" · "), CosmoIcons.Download) {
-                        downloads.start(target, state.summary, stream, state.subtitleLine ?: listOfNotNull(stream.source.pluginName, stream.label).joinToString(" · "))
+                    stream != null && target != null && downloads.canDownload(stream) -> OrbitMenuItem("Download this copy", listOfNotNull(stream.source.pluginName, stream.label, sizeText(stream.sizeBytes)).joinToString(", "), CosmoIcons.Download) {
+                        downloads.start(target, state.summary, stream, state.subtitleLine ?: listOfNotNull(stream.source.pluginName, stream.label).joinToString(", "))
                     }
                     else -> OrbitMenuItem("Can't download this copy", why, enabled = false) {}
                 },
@@ -738,7 +737,7 @@ private fun FilmCard(
                     else WatchCardChip("Subtitles", ink, fonts, onClick = { subtitles = true }, icon = CosmoIcons.Lyrics)
                     OrbitMenu(subtitles, { subtitles = false }, fonts = fonts, look = look, header = "Subtitles", width = 300.dp, items = buildList {
                         add(OrbitMenuItem("Off", null, selected = state.selectedSubtitleId == null) { controls.selectSubtitle(null) })
-                        state.subtitles.forEach { s -> add(OrbitMenuItem(s.label, listOfNotNull(s.sourceLabel, if (s.hearingImpaired) "SDH" else null).joinToString(" · "), selected = s.id == state.selectedSubtitleId) { controls.selectSubtitle(s.id) }) }
+                        state.subtitles.forEach { s -> add(OrbitMenuItem(s.label, listOfNotNull(s.sourceLabel, if (s.hearingImpaired) "SDH" else null).joinToString(", "), selected = s.id == state.selectedSubtitleId) { controls.selectSubtitle(s.id) }) }
                         add(OrbitMenuItem("Find more subtitles", "OpenSubtitles and your subtitle plugins", CosmoIcons.Search) { controls.searchSubtitles() })
                         add(OrbitMenuItem("Subtitle look", "Size, colour, background and height", CosmoIcons.Lyrics) { styleOpen = true })
                         if (state.selectedSubtitleId != null) {
@@ -778,8 +777,8 @@ private fun WatchPlayerUnavailable(route: WatchRoute.Play, actions: WatchActions
             frame.header?.let { header -> item { header() } }
             item {
                 val title = route.summary?.name ?: "This title"
-                val line = route.episode?.let { "S${it.season} E${it.number} · ${it.name}" }
-                WatchMessage("Player", listOfNotNull(title, line).joinToString(" · "),
+                val line = route.episode?.let { "S${it.season} E${it.number}, ${it.name}" }
+                WatchMessage("Player", listOfNotNull(title, line).joinToString(", "),
                     "The Watch player is not connected on this device yet. These are the copies it would play, best first.", fonts, look,
                     Modifier.padding(horizontal = frame.side).padding(top = 22.dp))
             }
@@ -827,7 +826,7 @@ private fun WatchOpenElsewhere(state: WatchPlayerState, controls: WatchPlayerCon
     Box {
         WatchRoundButton(CosmoIcons.Share, "Open in another player", look, onClick = { problem = null; open = true })
         val why = problem ?: externalBlock(state.stream)
-        val title = listOfNotNull(state.summary?.name, state.subtitleLine).joinToString(" · ").ifBlank { "Watch" }
+        val title = listOfNotNull(state.summary?.name, state.subtitleLine).joinToString(", ").ifBlank { "Watch" }
         OrbitMenu(open, { open = false }, fonts = fonts, look = look, header = "Open in another player", width = 300.dp, items =
             if (why != null) listOf(OrbitMenuItem("Can't open elsewhere", why, enabled = false) {})
             else players.map { p -> OrbitMenuItem(p.name, "Plays this copy there", CosmoIcons.Play) {
@@ -860,12 +859,12 @@ internal fun playbackInfoLines(state: WatchPlayerState, snapshot: com.cosmotune.
         else -> "Direct play"
     }
     return listOfNotNull(
-        "Source" to listOf(s.source.pluginName, s.label).joinToString(" · "),
+        "Source" to listOf(s.source.pluginName, s.label).joinToString(", "),
         "Play method" to method,
         s.container.takeIf { it != com.cosmotune.watch.model.Container.UNKNOWN }?.let { "Container" to it.name },
-        (if (snapshot.videoWidth > 0) "${snapshot.videoWidth} × ${snapshot.videoHeight}" else s.qualityBadge)?.let { "Picture" to listOfNotNull(it, s.hdr).joinToString(" · ") },
+        (if (snapshot.videoWidth > 0) "${snapshot.videoWidth} × ${snapshot.videoHeight}" else s.qualityBadge)?.let { "Picture" to listOfNotNull(it, s.hdr).joinToString(", ") },
         s.videoCodec?.let { "Video codec" to it.uppercase() },
-        state.audioTracks.firstOrNull { it.selected }?.let { a -> "Audio" to listOfNotNull(a.label, a.codec, a.channels?.let { "$it ch" }).joinToString(" · ") },
+        state.audioTracks.firstOrNull { it.selected }?.let { a -> "Audio" to listOfNotNull(a.label, a.codec, a.channels?.let { "$it ch" }).joinToString(", ") },
         snapshot.bandwidthKbps?.takeIf { it > 0 }?.let { "Bitrate" to if (it >= 1000) "%.1f Mb/s".format(it / 1000f) else "$it kb/s" },
         snapshot.decoderName?.let { "Decoder" to it },
         "Dropped frames" to "${snapshot.droppedFrames}",
@@ -917,7 +916,7 @@ internal fun watchSpec(
         if (!controls.remote) {
             add(PlayerMenu("Subtitles", state.subtitles.firstOrNull { it.id == state.selectedSubtitleId }?.label ?: "Off", CosmoIcons.Lyrics, buildList {
                 add(OrbitMenuItem("Off", null, selected = state.selectedSubtitleId == null) { controls.selectSubtitle(null) })
-                state.subtitles.forEach { s -> add(OrbitMenuItem(s.label, listOfNotNull(s.sourceLabel, if (s.hearingImpaired) "SDH" else null).joinToString(" · ").ifBlank { null },
+                state.subtitles.forEach { s -> add(OrbitMenuItem(s.label, listOfNotNull(s.sourceLabel, if (s.hearingImpaired) "SDH" else null).joinToString(", ").ifBlank { null },
                     selected = s.id == state.selectedSubtitleId) { controls.selectSubtitle(s.id) }) }
                 add(OrbitMenuItem("Find more subtitles", "OpenSubtitles and your subtitle plugins", CosmoIcons.Search) { controls.searchSubtitles() })
                 add(OrbitMenuItem("Subtitle look", "Size, colour, background and height", CosmoIcons.Lyrics) { onSubtitleLook() })
@@ -928,7 +927,7 @@ internal fun watchSpec(
             }))
             add(PlayerMenu("Audio", state.audioTracks.takeIf { it.size > 1 }?.firstOrNull { it.selected }?.label
                 ?: com.cosmotune.watch.WatchSoundChoice.of(controls.sound).label, CosmoIcons.Waveform, watchAudioItems(state, controls)))
-            if (state.streams.isNotEmpty()) add(PlayerMenu("Sources", state.stream?.let { "${it.source.pluginName} · ${it.label}" }, CosmoIcons.Queue,
+            if (state.streams.isNotEmpty()) add(PlayerMenu("Sources", state.stream?.let { "${it.source.pluginName}, ${it.label}" }, CosmoIcons.Queue,
                 watchSourceItems(state, controls.switchStream)))
         }
         add(PlayerMenu("Picture size", if (view == VideoView.FILL) "Fill" else "Fit", CosmoIcons.Canvas, listOf(

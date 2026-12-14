@@ -295,7 +295,7 @@ private fun DesktopAudioPipeline.toOutputFormat(): OutputFormatUi {
     val rate = outputSampleRateHz?.takeIf { it > 0 }
         ?.let { "${"%.1f".format(Locale.ROOT, it / 1000f).removeSuffix(".0")} kHz" }
     return OutputFormatUi(
-        summary = listOfNotNull(depth, rate).joinToString(" · "),
+        summary = listOfNotNull(depth, rate).joinToString(", "),
         carriesHiRes = outputIsFloat == true || (outputBytesPerSample ?: 2) > 2 ||
             (outputSampleRateHz ?: 0) > 48_000,
         sampleRateHz = outputSampleRateHz?.takeIf { it > 0 },

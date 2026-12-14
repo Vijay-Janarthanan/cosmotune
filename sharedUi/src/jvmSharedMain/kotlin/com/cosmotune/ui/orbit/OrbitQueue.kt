@@ -151,16 +151,16 @@ fun OrbitQueueList(
             } else if (header) {
                 if (!title) {
                     val line = listOfNotNull(playingFrom?.takeIf { it.isNotBlank() }?.let { "Playing from $it" }, "$upcoming songs", minutes.takeIf { it > 0 }?.let { "$it min" })
-                    Text(line.joinToString(" · "), style = fonts.body, color = look.dim, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    Text(line.joinToString(", "), style = fonts.body, color = look.dim, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 12.dp))
                 } else Column(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 12.dp)) {
-                    if (!playingFrom.isNullOrBlank()) OrbitLabel("Playing from · $playingFrom", fonts, look.dim)
+                    if (!playingFrom.isNullOrBlank()) OrbitLabel("Playing from, $playingFrom", fonts, look.dim)
                     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.Bottom) {
                         Text(
                             buildAnnotatedString { append("Up next"); withStyle(SpanStyle(color = look.accent)) { append(".") } },
                             style = fonts.heroTitle.copy(fontSize = 26.sp, lineHeight = 30.sp), color = look.ink, modifier = Modifier.weight(1f),
                         )
-                        OrbitLabel(listOfNotNull("$upcoming songs", minutes.takeIf { it > 0 }?.let { "$it min" }).joinToString(" · "), fonts, look.dim, Modifier.padding(bottom = 6.dp))
+                        OrbitLabel(listOfNotNull("$upcoming songs", minutes.takeIf { it > 0 }?.let { "$it min" }).joinToString(", "), fonts, look.dim, Modifier.padding(bottom = 6.dp))
                     }
                 }
                 if (!controlsLocked) {
@@ -193,7 +193,7 @@ fun OrbitQueueList(
                     val select = { track: QueueTrack -> chosen = if (track.key in chosen) chosen - track.key else chosen + track.key }
                     val groups = listOf(
                         Triple(QueueSection.USER, tracks.user, "Next in queue"),
-                        Triple(QueueSection.CONTEXT, tracks.context, if (selecting) "Next" else "Next · hold the handle to move"),
+                        Triple(QueueSection.CONTEXT, tracks.context, if (selecting) "Next" else "Next, hold the handle to move"),
                         Triple(QueueSection.AUTOPLAY, tracks.autoplay, "AutoPlay"),
                     )
                     for ((section, rows, title) in groups) {

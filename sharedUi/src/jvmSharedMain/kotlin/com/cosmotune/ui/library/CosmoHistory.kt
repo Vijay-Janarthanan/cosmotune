@@ -93,7 +93,7 @@ fun CosmoHistory(
                     val artists = remember(songs) { songs.map { it.artist }.filter { it.isNotBlank() }.distinct().size }
                     OrbitPageHeading(
                         title = "History",
-                        label = if (songs.isEmpty()) "Your listening" else "${songs.size} songs · $artists artists",
+                        label = if (songs.isEmpty()) "Your listening" else "${songs.size} songs, $artists artists",
                         fonts = fonts, look = look,
                         modifier = Modifier.padding(start = side, end = side, top = 12.dp, bottom = 18.dp),
                     )
@@ -234,8 +234,8 @@ private fun HistoryStat(songs: List<Song>, groups: List<HistoryGroup>, fonts: Or
     }
     val dated = groups.any { it.label != RECENT }
     OrbitStatCard(
-        label = if (dated) "Listening · from your account" else "Listening · on this device",
-        title = if (dated) "$today today · ${songs.size} in all" else "${songs.size} songs",
+        label = if (dated) "Listening, from your account" else "Listening, on this device",
+        title = if (dated) "$today today, ${songs.size} in all" else "${songs.size} songs",
         line = top?.let { (artist, plays) -> "Mostly $artist lately, $plays ${if (plays == 1) "song" else "songs"}" },
         fonts = fonts, look = look, modifier = modifier.fillMaxWidth(),
     )

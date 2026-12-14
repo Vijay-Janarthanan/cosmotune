@@ -99,7 +99,7 @@ internal fun WatchPluginsPage(fonts: OrbitFonts, look: OrbitLook, frame: WatchFr
 
     val builtInColumn: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            OrbitLabel("Built in · switch on or off", fonts, look.dim, Modifier.padding(horizontal = 6.dp))
+            OrbitLabel("Built in, switch on or off", fonts, look.dim, Modifier.padding(horizontal = 6.dp))
             builtIn.forEach { p -> PluginRow(p, look, fonts, onToggle = { on -> scope.launch { repository.setPluginEnabled(p.id, on) } }, onRetry = { scope.launch { repository.retryPlugin(p.id) } }) }
         }
     }
@@ -133,7 +133,7 @@ internal fun WatchPluginsPage(fonts: OrbitFonts, look: OrbitLook, frame: WatchFr
         LazyColumn(Modifier.fillMaxSize(), contentPadding = frame.padding) {
             frame.header?.let { header -> item(key = "plugins:header") { header() } }
             item(key = "plugins:heading") {
-                OrbitPageHeading("Plugins", "${builtIn.size} built in · ${builtIn.count { it.enabled }} on · plays from the start", fonts, look,
+                OrbitPageHeading("Plugins", "${builtIn.size} built in, ${builtIn.count { it.enabled }} on, plays from the start", fonts, look,
                     Modifier.padding(start = side + 6.dp, end = side, top = if (frame.wide) 24.dp else 18.dp))
             }
             // Where to find more, first and plain to see: the directories open in the browser; a link found there is added below.
@@ -253,7 +253,7 @@ internal fun TmdbMark(modifier: Modifier = Modifier) {
 @Composable
 private fun PluginRow(p: PluginInfo, look: OrbitLook, fonts: OrbitFonts, onToggle: (Boolean) -> Unit, menu: List<OrbitMenuItem> = emptyList(), onRetry: () -> Unit) {
     var open by remember { mutableStateOf(false) }
-    val line = if (p.error) pluginProblemLine(p.status) else listOfNotNull(p.description, p.status?.takeIf { it !in p.description }).joinToString(" · ")
+    val line = if (p.error) pluginProblemLine(p.status) else listOfNotNull(p.description, p.status?.takeIf { it !in p.description }).joinToString(", ")
     WatchPluginCard(p.name, line, p.badge, fonts, look, error = p.error) {
         // A plugin that failed is asked again from here, rather than waiting for the app's next look at it.
         if (p.error && p.enabled) WatchCardChip("Try again", look.ink, fonts, onRetry, Modifier.testTag("plugin:retry:${p.id}"))
@@ -302,7 +302,7 @@ private fun FindPlugins(repository: WatchRepository, fonts: OrbitFonts, look: Or
     val uri = LocalUriHandler.current
     val ink = FIND_INK
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(FIND_FILL).padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 18.dp)) {
-        OrbitLabel("Find plugins · opens in your browser", fonts, ink.copy(alpha = 0.75f))
+        OrbitLabel("Find plugins, opens in your browser", fonts, ink.copy(alpha = 0.75f))
         Text("More to watch", style = fonts.section.copy(fontSize = 22.sp, lineHeight = 26.sp), color = ink, modifier = Modifier.padding(top = 10.dp))
         Text("Directories of free add-ons, channel playlists and servers. Copy a link from one and add it under \"Add a plugin or source\".",
             style = fonts.body.copy(fontSize = 13.sp), color = ink.copy(alpha = 0.82f), modifier = Modifier.padding(top = 6.dp))
@@ -387,9 +387,9 @@ private fun ScriptUpdateDialog(plugin: PluginInfo, repository: WatchRepository, 
         }
         line?.let { Text(it, style = fonts.body, color = look.dim, modifier = Modifier.padding(bottom = 12.dp)) }
         if (found != null) {
-            OrbitLabel("Source · ${found.url.substringAfter("://").substringBefore('/')}", fonts, look.dim, Modifier.padding(start = 6.dp, bottom = 4.dp))
-            OrbitLabel("Installed · ${found.installedSha256.take(12)}", fonts, look.dim, Modifier.padding(start = 6.dp, bottom = 4.dp))
-            if (found.available) OrbitLabel("Available · ${found.availableSha256.take(12)}", fonts, look.dim, Modifier.padding(start = 6.dp, bottom = 12.dp))
+            OrbitLabel("Source: ${found.url.substringAfter("://").substringBefore('/')}", fonts, look.dim, Modifier.padding(start = 6.dp, bottom = 4.dp))
+            OrbitLabel("Installed, ${found.installedSha256.take(12)}", fonts, look.dim, Modifier.padding(start = 6.dp, bottom = 4.dp))
+            if (found.available) OrbitLabel("Available, ${found.availableSha256.take(12)}", fonts, look.dim, Modifier.padding(start = 6.dp, bottom = 12.dp))
         }
         com.cosmotune.ui.sheets.CosmoDialogActions(
             confirmLabel = if (busy && found != null) "Installing…" else "Install update",

@@ -114,7 +114,7 @@ fun CosmoSheetHeading(text: String) {
     val palette = LocalCosmoColors.current.palette
     val style = orbitFonts().label
     Text(
-        text = text.uppercase(),
+        text = text,
         style = style,
         color = Color(palette.textSecondary),
         modifier = Modifier

@@ -87,7 +87,7 @@ fun HomeDiscoveryControls(onRefresh: () -> Unit, onCreatePlaylist: (() -> Unit)?
             if (saving) OrbitRing(28.dp, look.ink, progress = null, spinning = true, stroke = 1.5.dp, moon = 3.dp, modifier = Modifier.semantics { contentDescription = "Saving" })
         }
         Text(
-            "${selected.countryLabel} charts · ${selected.languageLabel}",
+            "${selected.countryLabel} charts, ${selected.languageLabel}",
             style = fonts.body, color = look.dim, modifier = Modifier.padding(horizontal = CosmoSpacing.margin),
         )
         if (error) {

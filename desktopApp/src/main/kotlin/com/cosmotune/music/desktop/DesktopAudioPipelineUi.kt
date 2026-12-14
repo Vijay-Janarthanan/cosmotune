@@ -78,8 +78,8 @@ internal fun DesktopAudioPipelineDialog(
                 )
             }
             PipelineStage(DesktopStrings["pipeline_dsp", "DSP"]) {
-                if (pipeline.dsdOverPcm) PipelineRow("DSD transport", "DoP · all software DSP bypassed; DAC support confirmed by you")
-                if (pipeline.nativeDsd) PipelineRow("DSD transport", "Native DSD · all software DSP bypassed")
+                if (pipeline.dsdOverPcm) PipelineRow("DSD transport", "DoP, all software DSP bypassed; DAC support confirmed by you")
+                if (pipeline.nativeDsd) PipelineRow("DSD transport", "Native DSD, all software DSP bypassed")
                 PipelineRow(
                     DesktopStrings["equalizer", "Equalizer"],
                     if (pipeline.equalizerEnabled) DesktopStrings["on", "On"] else DesktopStrings["off", "Off"],
@@ -121,7 +121,7 @@ internal fun DesktopAudioPipelineDialog(
 private fun PipelineStage(title: String, content: @Composable () -> Unit) {
     Column {
         Text(
-            title.uppercase(),
+            title,
             color = DesktopSecondary,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,

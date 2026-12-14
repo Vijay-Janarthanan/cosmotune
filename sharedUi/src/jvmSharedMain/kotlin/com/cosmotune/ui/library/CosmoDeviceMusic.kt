@@ -212,7 +212,7 @@ fun CosmoDeviceMusic(
                     val artistCount = remember(songs) { songs.map { it.artist }.filter { it.isNotBlank() }.distinct().size }
                     OrbitPageHeading(
                         title = title,
-                        label = if (songs.isEmpty()) if (isDownloads) "Kept on this device" else "Files on this device" else "${songs.size} songs · $artistCount artists",
+                        label = if (songs.isEmpty()) if (isDownloads) "Kept on this device" else "Files on this device" else "${songs.size} songs, $artistCount artists",
                         fonts = fonts, look = look,
                         modifier = Modifier.padding(start = side, end = side, top = 12.dp, bottom = 18.dp),
                         trailing = if (onShuffle != null && shownSongs.isNotEmpty()) {
@@ -352,14 +352,14 @@ private fun Song.matchesQuery(query: String): Boolean = com.cosmotune.music.data
 
 /** The albums of [songs]: the releases kept whole first (they are the ones asked for by name), then the album tags of the rest. */
 private fun deviceAlbums(songs: List<Song>, collections: List<DeviceCollection>): List<DeviceGroup> {
-    val kept = collections.map { DeviceGroup("collection:${it.key}", it.title, listOfNotNull(if (it.playlist) "Playlist" else "Album", it.artist.takeIf(String::isNotBlank)).joinToString(" · "), it.thumbnailUrl, it.songs, it.playlist) }
+    val kept = collections.map { DeviceGroup("collection:${it.key}", it.title, listOfNotNull(if (it.playlist) "Playlist" else "Album", it.artist.takeIf(String::isNotBlank)).joinToString(", "), it.thumbnailUrl, it.songs, it.playlist) }
     val covered = collections.flatMapTo(HashSet()) { c -> c.songs.map { it.videoId } }
     val tagged = songs.filter { it.videoId !in covered }
         .groupBy { it.albumName?.takeIf(String::isNotBlank) ?: "Unknown album" }
         .entries.sortedBy { it.key.lowercase(Locale.ROOT) }
         .map { (name, rows) ->
             val artist = rows.map { it.artist }.distinct().singleOrNull().orEmpty()
-            DeviceGroup("album:$name", name, listOfNotNull("Album", artist.takeIf(String::isNotBlank)).joinToString(" · "), rows.firstOrNull()?.thumbnailUrl, rows)
+            DeviceGroup("album:$name", name, listOfNotNull("Album", artist.takeIf(String::isNotBlank)).joinToString(", "), rows.firstOrNull()?.thumbnailUrl, rows)
         }
     return kept + tagged
 }
@@ -396,8 +396,8 @@ private fun DeviceStat(title: String, isDownloads: Boolean, songs: List<Song>, s
     val count = "${songs.size} ${if (songs.size == 1) "song" else "songs"}"
     val free = measured?.free
     OrbitStatCard(
-        label = "$title · on this device",
-        title = if (measured != null) "$count · ${bytesText(measured.bytes)}" else count,
+        label = "$title, on this device",
+        title = if (measured != null) "$count, ${bytesText(measured.bytes)}" else count,
         line = when {
             free != null -> "${bytesText(free)} free"
             songs.isEmpty() -> null

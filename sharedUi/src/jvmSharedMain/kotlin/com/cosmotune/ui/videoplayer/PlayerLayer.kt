@@ -11,7 +11,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -94,7 +93,6 @@ import androidx.compose.ui.unit.sp
 import com.cosmotune.ui.components.CosmoIcons
 import com.cosmotune.ui.components.CosmoLoadingBlob
 import com.cosmotune.ui.components.PlayerIcons
-import com.cosmotune.ui.fullscreen.FULL_SCREEN_HOLD_SPEED
 import com.cosmotune.ui.fullscreen.LevelKind
 import com.cosmotune.ui.fullscreen.LevelMeter
 import com.cosmotune.ui.fullscreen.rememberFullScreenDevice
@@ -538,7 +536,7 @@ private fun TitleText(spec: PlayerSpec, modifier: Modifier) {
     Text(
         buildAnnotatedString {
             append(spec.title)
-            if (!spec.subtitle.isNullOrBlank()) withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.75f))) { append(" · ${spec.subtitle}") }
+            if (!spec.subtitle.isNullOrBlank()) withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.75f))) { append(", ${spec.subtitle}") }
         },
         style = TextStyle(fontFamily = fonts.text, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 21.sp),
         color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier.testTag("player:title"),

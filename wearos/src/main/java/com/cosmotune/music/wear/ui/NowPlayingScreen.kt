@@ -1,11 +1,5 @@
 package com.cosmotune.music.wear.ui
 
-import androidx.wear.compose.foundation.CurvedLayout
-import androidx.wear.compose.foundation.CurvedModifier
-import androidx.wear.compose.foundation.CurvedTextStyle
-import androidx.wear.compose.foundation.basicCurvedText
-import androidx.wear.compose.foundation.sizeIn
-import androidx.compose.ui.unit.sp
 import android.view.HapticFeedbackConstants
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.LinearEasing
@@ -98,17 +92,15 @@ class PlayerActions(
 )
 
 /**
- * The phone's player in Orbit on a round screen (board batch-be section E).
+ * The phone's player on a round screen, on black.
  *
- * The song is a disc filling the screen, dimmed so the type reads on it; the
- * orbit — the song's progress, the played part in peach with the moon at the
- * current second — runs round the edge of the screen; play/pause is the peach
- * button in the middle with previous and next either side, the title and artist
- * above it, and Love, Up Next and More as small round buttons below. Every size is
- * a fraction of the screen, so a 40mm watch fits it all without anything
- * shrinking past legible.
+ * The song's progress is a ring round the edge, the played part in peach; the
+ * cover is a small disc at the top with the title and artist under it; play/pause
+ * is the peach button with previous and next either side, and Love, Up Next and
+ * More are small round buttons below. Every size is a fraction of the screen, so
+ * a 40mm watch fits it all without anything shrinking past legible.
  *
- * Held anywhere on the disc, the screen becomes a scrubber, as on Spotify's
+ * Held anywhere, the screen becomes a scrubber, as on Spotify's
  * watch player: drag sideways through the song, or turn the bezel; the orbit
  * shows the target in ink and the title line reads it out. The crown is the
  * phone's volume otherwise, as on every watch media app.
@@ -159,7 +151,7 @@ fun NowPlayingScreen(
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            .background(WearOrbit.Ground)
+            .background(Color.Black)
             .onRotaryScrollEvent { event ->
                 // A notched bezel reports one big event per detent, a smooth
                 // crown a stream of small ones: one step per detent either way.
@@ -184,13 +176,12 @@ fun NowPlayingScreen(
         val w = maxWidth
         val h = maxHeight
 
-        // The disc: the cover filling the screen inside the orbit, dimmed under the type. Holding it starts a scrub.
+        // The whole face inside the ring takes the hold that starts a scrub.
         Box(
             Modifier
                 .padding(w * 0.083f)
                 .fillMaxSize()
                 .clip(CircleShape)
-                .background(WearOrbit.Round)
                 .pointerInput(Unit) {
                     // A full screen's width of drag covers half the song, but never
                     // less than a minute, so a short track stays controllable.
@@ -215,38 +206,19 @@ fun NowPlayingScreen(
                         onDragCancel = { if (latestScrubbing) { scrubHeld = false; scrubActivity++ } },
                     )
                 },
-        ) {
-            if (artwork != null) {
-                Image(
-                    bitmap = artwork,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { alpha = if (target != null) 0.3f else 0.55f },
-                )
-            }
-        }
-
-        // The Arc title (the lyrics-titles board): the album round the top of the disc, inside its rim and clear of the time
-        // above it, like a record's label. Not while seeking, when the screen is the scrubber.
-        if (target == null && np.album.isNotBlank()) {
-            key(np.mediaId) {
-                CurvedLayout(Modifier.fillMaxSize().padding(w * 0.105f), anchor = 270f) {
-                    basicCurvedText(
-                        np.album.uppercase(),
-                        style = CurvedTextStyle(ArcLabel),
-                        modifier = CurvedModifier.sizeIn(maxSweepDegrees = 104f),
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
+        )
 
         EdgeOrbit(np = np, scrubMs = target)
 
-        // The title and artist above the button, or the scrub target while seeking.
-        Box(Modifier.fillMaxWidth().offset(y = h * 0.225f), contentAlignment = Alignment.TopCenter) {
+        // The cover, small and round. While seeking it steps aside for the time.
+        if (target == null) Box(
+            Modifier.align(Alignment.TopCenter).offset(y = h * 0.095f).size(w * 0.21f).clip(CircleShape).background(WearOrbit.Round),
+        ) {
+            if (artwork != null) Image(bitmap = artwork, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+
+        // The title and artist above the buttons, or the scrub target while seeking.
+        Box(Modifier.fillMaxWidth().offset(y = h * (if (target != null) 0.23f else 0.315f)), contentAlignment = Alignment.TopCenter) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (target != null) {
                     val from = remember(np) { np.positionAt(System.currentTimeMillis()) }
@@ -261,7 +233,7 @@ fun NowPlayingScreen(
                             maxLines = 1,
                             textAlign = TextAlign.Center,
                             modifier = Modifier
-                                .widthIn(max = w * 0.64f)
+                                .widthIn(max = w * 0.7f)
                                 // Twice, then rest: a title that scrolls forever is a
                                 // screen that never stops redrawing.
                                 .basicMarquee(iterations = 2, initialDelayMillis = 1_200, repeatDelayMillis = 2_000),
@@ -270,11 +242,11 @@ fun NowPlayingScreen(
                     Text(
                         text = np.artist,
                         style = WearType.subtitle,
-                        color = WearOrbit.Ink.copy(alpha = 0.8f),
+                        color = WearOrbit.Dim,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.widthIn(max = w * 0.58f),
+                        modifier = Modifier.widthIn(max = w * 0.66f),
                     )
                 }
             }
@@ -282,7 +254,7 @@ fun NowPlayingScreen(
 
         // Previous, the peach play button, next: a row through the middle of the screen.
         Row(
-            Modifier.fillMaxWidth().offset(y = h * 0.42f),
+            Modifier.fillMaxWidth().offset(y = h * 0.495f),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -296,7 +268,7 @@ fun NowPlayingScreen(
             Spacer(Modifier.width(w * 0.035f))
             WearPlayButton(
                 playing = np.playing,
-                size = w * 0.27f,
+                size = w * 0.23f,
                 description = stringResource(if (np.playing) R.string.pause else R.string.play),
                 onClick = { if (latestScrubbing) commitScrub() else actions.togglePlay() },
             )
@@ -313,10 +285,10 @@ fun NowPlayingScreen(
 
         // Love, Up Next and More, small and round, low on the disc.
         Row(
-            Modifier.fillMaxWidth().offset(y = h * 0.735f),
+            Modifier.fillMaxWidth().offset(y = h * 0.755f),
             horizontalArrangement = Arrangement.spacedBy(w * 0.04f, Alignment.CenterHorizontally),
         ) {
-            val chip = w * 0.14f
+            val chip = w * 0.135f
             val glyph = w * 0.068f
             // Only where the phone's player shows one: signed in, not a local file.
             if (np.canLike) GlyphButton(
@@ -351,8 +323,8 @@ fun NowPlayingScreen(
 }
 
 /**
- * The orbit round the edge of the screen: the faint track, the played part in
- * peach and the moon at the current second. While the phone is still finding a
+ * The ring round the edge of the screen: the faint track, and the played part in
+ * peach. While the phone is still finding a
  * stream — play pressed, nothing audible yet — a short arc turns instead, so a
  * slow resolve reads as "working" rather than as a tap that didn't land. While
  * scrubbing it shows the target, thicker and in ink.
@@ -383,12 +355,10 @@ private fun BoxScope.EdgeOrbit(np: NowPlaying, scrubMs: Long?) {
             stroke = stroke,
             inset = inset,
             spin = spin?.value,
+            moon = scrubbing,
         )
     }
 }
-
-/** The arc's type: Hanken Grotesk heavy, in capitals, tracked open, in the ink a little dimmed over the cover. */
-private val ArcLabel = WearType.title.copy(fontSize = 11.sp, letterSpacing = 1.4.sp, color = WearOrbit.Ink.copy(alpha = 0.9f))
 
 private fun formatTime(ms: Long): String {
     val total = (ms / 1000).coerceAtLeast(0)

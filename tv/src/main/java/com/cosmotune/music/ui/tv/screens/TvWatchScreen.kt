@@ -63,7 +63,7 @@ internal const val TV_WATCH_SCALE = 1.2f
  * player on Video mode's Media3 engine ([AndroidWatch.player]) — with the QR drawer the phone's. Watch's pages read the Orbit look
  * from the Cosmo theme, so it is installed (dark) around them.
  *
- * Sized for the sofa: the pages are drawn [TV_WATCH_SCALE] larger, and focus is the TV's thick peach ring a little outside the
+ * Sized for the sofa: the pages are drawn [TV_WATCH_SCALE] larger, and focus is the TV's thick white ring a little outside the
  * piece ([tvRingHost]) rather than the pages' own thin one. Watch's tabs are not a second row here: they follow the Watch chip in
  * the TV's own chips at the top, and the home's All, Films, Series and Live TV chips are left off (the tabs say the same). The page
  * runs up under the chips from the top of the screen, so its wash is the whole screen's, and the chips step aside once the page is
@@ -83,6 +83,7 @@ fun TvWatchScreen(modifier: Modifier = Modifier) {
     val playback = rememberTvWatchPlayback(context, wanted = stack.any { it is WatchRoute.Play })
     val chrome = LocalTvChrome.current
     val pageFocus = remember { FocusRequester() }
+    val lift = remember { com.cosmotune.ui.orbit.OrbitCardLift() }
     var screenHasFocus by remember { mutableStateOf(false) }
     var scrolled by remember { mutableStateOf(false) }
 
@@ -120,13 +121,13 @@ fun TvWatchScreen(modifier: Modifier = Modifier) {
                                 else if (gainedWith != null && gainedWith != WatchNav.stack.value) reclaim = true
                                 if (!it.hasFocus) gainedWith = null
                             }
-                            .tvRingHost(cornerCap = 22.dp * TV_WATCH_SCALE)
+                            .tvRingHost(cornerCap = 22.dp * TV_WATCH_SCALE, lift = lift)
                             .focusGroup(),
                     ) {
                         ProvideTvComfortScrolling(top = WatchScrollMargin, bottom = WatchScrollMargin) {
                             TvWatchScale {
                                 // The pages' own thin keyboard ring stays off: the TV's ring above is the one focus shows.
-                                CompositionLocalProvider(LocalFocusModality provides remember { FocusModality() }) {
+                                CompositionLocalProvider(LocalFocusModality provides remember { FocusModality() }, com.cosmotune.ui.orbit.LocalOrbitCardLift provides lift) {
                                     WatchApp(
                                         // Under the chips at the top; rows start on the TV's safe margin once scaled and run out to the edges.
                                         contentPadding = PaddingValues(top = (TvDimensions.ContentTop - 20.dp) / TV_WATCH_SCALE, bottom = 24.dp),

@@ -37,7 +37,7 @@ internal fun repeatTimesMenuItems(videoId: String, hold: RepeatTimes.Hold?): Lis
 internal fun RepeatTimesMenu(open: Boolean, onDismiss: () -> Unit, videoId: String, fonts: OrbitFonts, look: OrbitLook) {
     val hold by RepeatTimes.hold.collectAsState()
     OrbitMenu(open, onDismiss, repeatTimesMenuItems(videoId, hold), fonts, look,
-        header = hold?.let { "Repeat this song · ${it.line}" } ?: "Repeat this song", width = 260.dp)
+        header = hold?.let { "Repeat this song, ${it.line}" } ?: "Repeat this song", width = 260.dp)
 }
 
 /** While a song is set to repeat: a solid chip saying how many plays are left; it opens the choices. */

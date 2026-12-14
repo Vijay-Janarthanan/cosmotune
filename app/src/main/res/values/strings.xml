@@ -9,11 +9,11 @@
     <string name="download_channel_description">Songs being saved to your Music folder</string>
     <string name="download_notification_title">Downloading</string>
     <string name="download_notification_starting">Starting</string>
-    <string name="download_notification_queued">%1$s · %2$d more queued</string>
+    <string name="download_notification_queued">%1$s, %2$d more queued</string>
     <string name="upload_channel_name">Uploads</string>
     <string name="upload_channel_description">Songs being sent to your WebDAV server</string>
     <string name="upload_notification_title">Uploading</string>
-    <string name="upload_notification_queued">%1$s · %2$d more queued</string>
+    <string name="upload_notification_queued">%1$s, %2$d more queued</string>
     <plurals name="uploading_song_count">
         <item quantity="one">Uploading %1$d song</item>
         <item quantity="other">Uploading %1$d songs</item>
@@ -159,7 +159,7 @@
     <string name="try_again">Try Again</string>
     <string name="open_releases_page">Open Releases Page</string>
     <string name="whats_new">What’s new</string>
-    <string name="log_copied">Log copied · %1$d lines</string>
+    <string name="log_copied">Log copied, %1$d lines</string>
     <string name="sign_in_youtube_music">Sign in to YouTube Music</string>
     <string name="choose_a_channel">Choose a channel</string>
     <string name="channel_session_unavailable">No session on this page yet — open YouTube Music first</string>
@@ -172,8 +172,8 @@
     <string name="source_unrecognised">Cosmotune could not tell what that link is</string>
     <string name="source_already_added">Already added as %1$s</string>
     <string name="source_setup_required">Tap to finish setting up</string>
-    <string name="source_skipped_by_quality">Not used on %1$s · quality is set to %2$s</string>
-    <string name="source_unreachable">Can’t reach it right now · %1$s</string>
+    <string name="source_skipped_by_quality">Not used on %1$s, quality is set to %2$s</string>
+    <string name="source_unreachable">Can’t reach it right now, %1$s</string>
     <string name="checking">Checking…</string>
     <string name="failed">Failed</string>
     <string name="widget_square_label">Now playing 2×2</string>
@@ -274,11 +274,11 @@
     <string name="automix_performance_subtitle">Sets how much CPU background analysis may use</string>
     <string name="automix_performance_warning">Higher performance analyses tracks faster, but can use more battery and make the phone warmer.</string>
     <string name="automix_mode_efficient">Efficient</string>
-    <string name="automix_mode_efficient_subtitle">1 thread · lowest heat and battery use · analysis may take longer</string>
+    <string name="automix_mode_efficient_subtitle">1 thread, lowest heat and battery use, analysis may take longer</string>
     <string name="automix_mode_balanced">Balanced</string>
-    <string name="automix_mode_balanced_subtitle">2 threads · recommended balance of speed, heat and battery</string>
+    <string name="automix_mode_balanced_subtitle">2 threads, recommended balance of speed, heat and battery</string>
     <string name="automix_mode_performance">Performance</string>
-    <string name="automix_mode_performance_subtitle">4 threads · fastest analysis · higher heat and battery use</string>
+    <string name="automix_mode_performance_subtitle">4 threads, fastest analysis, higher heat and battery use</string>
     <string name="skip_silence">Skip silence</string>
     <string name="skip_silence_subtitle">Trim gaps longer than a second</string>
     <string name="skip_silence_float_subtitle">Unavailable on 32-bit float output</string>
@@ -494,9 +494,9 @@
     <string name="pinned_playlist_limit">Only %1$d playlists can be pinned</string>
     <string name="downloaded_playlist">Downloaded playlist</string>
     <string name="library_sign_in_description">Sign in to your Google account to see your liked songs, playlists, and YouTube Music history.</string>
-    <string name="downloads_progress">Downloads · %1$d%%</string>
-    <string name="downloads_finished">Downloads · finished</string>
-    <string name="downloading_progress">Downloading · %1$d%%</string>
+    <string name="downloads_progress">Downloads, %1$d%%</string>
+    <string name="downloads_finished">Downloads, finished</string>
+    <string name="downloading_progress">Downloading, %1$d%%</string>
     <string name="starting">Starting</string>
     <string name="start_radio">Start radio</string>
     <string name="shared_link">Shared link</string>
@@ -516,8 +516,8 @@
     <string name="something_went_wrong">Something went wrong</string>
     <string name="unknown_artist">Unknown artist</string>
     <plurals name="downloads_failed_count">
-        <item quantity="one">Downloads · %1$d failed</item>
-        <item quantity="other">Downloads · %1$d failed</item>
+        <item quantity="one">Downloads, %1$d failed</item>
+        <item quantity="other">Downloads, %1$d failed</item>
     </plurals>
     <plurals name="download_waiting_count">
         <item quantity="one">%1$d waiting</item>
@@ -574,8 +574,8 @@
     </plurals>
     <string name="party_queue_full">Queue is full (maximum %d songs in party)</string>
     <plurals name="log_copied_line_count">
-        <item quantity="one">Log copied · %1$d line</item>
-        <item quantity="other">Log copied · %1$d lines</item>
+        <item quantity="one">Log copied, %1$d line</item>
+        <item quantity="other">Log copied, %1$d lines</item>
     </plurals>
     <string name="integrate_spotify_canvas">Set up Spotify Canvas</string>
     <string name="lastfm_login">Last.fm login</string>
@@ -614,8 +614,8 @@
     <string name="preview">Preview</string>
     <string name="prioritize_syllable_lyrics">Prioritize syllable lyrics</string>
     <string name="prioritize_syllable_lyrics_subtitle">Keep searching past a line-synced match for word-by-word lyrics</string>
-    <string name="quality_hourly">%1$s · %2$s</string>
-    <string name="quality_per_track">%1$s · %2$s per track</string>
+    <string name="quality_hourly">%1$s, %2$s</string>
+    <string name="quality_per_track">%1$s, %2$s per track</string>
     <string name="queued">Queued</string>
     <string name="remove">Remove</string>
     <string name="remove_from_liked">Remove from Liked Music</string>
@@ -813,7 +813,7 @@
     <string name="webdav_keep_both">Keep both</string>
     <string name="webdav_skip">Skip</string>
     <string name="webdav_apply_to_all">Apply to all</string>
-    <string name="webdav_upload_summary">%1$d uploaded · %2$d skipped · %3$d failed</string>
+    <string name="webdav_upload_summary">%1$d uploaded, %2$d skipped, %3$d failed</string>
     <string name="smb">SMB</string>
     <string name="smb_subtitle">Music on a file share</string>
     <string name="smb_not_configured">Connect a share under Sources</string>
@@ -839,7 +839,7 @@
     <string name="delete_playlist_confirmation">Delete “%1$s”? Tap again to confirm.</string>
     <string name="delete_download_confirmation">Remove “%1$s” from this device? Tap again to confirm.</string>
     <string name="running">Running</string>
-    <string name="version_alignment_status">%1$s · %2$s</string>
+    <string name="version_alignment_status">%1$s, %2$s</string>
     <string name="version_cut_not_fetched">not fetched</string>
     <string name="version_cut_fetching">fetching</string>
     <string name="version_cut_measuring">analyzing</string>
@@ -895,11 +895,11 @@
     <!-- Listen together -->
     <string name="listen_together">Listen together</string>
     <string name="listen_together_subtitle">Share a code and play the same music, in time</string>
-    <string name="listen_together_in_party">In a party · %1$s</string>
+    <string name="listen_together_in_party">In a party, %1$s</string>
     <string name="listen_together_sign_in_footer">Listening together needs an account, so everyone in the party can see who else is in it.</string>
     <string name="listen_together_server">Party server</string>
-    <string name="listen_together_server_online">Online · %1$d ms</string>
-    <string name="listen_together_server_online_fallback">Online (default fallback) · %1$d ms</string>
+    <string name="listen_together_server_online">Online, %1$d ms</string>
+    <string name="listen_together_server_online_fallback">Online (default fallback), %1$d ms</string>
     <string name="listen_together_server_offline">Can’t be reached right now</string>
     <string name="listen_together_server_checking">Checking…</string>
     <string name="listen_together_server_unknown">Tap to check</string>
@@ -919,7 +919,7 @@
     <string name="listen_together_host_controls">Only you can change capacity or remove listeners</string>
     <string name="listen_together_remove">Remove</string>
     <string name="listen_together_activity">Recent activity</string>
-    <string name="listen_together_activity_footer">This session only · latest first · up to 100 actions</string>
+    <string name="listen_together_activity_footer">This session only, latest first, up to 100 actions</string>
     <string name="listen_together_activity_played">Started playback</string>
     <string name="listen_together_activity_paused">Paused playback</string>
     <string name="listen_together_activity_seeked">Sought in the track</string>
@@ -941,7 +941,7 @@
     <string name="listen_together_share_text">Listen with me on Cosmotune — party code %1$s</string>
     <string name="listen_together_now_playing">Now playing</string>
     <string name="listen_together_nothing_playing">Nothing playing yet</string>
-    <string name="listen_together_listening">Listening · %1$d of %2$d</string>
+    <string name="listen_together_listening">Listening, %1$d of %2$d</string>
     <string name="listen_together_members_footer">A party holds %1$d devices. Anyone in it can control the music.</string>
     <string name="listen_together_you">You</string>
     <string name="listen_together_host">Host</string>
@@ -971,7 +971,7 @@
     <string name="listen_together_leave_alone" translatable="false">You are the only one here. This closes the room.</string>
     <string name="listen_together_reconnecting">Reconnecting…</string>
     <string name="listen_together_syncing_clock">Measuring the clock…</string>
-    <string name="listen_together_in_sync">In sync · %1$d ms round trip</string>
+    <string name="listen_together_in_sync">In sync, %1$d ms round trip</string>
     <string name="listen_together_custom_server_dialog_title">Join party on custom server?</string>
     <string name="listen_together_custom_server_dialog_message">This party is hosted on an external server:\n\n%1$s\n\nDo you want to switch your party server and join party %2$s?</string>
     <string name="listen_together_custom_server_switch_and_join">Switch &amp; Join</string>
@@ -990,10 +990,10 @@
     <string name="listen_together_err_invalid_port">Server port must be between 1 and 65535</string>
     <string name="listen_together_custom_server_connected">Connected to custom server</string>
     <string name="listen_together_custom_server_unreachable_fallback">Custom server unreachable. Using default server fallback.</string>
-    <string name="listen_together_status_custom_online">Connected to custom server · %1$d ms</string>
-    <string name="listen_together_status_custom_fallback">Custom server unreachable · Using default fallback (%1$d ms)</string>
+    <string name="listen_together_status_custom_online">Connected to custom server, %1$d ms</string>
+    <string name="listen_together_status_custom_fallback">Custom server unreachable, Using default fallback (%1$d ms)</string>
     <string name="listen_together_status_all_offline">Both custom server and default server are offline</string>
-    <string name="listen_together_top_bar_fallback">Fallback · %1$s</string>
+    <string name="listen_together_top_bar_fallback">Fallback, %1$s</string>
 
     <string name="vietnamese">Vietnamese</string>
 
@@ -1126,9 +1126,9 @@
 
     <string name="card_songs_format">%1$s songs</string>
 
-    <string name="source_needs_lossless_output">Needs a lossless output · use a lossless supported device</string>
-    <string name="source_needs_lossless_bt_codec">Needs a lossless output · Bluetooth is on %1$s; use a lossless supported device</string>
-    <string name="source_needs_lossless_bt_unknown">Needs a lossless output · can’t tell which Bluetooth codec is in use</string>
+    <string name="source_needs_lossless_output">Needs a lossless output, use a lossless supported device</string>
+    <string name="source_needs_lossless_bt_codec">Needs a lossless output, Bluetooth is on %1$s; use a lossless supported device</string>
+    <string name="source_needs_lossless_bt_unknown">Needs a lossless output, can’t tell which Bluetooth codec is in use</string>
     <string name="source_downloads_off">Streaming only</string>
     <string name="lossless_output_permission">Check Bluetooth codec</string>
     <string name="lossless_output_permission_denied">Nearby devices permission is off</string>
@@ -1160,7 +1160,7 @@
     <string name="spotify_import_unmatched">%1$d songs weren\'t found on YouTube Music</string>
     <string name="playlist_import_saved" translatable="false">Playlist saved in Cosmotune.</string>
     <string name="playlist_import_unavailable" translatable="false">The source did not expose %1$d tracks.</string>
-    <string name="local_playlist_subtitle">%1$d songs · On this device</string>
+    <string name="local_playlist_subtitle">%1$d songs, On this device</string>
     <string name="spotify_import_empty_playlist">No songs in this playlist</string>
     <string name="spotify_library_subtitle">Your Spotify playlists</string>
     <string name="canvas_paused_on_mobile_data">Video is paused on mobile data</string>
@@ -1220,9 +1220,9 @@
     <string name="wear_os_no_watch_subtitle">Pair a Wear OS watch with this phone in its companion app first.</string>
     <string name="wear_os_checking">Checking…</string>
     <string name="wear_os_not_installed">Cosmotune isn’t on this watch</string>
-    <string name="wear_os_up_to_date">Up to date · %1$s</string>
+    <string name="wear_os_up_to_date">Up to date, %1$s</string>
     <string name="wear_os_update_available">Update available</string>
-    <string name="wear_os_unknown">Installed · couldn’t check the version</string>
+    <string name="wear_os_unknown">Installed, couldn’t check the version</string>
     <string name="wear_os_sending">Sending to your watch…</string>
     <string name="wear_os_sent">Sent — finish on your watch if it asks</string>
     <string name="wear_os_send_failed">Couldn’t send the update (%1$s)</string>
@@ -1243,7 +1243,7 @@
     <string name="wear_os_code_hint">Pairing code</string>
     <string name="wear_os_done">Done</string>
     <string name="signed_by">Signed by %1$s</string>
-    <string name="cached_song_partial">Partial · needs a connection</string>
+    <string name="cached_song_partial">Partial, needs a connection</string>
     <!-- Cloud sync (Settings, Account & sync) -->
     <string name="cloud_sync">Cloud sync</string>
     <string name="cloud_sync_guest">Guest on this device</string>
@@ -1295,7 +1295,7 @@
     <string name="room_ask_title">Ask to play</string>
     <string name="room_ask_hint">Search for a song</string>
     <string name="room_ask_empty">No songs found</string>
-    <string name="room_chip">In a room · %1$s</string>
+    <string name="room_chip">In a room, %1$s</string>
     <string name="room_open">Open the room</string>
     <string name="room_size_subtitle">Choose 2–8 listeners</string>
     <string name="room_guest_footer">No account needed: you join as a guest, or with your Google sign-in from Account &amp; sync. Your library isn’t synced by joining.</string>

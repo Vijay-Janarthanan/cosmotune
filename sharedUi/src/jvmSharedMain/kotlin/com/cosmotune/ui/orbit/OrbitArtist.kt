@@ -9,32 +9,21 @@ import androidx.compose.ui.graphics.graphicsLayer
 import com.cosmotune.music.ui.player.CanvasArtworkPlayer
 import com.cosmotune.music.ui.player.CanvasContentMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,9 +35,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
@@ -56,7 +42,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.cosmotune.music.data.canvas.CanvasArtwork
 import com.cosmotune.music.data.model.HomeShelf
 import com.cosmotune.music.data.model.ShelfItem
@@ -65,13 +50,10 @@ import com.cosmotune.music.data.model.playingRowMatcher
 import com.cosmotune.music.ui.components.MessageState
 import com.cosmotune.music.ui.screens.localizeShelfSubtitle
 import com.cosmotune.music.ui.screens.localizeShelfTitle
-import com.cosmotune.ui.bridge.DropdownMenu
-import com.cosmotune.ui.bridge.DropdownMenuItem
 import com.cosmotune.ui.components.CosmoIcons
 import com.cosmotune.ui.pages.ArtistSignatureMark
 import com.cosmotune.ui.pages.rememberArtistVisuals
 import com.cosmotune.ui.pages.rememberMotionAllowed
-import com.cosmotune.ui.theme.LocalReducedMotion
 
 /*
  * The artist page (the Moonlight board's "Artist"), one piece for both hosts: their picture, moving when Apple has it, across the top of
@@ -248,7 +230,7 @@ internal fun topSongLine(song: Song): String {
     if (album != null && plain(album) != plain(song.title)) return album
     val artist = song.artist.trim().takeIf { it.isNotEmpty() && plain(it) != plain(song.title) }
     return when {
-        album != null -> if (artist != null) "Single · $artist" else "Single"
+        album != null -> if (artist != null) "Single, $artist" else "Single"
         else -> artist ?: "Song"
     }
 }
@@ -300,7 +282,7 @@ private fun ArtistHero(
     playing: Boolean, onPlay: (() -> Unit)?, fonts: OrbitFonts, look: OrbitLook, height: Dp, side: Dp, modifier: Modifier, identity: String, albums: Int,
 ) {
     val allowed = clip != null && rememberMotionAllowed()
-    val line = listOfNotNull(listeners, albums.takeIf { it > 0 }?.let { if (it == 1) "1 album" else "$it albums" }).joinToString(" · ")
+    val line = listOfNotNull(listeners, albums.takeIf { it > 0 }?.let { if (it == 1) "1 album" else "$it albums" }).joinToString(", ")
     Column(modifier) {
         Box(Modifier.fillMaxWidth().height(height)) {
             Box(

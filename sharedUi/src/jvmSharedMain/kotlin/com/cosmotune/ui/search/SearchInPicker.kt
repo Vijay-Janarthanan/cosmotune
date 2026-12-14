@@ -1,16 +1,10 @@
 package com.cosmotune.ui.search
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
@@ -191,7 +185,7 @@ internal fun sectionStatus(result: AddonSourceResult): String = when (result.sta
     AddonSourceStatus.SEARCHING -> "Searching…"
     AddonSourceStatus.DONE -> when (result.songs.size) { 0 -> "No results"; 1 -> "1 result"; else -> "${result.songs.size} results" }
     AddonSourceStatus.TIMED_OUT -> "Timed out"
-    AddonSourceStatus.FAILED -> "Failed · ${result.reason ?: "Search failed"}"
+    AddonSourceStatus.FAILED -> "Failed, ${result.reason ?: "Search failed"}"
     AddonSourceStatus.NEEDS_VERIFICATION -> "Needs verification"
     AddonSourceStatus.UNSUPPORTED -> "Search not offered"
 }

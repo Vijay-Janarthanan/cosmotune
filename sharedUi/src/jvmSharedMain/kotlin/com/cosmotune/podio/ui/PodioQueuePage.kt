@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,7 +99,7 @@ internal fun queueLabel(state: PodioQueueState): String {
                             OrbitSelectChip("Move to end", false, fonts, look, { if (any) m.moveQueuedToEdge(chosen, top = false) }, icon = CosmoIcons.ChevronDown, haptic = false,
                                 modifier = Modifier.alpha(if (any) 1f else 0.45f))
                             OrbitSelectChip("Share", false, fonts, look, {
-                                if (any) m.shareText("Episodes", state.entries.filter { it.id in chosen }.joinToString("\n") { "${it.episode.title} · ${it.show.title}: ${it.episode.url}" })
+                                if (any) m.shareText("Episodes", state.entries.filter { it.id in chosen }.joinToString("\n") { "${it.episode.title}, ${it.show.title}: ${it.episode.url}" })
                             }, icon = CosmoIcons.Share, haptic = false, modifier = Modifier.alpha(if (any) 1f else 0.45f))
                             OrbitSelectChip("Remove", false, fonts, look, { if (any) { m.removeQueued(chosen); chosen = emptySet() } }, icon = CosmoIcons.Close, haptic = false,
                                 modifier = Modifier.alpha(if (any) 1f else 0.45f))

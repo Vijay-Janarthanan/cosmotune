@@ -178,7 +178,7 @@ fun TvPodioScreen(controller: MediaController?, playerState: PlayerState, onNowP
                     TvColourCard(
                         cover = opened.show.artwork.takeIf { it.isNotBlank() },
                         key = opened.show.feed,
-                        label = "Podcast · " + (if (opened.episodes.size == 1) "1 episode" else "${opened.episodes.size} episodes"),
+                        label = "Podcast, " + (if (opened.episodes.size == 1) "1 episode" else "${opened.episodes.size} episodes"),
                         title = opened.show.title,
                         subtitle = opened.show.author,
                         playing = first != null && playing?.videoId == first.id && playerState.isPlaying,
@@ -192,7 +192,7 @@ fun TvPodioScreen(controller: MediaController?, playerState: PlayerState, onNowP
                                 TvButton("Back", ::back)
                                 TvButton(if (following) "Unfollow" else "Follow", { follow(opened.show) })
                                 if (following) TvButton(when (saved.skipSilenceByShow[opened.show.id]) {
-                                    true -> "Skip silence"; false -> "Keep silence"; null -> "Silence · App default"
+                                    true -> "Skip silence"; false -> "Keep silence"; null -> "Silence, App default"
                                 }, { changeSkipSilence(opened.show) })
                             }
                         },
@@ -214,7 +214,7 @@ fun TvPodioScreen(controller: MediaController?, playerState: PlayerState, onNowP
                         song = Song(
                             videoId = item.id,
                             title = episode.title,
-                            artist = listOfNotNull(episode.published.takeIf { it.isNotBlank() }, length, state).joinToString(" · "),
+                            artist = listOfNotNull(episode.published.takeIf { it.isNotBlank() }, length, state).joinToString(", "),
                             thumbnailUrl = item.artwork.takeIf { it.isNotBlank() },
                         ),
                         onClick = { if (controller != null) play(item) },
@@ -233,9 +233,9 @@ fun TvPodioScreen(controller: MediaController?, playerState: PlayerState, onNowP
                     Column(Modifier.padding(horizontal = side).padding(bottom = 8.dp)) {
                         Text(
                             text = when (tab) {
-                                "Radio" -> if (stations.isEmpty()) "PUBLIC RADIO" else "${stations.size} STATIONS"
+                                "Radio" -> if (stations.isEmpty()) "Public radio" else "${stations.size} stations"
                                 "Podcasts" -> "PODCASTS"
-                                else -> "${saved.stations.size} STATIONS · ${saved.shows.size} SHOWS"
+                                else -> "${saved.stations.size} stations, ${saved.shows.size} shows"
                             },
                             style = TvType.Label,
                             color = TvGlass.TextSecondary,
@@ -271,7 +271,7 @@ fun TvPodioScreen(controller: MediaController?, playerState: PlayerState, onNowP
                     TvColourCard(
                         cover = playing.thumbnailUrl,
                         key = playing.videoId,
-                        label = if (live) listOf("● Live", playing.artist).filter(String::isNotBlank).joinToString(" · ") else "Podcast · " + playing.artist,
+                        label = if (live) listOf("● Live", playing.artist).filter(String::isNotBlank).joinToString(", ") else "Podcast, " + playing.artist,
                         title = playing.title,
                         subtitle = if (live) "Live radio" else null,
                         playing = playerState.isPlaying,
@@ -295,7 +295,7 @@ fun TvPodioScreen(controller: MediaController?, playerState: PlayerState, onNowP
                 val radio = if (tab == "Saved") saved.stations else if (tab == "Radio") stations else emptyList()
                 if (radio.isNotEmpty()) {
                     item(key = "stationsTitle") {
-                        TvShelfTitle(title = "Stations", subtitle = "Select to play · hold select to save or unsave", modifier = Modifier.padding(top = 10.dp))
+                        TvShelfTitle(title = "Stations", subtitle = "Select to play, hold select to save or unsave", modifier = Modifier.padding(top = 10.dp))
                     }
                     items(radio.chunked(StationsPerRow), key = { row -> "stations:" + row.first().id }) { row ->
                         Row(
@@ -307,7 +307,7 @@ fun TvPodioScreen(controller: MediaController?, playerState: PlayerState, onNowP
                                 val isSaved = saved.stations.any { it.id == station.id }
                                 TvLockup(
                                     title = station.name,
-                                    subtitle = listOfNotNull("Saved".takeIf { isSaved }, station.country.takeIf { it.isNotBlank() }).joinToString(" · ").ifBlank { "Live" },
+                                    subtitle = listOfNotNull("Saved".takeIf { isSaved }, station.country.takeIf { it.isNotBlank() }).joinToString(", ").ifBlank { "Live" },
                                     artworkUrl = station.artwork.takeIf { it.isNotBlank() },
                                     width = 112.dp,
                                     now = playing?.videoId == item.id,

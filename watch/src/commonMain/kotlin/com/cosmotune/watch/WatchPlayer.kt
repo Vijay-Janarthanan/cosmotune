@@ -17,7 +17,7 @@ data class WatchPlayerState(
     val status: WatchPlayerStatus = WatchPlayerStatus.IDLE,
     val target: PlayTarget? = null,
     val summary: TitleSummary? = null,
-    /** "S2 · E4 · Low Water" for an episode. */
+    /** "S2 E4, Low Water" for an episode. */
     val subtitleLine: String? = null,
     val stream: Stream? = null,
     /** Every copy found, best first; the Sources sheet switches between them. */

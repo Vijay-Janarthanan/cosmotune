@@ -10,7 +10,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,14 +64,14 @@ fun PodioScreen(link: PhoneLink, dest: PodioDest, open: (PodioDest) -> Unit, bac
                     modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp))
             }
             if (kind == null) {
-                item("standalone") { PodioCell("Listen on this watch", "Public radio and podcasts · no phone needed", onClick = onStandalone) }
+                item("standalone") { PodioCell("Listen on this watch", "Public radio and podcasts, no phone needed", onClick = onStandalone) }
                 link.lastSavedPodio()?.let { saved -> item("last-saved") { PodioCell("Last saved view", "Browse the saved catalogue") {
                     open(PodioDest(saved.kind, saved.parent, saved.offset))
                 } } }
                 item("saved") { PodioCell("Saved radio", "Your phone's favourite stations") { open(PodioDest(W.Kind.SAVED_RADIO)) } }
                 item("popular") { PodioCell("Popular radio", "Public stations from Radio Browser") { open(PodioDest(W.Kind.POPULAR_RADIO)) } }
                 item("podcasts") { PodioCell("Podcasts", "Shows followed on your phone") { open(PodioDest(W.Kind.PODCASTS)) } }
-                item("output") { PodioCell("Playback output", if (watchOutput) "This watch · streamed through phone" else "Phone's selected output", onClick = onOutput) }
+                item("output") { PodioCell("Playback output", if (watchOutput) "This watch, streamed through phone" else "Phone's selected output", onClick = onOutput) }
                 item("player") { PodioCell("Now playing", "Playback controls and Up Next", onClick = onPlayer) }
             } else {
                 item("back") { PodioCell("Back", if (detail != null) "Back to list" else if (kind == W.Kind.EPISODES) "Podcasts" else "Podio library", onClick = back) }
@@ -98,7 +97,7 @@ fun PodioScreen(link: PhoneLink, dest: PodioDest, open: (PodioDest) -> Unit, bac
                     item("output") { PodioCell("Playback output", if (watchOutput) "This watch" else "Phone", onClick = onOutput) }
                 } else {
                     if (state.loading) item("loading") { PodioHint("Loading from phone…") }
-                    if (page?.cached == true) item("cached") { PodioHint("Saved catalogue · refresh to check for changes") }
+                    if (page?.cached == true) item("cached") { PodioHint("Saved catalogue, refresh to check for changes") }
                     if (page != null && page.rows.isEmpty() && !state.loading) item("empty") { PodioHint(
                         if (kind == W.Kind.SAVED_RADIO) "Save stations in Podio on your phone, or browse Popular radio."
                         else if (kind == W.Kind.PODCASTS) "Follow a podcast in Podio on your phone to browse its episodes here."

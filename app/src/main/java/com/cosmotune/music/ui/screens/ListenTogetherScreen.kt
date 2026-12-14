@@ -43,12 +43,10 @@ import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Share
-import com.cosmotune.ui.bridge.AlertDialog
 import com.cosmotune.ui.bridge.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import com.cosmotune.ui.bridge.ModalBottomSheet
 import com.cosmotune.ui.bridge.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -77,7 +75,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
@@ -953,7 +950,7 @@ private fun NowPlayingInTheParty(state: ListenTogether.State) {
                 buildString {
                     if (track.artist.isNotBlank()) {
                         append(track.artist)
-                        append(" · ")
+                        append(", ")
                     }
                     append(elapsed(positionMs))
                     track.durationMs?.let {

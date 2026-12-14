@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,7 +34,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cosmotune.ui.orbit.OrbitFonts
@@ -43,7 +41,6 @@ import com.cosmotune.ui.orbit.OrbitLook
 import com.cosmotune.ui.orbit.OrbitPageHeading
 import com.cosmotune.ui.orbit.WatchCard
 import com.cosmotune.ui.orbit.WatchMessage
-import com.cosmotune.watch.model.TitleSummary
 import kotlinx.coroutines.launch
 
 /** How My list is sorted. */
@@ -180,7 +177,7 @@ internal fun WatchDownloadsPage(actions: WatchActions, fonts: OrbitFonts, look: 
             frame.header?.let { header -> item(key = "dl:header") { header() } }
             item(key = "dl:heading") {
                 val done = list.count { it.status == com.cosmotune.watch.WatchDownload.Status.DONE }
-                OrbitPageHeading("Downloads", if (list.isEmpty()) "On this device" else "On this device · $done kept", fonts, look, Modifier.padding(start = side + 6.dp, end = side, top = if (frame.wide) 24.dp else 18.dp))
+                OrbitPageHeading("Downloads", if (list.isEmpty()) "On this device" else "On this device, $done kept", fonts, look, Modifier.padding(start = side + 6.dp, end = side, top = if (frame.wide) 24.dp else 18.dp))
             }
             if (downloads != null) itemsIndexed(batches, key = { _, batch -> "batch:" + batch.id }) { _, batch ->
                 Column(Modifier.padding(horizontal = side + 6.dp)) { WatchBatchRow(batch, downloads, fonts, look) }
@@ -222,7 +219,7 @@ private fun WatchShares(downloads: com.cosmotune.watch.WatchDownloads, actions: 
                     val line = share.error ?: when {
                         share.magnet == null -> "Reading the files"
                         !share.running -> "Stopped"
-                        else -> listOfNotNull("Sharing", sizeText(share.uploaded)?.let { "$it sent" }, "${share.peers} peers").joinToString(" · ")
+                        else -> listOfNotNull("Sharing", sizeText(share.uploaded)?.let { "$it sent" }, "${share.peers} peers").joinToString(", ")
                     }
                     androidx.compose.material3.Text(line, style = fonts.body, color = look.dim, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
@@ -245,13 +242,13 @@ private fun WatchShares(downloads: com.cosmotune.watch.WatchDownloads, actions: 
 internal fun torrentLine(d: com.cosmotune.watch.WatchDownload): String? {
     val t = d.torrent ?: return null
     return when {
-        t.seeding -> listOfNotNull("Sharing", sizeText(t.uploaded)?.let { "$it sent" }, "${t.peers} peers").joinToString(" · ")
+        t.seeding -> listOfNotNull("Sharing", sizeText(t.uploaded)?.let { "$it sent" }, "${t.peers} peers").joinToString(", ")
         d.status == com.cosmotune.watch.WatchDownload.Status.DOWNLOADING -> listOfNotNull(
             d.fraction?.let { "${(it * 100).toInt()}%" } ?: "Finding peers",
             t.rate.takeIf { it > 0 }?.let { "${sizeText(it) ?: "${it / 1000} kB"}/s" },
             d.secondsLeft?.let { if (it >= 3600) "${it / 3600} h ${(it % 3600) / 60} min left" else "${(it + 59) / 60} min left" },
             "${t.peers} peers",
-        ).joinToString(" · ")
+        ).joinToString(", ")
         else -> null
     }
 }
@@ -269,10 +266,10 @@ private fun DownloadRow(d: com.cosmotune.watch.WatchDownload, downloads: com.cos
         Column(Modifier.weight(1f)) {
             androidx.compose.material3.Text(d.title, style = fonts.title, color = look.ink, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             val status = when (d.status) {
-                com.cosmotune.watch.WatchDownload.Status.DONE -> torrentLine(d) ?: listOfNotNull(d.line, sizeText(d.totalBytes ?: d.bytes)).joinToString(" · ")
-                com.cosmotune.watch.WatchDownload.Status.DOWNLOADING -> torrentLine(d)?.let { "Downloading · $it" } ?: ("Downloading · " + (d.fraction?.let { "${(it * 100).toInt()}%" } ?: sizeText(d.bytes)))
+                com.cosmotune.watch.WatchDownload.Status.DONE -> torrentLine(d) ?: listOfNotNull(d.line, sizeText(d.totalBytes ?: d.bytes)).joinToString(", ")
+                com.cosmotune.watch.WatchDownload.Status.DOWNLOADING -> torrentLine(d)?.let { "Downloading, $it" } ?: ("Downloading, " + (d.fraction?.let { "${(it * 100).toInt()}%" } ?: sizeText(d.bytes)))
                 com.cosmotune.watch.WatchDownload.Status.FAILED -> d.error ?: "Stopped"
-                com.cosmotune.watch.WatchDownload.Status.PAUSED -> "Paused · " + (sizeText(d.bytes) ?: "Ready to resume")
+                com.cosmotune.watch.WatchDownload.Status.PAUSED -> "Paused, " + (sizeText(d.bytes) ?: "Ready to resume")
             }
             androidx.compose.material3.Text(status, style = fonts.body, color = look.dim, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             if (d.status == com.cosmotune.watch.WatchDownload.Status.DOWNLOADING) {

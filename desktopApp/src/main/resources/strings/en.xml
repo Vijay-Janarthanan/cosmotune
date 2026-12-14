@@ -5,7 +5,7 @@
     <string name="download_channel_description">Songs being saved to your Music folder</string>
     <string name="download_notification_title">Downloading</string>
     <string name="download_notification_starting">Starting</string>
-    <string name="download_notification_queued">%1$s · %2$d more queued</string>
+    <string name="download_notification_queued">%1$s, %2$d more queued</string>
     <string name="cancel">Cancel</string>
     <string name="save">Save</string>
     <string name="close">Close</string>
@@ -132,7 +132,7 @@
     <string name="try_again">Try Again</string>
     <string name="open_releases_page">Open Releases Page</string>
     <string name="whats_new">What’s new</string>
-    <string name="log_copied">Log copied · %1$d lines</string>
+    <string name="log_copied">Log copied, %1$d lines</string>
     <string name="sign_in_youtube_music">Sign in to YouTube Music</string>
     <string name="choose_a_channel">Choose a channel</string>
     <string name="channel_session_unavailable">No session on this page yet — open YouTube Music first</string>
@@ -145,8 +145,8 @@
     <string name="source_unrecognised">Cosmotune could not tell what that link is</string>
     <string name="source_already_added">Already added as %1$s</string>
     <string name="source_setup_required">Tap to finish setting up</string>
-    <string name="source_skipped_by_quality">Not used on %1$s · quality is set to %2$s</string>
-    <string name="source_unreachable">Can’t reach it right now · %1$s</string>
+    <string name="source_skipped_by_quality">Not used on %1$s, quality is set to %2$s</string>
+    <string name="source_unreachable">Can’t reach it right now, %1$s</string>
     <string name="checking">Checking…</string>
     <string name="failed">Failed</string>
     <string name="widget_square_label">Now playing 2×2</string>
@@ -230,11 +230,11 @@
     <string name="automix_performance_subtitle">Sets how much CPU background analysis may use</string>
     <string name="automix_performance_warning">Higher performance analyses tracks faster, but can use more battery and make the phone warmer.</string>
     <string name="automix_mode_efficient">Efficient</string>
-    <string name="automix_mode_efficient_subtitle">1 thread · lowest heat and battery use · analysis may take longer</string>
+    <string name="automix_mode_efficient_subtitle">1 thread, lowest heat and battery use, analysis may take longer</string>
     <string name="automix_mode_balanced">Balanced</string>
-    <string name="automix_mode_balanced_subtitle">2 threads · recommended balance of speed, heat and battery</string>
+    <string name="automix_mode_balanced_subtitle">2 threads, recommended balance of speed, heat and battery</string>
     <string name="automix_mode_performance">Performance</string>
-    <string name="automix_mode_performance_subtitle">4 threads · fastest analysis · higher heat and battery use</string>
+    <string name="automix_mode_performance_subtitle">4 threads, fastest analysis, higher heat and battery use</string>
     <string name="skip_silence">Skip silence</string>
     <string name="skip_silence_subtitle">Trim gaps longer than a second</string>
     <string name="equalizer">Equalizer</string>
@@ -456,9 +456,9 @@
     <string name="pinned_playlist_limit">Only %1$d playlists can be pinned</string>
     <string name="downloaded_playlist">Downloaded playlist</string>
     <string name="library_sign_in_description">Sign in to your Google account to see your liked songs, playlists, and YouTube Music history.</string>
-    <string name="downloads_progress">Downloads · %1$d%%</string>
-    <string name="downloads_finished">Downloads · finished</string>
-    <string name="downloading_progress">Downloading · %1$d%%</string>
+    <string name="downloads_progress">Downloads, %1$d%%</string>
+    <string name="downloads_finished">Downloads, finished</string>
+    <string name="downloading_progress">Downloading, %1$d%%</string>
     <string name="starting">Starting</string>
     <string name="start_radio">Start radio</string>
     <string name="playing_radio">Playing %1$s Radio</string>
@@ -481,8 +481,8 @@
     <string name="something_went_wrong">Something went wrong</string>
     <string name="unknown_artist">Unknown artist</string>
     <plurals name="downloads_failed_count">
-        <item quantity="one">Downloads · %1$d failed</item>
-        <item quantity="other">Downloads · %1$d failed</item>
+        <item quantity="one">Downloads, %1$d failed</item>
+        <item quantity="other">Downloads, %1$d failed</item>
     </plurals>
     <plurals name="download_waiting_count">
         <item quantity="one">%1$d waiting</item>
@@ -523,8 +523,8 @@
         <item quantity="other">Added %1$d songs to the queue</item>
     </plurals>
     <plurals name="log_copied_line_count">
-        <item quantity="one">Log copied · %1$d line</item>
-        <item quantity="other">Log copied · %1$d lines</item>
+        <item quantity="one">Log copied, %1$d line</item>
+        <item quantity="other">Log copied, %1$d lines</item>
     </plurals>
     <string name="integrate_spotify_canvas">Set up Spotify Canvas</string>
     <string name="lastfm_login">Last.fm login</string>
@@ -565,8 +565,8 @@
     <string name="preview">Preview</string>
     <string name="prioritize_syllable_lyrics">Prioritize syllable lyrics</string>
     <string name="prioritize_syllable_lyrics_subtitle">Keep searching past a line-synced match for word-by-word lyrics</string>
-    <string name="quality_hourly">%1$s · %2$s</string>
-    <string name="quality_per_track">%1$s · %2$s per track</string>
+    <string name="quality_hourly">%1$s, %2$s</string>
+    <string name="quality_per_track">%1$s, %2$s per track</string>
     <string name="queued">Queued</string>
     <string name="remove">Remove</string>
     <string name="remove_from_liked">Remove from Liked Music</string>
@@ -727,7 +727,7 @@
     <string name="delete_playlist_confirmation">Delete “%1$s”? Tap again to confirm.</string>
     <string name="delete_download_confirmation">Remove “%1$s” from this device? Tap again to confirm.</string>
     <string name="running">Running</string>
-    <string name="automix_analysis_status">Automix · this song: %1$s · next: %2$s</string>
+    <string name="automix_analysis_status">Automix, this song: %1$s, next: %2$s</string>
     <string name="automix_not_supported_video">Automix not supported on video songs</string>
     <string name="analysis_complete">analysed</string>
     <string name="analysis_refining">analysed, refining…</string>
@@ -818,10 +818,10 @@
     <!-- Listen together -->
     <string name="listen_together">Listen together</string>
     <string name="listen_together_subtitle">Share a code and play the same music, in time</string>
-    <string name="listen_together_in_party">In a party · %1$s</string>
+    <string name="listen_together_in_party">In a party, %1$s</string>
     <string name="listen_together_sign_in_footer">Listening together needs an account, so everyone in the party can see who else is in it.</string>
     <string name="listen_together_server">Party server</string>
-    <string name="listen_together_server_online">Online · %1$d ms</string>
+    <string name="listen_together_server_online">Online, %1$d ms</string>
     <string name="listen_together_server_offline">Can’t be reached right now</string>
     <string name="listen_together_server_checking">Checking…</string>
     <string name="listen_together_server_unknown">Tap to check</string>
@@ -840,7 +840,7 @@
     <string name="listen_together_share_text">Listen with me on Cosmotune — party code %1$s</string>
     <string name="listen_together_now_playing">Now playing</string>
     <string name="listen_together_nothing_playing">Nothing playing yet</string>
-    <string name="listen_together_listening">Listening · %1$d of %2$d</string>
+    <string name="listen_together_listening">Listening, %1$d of %2$d</string>
     <string name="listen_together_members_footer">A party holds %1$d devices. Anyone in it can control the music.</string>
     <string name="listen_together_you">You</string>
     <string name="listen_together_host">Host</string>
@@ -849,11 +849,11 @@
     <string name="listen_together_leave_subtitle">The others carry on listening</string>
     <string name="listen_together_reconnecting">Reconnecting…</string>
     <string name="listen_together_syncing_clock">Measuring the clock…</string>
-    <string name="listen_together_in_sync">In sync · %1$d ms round trip</string>
+    <string name="listen_together_in_sync">In sync, %1$d ms round trip</string>
     <string name="listen_together_jam">%1$s’s Jam</string>
     <string name="listen_together_jam_unnamed">Listening together</string>
     <string name="listen_together_open">Listen together</string>
-    <string name="listen_together_open_count">Listening together · %1$d</string>
+    <string name="listen_together_open_count">Listening together, %1$d</string>
     <string name="miscellaneous_footer">When enabled, closing the app from the recent apps screen will also stop music playback.</string>
     <string name="translate">Translate</string>
     <string name="artist_signatures">Artist signatures</string>

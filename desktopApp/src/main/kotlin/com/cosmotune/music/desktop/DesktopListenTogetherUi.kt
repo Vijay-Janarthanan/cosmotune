@@ -365,7 +365,7 @@ private fun JoinConfirmation(
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
         )
-        Text("${preview.memberCount} of ${preview.maxMembers} people · ${preview.code}", color = DesktopSecondary)
+        Text("${preview.memberCount} of ${preview.maxMembers} people, ${preview.code}", color = DesktopSecondary)
         Spacer(Modifier.height(20.dp))
         Row(horizontalArrangement = Arrangement.spacedBy((-10).dp)) {
             preview.members.take(5).forEach { PartyAvatar(it.avatarUrl, 50, it.displayName) }
@@ -414,7 +414,7 @@ private fun RoomHero(state: DesktopListenTogether.State) {
     val invite = DesktopListenTogether.inviteUrl(state.code.orEmpty())
     Row(Modifier.fillMaxWidth().desktopCardInset(RoundedCornerShape(CosmoRadii.rLg)).padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("PARTY CODE", color = DesktopSecondary, style = MaterialTheme.typography.labelSmall)
+            Text("Party code", color = DesktopSecondary, style = MaterialTheme.typography.labelSmall)
             Text(state.code.orEmpty(), fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 6.sp)
             Text(connectionLine(state), color = DesktopSecondary, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(6.dp))
@@ -436,7 +436,7 @@ private fun RoomHero(state: DesktopListenTogether.State) {
 private fun NowPlayingCard(state: DesktopListenTogether.State) {
     val track = state.playback.track
     Column(Modifier.fillMaxWidth().desktopCardInset(RoundedCornerShape(CosmoRadii.rLg)).padding(18.dp)) {
-        Text("NOW PLAYING", color = DesktopSecondary, style = MaterialTheme.typography.labelSmall)
+        Text("Now playing", color = DesktopSecondary, style = MaterialTheme.typography.labelSmall)
         Spacer(Modifier.height(10.dp))
         if (track == null) {
             Text("Nothing playing yet", color = DesktopSecondary)
@@ -458,7 +458,7 @@ private fun NowPlayingCard(state: DesktopListenTogether.State) {
 @Composable
 private fun QueueCard(state: DesktopListenTogether.State) {
     Column(Modifier.fillMaxWidth().desktopCardInset(RoundedCornerShape(CosmoRadii.rLg)).padding(18.dp)) {
-        Text("UP NEXT", color = DesktopSecondary, style = MaterialTheme.typography.labelSmall)
+        Text("Up next", color = DesktopSecondary, style = MaterialTheme.typography.labelSmall)
         Spacer(Modifier.height(8.dp))
         val upcoming = state.queue.items.drop((state.queue.index + 1).coerceAtLeast(0)).take(5)
         if (upcoming.isEmpty()) Text("The shared queue is empty", color = DesktopSecondary)
@@ -495,7 +495,7 @@ private fun MembersCard(state: DesktopListenTogether.State) {
 @Composable
 private fun HostControls(state: DesktopListenTogether.State) {
     Column(Modifier.fillMaxWidth().desktopCardInset(RoundedCornerShape(CosmoRadii.rLg)).padding(18.dp)) {
-        Text("HOST CONTROLS", color = DesktopSecondary, style = MaterialTheme.typography.labelSmall)
+        Text("Host controls", color = DesktopSecondary, style = MaterialTheme.typography.labelSmall)
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(if (state.hostOnlyControl) Icons.Rounded.Lock else Icons.Rounded.LockOpen, null, modifier = Modifier.size(20.dp))
@@ -547,7 +547,7 @@ private fun MemberRow(member: PartyMember, isYou: Boolean, canKick: Boolean, onK
         PartyAvatar(member.avatarUrl, 34, member.displayName)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(member.displayName.ifBlank { "Someone" } + if (isYou) " · You" else "", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(member.displayName.ifBlank { "Someone" } + if (isYou) ", You" else "", maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 when { member.isHost -> "Host"; !member.connected -> "Away"; else -> "Connected" },
                 color = DesktopSecondary,
@@ -618,12 +618,12 @@ private fun connectionLine(state: DesktopListenTogether.State): String = when {
     state.connection == DesktopListenTogether.Connection.CONNECTING -> "Reconnecting…"
     state.connection == DesktopListenTogether.Connection.OFFLINE -> "Offline"
     !state.clockSynced -> "Syncing clocks…"
-    else -> "In sync · ${state.roundTripMs} ms"
+    else -> "In sync, ${state.roundTripMs} ms"
 }
 
 private fun serverStatusLine(status: DesktopListenTogether.ServerStatus): String = when {
     status.health == DesktopListenTogether.Health.CHECKING -> "Checking the party server…"
     status.health == DesktopListenTogether.Health.OFFLINE -> "Party server is offline"
-    status.isFallback -> "Custom server is offline · built-in server online · ${status.latencyMs} ms"
-    else -> "Party server online · ${status.latencyMs} ms"
+    status.isFallback -> "Custom server is offline, built-in server online, ${status.latencyMs} ms"
+    else -> "Party server online, ${status.latencyMs} ms"
 }

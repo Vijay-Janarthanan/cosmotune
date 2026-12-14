@@ -95,7 +95,7 @@ import kotlinx.coroutines.launch
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Column(Modifier.weight(1f)) {
                                     Text(item.name, style = ReadType.rowTitle(), color = look.ink)
-                                    Text("${item.version} · ${item.languages.joinToString()}" + if (item.contentWarning == 3) " · 18+" else "", style = ReadType.caption(), color = look.dim)
+                                    Text("${item.version}, ${item.languages.joinToString()}" + if (item.contentWarning == 3) ", 18+" else "", style = ReadType.caption(), color = look.dim)
                                 }
                                 val installed = state.sources.any { it.kind == "mihon" && it.settings["package"] == item.packageName }
                                 ReadTextButton(if (item.api !in setOf("1.4", "1.6")) "API ${item.api}" else if (installed) "Review update" else "Download", { scope.launch {

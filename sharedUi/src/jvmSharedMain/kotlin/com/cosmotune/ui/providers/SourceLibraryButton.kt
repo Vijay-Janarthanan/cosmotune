@@ -20,7 +20,7 @@ fun SourceLibraryButton(page: SourceCataloguePage) {
     var busy by remember(id) { mutableStateOf(false) }
     var failure by remember(id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val label = when { busy -> "Saving…"; failure -> "Save failed · Retry"; artist && saved -> "Following"; artist -> "Follow"; saved -> "Saved"; else -> "Save" }
+    val label = when { busy -> "Saving…"; failure -> "Save failed, Retry"; artist && saved -> "Following"; artist -> "Follow"; saved -> "Saved"; else -> "Save" }
     // The quiet Orbit pill; saved or followed, it carries the check.
     com.cosmotune.ui.orbit.OrbitPillButton(
         label,

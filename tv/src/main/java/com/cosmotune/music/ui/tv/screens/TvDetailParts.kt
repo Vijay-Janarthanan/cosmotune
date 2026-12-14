@@ -27,7 +27,7 @@ import com.cosmotune.ui.orbit.OrbitRoundButton
 /**
  * The page's actions: Shuffle as a round tonal button, Play as the peach play
  * button (Orbit rule 5) and, on an artist, a star to subscribe. Focus is the
- * peach ring round whichever has it.
+ * white ring round whichever has it.
  *
  * [onFocused] fires as focus arrives in the row, so the page can scroll home:
  * the row sits at the top of the page, and the page should be at its top too.

@@ -6,7 +6,6 @@ import com.cosmotune.cache.CacheCodec
 import com.cosmotune.cache.CachedLoad
 import com.cosmotune.cache.PageCache
 import com.cosmotune.cache.SLOW_FRESH_MS
-import com.cosmotune.ui.states.collectOnPage
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,17 +22,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -48,7 +43,6 @@ import com.cosmotune.ui.orbit.OrbitCoverTitleCard
 import com.cosmotune.ui.orbit.removeAfterUndo
 import com.cosmotune.ui.orbit.removedThen
 import com.cosmotune.ui.orbit.OrbitPageWash
-import com.cosmotune.ui.orbit.OrbitRowCover
 import com.cosmotune.ui.orbit.OrbitSongRow
 import com.cosmotune.ui.orbit.OrbitProgressLine
 import com.cosmotune.ui.orbit.coverFill
@@ -116,7 +110,7 @@ fun bookContinueEntries(includeAll: Boolean = false, openRead: () -> Unit): List
     return state.books.asSequence().filter { includeAll || (it.id in state.progress && it.id !in state.finished) }
         .sortedByDescending { state.progress[it.id]?.updatedAtMs ?: 0L }.take(if (includeAll) 100 else 2)
         .map { book ->
-            com.cosmotune.ui.home.ContinueEntry(book.title, listOf("Read", book.authors.joinToString(", ")).filter { it.isNotBlank() }.joinToString(" · "), book.coverPath) {
+            com.cosmotune.ui.home.ContinueEntry(book.title, listOf("Read", book.authors.joinToString(", ")).filter { it.isNotBlank() }.joinToString(", "), book.coverPath) {
                 resumeBook.value = book.id
                 openRead()
             }

@@ -7,7 +7,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -169,7 +168,7 @@ private fun drawLeaderboard(
     }
     val stats = type.body(44f, 0x8CFFFFFF.toInt())
     canvas.drawText(
-        "${formatListening(context, lead.ms)} · ${context.replayCount(lead.plays, R.plurals.replay_play_count)}",
+        "${formatListening(context, lead.ms)}, ${context.replayCount(lead.plays, R.plurals.replay_play_count)}",
         textX,
         y + 62f,
         stats,
@@ -374,7 +373,7 @@ private fun drawHeader(
     val title = if (label.length == 4 && label.all { it.isDigit() }) {
         "Replay ${label.takeLast(2)}"
     } else {
-        "Replay · $label"
+        "Replay, $label"
     }
     canvas.drawText(title, MARGIN, 132f, type.heading(46f, 0xFFFFFFFF.toInt()))
     val brand = type.heading(46f, 0xE6FFFFFF.toInt()).apply {
@@ -390,7 +389,7 @@ private fun drawHeader(
     val credit = listOfNotNull(
         holder.ifBlank { context.getString(R.string.default_replay_holder) },
         memberSince?.let { context.getString(R.string.member_since_value, it) },
-    ).joinToString(" · ")
+    ).joinToString(", ")
     canvas.drawText(credit.uppercase(Locale.ROOT), MARGIN, 182f, type.label(24f, 0x8CFFFFFF.toInt()))
     return 300f
 }
@@ -415,8 +414,8 @@ private fun drawTotals(
         type.label(30f, 0xB3FFFFFF.toInt(), tracking = 0.14f),
     )
     canvas.drawText(
-        "${context.replayCount(summary.totalPlays, R.plurals.replay_play_count)} · " +
-            "${context.replayCount(summary.distinctSongs, R.plurals.replay_song_count)} · " +
+        "${context.replayCount(summary.totalPlays, R.plurals.replay_play_count)}, " +
+            "${context.replayCount(summary.distinctSongs, R.plurals.replay_song_count)}, " +
             context.replayCount(summary.distinctArtists, R.plurals.replay_artist_count),
         MARGIN,
         top + 232f,
@@ -498,7 +497,7 @@ private fun drawRow(
     val title = type.body(30f, Color.WHITE, bold = true)
     canvas.drawText(ellipsised(row.title, title, textWidth), textX, y + 36f, title)
     val sub = type.body(25f, 0x99FFFFFF.toInt())
-    val detail = listOfNotNull(row.subtitle, formatListening(context, row.ms)).joinToString(" · ")
+    val detail = listOfNotNull(row.subtitle, formatListening(context, row.ms)).joinToString(", ")
     canvas.drawText(ellipsised(detail, sub, textWidth), textX, y + 72f, sub)
 }
 

@@ -58,7 +58,7 @@ import kotlinx.coroutines.launch
         content = { Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
         extensions.forEach { (packageName, configs) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${configs.first().name} · ${configs.first().settings["version"]}", modifier = Modifier.weight(1f), style = ReadType.rowTitle(), color = orbitLook().ink)
+                Text("${configs.first().name}, ${configs.first().settings["version"]}", modifier = Modifier.weight(1f), style = ReadType.rowTitle(), color = orbitLook().ink)
                 ReadTextButton("Remove", { scope.launch {
                     try { manager.remove(packageName); configs.forEach { repository.invalidateSource(it.id) } }
                     catch (cancelled: CancellationException) { throw cancelled }
@@ -66,7 +66,7 @@ import kotlinx.coroutines.launch
                 } })
             }
             configs.forEach { config -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${config.name} · ${config.language}", modifier = Modifier.weight(1f), style = ReadType.caption(), color = orbitLook().dim)
+                Text("${config.name}, ${config.language}", modifier = Modifier.weight(1f), style = ReadType.caption(), color = orbitLook().dim)
                 if (config.settings["configurable"] == "true") ReadTextButton("Settings", {
                     settingsId = config.id
                     configure.launch(Intent(context, MangaExtensionSettingsActivity::class.java).putExtra("sourceId", config.id))
@@ -90,7 +90,7 @@ import kotlinx.coroutines.launch
             title = "Enable this source extension?",
             scroll = false,
             content = { Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("${candidate.name} · ${candidate.version}", style = ReadType.titleMedium(), color = orbitLook().ink)
+                Text("${candidate.name}, ${candidate.version}", style = ReadType.titleMedium(), color = orbitLook().ink)
                 Text(candidate.packageName, style = ReadType.caption(), color = orbitLook().dim)
                 Text("Extension APKs run code with Cosmotune's permissions. Enable an APK only if you trust its publisher. Each changed APK requires a new review.")
                 Text("APK SHA-256\n${candidate.sha256}", style = ReadType.caption(), color = orbitLook().dim)

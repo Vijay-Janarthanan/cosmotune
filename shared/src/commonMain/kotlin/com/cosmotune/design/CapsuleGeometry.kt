@@ -6,7 +6,7 @@ package com.cosmotune.design
  * title and artist begin and end (their distance from the capsule's left and right edges). All dp.
  *
  * Two capsules exist: the phone's mini player ([PHONE]) and the desktop's player bar
- * ([PlayerBarMetrics.capsuleGeometry]). Each publishes its own, with its title and artist, in the shell state while it is on
+ * (`OrbitBarMetrics.geometry`). Each publishes its own, with its title and artist, in the shell state while it is on
  * screen, and the overlay's grow ([Morph]) starts from that, so the first frame of the grow is the capsule to the pixel, whichever
  * capsule it is. A capsule that says nothing is taken for the phone's: [PHONE] is what the overlay always assumed.
  */

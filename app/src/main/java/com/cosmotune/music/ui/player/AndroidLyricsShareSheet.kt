@@ -139,7 +139,7 @@ internal fun AndroidLyricsShareSheet(
         )
         if (videoPlan != null) add(
             LyricsShareAction(
-                label = "Video style · ${videoLook.title}",
+                label = "Video style, ${videoLook.title}",
                 icon = Icons.Rounded.PhoneIphone,
                 enabled = videoProgress == null,
             ) {

@@ -55,7 +55,7 @@ internal enum class DesktopSourceKind(
     ),
     JIOSAAVN(
         label = "JioSaavn",
-        detail = "High Quality · 320kbps",
+        detail = "High Quality, 320kbps",
         labels = listOf("High Quality", "320kbps"),
         needsServer = false,
         supportsLossless = false,
@@ -63,7 +63,7 @@ internal enum class DesktopSourceKind(
     ),
     YOUTUBE(
         label = "YouTube Music",
-        detail = "Lossy · Full catalogue · Radio",
+        detail = "Lossy, Full catalogue, Radio",
         labels = listOf("Lossy", "Full catalogue", "Radio"),
         needsServer = false,
         supportsLossless = false,
@@ -78,8 +78,8 @@ internal enum class DesktopAudioQuality(
     val label: String,
     val detail: String,
 ) {
-    LOW(64, "Low", "~64 kbps · smallest download"),
-    MEDIUM(Int.MAX_VALUE, "Medium", "Best available · ~171 kbps Opus"),
+    LOW(64, "Low", "~64 kbps, smallest download"),
+    MEDIUM(Int.MAX_VALUE, "Medium", "Best available, ~171 kbps Opus"),
     HIGH(Int.MAX_VALUE, "High", "JioSaavn up to 320kbps, YouTube fallback"),
     LOSSLESS(Int.MAX_VALUE, "Lossless", "Your addons + JioSaavn, bit-exact where available"),
     ;

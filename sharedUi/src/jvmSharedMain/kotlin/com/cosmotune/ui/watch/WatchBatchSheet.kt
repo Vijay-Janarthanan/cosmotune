@@ -15,7 +15,6 @@ import com.cosmotune.ui.orbit.*
 import com.cosmotune.watch.*
 import com.cosmotune.watch.model.Episode
 import com.cosmotune.watch.model.Title
-import com.cosmotune.watch.model.WatchKey
 import kotlinx.coroutines.launch
 
 @Composable
@@ -44,7 +43,7 @@ internal fun WatchBatchSheet(title: Title, season: Int, episodes: List<Episode>,
             if (selection == WatchBatchSelection.CUSTOM) {
                 Text("Choose from season $season", style = fonts.body, color = look.dim)
                 episodes.forEach { episode ->
-                    OrbitSelectChip("E${episode.number} · ${episode.name}", episode.key in selected, fonts, look,
+                    OrbitSelectChip("E${episode.number}, ${episode.name}", episode.key in selected, fonts, look,
                         onClick = { selected = if (episode.key in selected) selected - episode.key else selected + episode.key }, haptic = false)
                 }
             }
@@ -70,9 +69,9 @@ internal fun WatchBatchSheet(title: Title, season: Int, episodes: List<Episode>,
 internal fun WatchBatchRow(batch: WatchBatchDownload, downloads: WatchDownloads, fonts: OrbitFonts, look: OrbitLook) {
     Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(batch.summary.name, style = fonts.title, color = look.ink)
-        Text("${batch.completed} / ${batch.episodes.size} episodes · ${batch.status.name.lowercase().replaceFirstChar { it.uppercase() }}", style = fonts.body, color = look.dim)
+        Text("${batch.completed} / ${batch.episodes.size} episodes, ${batch.status.name.lowercase().replaceFirstChar { it.uppercase() }}", style = fonts.body, color = look.dim)
         batch.episodes.firstOrNull { it.status == WatchBatchEpisodeStatus.FAILED }?.let {
-            Text("S${it.target.season} E${it.target.episode} · ${it.error.orEmpty()}", style = fonts.body, color = look.dim)
+            Text("S${it.target.season} E${it.target.episode}, ${it.error.orEmpty()}", style = fonts.body, color = look.dim)
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             when (batch.status) {

@@ -41,7 +41,7 @@ import java.io.File
 
 class ContinueEntry(
     val title: String,
-    /** The mode it belongs to and one thing more, " · " between them. */
+    /** The mode it belongs to and one thing more, ", " between them. */
     val detail: String,
     val art: String? = null,
     val action: () -> Unit,
@@ -57,7 +57,7 @@ fun watchContinueEntries(repository: WatchRepository, openWatch: () -> Unit): Li
         val series = entry.summary
         val target = if (episode != null) PlayTarget.EpisodeOf(episode.key, series.ids, series.name,
             episode.season, episode.number, episode.ids, episode.name, series.year) else repository.targetOf(series)
-        ContinueEntry(series.name, listOfNotNull("Watch", entry.episodeLabel, "${entry.remainingMin} min left").joinToString(" · "), series.posterUrl) {
+        ContinueEntry(series.name, listOfNotNull("Watch", entry.episodeLabel, "${entry.remainingMin} min left").joinToString(", "), series.posterUrl) {
             WatchNav.go(WatchTab.HOME)
             WatchNav.open(WatchRoute.Play(target, series, episode = episode))
             openWatch()
@@ -73,7 +73,7 @@ fun podioContinueEntries(storage: File, playingId: String?, resume: (PodioItem, 
     val queued by queue.state.collectAsState()
     return PodioCarBrowse.forYou(saved, queued).asSequence().filter { it.id != playingId }.mapNotNull { item ->
         val position = PodioCarBrowse.resumeAt(saved, item.id, item.durationSeconds * 1000L)
-        if (position <= 0) null else ContinueEntry(item.title, "Podio · ${item.author}", item.artwork.takeIf { it.isNotBlank() }) { resume(item, position) }
+        if (position <= 0) null else ContinueEntry(item.title, "Podio, ${item.author}", item.artwork.takeIf { it.isNotBlank() }) { resume(item, position) }
     }.take(2).toList()
 }
 
@@ -111,9 +111,9 @@ internal fun ContinueShelf(entries: List<ContinueEntry>, fonts: OrbitFonts, look
             itemsIndexed(entries, key = { index, entry -> "$index:${entry.title}" }) { _, entry ->
                 Column(Modifier.width(COVER).clip(RoundedCornerShape(18.dp)).clickable(onClickLabel = "Resume", role = Role.Button, onClick = entry.action)) {
                     OrbitCover(entry.art, COVER, look, onPlay = entry.action)
-                    Text(entry.detail.substringBefore(" · "), style = fonts.body, color = look.dim, maxLines = 1, modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp))
+                    Text(entry.detail.substringBefore(", "), style = fonts.body, color = look.dim, maxLines = 1, modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp))
                     Text(entry.title, style = fonts.title, color = look.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
-                    val line = entry.detail.substringAfter(" · ", "")
+                    val line = entry.detail.substringAfter(", ", "")
                     if (line.isNotBlank()) Text(line, style = fonts.body, color = look.dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
                 }
             }

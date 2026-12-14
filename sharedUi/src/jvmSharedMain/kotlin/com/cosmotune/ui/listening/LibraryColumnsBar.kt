@@ -26,7 +26,7 @@ import com.cosmotune.music.data.model.Song
 @Composable
 fun LibraryColumnsBar(options: LibraryViewOptions, genres: List<String>, onChange: (LibraryViewOptions) -> Unit, modifier: Modifier = Modifier) {
     Row(modifier.horizontalScroll(rememberScrollState()).testTag("library:columns:bar"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Menu("Columns · ${options.columns.size}", "library:columns:menu") { close ->
+        Menu("Columns, ${options.columns.size}", "library:columns:menu") { close ->
             LibraryColumn.entries.forEach { column ->
                 DropdownMenuItem(text = { Text(column.label) }, modifier = Modifier.testTag("library:column:${column.name}"),
                     leadingIcon = { Checkbox(checked = column in options.columns, onCheckedChange = null) },
@@ -68,6 +68,6 @@ private fun Menu(label: String, tag: String, items: @Composable (close: () -> Un
 fun LibraryColumnsLine(song: Song, options: LibraryViewOptions, analysis: LibraryAudioAnalysis?, modifier: Modifier = Modifier) {
     val cells = remember(song, options, analysis) { options.cells(song, analysis) }
     if (cells.isEmpty()) return
-    Text(cells.joinToString("  ·  ") { it.second }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    Text(cells.joinToString(", ") { it.second }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier.padding(vertical = 2.dp).testTag("library:columns:${song.videoId}"))
 }

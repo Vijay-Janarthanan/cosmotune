@@ -17,12 +17,12 @@ internal object DesktopWindowTitle {
         current.value = of(song, artist, playing)
     }
 
-    /** "Song – Artist · Cosmotune" while a song plays, "Cosmotune" otherwise; a long title is cut to keep the taskbar readable. */
+    /** "Song – Artist – Cosmotune" while a song plays, "Cosmotune" otherwise; a long title is cut to keep the taskbar readable. */
     fun of(song: String?, artist: String?, playing: Boolean): String {
         val name = song?.trim().orEmpty()
         if (!playing || name.isEmpty()) return APP
         val who = artist?.trim().orEmpty()
         val line = if (who.isEmpty()) name else "$name – $who"
-        return (if (line.length > 90) line.take(89).trimEnd() + "…" else line) + " · " + APP
+        return (if (line.length > 90) line.take(89).trimEnd() + "…" else line) + " – " + APP
     }
 }

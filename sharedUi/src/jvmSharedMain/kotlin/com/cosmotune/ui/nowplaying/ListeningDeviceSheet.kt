@@ -125,7 +125,7 @@ fun ListeningDeviceSheet(facts: ListeningDeviceFacts, store: ListeningDeviceProf
                 }
                 if (facts.routeKey != null) {
                     Box {
-                        OrbitSheetButton("Measured headphone catalogue · 39 models", { catalogueOpen = true })
+                        OrbitSheetButton("Measured headphone catalogue, 39 models", { catalogueOpen = true })
                         OrbitMenu(catalogueOpen, { catalogueOpen = false }, fonts = fonts, look = look,
                             items = HeadphoneEq.presets.map { preset -> OrbitMenuItem(preset.label, preset.author) {
                                 model = ListeningDeviceModel.entries.firstOrNull { it.label.equals(preset.label, true) } ?: ListeningDeviceModel.CUSTOM
@@ -146,7 +146,7 @@ fun ListeningDeviceSheet(facts: ListeningDeviceFacts, store: ListeningDeviceProf
                         })
                         preview?.let { (eq, provenance) ->
                             EqualizerResponse(manualCurve(eq.bands).withFullHeadroom(), 48_000)
-                            Text("Preview only · output is unchanged until you apply. Full headroom is enabled; loudness matching is not automatic.", style = small, color = look.dim)
+                            Text("Preview only, output is unchanged until you apply. Full headroom is enabled; loudness matching is not automatic.", style = small, color = look.dim)
                             OrbitSheetButton("Save and apply seven-band approximation", {
                                 facts.routeKey?.let { key -> persist(ListeningDeviceProfile(key, facts.name.take(120), model.name,
                                     eq, profile?.restoreOnConnect ?: false, measurement = provenance), apply = true); preview = null }

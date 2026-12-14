@@ -9,11 +9,11 @@
     <string name="download_channel_description">שירים שנשמרים בתיקיית המוזיקה שלך</string>
     <string name="download_notification_title">מוריד</string>
     <string name="download_notification_starting">מתחיל</string>
-    <string name="download_notification_queued">%1$s · עוד %2$d בתור</string>
+    <string name="download_notification_queued">%1$s, עוד %2$d בתור</string>
     <string name="upload_channel_name">העלאות</string>
     <string name="upload_channel_description">שירים שנשלחים לשרת ה-WebDAV שלכם</string>
     <string name="upload_notification_title">מעלה</string>
-    <string name="upload_notification_queued">%1$s · עוד %2$d בתור</string>
+    <string name="upload_notification_queued">%1$s, עוד %2$d בתור</string>
     <plurals name="uploading_song_count">
         <item quantity="one">מעלה שיר אחד</item>
         <item quantity="two">מעלה %1$d שירים</item>
@@ -120,14 +120,14 @@
     <string name="try_again">נסה שוב</string>
     <string name="open_releases_page">פתיחת דף הגרסאות</string>
     <string name="whats_new">מה חדש</string>
-    <string name="log_copied">היומן הועתק · %1$d שורות</string>
+    <string name="log_copied">היומן הועתק, %1$d שורות</string>
     <string name="sign_in_youtube_music">התחברות ל-YouTube Music</string>
     <string name="sign_in_discord">התחברות ל-Discord</string>
     <string name="personalized_recommendations">קבל המלצות מותאמות אישית עבורך</string>
     <string name="play_next">נגן הבא</string>
     <string name="queue">תור ההשמעה</string>
     <string name="source_setup_required">הקש כדי לסיים את ההגדרה</string>
-    <string name="source_unreachable">לא ניתן להתחבר כרגע · %1$s</string>
+    <string name="source_unreachable">לא ניתן להתחבר כרגע, %1$s</string>
     <string name="checking">בודק…</string>
     <string name="failed">נכשל</string>
     <string name="widget_square_label">מתנגן כעת 2×2</string>
@@ -322,9 +322,9 @@
     <string name="pinned_playlist_limit">ניתן לנעוץ רק %1$d רשימות השמעה</string>
     <string name="downloaded_playlist">רשימת השמעה שהורדה</string>
     <string name="library_sign_in_description">היכנס לחשבון הגוגל שלך כדי לראות את השירים שאהבת, רשימות ההשמעה והיסטוריית ה-YouTube Music.</string>
-    <string name="downloads_progress">הורדות · %1$d%%</string>
-    <string name="downloads_finished">הורדות · הסתיימו</string>
-    <string name="downloading_progress">מוריד · %1$d%%</string>
+    <string name="downloads_progress">הורדות, %1$d%%</string>
+    <string name="downloads_finished">הורדות, הסתיימו</string>
+    <string name="downloading_progress">מוריד, %1$d%%</string>
     <string name="starting">מתחיל</string>
     <string name="saved_to_cosmotune_folder">נשמר ב-Music/Cosmotune</string>
     <string name="nothing_downloading">שום דבר לא יורד</string>
@@ -382,8 +382,8 @@
     <string name="preview">תצוגה מקדימה</string>
     <string name="prioritize_syllable_lyrics">תעדוף מילים לפי הברות</string>
     <string name="prioritize_syllable_lyrics_subtitle">המשך לחפש מעבר להתאמה של שורה למילים מילה במילה</string>
-    <string name="quality_hourly">%1$s · %2$s</string>
-    <string name="quality_per_track">%1$s · %2$s לרצועה</string>
+    <string name="quality_hourly">%1$s, %2$s</string>
+    <string name="quality_per_track">%1$s, %2$s לרצועה</string>
     <string name="queued">בתור</string>
     <string name="remove">הסר</string>
     <string name="remove_from_liked">הסר ממוזיקה שאהבתי</string>
@@ -556,7 +556,7 @@
     <string name="webdav_keep_both">שמירת שניהם</string>
     <string name="webdav_skip">דילוג</string>
     <string name="webdav_apply_to_all">החלה על הכול</string>
-    <string name="webdav_upload_summary">%1$d הועלו · %2$d דולגו · %3$d נכשלו</string>
+    <string name="webdav_upload_summary">%1$d הועלו, %2$d דולגו, %3$d נכשלו</string>
     <string name="smb">SMB</string>
     <string name="smb_subtitle">מוזיקה בתיקייה משותפת</string>
     <string name="smb_not_configured">חברו תיקייה משותפת בקטע „מקורות”</string>
@@ -579,7 +579,7 @@
     <string name="delete_playlist_confirmation">למחוק את “%1$s”? הקש שוב לאישור.</string>
     <string name="delete_download_confirmation">להסיר את “%1$s” מהמכשיר? הקש שוב לאישור.</string>
     <string name="running">פועל</string>
-    <string name="version_alignment_status">%1$s · %2$s</string>
+    <string name="version_alignment_status">%1$s, %2$s</string>
     <string name="version_cut_not_fetched">לא הובא</string>
     <string name="version_cut_fetching">מביא</string>
     <string name="version_cut_measuring">מנתח</string>
@@ -611,8 +611,8 @@
     <string name="this_year">השנה</string>
     <string name="all_time">כל הזמן</string>
     <plurals name="downloads_failed_count">
-        <item quantity="one">הורדות · %1$d נכשלה</item>
-        <item quantity="other">הורדות · %1$d נכשלו</item>
+        <item quantity="one">הורדות, %1$d נכשלה</item>
+        <item quantity="other">הורדות, %1$d נכשלו</item>
     </plurals>
     <plurals name="download_waiting_count">
         <item quantity="one">%1$d ממתינה</item>
@@ -643,8 +643,8 @@
         <item quantity="other">%1$d שירים נוספו לתור</item>
     </plurals>
     <plurals name="log_copied_line_count">
-        <item quantity="one">יומן הועתק · שורה %1$d</item>
-        <item quantity="other">יומן הועתק · %1$d שורות</item>
+        <item quantity="one">יומן הועתק, שורה %1$d</item>
+        <item quantity="other">יומן הועתק, %1$d שורות</item>
     </plurals>
     <plurals name="minute_count">
         <item quantity="one">דקה %1$d</item>
@@ -671,11 +671,11 @@
     <!-- Listen together -->
     <string name="listen_together">להאזין ביחד</string>
     <string name="listen_together_subtitle">שתפו קוד ונגנו את אותה מוזיקה, יחד</string>
-    <string name="listen_together_in_party">במסיבה · %1$s</string>
+    <string name="listen_together_in_party">במסיבה, %1$s</string>
     <string name="listen_together_sign_in_footer">האזנה משותפת דורשת חשבון, כדי שכל מי שבמסיבה יראה מי עוד נמצא בה.</string>
     <string name="listen_together_server">שרת המסיבה</string>
-    <string name="listen_together_server_online">מחובר · %1$d מ״ש</string>
-    <string name="listen_together_server_online_fallback">מחובר (גיבוי ברירת מחדל) · %1$d מ״ש</string>
+    <string name="listen_together_server_online">מחובר, %1$d מ״ש</string>
+    <string name="listen_together_server_online_fallback">מחובר (גיבוי ברירת מחדל), %1$d מ״ש</string>
     <string name="listen_together_server_offline">לא ניתן להגיע אליו כרגע</string>
     <string name="listen_together_server_checking">בבדיקה…</string>
     <string name="listen_together_server_unknown">הקישו לבדיקה</string>
@@ -695,7 +695,7 @@
     <string name="listen_together_host_controls">רק אתם יכולים לשנות את הקיבולת או להסיר מאזינים</string>
     <string name="listen_together_remove">הסרה</string>
     <string name="listen_together_activity">פעילות אחרונה</string>
-    <string name="listen_together_activity_footer">הסשן הזה בלבד · החדש ביותר קודם · עד 100 פעולות</string>
+    <string name="listen_together_activity_footer">הסשן הזה בלבד, החדש ביותר קודם, עד 100 פעולות</string>
     <string name="listen_together_activity_played">התחיל/ה השמעה</string>
     <string name="listen_together_activity_paused">השהה/תה השמעה</string>
     <string name="listen_together_activity_seeked">דילג/ה בתוך הרצועה</string>
@@ -717,7 +717,7 @@
     <string name="listen_together_share_text">תאזינו איתי ב-Cosmotune — קוד מסיבה %1$s</string>
     <string name="listen_together_now_playing">מתנגן כעת</string>
     <string name="listen_together_nothing_playing">עוד לא מתנגן כלום</string>
-    <string name="listen_together_listening">מאזינים · %1$d מתוך %2$d</string>
+    <string name="listen_together_listening">מאזינים, %1$d מתוך %2$d</string>
     <string name="listen_together_members_footer">במסיבה יש מקום ל-%1$d מכשירים. כל מי שנמצא בה יכול לשלוט במוזיקה.</string>
     <string name="listen_together_you">אתם</string>
     <string name="listen_together_host">מארח</string>
@@ -746,7 +746,7 @@
     <string name="listen_together_leave_subtitle">האחרים ממשיכים להאזין</string>
     <string name="listen_together_reconnecting">מתחבר מחדש…</string>
     <string name="listen_together_syncing_clock">מודד את השעון…</string>
-    <string name="listen_together_in_sync">מסונכרן · %1$d מ״ש הלוך ושוב</string>
+    <string name="listen_together_in_sync">מסונכרן, %1$d מ״ש הלוך ושוב</string>
     <string name="listen_together_custom_server_dialog_title">להצטרף למסיבה בשרת מותאם אישית?</string>
     <string name="listen_together_custom_server_dialog_message">המסיבה הזו מתארחת בשרת חיצוני:\n\n%1$s\n\nלהחליף את שרת המסיבות ולהצטרף למסיבה %2$s?</string>
     <string name="listen_together_custom_server_switch_and_join">החלפה והצטרפות</string>
@@ -765,10 +765,10 @@
     <string name="listen_together_err_invalid_port">פורט השרת חייב להיות בין 1 ל-65535</string>
     <string name="listen_together_custom_server_connected">מחובר לשרת המותאם אישית</string>
     <string name="listen_together_custom_server_unreachable_fallback">אין גישה לשרת המותאם אישית. נעשה שימוש בשרת הגיבוי המוגדר כברירת מחדל.</string>
-    <string name="listen_together_status_custom_online">מחובר לשרת המותאם אישית · %1$d מ״ש</string>
-    <string name="listen_together_status_custom_fallback">אין גישה לשרת המותאם אישית · שימוש בגיבוי ברירת המחדל (%1$d מ״ש)</string>
+    <string name="listen_together_status_custom_online">מחובר לשרת המותאם אישית, %1$d מ״ש</string>
+    <string name="listen_together_status_custom_fallback">אין גישה לשרת המותאם אישית, שימוש בגיבוי ברירת המחדל (%1$d מ״ש)</string>
     <string name="listen_together_status_all_offline">גם השרת המותאם אישית וגם שרת ברירת המחדל לא מחוברים</string>
-    <string name="listen_together_top_bar_fallback">גיבוי · %1$s</string>
+    <string name="listen_together_top_bar_fallback">גיבוי, %1$s</string>
 
     <string name="vietnamese">וייטנאמית</string>
 
@@ -796,15 +796,15 @@
 
     <string name="automix_mode_balanced">מאוזן</string>
 
-    <string name="automix_mode_balanced_subtitle">2 תהליכונים · איזון מומלץ בין מהירות לסוללה</string>
+    <string name="automix_mode_balanced_subtitle">2 תהליכונים, איזון מומלץ בין מהירות לסוללה</string>
 
     <string name="automix_mode_efficient">חסכוני</string>
 
-    <string name="automix_mode_efficient_subtitle">תהליכון 1 · צריכת סוללה וחימום מינימליים</string>
+    <string name="automix_mode_efficient_subtitle">תהליכון 1, צריכת סוללה וחימום מינימליים</string>
 
     <string name="automix_mode_performance">ביצועים</string>
 
-    <string name="automix_mode_performance_subtitle">4 תהליכונים · ניתוח מהיר ביותר · שימוש מוגבר בסוללה</string>
+    <string name="automix_mode_performance_subtitle">4 תהליכונים, ניתוח מהיר ביותר, שימוש מוגבר בסוללה</string>
 
 
     <string name="automix_performance">ביצועי Automix</string>
@@ -996,7 +996,7 @@
 
     <string name="source_already_added">כבר נוסף בתור %1$s</string>
 
-    <string name="source_skipped_by_quality">לא בשימוש ב-%1$s · איכות הוגדרה ל-%2$s</string>
+    <string name="source_skipped_by_quality">לא בשימוש ב-%1$s, איכות הוגדרה ל-%2$s</string>
 
     <string name="source_unrecognised">Cosmotune לא זיהה את הקישור הזה</string>
 
@@ -1250,9 +1250,9 @@
 
 
 
-    <string name="source_needs_lossless_output">דורש פלט ללא אובדן · השתמשו במכשיר שתומך באודיו ללא אובדן</string>
-    <string name="source_needs_lossless_bt_codec">דורש פלט ללא אובדן · ה‑Bluetooth משתמש ב‑%1$s; השתמשו במכשיר שתומך באודיו ללא אובדן</string>
-    <string name="source_needs_lossless_bt_unknown">דורש פלט ללא אובדן · לא ניתן לדעת באיזה קודק Bluetooth נעשה שימוש</string>
+    <string name="source_needs_lossless_output">דורש פלט ללא אובדן, השתמשו במכשיר שתומך באודיו ללא אובדן</string>
+    <string name="source_needs_lossless_bt_codec">דורש פלט ללא אובדן, ה‑Bluetooth משתמש ב‑%1$s; השתמשו במכשיר שתומך באודיו ללא אובדן</string>
+    <string name="source_needs_lossless_bt_unknown">דורש פלט ללא אובדן, לא ניתן לדעת באיזה קודק Bluetooth נעשה שימוש</string>
     <string name="source_downloads_off">הזרמה בלבד</string>
     <string name="lossless_output_permission">בדיקת קודק Bluetooth</string>
     <string name="lossless_output_permission_detail">אפשרו מכשירים בקרבת מקום כדי שאוזניות LDAC או LHDC יפתחו תוספים ללא אובדן</string>
@@ -1267,7 +1267,7 @@
     <string name="clear_song_cache_warning">כל השירים במטמון יימחקו ותיקיית השירים במטמון תתרוקן. הם יוזרמו שוב בפעם הבאה שתנגן אותם.</string>
     <string name="import_spotify">ייבוא מ-Spotify</string>
     <string name="import_spotify_subtitle">מקישור לפלייליסט</string>
-    <string name="local_playlist_subtitle">%1$d שירים · במכשיר זה</string>
+    <string name="local_playlist_subtitle">%1$d שירים, במכשיר זה</string>
     <string name="lossless_output_permission_denied">הרשאת מכשירים בקרבת מקום כבויה</string>
     <string name="lossless_output_permission_denied_detail">הקישו לפתיחת ההגדרות ולאישור מכשירים בקרבת מקום — בלעדיה לא נוכל לזהות את מקודד ה-Bluetooth שלכם</string>
     <string name="recent_album">אלבום אחרון</string>
@@ -1342,9 +1342,9 @@
     <string name="wear_os_no_watch_subtitle">קודם צריך לצמד שעון Wear OS לטלפון הזה באפליקציית הליווי שלו.</string>
     <string name="wear_os_checking">בודק…</string>
     <string name="wear_os_not_installed">Cosmotune לא מותקן בשעון הזה</string>
-    <string name="wear_os_up_to_date">מעודכן · %1$s</string>
+    <string name="wear_os_up_to_date">מעודכן, %1$s</string>
     <string name="wear_os_update_available">יש עדכון זמין</string>
-    <string name="wear_os_unknown">מותקן · לא ניתן היה לבדוק את הגרסה</string>
+    <string name="wear_os_unknown">מותקן, לא ניתן היה לבדוק את הגרסה</string>
     <string name="wear_os_sending">שולח לשעון שלך…</string>
     <string name="wear_os_sent">נשלח — סיימו בשעון אם הוא מבקש</string>
     <string name="wear_os_send_failed">לא ניתן היה לשלוח את העדכון (%1$s)</string>
@@ -1365,7 +1365,7 @@
     <string name="wear_os_code_hint">קוד צימוד</string>
     <string name="wear_os_done">סיום</string>
     <string name="signed_by">נחתם על ידי %1$s</string>
-    <string name="cached_song_partial">חלקי · נדרש חיבור</string>
+    <string name="cached_song_partial">חלקי, נדרש חיבור</string>
     <string name="settings_category_all">כל ההגדרות</string>
     <string name="settings_category_library">ספרייה ונתונים</string>
     <string name="settings_category_accounts">חשבונות</string>
@@ -1423,10 +1423,16 @@
     <string name="room_ask_title">Ask to play</string>
     <string name="room_ask_hint">Search for a song</string>
     <string name="room_ask_empty">No songs found</string>
-    <string name="room_chip">In a room · %1$s</string>
+    <string name="room_chip">In a room, %1$s</string>
     <string name="room_open">Open the room</string>
     <string name="room_size_subtitle">Choose 2–8 listeners</string>
     <string name="room_guest_footer">No account needed: you join as a guest, or with your Google sign-in from Account &amp; sync. Your library isn’t synced by joining.</string>
     <string name="room_item_needs_update">Update Cosmotune to play this. You will join in again on the next one.</string>
     <string name="room_item_not_in_watch">%1$s is not in your Watch plugins. You will join in again on the next one.</string>
+    <string name="recognize_music">זיהוי מוזיקה</string>
+    <string name="on">פועל</string>
+    <string name="sync_problem_short">פועל, הסנכרון נכשל</string>
+    <string name="save_to_youtube_music">שמירה ב-YouTube Music</string>
+    <string name="saved_and_kept_in_sync_youtube_music">נשמר ב-YouTube Music ונשאר מסונכרן</string>
+    <string name="keep_in_sync_youtube_music">שמירה על סנכרון עם YouTube Music</string>
 </resources>

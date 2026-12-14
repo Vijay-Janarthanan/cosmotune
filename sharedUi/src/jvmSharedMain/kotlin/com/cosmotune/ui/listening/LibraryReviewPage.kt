@@ -1,17 +1,14 @@
 package com.cosmotune.ui.listening
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.cosmotune.listening.*
@@ -84,7 +81,7 @@ internal fun ColumnScope.LibraryReviewPage(
             if (task != null) {
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     OrbitBusyRing()
-                    progress?.let { Text("${it.checked} / ${it.total} checked · ${it.hashedBytes / (1024 * 1024)} MiB compared", Modifier.weight(1f, fill = false).semantics { liveRegion = LiveRegionMode.Polite }) }
+                    progress?.let { Text("${it.checked} / ${it.total} checked, ${it.hashedBytes / (1024 * 1024)} MiB compared", Modifier.weight(1f, fill = false).semantics { liveRegion = LiveRegionMode.Polite }) }
                     ToolButton("Stop scan", { task?.cancel() }, kind = ToolKind.QUIET)
                 }
             }
@@ -115,7 +112,7 @@ internal fun ColumnScope.LibraryReviewPage(
         }
         report?.let { result ->
             item {
-                ToolSection("${result.entries.size} local entries · ${result.entries.count { it.state != LibraryFileState.READABLE }} need attention")
+                ToolSection("${result.entries.size} local entries, ${result.entries.count { it.state != LibraryFileState.READABLE }} need attention")
                 if (result.hashBudgetReached) Text("The comparison budget was reached. Uncompared files are not confirmed duplicates.")
                 ToolButton("Export review report", enabled = !working, kind = ToolKind.QUIET, tag = "listening:audit:export", onClick = { run {
                     val text = withContext(Dispatchers.IO) { result.export() }
@@ -150,11 +147,11 @@ internal fun ColumnScope.LibraryReviewPage(
                 ToolCard {
                 ToolTitle(label)
                 if (group.kind != LibraryDuplicateKind.IDENTICAL_BYTES) {
-                    ToolNote(group.indices.joinToString("\n") { index -> result.entries[index].let { "${it.song.artist} · ${it.song.title}\n${it.identity.orEmpty()}" } })
+                    ToolNote(group.indices.joinToString("\n") { index -> result.entries[index].let { "${it.song.artist}, ${it.song.title}\n${it.identity.orEmpty()}" } })
                 } else group.indices.forEach { index ->
                     val entry = result.entries[index]
                     Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        ToolNote("${entry.song.artist} · ${entry.song.title}\n${entry.identity.orEmpty()}", Modifier.weight(1f))
+                        ToolNote("${entry.song.artist}, ${entry.song.title}\n${entry.identity.orEmpty()}", Modifier.weight(1f))
                         ToolButton("Keep this copy", kind = ToolKind.QUIET, enabled = !working, tag = "listening:merge:keep:$index", onClick = { run {
                             merge = withContext(Dispatchers.Default) { previewDuplicateMerge(store.state.value, result, group, index) }
                             null
@@ -186,8 +183,8 @@ internal fun ColumnScope.LibraryReviewPage(
             }
             items(filtered) { entry ->
                 ToolCard {
-                    ToolTitle("${entry.song.title} · ${entry.song.artist}")
-                    Text(listOfNotNull(entry.format ?: "Format not measured", entry.bytes?.let { "${it / 1024} KiB" }, entry.state.label()).joinToString(" · "))
+                    ToolTitle("${entry.song.title}, ${entry.song.artist}")
+                    Text(listOfNotNull(entry.format ?: "Format not measured", entry.bytes?.let { "${it / 1024} KiB" }, entry.state.label()).joinToString(", "))
                     measured(entry)?.let { ToolNote(it.describe(), Modifier.testTag("listening:analysis:entry")) }
                     entry.identity?.let { ToolNote(it) }
                     if (entry.state == LibraryFileState.READABLE && entry.song.localPath?.let { java.io.File(it).isAbsolute } == true &&
@@ -291,7 +288,7 @@ internal fun LibraryAudioAnalysis.describe(): String = listOfNotNull(
     cutoffHz?.let { "content to %.1f kHz".format(java.util.Locale.ROOT, it / 1000.0) },
     if (possibleLossySource) "possible lossy source" else null,
     genre,
-).joinToString(" · ")
+).joinToString(", ")
 
 @Composable
 private fun TagEditor(entry: LibraryAuditEntry, working: Boolean, run: (suspend () -> String?) -> Unit, saved: (String) -> Unit) {

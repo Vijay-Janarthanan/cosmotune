@@ -1,5 +1,6 @@
 package com.cosmotune.music.ui.tv.components
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -27,24 +28,24 @@ import androidx.compose.ui.node.TraversableNode
 import androidx.compose.ui.node.findNearestAncestor
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.cosmotune.music.ui.tv.theme.TvGlass
 
 /*
  * The TV's focus ring for pages it did not draw (Watch's shared screens). Their pieces clip themselves before they click, so an
- * indication can only draw inside them; [tvRingHost] draws the TV's thick peach ring a little outside whatever has focus beneath it
+ * indication can only draw inside them; [tvRingHost] draws the TV's thick white ring a little outside whatever has focus beneath it
  * instead, from the focused piece's bounds, over everything around it, as [tvLift] does for the TV's own pieces.
  */
 
 /**
  * Draws the TV focus ring ([RingWidth] thick, [RingGap] out) round the focused piece anywhere inside this box, its corners rounded to
  * half the piece's shorter side up to [cornerCap] (cards and rows carry a radius of their own, chips and round buttons are pills).
+ * A card that lifts itself ([lift]) has an edge of its own, so the ring stays off it.
  * [TvFocusIndication] beneath it then draws nothing, so a piece is never ringed twice; inside a popup (a menu) it still draws.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun Modifier.tvRingHost(cornerCap: Dp): Modifier {
+fun Modifier.tvRingHost(cornerCap: Dp, lift: com.cosmotune.ui.orbit.OrbitCardLift? = null): Modifier {
     val ring = remember { RingTarget() }
-    val alpha by animateFloatAsState(if (ring.shown) 1f else 0f, tween(120), label = "tvRingHost")
+    val alpha by animateFloatAsState(if (ring.shown && lift?.lifted != true) 1f else 0f, tween(120), label = "tvRingHost")
     return this
         .then(RingHostElement)
         .onPlaced { ring.host = it }
@@ -72,7 +73,7 @@ fun Modifier.tvRingHost(cornerCap: Dp): Modifier {
             val grow = HostRingGap.toPx() + w / 2f
             val radius = minOf(rect.minDimension / 2f, cornerCap.toPx())
             drawRoundRect(
-                TvGlass.Peach.copy(alpha = a),
+                Color.White.copy(alpha = a),
                 topLeft = Offset(rect.left - grow, rect.top - grow),
                 size = Size(rect.width + grow * 2, rect.height + grow * 2),
                 cornerRadius = CornerRadius(radius + grow),

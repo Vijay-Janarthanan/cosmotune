@@ -14,7 +14,7 @@ import com.cosmotune.ui.orbit.orbitFonts
 import com.cosmotune.ui.orbit.orbitLook
 
 /**
- * Look and colours, Row size (the Music board's 8b): Comfortable (60 dp rows, the default) or Compact (52 dp), as a segmented choice
+ * Look and colours, Row size (the Music board's 8b): Comfortable (the default) or Compact, as a segmented choice
  * stacked under its row, and two rows under that drawn at the chosen size, so the choice shows itself. Every list of the app follows.
  */
 @Composable
@@ -22,7 +22,7 @@ fun CosmoRowSizeSetting(modifier: Modifier = Modifier) {
     val settings = rememberCosmoLookSettings()
     val compact by settings.compactRows.collectAsState()
     Column(modifier.fillMaxWidth()) {
-        CosmoSettingsRow(icon = CosmoIcons.List, title = "Row size", subtitle = "Comfortable 60 dp · Compact 52 dp")
+        CosmoSettingsRow(icon = CosmoIcons.List, title = "Row size", subtitle = "How much room each song takes in a list")
         CosmoSettingsSegmented(
             options = listOf("Comfortable", "Compact"),
             selectedIndex = if (compact) 1 else 0,
@@ -33,8 +33,8 @@ fun CosmoRowSizeSetting(modifier: Modifier = Modifier) {
         val fonts = orbitFonts()
         val look = orbitLook()
         Column(Modifier.padding(start = CosmoSettingsInsets.side, end = CosmoSettingsInsets.side, bottom = 8.dp)) {
-            OrbitSongRow("Song title", "Artist name · 3:42", null, fonts, look, onClick = null, modifier = Modifier.fillMaxWidth(), icon = CosmoIcons.Waveform)
-            OrbitSongRow("Song title", "Artist name · 4:05", null, fonts, look, onClick = null, modifier = Modifier.fillMaxWidth(), icon = CosmoIcons.Waveform, now = true)
+            OrbitSongRow("Song title", "Artist name, 3:42", null, fonts, look, onClick = null, modifier = Modifier.fillMaxWidth(), icon = CosmoIcons.Waveform)
+            OrbitSongRow("Song title", "Artist name, 4:05", null, fonts, look, onClick = null, modifier = Modifier.fillMaxWidth(), icon = CosmoIcons.Waveform, now = true)
         }
     }
 }
