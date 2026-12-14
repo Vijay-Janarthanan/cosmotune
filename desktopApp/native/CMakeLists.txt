@@ -81,6 +81,12 @@ if(WIN32)
     set_target_properties(cosmotune_analysis PROPERTIES PREFIX "")
 endif()
 
+if(MINGW)
+    # A Windows PC has neither libstdc++-6.dll nor libgcc_s_seh-1.dll. Linked to them, the library loads only where MinGW
+    # is on the PATH, and everywhere else Automix is off without a word on screen.
+    target_link_options(cosmotune_analysis PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
 # The Windows media controls, which are WinRT. MSVC builds them with C++/WinRT;
 # MinGW has no C++/WinRT, so it builds smtc_abi.cpp — the same exports written
 # against the raw ABI headers — whenever its headers carry the Media namespace.

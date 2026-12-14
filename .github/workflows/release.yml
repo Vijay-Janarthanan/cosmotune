@@ -37,6 +37,50 @@ jobs:
       - name: Verify parser signing publication fixtures
         run: python3 tools/test_parser_bundle_signer.py
 
+  # Every suite once, beside the builds: the same code ran four times over, in each desktop build, for up to 50 minutes each.
+  # Nothing is published unless it passes.
+  tests:
+    needs: version-check
+    name: Tests
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Work out the version
+        id: version
+        run: |
+          version="${{ inputs.version }}"
+          [ -n "$version" ] || version="${GITHUB_REF_NAME#v}"
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Write local.properties
+        run: |
+          echo "LASTFM_API_KEY=${{ secrets.LASTFM_API_KEY }}" > local.properties
+          echo "LASTFM_SECRET=${{ secrets.LASTFM_SECRET }}" >> local.properties
+          echo "TMDB_API_KEY=${{ secrets.TMDB_API_KEY }}" >> local.properties
+
+      - run: chmod +x gradlew
+
+      - name: Tests
+        run: ./gradlew :shared:jvmTest :sharedUi:jvmTest :video:jvmTest :watch:jvmTest :manga:jvmTest :providers:jvmTest :remote:jvmTest :desktopApp:test :uiTests:test --continue -Pcosmotune.version=${{ steps.version.outputs.value }}
+
+      - name: Upload test diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-test-reports
+          path: |
+            **/build/test-results/**/*.xml
+            **/build/reports/tests/
+
   linux:
     needs: version-check
     name: Linux · AppImage
@@ -76,9 +120,6 @@ jobs:
 
       - run: chmod +x gradlew
 
-      - name: Tests
-        run: ./gradlew :shared:jvmTest :sharedUi:jvmTest :video:jvmTest :watch:jvmTest :manga:jvmTest :providers:jvmTest :remote:jvmTest :desktopApp:test :uiTests:test --continue -Pcosmotune.version=${{ steps.version.outputs.value }}
-
       - uses: ./.github/actions/bundle-watch-torrent
         with:
           target: desktop
@@ -91,15 +132,6 @@ jobs:
         run: |
           ./gradlew :desktopApp:createReleaseDistributable \
             -Pcosmotune.version=${{ steps.version.outputs.value }}
-
-      - name: Upload Linux test diagnostics
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: linux-release-test-reports
-          path: |
-            **/build/test-results/**/*.xml
-            **/build/reports/tests/
 
       - name: The analyser and models are in the jar
         run: |
@@ -169,8 +201,9 @@ jobs:
           echo "LASTFM_SECRET=${{ secrets.LASTFM_SECRET }}" >> local.properties
           echo "TMDB_API_KEY=${{ secrets.TMDB_API_KEY }}" >> local.properties
 
-      - name: Tests
-        run: .\gradlew.bat :shared:jvmTest :sharedUi:jvmTest :video:jvmTest :watch:jvmTest :manga:jvmTest :providers:jvmTest :remote:jvmTest :desktopApp:test :uiTests:test --continue "-Pcosmotune.version=${{ steps.version.outputs.value }}"
+      # The desktop app's own tests run here too: they touch what only Windows has. The rest runs once, in the tests job.
+      - name: Desktop tests
+        run: .\gradlew.bat :desktopApp:test "-Pcosmotune.version=${{ steps.version.outputs.value }}"
 
       - uses: ./.github/actions/bundle-watch-torrent
         with:
@@ -203,6 +236,13 @@ jobs:
           # missing compiler or header skips them quietly, which these two lines turn into a failure.
           jar tf "$jar" | grep -q 'native/cosmotune_smtc.dll'
           jar tf "$jar" | grep -q 'native/cosmotune_window.dll'
+          # None of them may need MinGW's own DLLs, which no user's PC has.
+          for name in analysis smtc window; do
+            unzip -p "$jar" "native/cosmotune_$name.dll" > "$name.dll"
+            if grep -aqE 'libstdc\+\+-6|libgcc_s_seh|libwinpthread' "$name.dll"; then
+              echo "cosmotune_$name.dll needs a MinGW DLL"; exit 1
+            fi
+          done
 
       - name: Upload Windows test diagnostics
         if: failure()
@@ -210,14 +250,7 @@ jobs:
         with:
           name: windows-release-test-reports
           path: |
-            shared/build/test-results/jvmTest/*.xml
             desktopApp/build/test-results/test/*.xml
-            uiTests/build/test-results/test/*.xml
-            sharedUi/build/test-results/jvmTest/*.xml
-            video/build/test-results/jvmTest/*.xml
-            manga/build/test-results/jvmTest/*.xml
-            providers/build/test-results/jvmTest/*.xml
-            remote/build/test-results/jvmTest/*.xml
             desktopApp/build/reports/tests/
 
       - name: Collect
@@ -273,9 +306,6 @@ jobs:
 
       - run: chmod +x gradlew
 
-      - name: Tests
-        run: ./gradlew :shared:jvmTest :sharedUi:jvmTest :video:jvmTest :watch:jvmTest :manga:jvmTest :providers:jvmTest :remote:jvmTest :desktopApp:test :uiTests:test --continue -Pcosmotune.version=${{ steps.version.outputs.value }}
-
       - uses: ./.github/actions/bundle-watch-torrent
         with:
           target: desktop
@@ -288,22 +318,6 @@ jobs:
         run: |
           ./gradlew :desktopApp:packageReleaseDmg :desktopApp:createReleaseDistributable \
             -Pcosmotune.version=${{ steps.version.outputs.value }}
-
-      - name: Upload macOS test diagnostics
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: macos-${{ matrix.arch }}-release-test-reports
-          path: |
-            shared/build/test-results/jvmTest/*.xml
-            desktopApp/build/test-results/test/*.xml
-            uiTests/build/test-results/test/*.xml
-            sharedUi/build/test-results/jvmTest/*.xml
-            video/build/test-results/jvmTest/*.xml
-            manga/build/test-results/jvmTest/*.xml
-            providers/build/test-results/jvmTest/*.xml
-            remote/build/test-results/jvmTest/*.xml
-            desktopApp/build/reports/tests/
 
       - name: The analyser and models are in the jar
         run: |
@@ -551,7 +565,7 @@ jobs:
 
   release:
     name: Publish
-    needs: [linux, windows, macos, android, web]
+    needs: [tests, linux, windows, macos, android, web]
     runs-on: ubuntu-latest
     steps:
       # Only the notes folder of the tagged commit: the release body (and so the in-app update dialogs, which show it)
