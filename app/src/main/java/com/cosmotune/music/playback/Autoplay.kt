@@ -6,6 +6,8 @@ import com.cosmotune.music.data.model.SearchFilter
 import com.cosmotune.music.data.model.SearchResult
 import com.cosmotune.music.data.model.QueueTier
 import com.cosmotune.music.data.model.Song
+import com.cosmotune.music.data.recommendations.LocalPreferenceLearning
+import com.cosmotune.music.data.recommendations.MusicBlocks
 import com.cosmotune.music.data.sources.SourceRegistry
 import com.cosmotune.music.data.sources.TrackMatcher
 import com.cosmotune.music.playback.QueueCoordinator.asQueueEntry
@@ -91,19 +93,28 @@ suspend fun youtubeSeedFor(song: Song): String? {
         ?.videoId
 }
 
+/** The phone's station; see [AutoplayStation]. A song without a YouTube match has an empty one. */
+private val autoplayStation = AutoplayStation(
+    fetch = { song -> youtubeSeedFor(song)?.let { YtMusicRepository.radio(it, song) } ?: Result.success(emptyList()) },
+    allowed = { !LocalPreferenceLearning.lessLikeThis(it) && MusicBlocks.allows(it) },
+)
+
 /**
  * Loads, de-duplicates and resolves one AutoPlay batch. The playback service is
  * the only caller for the AutoPlay toggle; the player UI's explicit radio start
  * uses this same helper for its initial station batch.
+ *
+ * [seedSong] is the song playing, at [index] in [queue]; the station is the one
+ * of the last song the listener chose there ([AutoplayStation.anchor]).
  */
 suspend fun loadAutoplayTracks(
     existing: List<Song>,
     seedSong: Song,
     limit: Int = MAX_QUEUED_AUTOPLAY,
+    queue: List<Song> = listOf(seedSong.copy(queueTier = QueueTier.CONTEXT)),
+    index: Int = 0,
 ): Result<List<Song>> {
-    val seed = youtubeSeedFor(seedSong) ?: return Result.success(emptyList())
-    val related = YtMusicRepository.radio(seed, seedSong).getOrElse { return Result.failure(it) }
-    val extra = QueueBuilder.extend(existing, related, limit)
+    val extra = autoplayStation.next(queue, index, existing, limit).getOrElse { return Result.failure(it) }
     if (extra.isEmpty()) return Result.success(emptyList())
 
     return Result.success(extra.map {

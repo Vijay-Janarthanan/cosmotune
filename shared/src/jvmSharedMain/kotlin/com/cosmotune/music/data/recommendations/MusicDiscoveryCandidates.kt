@@ -105,6 +105,18 @@ object MusicDiscoveryRanker {
         }
     }
 
+    /**
+     * 0 to 1, different for a song every day. The bits are mixed: two dates in a row differ in their last letter only, which moves
+     * a text's hash by one and would leave the order as it was.
+     */
+    internal fun daily(key: String, today: LocalDate): Double {
+        var bits = key.hashCode() * 31 + today.toEpochDay().toInt() * -0x61c88647
+        bits = (bits xor (bits ushr 16)) * -0x7a143595
+        bits = (bits xor (bits ushr 13)) * -0x3d4d51cb
+        bits = bits xor (bits ushr 16)
+        return bits.toUInt().toDouble() / UInt.MAX_VALUE.toDouble()
+    }
+
     fun select(candidates: List<MusicCandidate>, context: MusicDiscoveryContext, kind: MusicPlaylistKind,
         seed: Song? = null, limit: Int = 30, today: LocalDate = LocalDate.now(),
         adjustment: (Song) -> Float = { 0f }, hidden: (Song) -> Boolean = { false }): List<RecordingChoice> {
@@ -128,9 +140,11 @@ object MusicDiscoveryRanker {
             val freshness = age?.takeIf { it in 0..180 }?.let { .3 * (1 - it / 180.0) } ?: 0.0
             val liked = if (item.alternatives.any { it in context.likedIds }) .6 else 0.0
             val affinity = if (seed != null && TrackMatcher.sharesArtist(seed.artist, item.song.artist)) .12 else 0.0
-            val daily = if (kind == MusicPlaylistKind.DAILY_MIX) ((MusicRecordingIdentity.key(item.song) + today).hashCode().toUInt().toLong() % 1000) / 10_000.0 else 0.0
+            val daily = if (kind == MusicPlaylistKind.DAILY_MIX) .8 * daily(MusicRecordingIdentity.key(item.song), today) else 0.0
             val rank = item.alternatives.mapNotNull { ranks[it] }.minOrNull() ?: 2_000
-            item to (1.0 / (2 + rank) + freshness + liked + affinity + daily + adjustment(item.song).coerceIn(-1f, 1f))
+            // A day's mix turns over with the day: its place in the library hardly counts, or the same favourite would lead every one.
+            val place = if (kind == MusicPlaylistKind.DAILY_MIX) .25 / (2 + rank) else 1.0 / (2 + rank)
+            item to (place + freshness + liked + affinity + daily + adjustment(item.song).coerceIn(-1f, 1f))
         }.sortedByDescending { it.second }
         val chosen = ArrayList<RecordingChoice>()
         val artists = HashMap<String, Int>()

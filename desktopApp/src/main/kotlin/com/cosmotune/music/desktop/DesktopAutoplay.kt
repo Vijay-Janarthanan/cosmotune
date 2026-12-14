@@ -4,7 +4,9 @@ import com.cosmotune.music.data.model.QueueTier
 import com.cosmotune.music.data.model.SearchFilter
 import com.cosmotune.music.data.model.SearchResult
 import com.cosmotune.music.data.model.Song
-import com.cosmotune.music.playback.QueueBuilder
+import com.cosmotune.music.data.recommendations.LocalPreferenceLearning
+import com.cosmotune.music.data.recommendations.MusicBlocks
+import com.cosmotune.music.playback.AutoplayStation
 
 /** Most Autoplay-suggested tracks kept queued ahead of the current one at once. */
 const val MAX_QUEUED_AUTOPLAY = 10
@@ -57,20 +59,34 @@ internal object DesktopAutoplay {
             ?.videoId
     }
 
-    /** One batch of station tracks to append after [existing]. */
+    /** The desktop's station; see [AutoplayStation]. */
+    private val station = AutoplayStation(
+        fetch = { song ->
+            val seed = youtubeSeedFor(song)
+            if (seed == null) {
+                DesktopTrackLog.log("autoplay: no YouTube match to seed a station on for '${song.title}'")
+                Result.success(emptyList())
+            } else {
+                DesktopSearchClient.radio(seed, song).onSuccess {
+                    DesktopTrackLog.log("autoplay: station for '${song.title}' offered ${it.size} tracks")
+                }
+            }
+        },
+        allowed = { !LocalPreferenceLearning.lessLikeThis(it) && MusicBlocks.allows(it) },
+    )
+
+    /**
+     * One batch of station tracks to append after [existing]. [seedSong] is the song playing, at [index] in [queue]; the station
+     * is the one of the last song the listener chose there.
+     */
     suspend fun tracksFor(
         existing: List<Song>,
         seedSong: Song,
         limit: Int = MAX_QUEUED_AUTOPLAY,
+        queue: List<Song> = listOf(seedSong.copy(queueTier = QueueTier.CONTEXT)),
+        index: Int = 0,
     ): Result<List<Song>> {
-        val seed = youtubeSeedFor(seedSong)
-        if (seed == null) {
-            DesktopTrackLog.log("autoplay: no YouTube match to seed a station on for '${seedSong.title}'")
-            return Result.success(emptyList())
-        }
-        val related = DesktopSearchClient.radio(seed, seedSong).getOrElse { return Result.failure(it) }
-        DesktopTrackLog.log("autoplay: station for '${seedSong.title}' offered ${related.size} tracks")
-        val extra = QueueBuilder.extend(existing, related, limit)
+        val extra = station.next(queue, index, existing, limit).getOrElse { return Result.failure(it) }
         if (extra.isEmpty()) return Result.success(emptyList())
         return Result.success(extra.map { it.copy(queueTier = QueueTier.AUTOPLAY, radioName = seedSong.radioName) })
     }

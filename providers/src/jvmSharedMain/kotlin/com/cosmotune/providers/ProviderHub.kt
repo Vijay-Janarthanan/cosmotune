@@ -89,6 +89,7 @@ object ProviderHub {
         }
         mutable.value = mutable.value.copy(loading = true, error = null)
         ProviderAutoVerification.configure(File(root, "verification-preferences.txt"))
+        com.cosmotune.music.data.recommendations.HomeLead.configure(File(root, "home-turn"))
         scope.launch {
             com.cosmotune.music.data.recommendations.DiscoveryPreferences.configure(File(root, "discovery.json"))
             val images = runCatching { CatalogueArtwork(cache, ::artworkAccess) }.getOrNull()

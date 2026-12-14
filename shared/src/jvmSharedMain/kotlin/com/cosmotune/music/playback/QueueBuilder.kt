@@ -30,14 +30,26 @@ object QueueBuilder {
     /** The artist the station was seeded on gets more room, but not the run of it. */
     const val SEED_ARTIST_LIMIT = 4
 
+    /** The limits hold in any run of this many songs, however few are added at a time. */
+    const val ARTIST_WINDOW = 10
+
     /**
      * The subset of [candidates] worth appending after [existing]: nothing
-     * already queued, nothing repeated, at most [limit] tracks.
+     * already queued, nothing repeated, at most [limit] tracks. [seed] is the song
+     * the station was made from, and [recent] the suggestions queued just before,
+     * which count towards each artist's limit.
      */
-    fun extend(existing: List<Song>, candidates: List<Song>, limit: Int): List<Song> {
+    fun extend(
+        existing: List<Song>,
+        candidates: List<Song>,
+        limit: Int,
+        seed: Song? = existing.lastOrNull(),
+        recent: List<Song> = emptyList(),
+    ): List<Song> {
         val taken = existing.toMutableList()
         val perArtist = mutableMapOf<String, Int>()
-        val seedArtists = existing.lastOrNull()?.artist?.let(::artistSet).orEmpty()
+        recent.forEach { song -> artistSet(song.artist).minOrNull()?.let { perArtist[it] = (perArtist[it] ?: 0) + 1 } }
+        val seedArtists = seed?.artist?.let(::artistSet).orEmpty()
         val out = mutableListOf<Song>()
 
         // A mix pairs all but every track with its own music-video upload —

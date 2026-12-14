@@ -3425,7 +3425,7 @@ private fun CosmotuneApp(
                                     )
                                 }
                             },
-                            onPlayShelf = { songs, index -> playFrom(songs, index, QueueSource("Quick Play", PlaybackSourceType.HOME)) },
+                            onPlayShelf = { songs, index -> playFrom(songs, index, QueueSource("Your mix", PlaybackSourceType.HOME)) },
                             onItemLongPress = onShelfLongPress,
                             onRetry = viewModel::loadHome,
                             refreshing = MainViewModel.Feed.HOME in refreshing,

@@ -96,6 +96,7 @@ import com.cosmotune.design.TitleArt
 import com.cosmotune.music.data.model.HomeShelf
 import com.cosmotune.music.data.model.MoodGenre
 import com.cosmotune.music.data.model.ShelfItem
+import com.cosmotune.music.data.recommendations.HomeLead
 import com.cosmotune.music.data.model.Song
 import com.cosmotune.music.data.model.UiState
 import com.cosmotune.music.data.model.playingShelfItemMatcher
@@ -229,7 +230,7 @@ fun OrbitHome(
             val wide = maxWidth >= 840.dp
             val side = if (wide) 28.dp else 16.dp
 
-            val pick = pickUp(shelves, elsewhere).takeIf { com.cosmotune.settings.CosmoLookSettings.HOME_PICK_UP !in hiddenHome }
+            val pick = pickUp(shelves, elsewhere, currentSong?.videoId).takeIf { com.cosmotune.settings.CosmoLookSettings.HOME_PICK_UP !in hiddenHome }
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
                 item(key = "orbit:live") { com.cosmotune.ui.live.LiveNowStrip(Modifier.padding(horizontal = side).padding(top = 10.dp)) }
                 item(key = "orbit:greeting") {
@@ -239,7 +240,7 @@ fun OrbitHome(
                 // The top card never repeats the song the mini player already shows: another device's song while this one plays
                 // nothing, else where to pick up (the first album or playlist of a "listen again" shelf), else where to start.
                 if (pick != null) item(key = "orbit:hero") {
-                    PickUpCard(pick, elsewhere, onItemClick, onItemLongPress, Modifier.padding(horizontal = side).padding(top = 16.dp).fillMaxWidth())
+                    PickUpCard(pick, elsewhere, onItemClick, onItemLongPress, onPlayShelf, Modifier.padding(horizontal = side).padding(top = 16.dp).fillMaxWidth())
                 }
 
                 if ((quickLinks.isNotEmpty() || moods.isNotEmpty()) && com.cosmotune.settings.CosmoLookSettings.HOME_CHIPS !in hiddenHome) {
@@ -373,20 +374,26 @@ private fun rememberSurprise(shelves: List<HomeShelf>, onItemClick: (ShelfItem, 
 // ---- the pick-up card -------------------------------------------------------------------------------------------------------
 
 /** What Home's top card offers: an item of the feed to pick up or start from, with its mono line. */
-private class PickUp(val item: ShelfItem?, val label: String, val shelfTitle: String)
+private class PickUp(
+    val item: ShelfItem?, val label: String, val shelfTitle: String,
+    /** A mix's songs, the card's first: Play plays them all. Empty for anything else. */
+    val mix: List<Song> = emptyList(),
+)
 
 private val PICK_UP_WORDS = Regex("\\b(listen again|recent|recently|back|keep listening|pick up|jump back)\\b", RegexOption.IGNORE_CASE)
 
 /**
  * Home's top card: [elsewhere] (another device's song) first; else the first album or playlist of a shelf that is the person's own
- * recent listening ("Listen again"), "PICK UP · PLAYLIST"; else the first item of the first shelf, "START HERE · QUICK PICKS".
+ * recent listening ("Listen again"), "PICK UP · PLAYLIST"; else an item of the first shelf, "START HERE · QUICK PICKS", another one at
+ * every start of the app ([HomeLead]): the shelf is ranked, so its first is nearly always the same favourite.
  * Never the loaded song: the mini player shows that already.
  */
 @Composable
-private fun pickUp(shelves: List<HomeShelf>, elsewhere: ElsewhereOffer?): PickUp? {
+private fun pickUp(shelves: List<HomeShelf>, elsewhere: ElsewhereOffer?, loaded: String?): PickUp? {
     val first = shelves.firstOrNull { it.items.isNotEmpty() }
     val from = localizeShelfTitle(first?.title.orEmpty())
-    return remember(shelves, elsewhere, from) {
+    val turn = remember { HomeLead.turn() }
+    return remember(shelves, elsewhere, from, loaded, turn) {
         if (elsewhere != null) return@remember PickUp(null, "", "")
         val again = shelves.takeUnless { first?.sourceId?.startsWith("discovery:") == true }
             ?.firstOrNull { PICK_UP_WORDS.containsMatchIn(it.title) }?.let { shelf ->
@@ -394,7 +401,11 @@ private fun pickUp(shelves: List<HomeShelf>, elsewhere: ElsewhereOffer?): PickUp
         }
         when {
             again != null -> PickUp(again.first, "Pick up · ${kindOf(again.first)}", again.second)
-            first != null -> PickUp(first.items.first(), "Start here · $from", first.title)
+            first != null -> HomeLead.index(first.items, turn, loaded)?.let { at ->
+                val isMix = first.sourceId?.startsWith("discovery:mix:") == true
+                val mix = if (isMix) (first.items.drop(at) + first.items.take(at)).mapNotNull { it.song } else emptyList()
+                PickUp(first.items[at], if (mix.size > 1) "$from · ${mix.size} songs" else "Start here · $from", first.title, mix)
+            }
             else -> null
         }
     }
@@ -409,10 +420,10 @@ private fun kindOf(item: ShelfItem): String = when {
 /**
  * The pick-up card: the compact header in its pick-up size ([OrbitHeaderSize.PICK_UP], 160 dp, no actions), in the item's own colour.
  * For another device's song the mono line says where it plays and how far it got; Play (or a tap) carries on with it, a hold puts it
- * aside. For an item a tap opens (or plays) it and a hold opens its menu.
+ * aside. For a mix a tap plays the whole of it from the card's song; for another item a tap opens (or plays) it and a hold opens its menu.
  */
 @Composable
-private fun PickUpCard(pick: PickUp, elsewhere: ElsewhereOffer?, onItemClick: (ShelfItem, String) -> Unit, onItemLongPress: ((ShelfItem) -> Unit)?, modifier: Modifier) {
+private fun PickUpCard(pick: PickUp, elsewhere: ElsewhereOffer?, onItemClick: (ShelfItem, String) -> Unit, onItemLongPress: ((ShelfItem) -> Unit)?, onPlayMix: ((List<Song>, Int) -> Unit)?, modifier: Modifier) {
     if (elsewhere != null) {
         val song = elsewhere.song
         val next = if (elsewhere.upNext > 0) " · ${elsewhere.upNext} up next" else ""
@@ -425,7 +436,7 @@ private fun PickUpCard(pick: PickUp, elsewhere: ElsewhereOffer?, onItemClick: (S
         return
     }
     val item = pick.item ?: return
-    val open = { onItemClick(item, pick.shelfTitle) }
+    val open = { if (pick.mix.size > 1 && onPlayMix != null) onPlayMix(pick.mix, 0) else onItemClick(item, pick.shelfTitle) }
     OrbitPageHeader(
         cover = item.thumbnailUrl, label = pick.label, title = item.title, subtitle = localizeCardSubtitle(item.subtitle).ifBlank { null },
         playing = false, onPlay = open, modifier = modifier.testTag("music:home:hero"), size = OrbitHeaderSize.PICK_UP,

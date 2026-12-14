@@ -1515,7 +1515,7 @@ fun CosmotuneDesktopApp() {
             var remaining = needed.coerceAtLeast(1)
             var emptyRefreshesRemaining = 1
             while (isActive) {
-                DesktopTrackLog.log("autoplay: building a station from '${current.title}'")
+                DesktopTrackLog.log("autoplay: topping up after '${current.title}'")
                 val at = liveQueue.songs.size
                 // What the queue holds — the party's too — plus everything this session has
                 // already offered.
@@ -1529,6 +1529,8 @@ fun CosmotuneDesktopApp() {
                     },
                     seedSong = current,
                     limit = remaining,
+                    queue = liveQueue.songs,
+                    index = liveQueue.index,
                 ).getOrElse { failure ->
                     DesktopTrackLog.log("autoplay: could not build a station: ${failure.message}")
                     emptyList()
@@ -5460,7 +5462,7 @@ fun CosmotuneDesktopApp() {
                             state = homeState,
                             listState = homeListState,
                             onItemClick = { item, shelfTitle -> openShelfItem(item, shelfTitle) },
-                            onPlayShelf = { songs, index -> playSongs(songs, index, DesktopQueueSource("Quick Play", PlaybackSourceType.HOME)) },
+                            onPlayShelf = { songs, index -> playSongs(songs, index, DesktopQueueSource("Your mix", PlaybackSourceType.HOME)) },
                             onRetry = ::loadHome,
                             refreshing = false,
                             onRefresh = ::loadHome,

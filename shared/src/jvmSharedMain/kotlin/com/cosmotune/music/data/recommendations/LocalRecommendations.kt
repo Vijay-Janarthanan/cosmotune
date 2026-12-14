@@ -71,18 +71,24 @@ object LocalRecommendations {
         prefetchScope.launch { load() }
     }
 
+    /**
+     * The provider's order, nudged: it knows what goes with the song, so taste and the local model move a song a few places and
+     * never past most of the station. Quantised hash embeddings can collide, so weak similarities abstain.
+     */
+    internal fun stationOrder(count: Int, scores: FloatArray, preferences: FloatArray): List<Int> = (0 until count).sortedBy { index ->
+        index - MODEL_PLACES * ((scores[index] - .65f) / .35f).coerceIn(0f, 1f) - TASTE_PLACES * preferences[index]
+    }
+
+    private const val MODEL_PLACES = 4f
+    private const val TASTE_PLACES = 25f
+
     suspend fun enhance(seed: Song, remote: List<Song>, search: suspend (String) -> List<Song>): List<Song> = withContext(Dispatchers.IO) {
         val allowed = remote.filterNot(LocalPreferenceLearning::lessLikeThis)
         val graph = load()
         val candidates = graph?.recommend(seed).orEmpty()
         val scores = graph?.scoreAll(seed, allowed) ?: FloatArray(allowed.size)
         val preferences = LocalPreferenceLearning.adjustments(seed, allowed)
-        val ordered = allowed.mapIndexed { index, song ->
-            // Quantised hash embeddings can collide. Weak similarities abstain
-            // rather than overturning the provider's order for unfamiliar songs.
-            val local = ((scores[index] - .65f) / .35f).coerceIn(0f, 1f)
-            song to (.5f / (index + 1) + .5f * local + preferences[index])
-        }.sortedByDescending { it.second }.map { it.first }
+        val ordered = stationOrder(allowed.size, scores, preferences).map(allowed::get)
         val additions = ArrayList<Song>(3)
         for (candidate in candidates.take(3) + accountFor(seed).take(3)) {
                 if (remote.any { TrackMatcher.best(listOf(it), candidate.target()) != null }) continue

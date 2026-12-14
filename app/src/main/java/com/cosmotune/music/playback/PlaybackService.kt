@@ -3346,15 +3346,16 @@ class PlaybackService : MediaLibraryService() {
                 ) {
                     return@launch
                 }
-                val queueSongs = (0 until activePlayer.mediaItemCount)
-                    .map { activePlayer.getMediaItemAt(it).toSong() } +
+                val playerSongs = (0 until activePlayer.mediaItemCount)
+                    .map { activePlayer.getMediaItemAt(it).toSong() }
+                val queueSongs = playerSongs +
                     activeParty.queue.items.takeIf { activeParty.inParty }.orEmpty().map { it.toSong() }
                 val existing = if (AppSettings.dontRepeatSuggestions.value) {
                     queueSongs + sessionSongHistory
                 } else {
                     queueSongs
                 }
-                val result = loadAutoplayTracks(existing, current, remaining)
+                val result = loadAutoplayTracks(existing, current, remaining, playerSongs, activePlayer.currentMediaItemIndex)
                 val resolved = result.getOrElse {
                     TrackLog.w(
                         "Cosmotune",
