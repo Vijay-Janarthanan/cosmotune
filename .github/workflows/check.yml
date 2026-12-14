@@ -98,12 +98,7 @@ jobs:
           jar tf "$jar" | grep -q 'native/cosmotune_smtc.dll'
           jar tf "$jar" | grep -q 'native/cosmotune_window.dll'
           # None of them may need MinGW's own DLLs, which no user's PC has.
-          for name in analysis smtc window; do
-            unzip -p "$jar" "native/cosmotune_$name.dll" > "$name.dll"
-            if grep -aqE 'libstdc\+\+-6|libgcc_s_seh|libwinpthread' "$name.dll"; then
-              echo "cosmotune_$name.dll needs a MinGW DLL"; exit 1
-            fi
-          done
+          python tools/check-windows-dlls.py "$jar"
 
       - name: Upload test reports
         if: failure()
