@@ -145,6 +145,9 @@ class CosmoLookSettings(private val store: KeyValueStore) {
     /** The rules for the songs on the device: the shortest song shown, and the folders hidden (Local music settings). */
     val localRules: StateFlow<com.cosmotune.listening.LocalLibraryRules> = localRulesFlow.asStateFlow()
 
+    /** Shelf titles as they are written now: up to 1.0.42 their parts were joined with a dot, and what was hidden then stays hidden. */
+    private fun readShelfTitles(key: String): List<String> = readLines(key).map { it.replace(" \u00b7 ", ", ") }.distinct()
+
     private fun readLines(key: String): List<String> = store.getString(key, "").split('\n').filter { it.isNotBlank() }
 
     private val autoBackupFlow = MutableStateFlow(store.getInt(KEY_AUTO_BACKUP_DAYS, 0).coerceAtLeast(0))
@@ -201,7 +204,7 @@ class CosmoLookSettings(private val store: KeyValueStore) {
     private fun publishBlocks() =
         com.cosmotune.music.data.recommendations.MusicBlocks.update(blockedArtistsFlow.value, hideExplicitFlow.value)
 
-    private val hiddenHomeFlow = MutableStateFlow(readLines(KEY_HOME_HIDDEN).toSet())
+    private val hiddenHomeFlow = MutableStateFlow(readShelfTitles(KEY_HOME_HIDDEN).toSet())
 
     /**
      * What Home leaves out (Look and colours, Home sections; the upstream's Content preferences): shelves by their title, and
@@ -215,7 +218,7 @@ class CosmoLookSettings(private val store: KeyValueStore) {
         hiddenHomeFlow.value = next
     }
 
-    private val homeShelvesFlow = MutableStateFlow(readLines(KEY_HOME_SEEN))
+    private val homeShelvesFlow = MutableStateFlow(readShelfTitles(KEY_HOME_SEEN))
 
     /** The shelf titles Home last showed, in their order: the list the Home sections setting offers. */
     val homeShelves: StateFlow<List<String>> = homeShelvesFlow.asStateFlow()

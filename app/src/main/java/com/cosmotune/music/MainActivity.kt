@@ -2963,8 +2963,11 @@ private fun CosmotuneApp(
                             com.cosmotune.ui.library.LibraryGridSwitch(
                                 shelf = shelf,
                                 gridState = libraryShowAllGridState,
-                                onItemClick = onLibraryItemClick,
-                                onItemLongPress = onBrowseLongPress,
+                                // Home's shelves come here too, and theirs can be songs.
+                                onItemClick = { item ->
+                                    shelfSong(item)?.let { playRadio(it, QueueSource(shelf.title, PlaybackSourceType.HOME)) } ?: onLibraryItemClick(item)
+                                },
+                                onItemLongPress = onShelfLongPress,
                                 // Only the Playlists shelf can grow one â€” see
                                 // [PlaylistShelf].
                                 onNewPlaylist = if (shelf.title == YtMusicRepository.PLAYLISTS_SHELF) {
@@ -3524,7 +3527,7 @@ private fun CosmotuneApp(
                                     com.cosmotune.ui.search.ExploreShelves(
                                         (homeState as? UiState.Success)?.data.orEmpty(), player.song, player.isPlaying,
                                         onPlay = { songs, index, from -> playFrom(songs, index, QueueSource(from, PlaybackSourceType.EXPLORE)) },
-                                        onOpen = { item, _ -> item.browseId?.let { viewModel.openDetail(browseId = it, title = item.title, subtitle = item.subtitle, thumbnailUrl = item.thumbnailUrl) } },
+                                        onOpen = { item, from -> shelfSong(item)?.let { playRadio(it, QueueSource(from, PlaybackSourceType.EXPLORE)) } ?: item.browseId?.let { viewModel.openDetail(browseId = it, title = item.title, subtitle = item.subtitle, thumbnailUrl = item.thumbnailUrl) } },
                                         onLongPress = onShelfLongPress,
                                     )
                                 },

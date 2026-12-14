@@ -146,8 +146,8 @@ fun ReplayScreen(
                 item("hero") {
                     val minutes = cards.first { it.page == ReplayStoryPage.MINUTES }
                     androidx.compose.foundation.layout.Column {
-                        // A week has too few days to be a month of moons.
-                        if (state.period != ReplayPeriod.THIS_WEEK) com.cosmotune.ui.replay.OrbitReplayMoons(
+                        // The figures are the period's and the moons a month's: only this month is both.
+                        if (state.period == ReplayPeriod.THIS_MONTH) com.cosmotune.ui.replay.OrbitReplayMoons(
                             summary.dailyMs,
                             listOf(
                                 OrbitReplayStat("hours", grouped((summary.dailyMs.values.sum() / 3_600_000L))),

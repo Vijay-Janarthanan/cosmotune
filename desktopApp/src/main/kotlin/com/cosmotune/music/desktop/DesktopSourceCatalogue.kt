@@ -35,5 +35,5 @@ internal object DesktopSourceCatalogue {
 internal fun DesktopSourceLibraryButton(collection: DesktopCollection) {
     val key = ProviderBrowseKey.parse(collection.browseId) ?: return
     com.cosmotune.ui.providers.SourceLibraryButton(SourceCataloguePage(
-        ProviderCollection(key, collection.title, collection.subtitle.removeSuffix(" · Saved copy"), collection.thumbnailUrl), collection.songs))
+        ProviderCollection(key, collection.title, collection.subtitle.removeSuffix(", Saved copy").removeSuffix(" · Saved copy"), collection.thumbnailUrl), collection.songs))
 }

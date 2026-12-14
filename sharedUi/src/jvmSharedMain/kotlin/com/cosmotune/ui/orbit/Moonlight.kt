@@ -175,7 +175,7 @@ fun OrbitPlace(
 ) {
     val shape = RoundedCornerShape(17.dp)
     Row(
-        modifier.height(56.dp).clip(shape).background(nowRowFill(tint, look).copy(alpha = if (look.dark) 0.78f else 1f))
+        modifier.height(56.dp + largerTextRoom()).clip(shape).background(nowRowFill(tint, look).copy(alpha = if (look.dark) 0.78f else 1f))
             .then(if (selected == true) Modifier.border(1.5.dp, look.accent, shape) else Modifier)
             .then(if (selected != null) Modifier.selectable(selected, role = Role.Tab, onClick = onClick) else Modifier.clickable(role = Role.Button, onClick = onClick))
             .padding(start = 6.dp, end = 12.dp),

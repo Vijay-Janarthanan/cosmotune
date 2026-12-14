@@ -69,9 +69,13 @@ object OrbitRowMetrics {
 @Composable
 fun orbitCompactRows(): Boolean = LocalCosmoShell.current?.settings?.compactRows?.collectAsState()?.value == true
 
-/** The height of a list row: 54 dp, or 48 dp with Compact rows. */
+/** What two lines of text need on top of their usual height when the person reads larger text. */
 @Composable
-fun orbitRowHeight(): Dp = (if (orbitCompactRows()) OrbitRowMetrics.COMPACT_DP else OrbitRowMetrics.COMFORTABLE_DP).dp
+fun largerTextRoom(): Dp = ((androidx.compose.ui.platform.LocalDensity.current.fontScale - 1f).coerceAtLeast(0f) * 36f).dp
+
+/** The height of a list row: 54 dp, or 48 dp with Compact rows; taller with larger text. */
+@Composable
+fun orbitRowHeight(): Dp = (if (orbitCompactRows()) OrbitRowMetrics.COMPACT_DP else OrbitRowMetrics.COMFORTABLE_DP).dp + largerTextRoom()
 
 /** The cover of a list row: 44 dp, or 38 dp with Compact rows. */
 @Composable

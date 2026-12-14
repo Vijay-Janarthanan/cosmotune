@@ -211,8 +211,8 @@ One optional test, `ThirdPartyFixturesTest`, also reads the files that NewPipe a
 ## Manga source parsers
 
 Manga mode uses the GPL-3.0 Kotatsu parser fork at
-https://github.com/Kotatsu-Redo/kotatsu-parsers-redo/tree/dc223c3d8098415b29cf1acfedc401a88d01c9fe,
-published as `com.github.clquwu:kotatsu-parsers-redo:dc223c3d80`. Copyright belongs to its upstream
+https://github.com/Kotatsu-Redo/kotatsu-parsers-redo/tree/8a38d7bc71,
+published as `com.github.Kotatsu-Redo:kotatsu-parsers-redo:8a38d7bc71`. Copyright belongs to its upstream
 authors and contributors. The parser architecture was reviewed through the GPL-3.0 Tsuki project at
 https://github.com/TsukiAndroid/Tsuki/tree/89b8d9cf6bb53303f340505f46c2ad2c1c8ac5b7.
 Cosmotune's shared adapter, stores and reader are implemented in this repository's `manga/` module.
@@ -356,3 +356,7 @@ The Android TV home screen row for Continue watching follows NuvioTV and Plezy (
 The [8 December ports](docs/UPSTREAM_REVIEW_2026-12-08.md) adapt behaviors from BitChord and LastWave Native (GPL-3.0), Mihon (Apache-2.0), and AntennaPod (GPL-3.0). Device-sync indexing follows ideas from Lokal Desktop (MIT) and Lokal Mobile (GPL-3.0). Watch's resolution handling was independently implemented from the behavior described in Euthopiar's release notes.
 
 Removing wrong lyrics (`LyricsBlocks`), the Radio builder (`RadioBuilder`, `MakeRadioPage`) and the setting that stops scrolling titles follow reviewed behavior from SimpMusic 2.7.0 (GPL-3.0), and the line being sung in the desktop mini player from Metrolist (GPL-3.0); all are written again for Cosmotune rather than copied. Home's Deep Cuts, Year Mix and Quick Play (`HomeMixes`) take their idea from Mornye (LGPL-3.0, Flutter and Rust); no code is shared.
+
+## From the 14 December round
+
+YouTube playback uses the Metrolist team's innertubex library (`com.github.MetrolistGroup.innertubex`, version 0.13.2, https://github.com/MetrolistGroup/innertubex, GPL-3.0), unmodified. The checks on where a Spotify page may lead, on which apps may control playback (`ControllerAccess.kt`) and on where a WebDAV sign-in may be sent, and the way long songs are read for Automix (`PiecewiseResampler.kt`), are adapted from BitChord (GPL-3.0). Remembering what Up next has already offered (`AutoplayMemory.kt`) takes its idea from Metrolist and LastWave Native (both GPL-3.0); it is written for Cosmotune without taking their code.

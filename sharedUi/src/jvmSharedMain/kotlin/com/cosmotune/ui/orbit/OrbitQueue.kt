@@ -382,7 +382,7 @@ private fun QueueRow(
     val hovered by hover.collectIsHoveredAsState()
     var focusInside by remember { mutableStateOf(false) }
     OrbitSongRow(
-        song.title, song.artist, rememberRemoteArtworkUrl(song), fonts, look, onClick = onClick, onLongClick = onLongClick, height = QUEUE_ROW_HEIGHT,
+        song.title, song.artist, rememberRemoteArtworkUrl(song), fonts, look, onClick = onClick, onLongClick = onLongClick, height = QUEUE_ROW_HEIGHT + largerTextRoom(),
         modifier = modifier.fillMaxWidth().then(if (onRemove != null) Modifier.hoverable(hover).onFocusChanged { focusInside = it.hasFocus } else Modifier),
         now = now, playing = playing, progress = progress,
         discContent = selected?.let { on -> { OrbitCheckMark(on, look) } },

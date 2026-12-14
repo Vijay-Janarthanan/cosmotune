@@ -212,14 +212,25 @@ fun OrbitStopTitle(title: String, fonts: OrbitFonts, look: OrbitLook, modifier: 
 private fun ReleasePlay(playing: Boolean, onPlay: () -> Unit, fonts: OrbitFonts, look: OrbitLook, modifier: Modifier) {
     val word = if (playing) "Pause" else "Play"
     val ink = orbitActionInk(look)
+    val style = fonts.title.copy(fontSize = 15.5.sp)
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    // "Pause" is the longer of the two, so the word does not come and go with the music.
+    val wordWidth = remember(style, density) { with(density) { measurer.measure("Pause", style, maxLines = 1).size.width.toDp() } }
+    BoxWithConstraints(modifier.widthIn(max = 176.dp)) {
+    // Larger text on a narrow phone leaves no room for the word: the sign alone then, never half a word.
+    val worded = maxWidth >= wordWidth + 17.dp + 8.dp + 28.dp
     Row(
-        modifier.widthIn(min = 108.dp, max = 176.dp).height(48.dp).clip(CircleShape).background(orbitActionFill(look)).clickable(role = Role.Button, onClick = onPlay)
-            .semantics(mergeDescendants = true) { contentDescription = word }.padding(horizontal = 24.dp),
+        Modifier.widthIn(min = if (worded) 108.dp else 64.dp).height(48.dp).clip(CircleShape).background(orbitActionFill(look)).clickable(role = Role.Button, onClick = onPlay)
+            .semantics(mergeDescendants = true) { contentDescription = word }.padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         Icon(if (playing) CosmoIcons.Pause else CosmoIcons.Play, null, tint = ink, modifier = Modifier.size(17.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(word, style = fonts.title.copy(fontSize = 15.5.sp), color = ink, maxLines = 1)
+        if (worded) {
+            Spacer(Modifier.width(8.dp))
+            Text(word, style = style, color = ink, maxLines = 1)
+        }
+    }
     }
 }
 

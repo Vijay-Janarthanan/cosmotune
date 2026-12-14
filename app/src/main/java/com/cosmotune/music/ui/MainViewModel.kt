@@ -2922,7 +2922,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         if (sourceKey.kind == "artist") subscription = SubscriptionState(browseId, saved?.followed?.any { it.id == browseId } == true)
                         else library = LibraryState(browseId, saved?.collections?.any { it.id == browseId } == true)
                         name = page.collection.title
-                        credit = page.collection.subtitle + if (page.fromCache) " · Saved copy" else ""
+                        credit = page.collection.subtitle + if (page.fromCache) ", Saved copy" else ""
                         artwork = page.collection.artwork?.takeIf(com.cosmotune.providers.CatalogueArtwork::handles)
                         sections = page.shelves
                         if (page.songs.isEmpty() && sections.isEmpty()) UiState.Error(text(R.string.no_tracks_here))

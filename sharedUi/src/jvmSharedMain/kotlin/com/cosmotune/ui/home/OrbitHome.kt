@@ -153,7 +153,7 @@ fun OrbitHome(
     val blockedArtists = lookSettings?.blockedArtists?.collectAsState()?.value.orEmpty()
     val hideExplicit = lookSettings?.hideExplicit?.collectAsState()?.value ?: false
     val shelves = remember(allShelves, hiddenHome, blockedArtists, hideExplicit) {
-        allShelves.filter { it.title !in hiddenHome && it.title.replace(" charts, ", " charts \u00b7 ") !in hiddenHome }.map { shelf ->
+        allShelves.filter { it.title !in hiddenHome }.map { shelf ->
             if (blockedArtists.isEmpty() && !hideExplicit) shelf
             else shelf.copy(items = shelf.items.filter { item -> item.song?.let(com.cosmotune.music.data.recommendations.MusicBlocks::allows) ?: true })
         }

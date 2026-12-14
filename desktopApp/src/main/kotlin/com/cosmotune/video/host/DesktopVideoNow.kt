@@ -39,9 +39,22 @@ object DesktopVideoTray {
     private fun on(status: WatchPlayerStatus) =
         status == WatchPlayerStatus.PLAYING || status == WatchPlayerStatus.PAUSED || status == WatchPlayerStatus.BUFFERING
 
-    /** The video, film, episode or channel on now, or null when there is none (or Music is playing, [musicPlaying]). */
+    @Volatile private var musicPlayedLast = false
+
+    /**
+     * The video, film, episode or channel the controls belong to, or null when they are Music's: while it plays ([musicPlaying]), and
+     * after it was paused, until a video plays. A video left paused never takes them from the song that was paused after it.
+     */
     fun now(musicPlaying: Boolean): DesktopVideoNow? {
-        if (musicPlaying) return null
+        val video = if (musicPlaying) null else loaded()
+        musicPlayedLast = playedLast(musicPlayedLast, musicPlaying, video?.playing == true)
+        return video.takeUnless { musicPlayedLast }
+    }
+
+    /** Whether Music was the last to play, from what it was [before] and what plays at this moment. */
+    internal fun playedLast(before: Boolean, musicPlaying: Boolean, videoPlaying: Boolean): Boolean = musicPlaying || (before && !videoPlaying)
+
+    private fun loaded(): DesktopVideoNow? {
         watch()?.let { p ->
             val snapshot = p.engine.snapshot.value
             return watchNow(p.state.value, snapshot.playing, p.engine.positionMs(), snapshot.durationMs, snapshot.speed)
@@ -80,8 +93,8 @@ object DesktopVideoTray {
     fun active(musicPlaying: Boolean): Boolean = now(musicPlaying) != null
 
     fun playPause() = onUi { watch()?.let { if (it.engine.snapshot.value.playing) it.engine.pause() else it.engine.play() } ?: playback()?.togglePlayPause() }
-    fun play() { if (now(musicPlaying = false)?.playing == false) playPause() }
-    fun pause() { if (now(musicPlaying = false)?.playing == true) playPause() }
+    fun play() { if (loaded()?.playing == false) playPause() }
+    fun pause() { if (loaded()?.playing == true) playPause() }
     fun seekTo(ms: Long) = onUi { watch()?.engine?.seekTo(ms) ?: playback()?.seekTo(ms) }
     fun next() = onUi { watch()?.playNextEpisode() ?: playback()?.playNext() }
     /** Watch has no list to go back in, so Previous starts what plays again. */

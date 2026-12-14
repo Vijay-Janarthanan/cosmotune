@@ -17,4 +17,16 @@ class DiscoveryChartsParserTest {
         assertEquals("Trending charts", charts.title)
         assertEquals(listOf("VLregional-chart"), charts.items.map { it.browseId })
     }
+
+    @Test fun aChartOfSongsKeepsItsSongs() {
+        val response = Json.parseToJsonElement("""{"contents":{"singleColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[
+          {"musicCarouselShelfRenderer":{"header":{"musicCarouselShelfBasicHeaderRenderer":{"title":{"runs":[{"text":"Top songs"}]}}},"contents":[
+            {"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"abc12345678"},"flexColumns":[
+              {"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"First"}]}}},
+              {"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Someone"}]}}}]}}
+          ]}}
+        ]}}}}]}}}""").jsonObject
+        val item = InnertubeParser.parseHome(response).single().items.single()
+        assertEquals("abc12345678", item.song?.videoId, "a tap plays it, and the chart is drawn as numbered songs")
+    }
 }

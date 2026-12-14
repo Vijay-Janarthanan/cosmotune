@@ -39,6 +39,21 @@ class CosmoLookSettingsTest {
         assertEquals(false, CosmoLookSettings(store).nowPlayingVideoOff.value)
     }
 
+    @Test fun aHomeSectionHiddenUnderItsOlderTitleStaysHidden() {
+        val store = object : KeyValueStore {
+            val map = mutableMapOf<String, Any>()
+            override fun getBoolean(key: String, default: Boolean) = default
+            override fun putBoolean(key: String, value: Boolean) {}
+            override fun getString(key: String, default: String) = map[key] as? String ?: default
+            override fun putString(key: String, value: String) { map[key] = value }
+        }
+        CosmoLookSettings(store).setHomeSectionHidden("Tamil charts \u00b7 Top songs", true)
+        val after = CosmoLookSettings(store)
+        assertEquals(setOf("Tamil charts, Top songs"), after.hiddenHome.value)
+        after.setHomeSectionHidden("Tamil charts, Top songs", false)
+        assertEquals(emptySet(), CosmoLookSettings(store).hiddenHome.value)
+    }
+
     @Test fun longTitlesScrollUntilTheListenerStopsThemAndThatIsRemembered() {
         val store = MapStore()
         assertTrue(CosmoLookSettings(store).scrollTitles.value, "scrolling is the default")

@@ -104,7 +104,8 @@ internal fun DesktopReplayPage(
         item("hero") {
             val minutes = cards.first()
             androidx.compose.foundation.layout.Column {
-                com.cosmotune.ui.replay.OrbitReplayMoons(
+                // The figures are the period's and the moons a month's: only this month is both.
+                if (period == DesktopReplayPeriod.THIS_MONTH) com.cosmotune.ui.replay.OrbitReplayMoons(
                     summary.dailyMs,
                     listOf(
                         OrbitReplayStat("hours", grouped((summary.dailyMs.values.sum() / 3_600_000L))),

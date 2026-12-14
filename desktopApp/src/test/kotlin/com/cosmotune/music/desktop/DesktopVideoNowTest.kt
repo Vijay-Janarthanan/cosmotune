@@ -17,6 +17,14 @@ class DesktopVideoNowTest {
 
     private fun jumps(from: DesktopVideoNow, to: DesktopVideoNow) = DesktopVideoTray.counted(from, to, 1_000).jumps
 
+    @Test fun theControlsStayWithWhatPlayedLast() {
+        val music = DesktopVideoTray.playedLast(before = false, musicPlaying = true, videoPlaying = false)
+        assertEquals(true, DesktopVideoTray.playedLast(music, musicPlaying = false, videoPlaying = false), "the song was paused over a paused video")
+        val video = DesktopVideoTray.playedLast(music, musicPlaying = false, videoPlaying = true)
+        assertEquals(false, video, "a video plays")
+        assertEquals(false, DesktopVideoTray.playedLast(video, musicPlaying = false, videoPlaying = false), "and is paused")
+    }
+
     @Test fun onlyASeekCountsAsAJump() {
         assertEquals(0, jumps(video(10_000), video(11_000)), "playing on")
         assertEquals(0, jumps(video(10_000, speed = 2f), video(12_000, speed = 2f)), "playing on at double speed")

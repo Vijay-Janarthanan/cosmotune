@@ -196,7 +196,8 @@ private fun BlendCard(page: SoundPage, fonts: OrbitFonts, look: OrbitLook, modif
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             OrbitSelectChip("Automix", page.automix, fonts, look, onClick = { page.onAutomix(true) })
-            BLENDS.forEach { seconds ->
+            // A length chosen in the full list of settings keeps its place among them.
+            (BLENDS + page.blendSeconds).distinct().sorted().forEach { seconds ->
                 OrbitSelectChip(if (seconds == 0) "Off" else "$seconds sec", !page.automix && page.blendSeconds == seconds, fonts, look,
                     onClick = { page.onAutomix(false); page.onBlend(seconds) })
             }
