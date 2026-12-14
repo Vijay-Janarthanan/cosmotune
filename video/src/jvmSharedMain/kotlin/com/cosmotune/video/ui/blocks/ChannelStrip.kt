@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,7 +44,6 @@ import com.cosmotune.video.design.VideoText
 import com.cosmotune.video.library.Subscription
 import com.cosmotune.video.model.ChannelItem
 import com.cosmotune.video.resources.Res
-import com.cosmotune.video.resources.video_all
 import com.cosmotune.video.resources.video_meta_join
 import com.cosmotune.video.resources.video_new_uploads_cd
 import com.cosmotune.video.resources.video_subscribers
@@ -65,25 +65,19 @@ private val STRIP_PADDING = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp
 /** The gap between the strip's items (spec 5.7: "gap 12"). */
 private val STRIP_GAP = 12.dp
 
-/** The selected circle's ring: 2 dp in the page's ink (never the accent, DESIGN_SYSTEM.md 2.2), with a 2 dp gap of the page between it and the picture. */
+/** The ring round a circle, with a 2 dp gap of the page between it and the picture: thin in the accent for a channel with new videos, thicker in the page's ink for the picked one. */
 private val RING_WIDTH = 2.dp
+private val RING_CHOSEN = 3.dp
 private val RING_GAP = 2.dp
 
-/** A channel counts as having new videos for this long after its newest upload: 3 days. */
-private const val FRESH_MS = 3 * 24 * 60 * 60 * 1000L
-
-/** The dot of a channel with new videos: 12 dp, in `accent`, ringed by 2 dp of the page's ground at the avatar's top-right. */
-private val DOT = 12.dp
-private val DOT_RING = 2.dp
-
-/** The key of the "All" item (no channel id is this long). */
-private const val ALL_KEY = "all"
+/** The key of the last item (no channel id is this long). */
 private const val VIEW_ALL_KEY = "view-all"
 
 /**
- * The channels you follow as a row of circles (spec 5.7): "All" first, then one 56 dp circle over its `caption` name for each of
- * [channels], 72 dp wide, 12 dp apart. The one whose id is [selectedId] (null: "All") is ringed with a 2 dp ring of the page's ink
- * and its name is in full ink. A tap calls [onSelect] with the channel's id, or with null for "All". Keyed by channel id.
+ * The channels you follow as a row of circles: one 56 dp circle over its `caption` name for each of [channels], 72 dp wide, 12 dp
+ * apart, "Show all" last with [onViewAll]. A ring in the accent stands round each channel of [fresh] (it has videos you have not
+ * opened), one in the page's ink round the picked one ([selectedId]). A tap calls [onSelect] with the channel's id, and with null on
+ * the picked one, which lets it go. Keyed by channel id.
  */
 @Composable
 fun ChannelStrip(
@@ -92,25 +86,22 @@ fun ChannelStrip(
     onSelect: (String?) -> Unit,
     modifier: Modifier = Modifier,
     onViewAll: (() -> Unit)? = null,
+    fresh: Set<String> = emptySet(),
 ) {
-    val now = rememberNowMs()
     LazyRow(
         modifier = modifier.fillMaxWidth(),
         contentPadding = STRIP_PADDING,
         horizontalArrangement = Arrangement.spacedBy(STRIP_GAP),
     ) {
-        item(key = ALL_KEY) {
-            StripItem(name = stringResource(Res.string.video_all), avatarUrl = null, all = true, selected = selectedId == null, onClick = { onSelect(null) })
-        }
         items(channels, key = { it.channelId }) { channel ->
-            val upload = channel.lastUploadMs
+            val chosen = channel.channelId == selectedId
             StripItem(
                 name = channel.name,
                 avatarUrl = channel.avatarUrl,
                 all = false,
-                selected = channel.channelId == selectedId,
-                onClick = { onSelect(channel.channelId) },
-                fresh = upload != null && now - upload in 0..FRESH_MS,
+                selected = chosen,
+                onClick = { onSelect(if (chosen) null else channel.channelId) },
+                fresh = channel.channelId in fresh,
             )
         }
         if (onViewAll != null) {
@@ -127,6 +118,7 @@ private fun StripItem(name: String, avatarUrl: String?, all: Boolean, selected: 
     val colors = LocalCosmoColors.current
     val palette = colors.palette
     val type = LocalCosmoType.current
+    val newVideos = stringResource(Res.string.video_new_uploads_cd)
     val interaction = remember { MutableInteractionSource() }
     val style = remember(type, name) { type.forText(type.caption, name) }
     // a press dims the item (read in the layer block: no recomposition), keyboard focus rings it; neither clips the selected ring
@@ -137,18 +129,18 @@ private fun StripItem(name: String, avatarUrl: String?, all: Boolean, selected: 
             .graphicsLayer { alpha = if (pressed.value) PRESSED_ALPHA else 1f }
             .cosmoFocusRing(interaction, CORNER)
             .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
-            .semantics { this.selected = selected },
+            .semantics { this.selected = selected; if (fresh) stateDescription = newVideos },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
             Modifier
                 .size(VideoMetrics.STRIP_AVATAR_DP.dp)
                 .drawBehind {
-                    if (selected) {
+                    if (selected || fresh) {
                         // outside the picture: a gap of the page, then the ring (the 72 dp item has 8 dp each side of the circle)
-                        val stroke = RING_WIDTH.toPx()
+                        val stroke = (if (selected) RING_CHOSEN else RING_WIDTH).toPx()
                         val radius = size.minDimension / 2f + RING_GAP.toPx() + stroke / 2f
-                        drawCircle(colors.live(CoverField.TEXT_PRIMARY), radius = radius, style = Stroke(stroke))
+                        drawCircle(colors.live(if (selected) CoverField.TEXT_PRIMARY else CoverField.ACCENT), radius = radius, style = Stroke(stroke))
                     }
                 },
             contentAlignment = Alignment.Center,
@@ -166,25 +158,11 @@ private fun StripItem(name: String, avatarUrl: String?, all: Boolean, selected: 
             } else {
                 ChannelAvatar(avatarUrl, VideoMetrics.STRIP_AVATAR_DP.dp, name = name)
             }
-            if (fresh) {
-                val cd = stringResource(Res.string.video_new_uploads_cd)
-                Box(
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .size(DOT + DOT_RING * 2)
-                        .drawBehind {
-                            val ring = DOT_RING.toPx()
-                            drawCircle(colors.live(CoverField.BACKGROUND_TOP))
-                            drawCircle(colors.live(CoverField.ACCENT), radius = size.minDimension / 2f - ring)
-                        }
-                        .semantics { contentDescription = cd },
-                )
-            }
         }
         Text(
             text = name,
             style = style,
-            color = Color(if (selected) palette.textPrimary else palette.textSecondary),
+            color = Color(if (selected || fresh) palette.textPrimary else palette.textSecondary),
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

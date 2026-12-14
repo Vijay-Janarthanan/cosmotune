@@ -53,7 +53,6 @@ import com.cosmotune.video.resources.video_home_heading
 import com.cosmotune.video.resources.video_local_open
 import com.cosmotune.video.resources.video_profile_name
 import com.cosmotune.video.resources.video_profile_subtitle
-import com.cosmotune.video.resources.video_search
 import com.cosmotune.video.ui.account.VideoAccountSheet
 import com.cosmotune.video.ui.shell.LocalVideoNavigator
 import com.cosmotune.video.ui.shell.TopBarScroll
@@ -151,6 +150,7 @@ private fun VideoPhoneShell(windowWidth: Dp, host: VideoHostLinks, modifier: Mod
     val picker = com.cosmotune.video.ui.local.rememberVideoFilePicker(onVideos = { opener.open(it) }, onSubtitle = {})
     val hazeState = remember { HazeState() }
     val tracker = remember { TopBarScroll() }
+    val barHead = remember { com.cosmotune.video.ui.blocks.VideoBarHead() }
     val scrolledAt = with(density) { SCROLLED_AT.toPx() }
     val scrolled = remember(tracker, scrolledAt) { derivedStateOf { tracker.offset > scrolledAt } }
     SideEffect { tracker.show(navigator.topPageKey()) }
@@ -174,8 +174,8 @@ private fun VideoPhoneShell(windowWidth: Dp, host: VideoHostLinks, modifier: Mod
         },
     ) {
         Box(Modifier.fillMaxSize().hazeSource(hazeState).nestedScroll(tracker.connection)) {
-            // A root page's name is the bar's large heading, so the page does not say it again.
-            androidx.compose.runtime.CompositionLocalProvider(com.cosmotune.video.ui.blocks.LocalVideoBarHeading provides !navigator.canPop) {
+            // A root page's quiet line stands in the bar beside the account, its name under the bar.
+            androidx.compose.runtime.CompositionLocalProvider(com.cosmotune.video.ui.blocks.LocalVideoBarHead provides barHead.takeIf { !navigator.canPop }) {
                 VideoNavHost(navigator, contentPadding, wide = pageWidth.value >= VideoMetrics.WIDE_MIN_DP)
             }
         }
@@ -187,6 +187,7 @@ private fun VideoPhoneShell(windowWidth: Dp, host: VideoHostLinks, modifier: Mod
                 height = topBarHeight,
                 onBack = if (navigator.canPop) ({ navigator.pop() }) else null,
                 onOpenFile = { picker.openVideos() },
+                label = barHead.label,
                 modifier = Modifier.align(Alignment.TopCenter),
             )
         }
@@ -211,6 +212,7 @@ internal fun VideoBar(
     onBack: (() -> Unit)?,
     onOpenFile: () -> Unit,
     modifier: Modifier = Modifier,
+    label: String = "",
 ) {
     val graph = LocalVideoGraph.current
     val navigator = LocalVideoNavigator.current
@@ -242,6 +244,7 @@ internal fun VideoBar(
         CosmoTopBar(
             title = if (onBack == null && route == VideoRoute.Home) stringResource(Res.string.video_home_heading) else routeTitle(route),
             heading = true,
+            label = label,
             scrolled = scrolled(),
             height = height,
             onBack = onBack,

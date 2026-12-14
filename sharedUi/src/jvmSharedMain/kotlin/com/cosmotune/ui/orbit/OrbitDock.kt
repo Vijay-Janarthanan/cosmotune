@@ -101,6 +101,7 @@ internal fun OrbitDockTab(
     modifier: Modifier = Modifier,
     interaction: MutableInteractionSource,
     count: Int? = null,
+    small: Boolean = false,
 ) {
     val ink by animateColorAsState(if (selected) orbitActionInk(look) else look.ink.copy(alpha = 0.86f), tween(180), label = "tab-ink")
     // Hover or keyboard focus names the tab with its count ("Releases, 3 new"), which the short label under the icon leaves out.
@@ -114,7 +115,7 @@ internal fun OrbitDockTab(
             .orbitTooltip(tooltip, enabled = count != null && count > 0)
             .selectable(selected = selected, interactionSource = interaction, indication = null, role = Role.Tab, onClick = onClick)
             .semantics { contentDescription = orbitTabName(label, count) }
-            .padding(horizontal = 3.dp, vertical = 5.dp),
+            .padding(horizontal = if (small) 1.dp else 3.dp, vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
@@ -122,7 +123,7 @@ internal fun OrbitDockTab(
             Icon(if (selected) selectedIcon else icon, contentDescription = null, tint = ink, modifier = Modifier.size(22.dp))
             if (count != null && count > 0) OrbitBadge(count, look, Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp).clearAndSetSemantics {}, ring = if (selected) orbitActionFill(look) else orbitDockFill(look), onAction = selected)
         }
-        Text(label, modifier = Modifier.clearAndSetSemantics {}, style = fonts.chip.copy(fontSize = 10.5.sp, lineHeight = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight(650)),
+        Text(label, modifier = Modifier.clearAndSetSemantics {}, style = fonts.chip.copy(fontSize = if (small) 9.5.sp else 10.5.sp, lineHeight = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight(650)),
             color = ink, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis)
         OrbitTooltipPill(tooltip, orbitTabName(label, count))
     }

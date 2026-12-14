@@ -41,9 +41,9 @@ class VideoMetricsTest {
     }
 
     @Test
-    fun aShelfCardIs280By157AndAHalfWithRadius12() {
-        assertEquals(280f, VideoMetrics.SHELF_CARD_W_DP)
-        assertEquals(157.5f, VideoMetrics.SHELF_CARD_H_DP)
+    fun aShelfCardIsSmall200By112AndAHalfWithRadius12() {
+        assertEquals(200f, VideoMetrics.SHELF_CARD_W_DP)
+        assertEquals(112.5f, VideoMetrics.SHELF_CARD_H_DP)
         assertEquals(VideoMetrics.SHELF_CARD_H_DP, VideoMetrics.thumbHeightDp(VideoMetrics.SHELF_CARD_W_DP))
         assertEquals(12f, VideoMetrics.thumbRadiusDp(VideoMetrics.SHELF_CARD_H_DP))
     }

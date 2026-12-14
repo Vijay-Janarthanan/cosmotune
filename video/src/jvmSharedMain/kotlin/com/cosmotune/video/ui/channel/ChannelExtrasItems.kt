@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -160,7 +159,7 @@ private fun PostCard(post: ChannelPost, line: PageLine, onPlay: (VideoItem) -> U
             .background(look.row)
             .padding(16.dp),
     ) {
-        val meta = listOfNotNull(post.publishedText, post.likesText?.let { "♥ $it" }).joinToString(" · ")
+        val meta = listOfNotNull(post.publishedText, post.likesText?.let { "♥ $it" }).joinToString(", ")
         if (meta.isNotEmpty()) {
             OrbitLabel(meta, fonts, look.dim)
             Spacer(Modifier.height(8.dp))

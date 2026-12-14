@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.PersonOff
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -55,12 +56,15 @@ import com.cosmotune.video.shorts.ShortsOrigin
 import com.cosmotune.video.ui.actions.rememberDownloadedIds
 import com.cosmotune.video.ui.actions.rememberVideoActions
 import com.cosmotune.video.ui.blocks.VideoActionsSheet
-import com.cosmotune.video.ui.blocks.VideoCard
+import com.cosmotune.video.ui.blocks.LEAD_ROWS
+import com.cosmotune.video.ui.blocks.VideoLeadCard
+import com.cosmotune.video.ui.blocks.VideoLeadWide
+import com.cosmotune.video.ui.blocks.VideoRow
+import com.cosmotune.video.ui.blocks.rememberNowMs
 import com.cosmotune.video.ui.shell.rememberKept
 import com.cosmotune.video.feed.StableFeed
 import com.cosmotune.video.ui.blocks.VideoCardBody
 import com.cosmotune.video.ui.blocks.VideoSheetContext
-import com.cosmotune.video.ui.blocks.VideoAction
 import com.cosmotune.video.ui.blocks.uniqueKeys
 import com.cosmotune.video.ui.blocks.videoSolidGround
 import com.cosmotune.video.ui.shell.LocalVideoNavigator
@@ -72,7 +76,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import org.jetbrains.compose.resources.stringResource
-import kotlin.math.ceil
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -86,18 +92,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.ui.Alignment
-import com.cosmotune.video.resources.video_tab_home
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 
 /**
- * Video's Home (board frame 1): the heading ("FOR YOU" over "Video."), the chip row (All, then the kiosks the source offers; it
- * stays at the top once the heading has gone on the phone, and stands beside the heading on a wide page; Shorts has its own tab and
- * shelf), and then, in All: "Continue watching" first while some video is part-watched, the slim colour card "Up next for you" with
- * play in its bite (the first video of the feed), "From your subscriptions" as a row of cards, the Shorts as tall cards, and "More
- * for you", the rest of the feed as video cards (the picture, the channel's disc and the meta line under it). Every card shows how
- * far its video was watched. A kiosk's chip shows that kiosk's videos alone.
+ * Video's Home: the date over "Video.", the chip row ("For you", then the kiosks the source offers, and the region and language
+ * button; it stays at the top once the heading has gone on the phone, and stands beside the heading on a wide page), then one large
+ * card, the first video of the feed ([VideoLeadCard]), and everything else small: the next [LEAD_ROWS] videos as rows (beside the
+ * card on a wide page), "Continue watching", "From your subscriptions" and the Shorts as rows of small cards, and "More for you",
+ * the rest of the feed (rows on the phone, a grid on a wide page). A moon beside a video's line shows how much of it was watched. A
+ * kiosk's chip shows that kiosk's videos alone.
  *
  * All blends available account recommendations, subscriptions, diverse recent watch interests and source-topic candidates
  * ([HomePlanner.stream]); a topic chip shows that topic alone. Account and topic continuations load independently, keep useful
@@ -125,7 +130,6 @@ fun VideoHome(contentPadding: PaddingValues, wide: Boolean) {
     val followsChannels by remember(graph) { graph.library.subscriptions.map { it.isNotEmpty() }.distinctUntilChanged() }
         .collectAsState(graph.library.subscriptions.value.isNotEmpty())
     val downloaded by rememberDownloadedIds()
-    val watchLater by graph.library.watchLater.collectAsState()
 
     // A bounded window of diverse recent watch interests.
     val recent = remember(history, settings.homeHiddenVideos, settings.homeHiddenChannels) {
@@ -204,8 +208,8 @@ fun VideoHome(contentPadding: PaddingValues, wide: Boolean) {
             it.id in settings.homeHiddenVideos || (it.channelId != null && it.channelId in settings.homeHiddenChannels) || !filter.keep(it)
         }
     }
-    // All leads with the colour card (the feed's first video) and the row of the channels you follow; the feed under them leaves both out.
-    val hero = if (all) stream.firstOrNull { !it.isPlaylistCard } else null
+    // The page leads with the large card (the feed's first video), then the row of the channels you follow; the feed under them leaves both out.
+    val hero = stream.firstOrNull { !it.isPlaylistCard }
     val subscriptionRow = remember(all, subscriptionsShelf, hero) { if (all) subscriptionsShelf.filter { it.id != hero?.id }.take(SUBSCRIPTION_ROW) else emptyList() }
     val rest = remember(stream, hero, subscriptionRow) {
         val shown = subscriptionRow.mapTo(HashSet()) { it.id }.apply { hero?.let { add(it.id) } }
@@ -225,7 +229,7 @@ fun VideoHome(contentPadding: PaddingValues, wide: Boolean) {
     val titleShorts = stringResource(Res.string.video_shorts)
     val titleError = stringResource(Res.string.video_list_error)
     val titleRetry = stringResource(Res.string.video_retry)
-    val openShorts = { navigator.push(VideoRoute.Shorts(ShortsOrigin.Home)) }
+    val openShorts = { navigator.push(VideoRoute.ShortsHome) }
     val commonSettings = com.cosmotune.ui.settings.LocalOpenCommonSettings.current
 
     val refreshAll: () -> Unit = {
@@ -243,7 +247,7 @@ fun VideoHome(contentPadding: PaddingValues, wide: Boolean) {
                 model.select(kiosk.id)
             },
             modifier = modifier,
-            leading = {
+            end = {
                 HomeDiscoveryControls(settings.region, settings.contentLanguage, settings.homeHiddenVideos.size + settings.homeHiddenChannels.size,
                     onPreferences = {
                         if (commonSettings != null) commonSettings(com.cosmotune.ui.settings.SettingsCategory.VIDEO)
@@ -281,18 +285,18 @@ fun VideoHome(contentPadding: PaddingValues, wide: Boolean) {
             onSeeAll = { navigator.selectTab(VideoTab.SUBSCRIPTIONS) },
         )
     }
+    // Every video of the feed, the large card's too, shows how far it was watched.
+    val feedWatched by rememberWatchedFractions(stream)
     val heroCard: @Composable (Modifier) -> Unit = { modifier ->
         hero?.let { item ->
             val shown = rememberBranded(item)
-            HomeUpNextCard(
+            VideoLeadCard(
                 item = shown,
-                title = shown.title,
                 onPlay = { actions.play(item, stream) },
-                onChannel = item.channelId?.let { id -> { navigator.push(VideoRoute.Channel(id)) } },
-                onWatchLater = { actions.handle(item, VideoAction.WatchLater, VideoSheetContext.DEFAULT, list = stream) },
-                onSave = { actions.handle(item, VideoAction.SaveToPlaylist, VideoSheetContext.DEFAULT, list = stream) },
-                inWatchLater = watchLater.any { it.id == item.id },
+                onMore = { sheet = HomeSheet(item, stream) },
                 modifier = modifier,
+                onChannel = item.channelId?.let { id -> { navigator.push(VideoRoute.Channel(id)) } },
+                watchedFraction = feedWatched[item.id],
             )
         }
     }
@@ -302,7 +306,6 @@ fun VideoHome(contentPadding: PaddingValues, wide: Boolean) {
             onOpen = { navigator.openShort(it, ShortsOrigin.Home, shorts) }, onSeeAll = openShorts,
         )
     }
-    val feedWatched by rememberWatchedFractions(rest)
     val feed = HomeFeed(
         items = rest,
         watched = feedWatched,
@@ -395,7 +398,7 @@ private class HomeFeed(
     val emptyText: String,
 )
 
-/** The blocks over the feed, each drawn into the modifier its layout gives it: the colour card and the three shelves. */
+/** The blocks over the feed, each drawn into the modifier its layout gives it: the large card and the three shelves. */
 @Immutable
 private class HomeBlocks(
     val hero: @Composable (Modifier) -> Unit,
@@ -429,14 +432,17 @@ private fun HomeFeedPhone(
     val listState = rememberLazyListState()
     val keys = remember(feed.items) { uniqueKeys(feed.items) }
     val margin = VideoMetrics.MARGIN_DP.dp
+    // The chips take a ground of their own only while the page goes under them.
+    val stuck by remember(listState) { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
     // The list starts under the bar rather than scrolling beneath it: a sticky header pins to the top of the list, and it must pin below the bar.
     LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(top = contentPadding.calculateTopPadding()), contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding())) {
-        item(key = "title", contentType = "title") { VideoPageHeading(stringResource(Res.string.video_home_heading), stringResource(Res.string.video_home_label)) }
-        stickyHeader(key = "chips", contentType = "chips") { chips(Modifier.videoSolidGround().padding(vertical = 6.dp)) }
+        item(key = "title", contentType = "title") { VideoPageHeading(stringResource(Res.string.video_home_heading), homeDate()) }
+        stickyHeader(key = "chips", contentType = "chips") { chips((if (stuck) Modifier.videoSolidGround() else Modifier).padding(vertical = 6.dp)) }
         item(key = "source-status", contentType = "status") { status() }
         when (feed.phase) {
-            KioskPhase.LOADING -> items(count = SKELETON_CARDS, key = { "skeleton-$it" }, contentType = { "skeleton" }) {
-                CardSkeleton(Modifier.padding(horizontal = margin).padding(top = SKELETON_TOP, bottom = CARD_AFTER))
+            KioskPhase.LOADING -> {
+                item(key = "skeleton-lead", contentType = "skeleton-lead") { CardSkeleton(Modifier.padding(horizontal = margin).padding(top = LEAD_TOP, bottom = LEAD_AFTER), radius = 26.dp) }
+                items(count = SKELETON_ROWS, key = { "skeleton-$it" }, contentType = { "skeleton" }) { RowSkeleton() }
             }
             KioskPhase.FAILED -> item(key = "error", contentType = "error") {
                 CosmoEmptyState(message = errorText, actionLabel = retryText, onAction = onRetry)
@@ -445,26 +451,18 @@ private fun HomeFeedPhone(
                 if (feed.empty) item(key = "empty", contentType = "error") {
                     CosmoEmptyState(message = feed.emptyText, actionLabel = retryText, onAction = onRetry)
                 }
-                // Continue watching first, the thing most people come back for; the colour card under it.
+                if (feed.hasHero) item(key = "hero", contentType = "hero") { blocks.hero(Modifier.padding(start = margin, end = margin, top = LEAD_TOP, bottom = LEAD_AFTER)) }
+                val next = minOf(LEAD_ROWS, feed.items.size)
+                items(count = next, key = { "feed:${keys[it]}" }, contentType = { "row" }) { HomeRow(feed, feed.items[it], false, onOpen, onMore, downloaded) }
                 if (feed.hasContinue) item(key = "continue", contentType = "shelf") { blocks.continueShelf(Modifier) }
-                if (feed.hasHero) item(key = "hero", contentType = "hero") { blocks.hero(Modifier.padding(start = margin, end = margin, top = if (feed.hasContinue) 12.dp else 10.dp, bottom = 4.dp)) }
                 if (feed.hasSubscriptions) item(key = "subscriptions", contentType = "shelf") { blocks.subscriptions(Modifier) }
                 if (feed.hasShorts) item(key = "shorts", contentType = "shelf") { blocks.shorts(Modifier.padding(bottom = SHORTS_FEED_BOTTOM)) }
-                if (feed.hasHero && feed.items.isNotEmpty()) item(key = "more-heading", contentType = "title") { VideoSectionHeading(stringResource(Res.string.video_home_more_for_you)) }
-                items(count = feed.items.size, key = { "feed:${keys[it]}" }, contentType = { "card" }) { index ->
-                    val item = feed.items[index]
-                    VideoCard(
-                        item = rememberBranded(item),
-                        onClick = { onOpen(item) },
-                        onMore = { onMore(item) },
-                        watchedFraction = feed.watched[item.id],
-                        downloaded = downloaded(item),
-                        modifier = Modifier.padding(top = if (index == 0) FIRST_CARD_TOP else 0.dp),
-                        onAvatarClick = if (item.channelId != null) ({ onChannel(item) }) else null,
-                    )
+                if (feed.items.size > next && (feed.hasContinue || feed.hasSubscriptions || feed.hasShorts)) {
+                    item(key = "more-heading", contentType = "title") { VideoSectionHeading(stringResource(Res.string.video_home_more_for_you)) }
                 }
+                items(count = feed.items.size - next, key = { "feed:${keys[next + it]}" }, contentType = { "row" }) { HomeRow(feed, feed.items[next + it], false, onOpen, onMore, downloaded) }
                 if (feed.loadingMore) {
-                    item(key = "more", contentType = "skeleton") { CardSkeleton(Modifier.padding(horizontal = margin)) }
+                    item(key = "more", contentType = "skeleton") { RowSkeleton() }
                 }
                 if (feed.exhausted) item(key = "end", contentType = "status") { HomeNotice(stringResource(Res.string.video_home_exhausted)) }
             }
@@ -505,7 +503,7 @@ private fun HomeFeedWide(
     val inset = margin - VideoMetrics.MARGIN_DP.dp
     Column(Modifier.fillMaxSize().padding(top = contentPadding.calculateTopPadding())) {
         Row(Modifier.fillMaxWidth().padding(start = inset), verticalAlignment = Alignment.Bottom) {
-            VideoPageHeading(stringResource(Res.string.video_home_heading), stringResource(Res.string.video_home_label), Modifier.width(IntrinsicSize.Max))
+            VideoPageHeading(stringResource(Res.string.video_home_heading), homeDate(), Modifier.width(IntrinsicSize.Max))
             chips(Modifier.weight(1f).padding(end = inset, bottom = 16.dp))
         }
         Column(Modifier.padding(horizontal = inset)) { status() }
@@ -526,20 +524,23 @@ private fun HomeFeedWide(
                     if (feed.empty) item(key = "empty", span = { GridItemSpan(maxLineSpan) }, contentType = "error") {
                         CosmoEmptyState(message = feed.emptyText, actionLabel = retryText, onAction = onRetry)
                     }
+                    val next = if (feed.hasHero) minOf(LEAD_ROWS, feed.items.size) else 0
+                    if (feed.hasHero) item(key = "hero", span = { GridItemSpan(maxLineSpan) }, contentType = "hero") {
+                        VideoLeadWide(blocks.hero, if (next == 0) null else ({ for (i in 0 until next) HomeRow(feed, feed.items[i], true, onOpen, onMore, downloaded) }))
+                    }
                     if (feed.hasContinue) item(key = "continue", span = { GridItemSpan(maxLineSpan) }, contentType = "shelf") {
                         blocks.continueShelf(Modifier.bleedBy(margin).padding(horizontal = inset))
                     }
-                    if (feed.hasHero) item(key = "hero", span = { GridItemSpan(maxLineSpan) }, contentType = "hero") { blocks.hero(Modifier) }
                     if (feed.hasSubscriptions) item(key = "subscriptions", span = { GridItemSpan(maxLineSpan) }, contentType = "shelf") {
                         blocks.subscriptions(Modifier.bleedBy(margin).padding(horizontal = inset))
                     }
                     if (feed.hasShorts) item(key = "shorts", span = { GridItemSpan(maxLineSpan) }, contentType = "shelf") {
                         blocks.shorts(Modifier.bleedBy(margin).padding(horizontal = inset))
                     }
-                    if (feed.hasHero && feed.items.isNotEmpty()) item(key = "more-heading", span = { GridItemSpan(maxLineSpan) }, contentType = "title") {
+                    if (feed.items.size > next && (feed.hasContinue || feed.hasSubscriptions || feed.hasShorts)) item(key = "more-heading", span = { GridItemSpan(maxLineSpan) }, contentType = "title") {
                         VideoSectionHeading(stringResource(Res.string.video_home_more_for_you), Modifier.bleedBy(margin).padding(horizontal = inset))
                     }
-                    items(count = feed.items.size, key = { "feed:${keys[it]}" }, contentType = { "card" }) { index -> WideCard(feed.items[index], feed.watched[feed.items[index].id], onOpen, onMore, onChannel, downloaded) }
+                    items(count = feed.items.size - next, key = { "feed:${keys[next + it]}" }, contentType = { "card" }) { index -> WideCard(feed.items[next + index], feed.watched[feed.items[next + index].id], onOpen, onMore, onChannel, downloaded) }
                     if (feed.loadingMore) items(count = columns, key = { "more-$it" }, contentType = { "skeleton" }) { CardSkeleton() }
                     // The grid already keeps the page margin: the notice starts where the cards do.
                     if (feed.exhausted) item(key = "end", span = { GridItemSpan(maxLineSpan) }, contentType = "status") { HomeNotice(stringResource(Res.string.video_home_exhausted), side = 0.dp) }
@@ -556,6 +557,27 @@ private fun HomeFeedWide(
             if (total > 0 && lastVisible >= total - columns * 2) loadMore()
         }
     }
+}
+
+/** One small row of the feed, DeArrow's title and picture; a mix or a playlist has no menu, so it shows no dots. */
+@Composable
+private fun HomeRow(feed: HomeFeed, item: VideoItem, desktop: Boolean, onOpen: (VideoItem) -> Unit, onMore: (VideoItem) -> Unit, downloaded: (VideoItem) -> Boolean) {
+    VideoRow(
+        item = rememberBranded(item),
+        onClick = { onOpen(item) },
+        onMore = { onMore(item) },
+        watchedFraction = feed.watched[item.id],
+        desktop = desktop,
+        trailing = if (item.isPlaylistCard) ({}) else null,
+        downloaded = downloaded(item),
+    )
+}
+
+/** "Monday, 14 December": the line over "Video.", as Music's Home has it. */
+@Composable
+private fun homeDate(): String {
+    val now = rememberNowMs()
+    return remember(now) { Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.ENGLISH)) }
 }
 
 /** One card of the grid: the feed card in its cell, DeArrow's title and picture. */
@@ -594,28 +616,25 @@ private suspend fun refreshFeed(feed: SubscriptionFeed, force: Boolean = false) 
     }
 }
 
-/** The room after a card of the phone's feed. */
-private val CARD_AFTER = 20.dp
-
 /** The cards of "From your subscriptions" (a row of the newest; the Subscriptions page has them all). */
 private const val SUBSCRIPTION_ROW = 12
 
 /** Room under the Shorts shelf on a phone, before the next card. */
 private val SHORTS_FEED_BOTTOM = 16.dp
 
-/** Room above the first card, under the chip row. */
-private val FIRST_CARD_TOP = 4.dp
-private val SKELETON_TOP = 4.dp
+/** The large card's room: under the chips, and before the first row. */
+private val LEAD_TOP = 6.dp
+private val LEAD_AFTER = 10.dp
 
 /** The wide grid's room under the chips and between its rows (the video apps leave about 36). */
 private val WIDE_FEED_TOP = 4.dp
 private val WIDE_ROW_GAP = 28.dp
 
-/** Three card skeletons stand in while the feed loads (spec 5.2). */
-private const val SKELETON_CARDS = 3
+/** The rows that stand in under the large card while the feed loads. */
+private const val SKELETON_ROWS = 5
 
-/** The next page is asked for when one of the last three cards is on screen (spec 5.2). */
-private const val LOAD_AHEAD_CARDS = 3
+/** The next page is asked for when one of the last eight rows is on screen. */
+private const val LOAD_AHEAD_CARDS = 8
 
 /** The narrowest a card of the wide grid is let be, in dp, and the fewest and most columns. */
 private const val CARD_MIN_DP = 320f

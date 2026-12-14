@@ -63,10 +63,10 @@ object VideoMetrics {
 
     // ---- shelf card (spec 5.0: `.small2` text sizes, `.rail2` spacing; two and a half cards show at 411 dp) ----
     /** Shelf card width. */
-    const val SHELF_CARD_W_DP = 280f
+    const val SHELF_CARD_W_DP = 200f
 
     /** Shelf card height (16:9 of 240; radius 18). */
-    const val SHELF_CARD_H_DP = 157.5f
+    const val SHELF_CARD_H_DP = 112.5f
 
     /** Shelf card title: 14 sp 650, up to 2 lines. */
     const val SHELF_TITLE_SP = 14f

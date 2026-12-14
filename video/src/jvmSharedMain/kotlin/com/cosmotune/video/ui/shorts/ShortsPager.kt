@@ -215,6 +215,12 @@ internal class ShortsQueue(private val feed: ShortsFeed, val origin: ShortsOrigi
         load { feed.more(origin, token) }
     }
 
+    /** "Try again": the page that failed, or the whole list again when it came back with nothing in it. */
+    suspend fun retry() {
+        if (ended && items.isEmpty()) started = false
+        more()
+    }
+
     private suspend fun load(call: suspend () -> ShortsPage) {
         loading = true
         failed = false

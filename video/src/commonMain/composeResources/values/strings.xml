@@ -62,11 +62,11 @@
     </plurals>
     <string name="video_duration_hm">%1$d h %2$d min</string>
     <string name="video_duration_m">%1$d min</string>
-    <string name="video_badge_live">LIVE</string>
+    <string name="video_badge_live">Live</string>
     <string name="video_badge_upcoming">Upcoming</string>
     <string name="video_more">More options</string>
     <string name="video_retry">Try again</string>
-    <string name="video_meta_join">%1$s · %2$s</string>
+    <string name="video_meta_join">%1$s, %2$s</string>
     <!-- Search -->
     <string name="video_filter_all">All</string>
     <string name="video_filter_videos">Videos</string>
@@ -136,7 +136,7 @@
     <string name="video_collapse">Minimise the player</string>
     <string name="video_quality">Quality</string>
     <string name="video_quality_auto">Auto</string>
-    <string name="video_quality_auto_value">Auto · %1$s</string>
+    <string name="video_quality_auto_value">Auto, %1$s</string>
     <string name="video_speed">Speed</string>
     <string name="video_speed_value">%1$sx</string>
     <string name="video_audio_track">Audio track</string>
@@ -309,11 +309,11 @@
     <string name="video_comments_count">%1$s comments</string>
     <string name="video_creator">Creator</string>
     <!-- Downloads -->
-    <string name="video_dl_storage">Downloads use %1$s · %2$s free</string>
+    <string name="video_dl_storage">Downloads use %1$s, %2$s free</string>
     <string name="video_dl_waiting">Waiting</string>
     <string name="video_dl_running">%1$d percent</string>
     <string name="video_dl_joining">Joining</string>
-    <string name="video_dl_done">%1$s · %2$s</string>
+    <string name="video_dl_done">%1$s, %2$s</string>
     <string name="video_dl_failed">Failed</string>
     <string name="video_dl_choose">Download</string>
     <string name="video_dl_audio_only">Audio only</string>
@@ -324,7 +324,7 @@
     <string name="video_dl_channel">Video downloads</string>
     <!-- Downloads: sheet, batches, page, settings -->
     <string name="video_dl_quality">Quality</string>
-    <string name="video_dl_auto">Auto · best this device plays</string>
+    <string name="video_dl_auto">Auto, the best this device plays</string>
     <string name="video_dl_auto_means">%1$s</string>
     <string name="video_dl_subtitles_q">Download subtitles too?</string>
     <string name="video_dl_subtitle_language">Subtitle language</string>
@@ -417,10 +417,10 @@
     <string name="video_set_swipe_speed_note">In full screen, up is faster and down is slower.</string>
     <string name="video_set_preset">Quality preset</string>
     <string name="video_preset_custom">Custom</string>
-    <string name="video_preset_saver">Data saver · 480p on Wi-Fi, 360p on mobile data</string>
-    <string name="video_preset_balanced">Balanced · 720p on Wi-Fi, 480p on mobile data</string>
-    <string name="video_preset_sharp">Sharp · 1080p on Wi-Fi, 720p on mobile data</string>
-    <string name="video_preset_best">Best · the best the screen shows, everywhere</string>
+    <string name="video_preset_saver">Data saver: 480p on Wi-Fi, 360p on mobile data</string>
+    <string name="video_preset_balanced">Balanced: 720p on Wi-Fi, 480p on mobile data</string>
+    <string name="video_preset_sharp">Sharp: 1080p on Wi-Fi, 720p on mobile data</string>
+    <string name="video_preset_best">Best: the best the screen shows, everywhere</string>
     <string name="video_set_remote">Remote buttons</string>
     <string name="video_set_remote_note">What the colour, channel and wind buttons do while a video plays.</string>
     <string name="video_remote_channel_up">Channel up</string>
@@ -506,6 +506,8 @@
     <string name="video_short_liked">Added to Liked videos</string>
     <string name="video_next_short">Next Short</string>
     <string name="video_previous_short">Previous Short</string>
+    <string name="video_shorts_label">Swipe up to keep going</string>
+    <string name="video_shorts_empty">No Shorts to show right now</string>
     <string name="video_shorts_end">No more Shorts here</string>
     <!-- Legal -->
     <string name="video_disclaimer_title">Before you watch</string>
@@ -640,7 +642,7 @@
     <string name="video_account">Account</string>
     <string name="video_guide_show_more">Show more</string>
     <string name="video_guide_show_less">Show less</string>
-    <string name="video_home_preferences">Region: %1$s · Language: %2$s</string>
+    <string name="video_home_preferences">Region: %1$s, language: %2$s</string>
     <string name="video_home_refresh">Refresh</string>
     <string name="video_home_done">Done</string>
     <string name="video_home_renew_signin">Renew sign-in</string>
@@ -668,7 +670,6 @@
     <string name="video_filter_empty">Nothing here right now</string>
     <string name="video_home_heading">Video</string>
     <string name="video_home_label">For you</string>
-    <string name="video_home_up_next_for_you">Up next for you</string>
     <string name="video_home_from_subscriptions">From your subscriptions</string>
     <string name="video_home_more_for_you">More for you</string>
     <string name="video_watch_playing">Playing</string>
@@ -679,15 +680,21 @@
     <string name="video_watch_fill">Fill</string>
     <string name="video_watch_fill_detail">Fills the frame, cuts the edges</string>
     <string name="video_watch_cinema">Cinema</string>
-    <string name="video_watch_cinema_detail">The whole window · F</string>
+    <string name="video_watch_cinema_detail">The whole window (F)</string>
     <string name="video_watch_mini">Mini</string>
     <string name="video_watch_mini_detail">A small floating video</string>
-    <string name="video_watch_label">Video · %1$s</string>
-    <string name="video_watch_theatre_detail">The video across the page · T</string>
+    <string name="video_watch_label">Video, %1$s</string>
+    <string name="video_watch_theatre_detail">The video across the page (T)</string>
     <string name="video_watch_description">About this video</string>
     <string name="video_channel_label">Channel</string>
     <string name="video_subscriptions_label">Your channels</string>
+    <plurals name="video_new_videos">
+        <item quantity="one">%1$d new video</item>
+        <item quantity="other">%1$d new videos</item>
+    </plurals>
     <string name="video_library_label">Yours</string>
+    <string name="video_library_none">Nothing yet</string>
+    <string name="video_library_play_later">Play Watch later</string>
     <string name="video_settings_label">Video mode</string>
     <string name="video_action_later">Later</string>
     <string name="video_action_song">Song</string>

@@ -4,69 +4,27 @@ import com.cosmotune.ui.orbit.OrbitPageHeader
 import com.cosmotune.ui.orbit.OrbitHeaderButton
 import com.cosmotune.ui.orbit.OrbitHeaderSkeleton
 import com.cosmotune.ui.orbit.OrbitCardColors
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
-import com.cosmotune.ui.orbit.OrbitBiteCard
 import com.cosmotune.ui.orbit.OrbitMenu
 import com.cosmotune.ui.orbit.OrbitMenuItem
-import com.cosmotune.ui.orbit.OrbitPlayButton
 import com.cosmotune.ui.orbit.OrbitRoundButton
 import com.cosmotune.ui.orbit.coverFill
 import com.cosmotune.ui.orbit.orbitFonts
 import com.cosmotune.ui.orbit.orbitLook
-import com.cosmotune.video.ui.blocks.ThumbnailFrame
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.cosmotune.theme.CoverField
-import com.cosmotune.ui.bridge.DropdownMenu
-import com.cosmotune.ui.bridge.DropdownMenuItem
-import com.cosmotune.ui.components.CosmoIconButton
-import com.cosmotune.ui.components.CosmoIconButtonStyle
 import com.cosmotune.ui.components.CosmoIcons
-import com.cosmotune.ui.components.cosmoFocusRing
-import com.cosmotune.ui.states.CosmoShimmer
-import com.cosmotune.ui.theme.CosmoRadii
-import com.cosmotune.ui.theme.LocalCosmoColors
-import com.cosmotune.ui.theme.LocalCosmoType
 import com.cosmotune.video.design.VideoText
 import com.cosmotune.video.resources.Res
 import com.cosmotune.video.resources.video_count_videos
@@ -86,17 +44,11 @@ import com.cosmotune.video.resources.video_unsave_playlist
 import com.cosmotune.video.resources.video_delete
 import com.cosmotune.video.resources.video_your_playlist
 import com.cosmotune.video.ui.VideoIcons
-import com.cosmotune.video.ui.blocks.ThumbnailFrame
-import com.cosmotune.video.ui.blocks.ThumbnailShape
-import com.cosmotune.video.ui.blocks.rememberMetaStyle
 import com.cosmotune.music.sharedui.resources.cosmo_shuffle
 import com.cosmotune.music.sharedui.resources.more
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import com.cosmotune.music.sharedui.resources.Res as SharedRes
-import androidx.compose.foundation.shape.RoundedCornerShape
-import com.cosmotune.ui.kit.KitButton
-import com.cosmotune.ui.kit.KitButtonKind
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -156,7 +108,7 @@ internal fun PlaylistCard(shown: PlaylistShown, actions: PlaylistActions, wide: 
             else -> Res.string.video_playlist
         },
     )
-    val label = listOfNotNull(kind, playlistMeta(shown.videoCount, shown.totalSec)).joinToString(" · ").uppercase()
+    val label = listOfNotNull(kind, playlistMeta(shown.videoCount, shown.totalSec)).joinToString(", ")
     val owner = shown.ownerName?.takeIf { it.isNotBlank() }
     val playAll = stringResource(Res.string.video_play_all)
     val shuffle = stringResource(SharedRes.string.cosmo_shuffle)

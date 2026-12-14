@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -16,17 +15,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cosmotune.ui.components.CosmoIcons
 import com.cosmotune.ui.orbit.OrbitRoundButton
-import com.cosmotune.ui.orbit.WatchProgressLine
-import com.cosmotune.ui.orbit.liveRed
 import com.cosmotune.ui.orbit.orbitFonts
 import com.cosmotune.ui.orbit.orbitLook
 import com.cosmotune.ui.theme.CosmoSpacing
@@ -38,9 +31,9 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * A video in a list (Orbit rule 8, the flat row): no card behind it, the picture as a small 16:9 rectangle (128 dp, the
- * desktop's 168) with nothing on it, the title up to two lines over the meta line ("Channel · 12:04 · 2 days ago"), and the round
+ * desktop's 168) with nothing on it, the title up to two lines over the line ("Channel, 2 days ago"), and the round
  * "more" button at the end. [trailing] replaces the more button with what a page shows at the end of its rows (a download's progress);
- * a hold and a right click still call [onMore]. [watchedFraction] draws the watched line under the picture, [title] stands in for the
+ * a hold and a right click still call [onMore]. [watchedFraction] puts a moon before the line, [title] stands in for the
  * item's (a DeArrow title), [downloaded] says so in the meta line. One button for assistive technology.
  */
 @Composable
@@ -61,14 +54,12 @@ fun VideoRow(
     PreResolveOnHover(hover, item)
     VideoRowFrame(
         thumbnail = {
-            Column {
-                ThumbnailFrame(item.thumbnailUrl, with(hover) { Modifier.rowThumbnailSize(desktop).lifted() }, RowPictureShape, badge = badgeText(item), badgeLive = item.isLive)
-                if (watchedFraction != null) WatchProgressLine(watchedFraction, orbitLook(), Modifier.width(rowThumbnailWidth(desktop)).padding(top = 6.dp))
-            }
+            ThumbnailFrame(item.thumbnailUrl, with(hover) { Modifier.rowThumbnailSize(desktop).lifted() }, RowPictureShape, badge = badgeText(item), badgeLive = item.isLive && item.playlist == null)
         },
         title = title,
         meta = meta,
         live = item.isLive,
+        watched = watchedFraction,
         onClick = onClick,
         onMore = onMore,
         modifier = with(hover) { modifier.track() },
@@ -90,7 +81,7 @@ internal fun Modifier.rowThumbnailSize(desktop: Boolean): Modifier {
 
 /**
  * The Orbit row of videos and of playlists, flat as every list row of the redesign: [thumbnail], 14 dp, the [title] over the [meta]
- * (led by a red "● LIVE" when [live]) and [trailing], with no fill behind it (a press lights the row's bounds, radius 16), standing
+ * (led by a red "Live" when [live], and by a moon once some of it was [watched]) and [trailing], with no fill behind it (a press lights the row's bounds, radius 16), standing
  * in the page's 16 dp margin. The row is one button ([onClick]); a hold or a right click calls [onMore] when there is one.
  */
 @Composable
@@ -103,6 +94,7 @@ internal fun VideoRowFrame(
     modifier: Modifier,
     trailing: (@Composable RowScope.() -> Unit)?,
     live: Boolean = false,
+    watched: Float? = null,
 ) {
     val fonts = orbitFonts()
     val look = orbitLook()
@@ -119,16 +111,7 @@ internal fun VideoRowFrame(
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(title, style = fonts.title.copy(fontSize = 14.sp), color = look.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                val line = buildAnnotatedString {
-                    if (live) {
-                        withStyle(SpanStyle(color = liveRed(look), fontFamily = fonts.label.fontFamily, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, fontSize = 10.5.sp)) { append("● LIVE") }
-                        if (meta.isNotBlank()) append(" · ")
-                    }
-                    append(meta)
-                }
-                if (line.isNotEmpty()) {
-                    Text(line, style = fonts.body.copy(fontSize = 12.sp), color = look.dim, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
-                }
+                VideoMetaText(meta, live, watched, Modifier.padding(top = 3.dp), maxLines = 2)
             }
             if (trailing != null) trailing()
         }

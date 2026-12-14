@@ -41,6 +41,9 @@ sealed interface VideoRoute {
     /** Reels: the videos of the folder [source] and of every folder in it, newest first, one at a time full screen; a swipe brings the next. */
     data class LocalReels(val source: String, val name: String, val startSource: String? = null) : VideoRoute
 
+    /** The Shorts tab: a wall of Shorts, each opening the pager at it. */
+    data object ShortsHome : VideoRoute
+
     /** The Shorts pager. */
     data class Shorts(val origin: ShortsOrigin, val startVideoId: String? = null, val seedKey: String? = null) : VideoRoute
 
@@ -96,6 +99,7 @@ internal object VideoRouteCodec {
 
     fun encode(route: VideoRoute): String = when (route) {
         VideoRoute.Home -> "home"
+        VideoRoute.ShortsHome -> "shortshome"
         VideoRoute.Subscriptions -> "subs"
         VideoRoute.Library -> "library"
         is VideoRoute.Search -> "search:${escape(route.query)}"
@@ -125,6 +129,7 @@ internal object VideoRouteCodec {
         fun field(i: Int): String? = unescape(parts[i])
         return when (name) {
             "home" -> VideoRoute.Home.takeIf { fields == 0 }
+            "shortshome" -> VideoRoute.ShortsHome.takeIf { fields == 0 }
             "subs" -> VideoRoute.Subscriptions.takeIf { fields == 0 }
             "library" -> VideoRoute.Library.takeIf { fields == 0 }
             "search" -> if (fields == 1) field(1)?.let { VideoRoute.Search(it) } else null

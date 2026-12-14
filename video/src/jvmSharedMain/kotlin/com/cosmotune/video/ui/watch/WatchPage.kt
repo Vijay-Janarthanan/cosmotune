@@ -36,7 +36,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -50,7 +49,6 @@ import com.cosmotune.ui.sheets.CosmoSheetScrim
 import com.cosmotune.ui.states.CosmoShimmer
 import com.cosmotune.ui.theme.CosmoRadii
 import com.cosmotune.ui.theme.CosmoSpacing
-import com.cosmotune.video.design.VideoMetrics
 import com.cosmotune.video.downloads.DownloadController
 import com.cosmotune.video.downloads.DownloadState
 import com.cosmotune.video.downloads.readLocalBundle
@@ -88,7 +86,6 @@ import com.cosmotune.video.ui.branding.rememberVideoTitle
 import com.cosmotune.video.ui.comments.CommentsSheet
 import com.cosmotune.video.ui.chat.LiveChatSheet
 import com.cosmotune.video.ui.blocks.rememberContentFilter
-import com.cosmotune.video.ui.comments.CommentsPreviewTile
 import com.cosmotune.video.ui.player.PlayerLayout
 import com.cosmotune.video.ui.player.VideoPlayerBox
 import com.cosmotune.video.ui.shell.LocalVideoNavigator
@@ -514,7 +511,7 @@ private fun WatchPagePhone(
 /** At most this share of the phone's height goes to the video, so the card and the list keep some room. */
 private const val PHONE_FRAME_SHARE = 0.5f
 
-/** The top row's label: "VIDEO · CHANNEL" (the mode and the channel), "VIDEO" while nothing is known. */
+/** The top row's label: "Video, Slow Roads" (the mode and the channel), "Video" while nothing is known. */
 @Composable
 internal fun watchLabel(info: WatchInfo?): String {
     val channel = info?.item?.channelName?.takeIf { it.isNotBlank() }

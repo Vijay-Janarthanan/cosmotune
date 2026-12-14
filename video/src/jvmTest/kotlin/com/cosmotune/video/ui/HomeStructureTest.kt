@@ -48,7 +48,7 @@ class HomeStructureTest {
         assertFalse(lines.any { "VideoRoute.Home" in it && "VideoPlaceholder" in it }, "Home is no placeholder any more")
         // the other branches stay on their own lines with a blank line between (their owners replace them, not this task)
         val branches = lines.indices.filter { lines[it].trim().startsWith("is VideoRoute.") }
-        assertEquals(21, branches.size)
+        assertEquals(22, branches.size)
         for (i in branches.dropLast(1)) assertTrue(lines[i + 1].isBlank(), "a blank line follows ${lines[i].trim()}")
         assertTrue("com.cosmotune.video.ui.actions.VideoActionsHost(contentPadding)" in navHost, "Y-16's action host stays")
     }
@@ -104,17 +104,18 @@ class HomeStructureTest {
         assertTrue("source.related(id)" in code("HomeKiosk"), "the feed's related videos are the related lists of the videos watched (with the source's second way to them)")
         assertTrue("watchedFraction(entry.positionMs, entry.durationMs)" in screen && "watched = continueWatched" in screen, "Continue watching has the watched bars")
         // Orbit board B: the colour card, Continue watching, From your subscriptions and the Shorts stand over the feed
-        assertTrue("val hero = if (all) stream.firstOrNull { !it.isPlaylistCard } else null" in screen && "HomeUpNextCard(" in screen, "\"Up next for you\" is the feed's first video")
+        assertTrue("val hero = stream.firstOrNull { !it.isPlaylistCard }" in screen && "VideoLeadCard(" in screen, "the one large card is the feed's first video")
         assertTrue("Res.string.video_home_from_subscriptions" in screen && "Res.string.video_home_more_for_you" in screen)
         assertTrue("stream.filter { it.id !in shown }" in screen, "the feed under them leaves the card's and the row's videos out")
         assertTrue("hasContinue = all && continueItems.isNotEmpty()" in screen, "Continue watching only while some video is part-watched")
-        // board frame 1: Continue watching stands first, the colour card under it, on the phone and on a wide page
+        // Moonlight: the large card first, the next few videos as small rows, then Continue watching, on the phone and on a wide page
         val phone = screen.substringAfter("private fun HomeFeedPhone(").substringBefore("private fun HomeFeedWide(")
-        assertTrue(phone.indexOf("blocks.continueShelf(") in 0 until phone.indexOf("blocks.hero("), "the phone: Continue watching before the card")
+        assertTrue(phone.indexOf("blocks.hero(") in 0 until phone.indexOf("blocks.continueShelf("), "the phone: the card before Continue watching")
+        assertTrue("HomeRow(" in phone && "VideoCard(" !in phone, "the phone's feed is small rows, not a wall of cards")
         val wideFeed = screen.substringAfter("private fun HomeFeedWide(")
-        assertTrue(wideFeed.indexOf("blocks.continueShelf(") in 0 until wideFeed.indexOf("blocks.hero("), "the wide page: Continue watching before the card")
+        assertTrue(wideFeed.indexOf("VideoLeadWide(blocks.hero") in 0 until wideFeed.indexOf("blocks.continueShelf("), "the wide page: the card, with rows beside it, before Continue watching")
         // every video on Home shows how far it was watched
-        assertTrue("val feedWatched by rememberWatchedFractions(rest)" in screen && "watchedFraction = feed.watched[item.id]" in screen, "the feed's cards have the watched line")
+        assertTrue("val feedWatched by rememberWatchedFractions(stream)" in screen && "watchedFraction = feed.watched[item.id]" in screen, "the feed's rows have the watched moon")
         assertTrue("watchedFraction = watched," in screen, "and the wide grid's cells")
         assertTrue("watched = subscriptionWatched" in screen, "and the shelf of the channels you follow")
         assertFalse("HomeChannelsShelf" in screen || "video_home_channels" in screen, "the channels you follow as discs are the Subscriptions page's")
@@ -139,7 +140,7 @@ class HomeStructureTest {
     }
 
     @Test fun theShortsShelfOpensThePagerAndHidesWithTheSwitchAndThereIsNoShortsChip() {
-        assertTrue("val openShorts = { navigator.push(VideoRoute.Shorts(ShortsOrigin.Home)) }" in screen)
+        assertTrue("val openShorts = { navigator.push(VideoRoute.ShortsHome) }" in screen)
         assertTrue("onSeeAll = openShorts" in screen, "the shelf's See all opens the pager")
         assertTrue("navigator.openShort(it, ShortsOrigin.Home, shorts)" in screen, "a card opens the pager at it with the shelf's Shorts")
         assertTrue("if (hideShorts) {\n            emptyList()" in screen, "the shelf goes with Hide Shorts")
@@ -151,15 +152,15 @@ class HomeStructureTest {
 
     @Test fun theChipRowIsAllShortsAndTheKiosksInPillChips() {
         val chips = shelves.substringAfter("internal fun HomeChips(").substringBefore("/** Lays the content out")
-        assertTrue("Res.string.video_all" in chips && "VideoChips(" in chips, "All first, in the kit's chips (48 dp target, inverse neutral when chosen)")
+        assertTrue("Res.string.video_home_label" in chips && "VideoChips(" in chips, "For you first, in the kit's chips (48 dp target, inverse neutral when chosen)")
         assertTrue("index == 0 -> onAll()" in chips && "else -> kiosks?.getOrNull(index - lead)?.let(onSelect)" in chips, "All is not a kiosk; the rest are")
-        assertTrue("trailing = if (kiosks == null)" in chips && "CosmoShimmer(" in chips, "placeholders while the kiosks are on the way")
+        assertTrue("if (kiosks == null) repeat(CHIP_PLACEHOLDERS)" in chips && "CosmoShimmer(" in chips, "placeholders while the kiosks are on the way")
         val row = VideoSourceContract.code(VideoSourceContract.read("video/src/jvmSharedMain/kotlin/com/cosmotune/video/ui/blocks/VideoChips.kt"))
         assertTrue("OrbitSelectChip(label, selected = index == selected" in row && "OrbitChipRow(" in row, "one sideways row of Orbit's chips")
     }
 
-    @Test fun theKioskStatesAreThreeSkeletonsTheEmptyStateAndTheCards() {
-        assertTrue("private const val SKELETON_CARDS = 3" in screen)
+    @Test fun theKioskStatesAreSkeletonsTheEmptyStateAndTheFeed() {
+        assertTrue("private const val SKELETON_ROWS = 5" in screen)
         assertTrue("KioskPhase.LOADING ->" in screen && "KioskPhase.FAILED ->" in screen && "KioskPhase.READY ->" in screen)
         assertTrue("CosmoEmptyState(message = errorText, actionLabel = retryText, onAction = onRetry)" in screen)
         assertTrue("Res.string.video_list_error" in screen && "Res.string.video_retry" in screen)
@@ -169,9 +170,9 @@ class HomeStructureTest {
         assertTrue("exhausted = phase == KioskPhase.READY && stream.isNotEmpty()" in screen, "the end-of-list note only follows cards")
     }
 
-    @Test fun theKioskLoadsMoreThreeCardsBeforeTheEnd() {
-        assertTrue("private const val LOAD_AHEAD_CARDS = 3" in screen)
-        assertTrue("lastVisible >= total - LOAD_AHEAD_CARDS" in screen && "onLoadMore()" in screen)
+    @Test fun theKioskLoadsMoreBeforeTheEnd() {
+        assertTrue("private const val LOAD_AHEAD_CARDS = 8" in screen)
+        assertTrue("lastVisible >= total - LOAD_AHEAD_CARDS" in screen && "rememberUpdatedState(onLoadMore)" in screen)
         assertTrue("lastVisible >= total - columns * 2" in screen, "a wide page counts rows: two rows ahead")
         assertTrue("model.loadMore()" in screen)
     }
@@ -181,7 +182,7 @@ class HomeStructureTest {
         assertTrue("private const val CARD_MIN_DP = 320f" in screen && "private const val MIN_COLUMNS = 2" in screen && "private const val MAX_COLUMNS = 5" in screen)
         assertTrue("VideoMetrics.DESKTOP_MARGIN_DP" in screen && "VideoMetrics.GRID_COL_GAP_DP" in screen)
         assertTrue("VideoCardBody(" in screen, "the cards of the grid: the phone's anatomy, without its margin")
-        assertTrue("cardWidth: Dp = VideoMetrics.SHELF_CARD_W_DP.dp" in shelves && VideoMetrics.SHELF_CARD_W_DP == 280f, "the 280 dp Continue watching shelf")
+        assertTrue("cardWidth: Dp = VideoMetrics.SHELF_CARD_W_DP.dp" in shelves && VideoMetrics.SHELF_CARD_W_DP == 200f, "the small cards of the shelves")
     }
 
     @Test fun thereIsNoGreetingAndNoHeadingAboveTheChips() {

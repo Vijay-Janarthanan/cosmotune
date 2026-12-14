@@ -129,7 +129,7 @@ private fun resolution(snapshot: PlayerSnapshot, state: PlaybackUiState, video: 
 private fun bitrates(video: VideoStream?, audio: AudioStream?, snapshot: PlayerSnapshot): String {
     val parts = listOfNotNull(video?.bitrate?.takeIf { it > 0 }?.let { it / 1000 }, audio?.bitrate?.takeIf { it > 0 }?.let { it / 1000 })
     val streams = if (parts.isEmpty()) UNKNOWN else parts.joinToString(" + ") + " kb/s"
-    val link = snapshot.bandwidthKbps?.let { " · $it kb/s" }.orEmpty()
+    val link = snapshot.bandwidthKbps?.let { ", $it kb/s" }.orEmpty()
     return streams + link
 }
 

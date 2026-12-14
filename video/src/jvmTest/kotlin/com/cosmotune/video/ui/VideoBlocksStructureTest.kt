@@ -27,7 +27,7 @@ class VideoBlocksStructureTest {
 
     /** The eleven files the brief lists, and the one helper that carries the touch, hold and focus behaviour. */
     private val listed = listOf(
-        "ThumbnailBox", "VideoCard", "VideoShelfCard", "VideoShelf", "VideoRow", "PlaylistRow", "ChannelStrip", "VideoChips", "VideoGrid", "MetaLine",
+        "ThumbnailBox", "VideoCard", "VideoLeadCard", "VideoShelfCard", "VideoShelf", "VideoRow", "PlaylistRow", "ChannelStrip", "VideoChips", "VideoGrid", "MetaLine",
         "VideoActionsSheet",
     )
     private val all = listed + "VideoClickable"
@@ -87,7 +87,7 @@ class VideoBlocksStructureTest {
             params("ChannelStrip", "ChannelRow"),
         )
         assertEquals(
-            listOf("channels: List<Subscription>", "selectedId: String?", "onSelect: (String?) -> Unit", "modifier: Modifier = Modifier", "onViewAll: (() -> Unit)? = null"),
+            listOf("channels: List<Subscription>", "selectedId: String?", "onSelect: (String?) -> Unit", "modifier: Modifier = Modifier", "onViewAll: (() -> Unit)? = null", "fresh: Set<String> = emptySet()"),
             params("ChannelStrip", "ChannelStrip"),
         )
         // the chips take one more, last: the Shorts chip of Home stands first in the same scrolling row
@@ -160,8 +160,10 @@ class VideoBlocksStructureTest {
 
     @Test fun theCardsRowsShelvesAndTheStripAreTheOrbitKitsPieces() {
         val card = code("VideoCard")
-        assertTrue("OrbitVideoCard(" in card && "CARD_AVATAR = 32.dp" in card && "padding(horizontal = CosmoSpacing.margin)" in card, "the kit's video card, in the page's margin")
-        assertTrue("CardMetaLine(item, rememberNowMs(), downloaded = downloaded)" in card && "progress = watchedFraction" in card)
+        assertTrue("CARD_SHAPE" in card && "DiscPlayMoon(" !in card && "OrbitVideoCard(" !in card && "CARD_AVATAR = 32.dp" in card && "padding(horizontal = CosmoSpacing.margin)" in card, "a quiet card, in the page's margin")
+        assertTrue("CardMetaLine(item, rememberNowMs(), downloaded = downloaded)" in card && "watched = watchedFraction" in card)
+        val words = code("MetaLine")
+        assertTrue("OrbitMoon(watched, look" in words && "WatchProgressLine(" !in card + code("VideoRow"), "a moon says how much was watched, not a bar")
         val shelfCard = code("VideoShelfCard")
         assertTrue("VideoCardBody(" in shelfCard && "avatar = false" in shelfCard)
         val shelf = code("VideoShelf")
@@ -169,13 +171,13 @@ class VideoBlocksStructureTest {
         val row = code("VideoRow")
         for (name in listOf("ROW_THUMB_W_DP", "DESKTOP_ROW_THUMB_W_DP")) assertTrue("VideoMetrics.$name" in row, "the row reads $name")
         assertTrue("ROW_RADIUS = 16.dp" in row && ".background(look.row)" !in row, "the flat row: no fill, a press in the row's bounds")
-        assertTrue("OrbitRoundButton(CosmoIcons.MoreVertical" in row)
+        assertTrue("OrbitRoundButton(CosmoIcons.More" in row)
         assertEquals(128f, VideoMetrics.ROW_THUMB_W_DP, "128 x 72")
         val strip = code("ChannelStrip")
         assertTrue("VideoMetrics.STRIP_AVATAR_DP" in strip && "VideoMetrics.STRIP_ITEM_W_DP" in strip)
         assertTrue("PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 4.dp)" in strip, "padding 8 16 4")
         assertTrue("private val STRIP_GAP = 12.dp" in strip && "type.forText(type.caption, name)" in strip)
-        assertTrue("private val RING_WIDTH = 2.dp" in strip && "colors.live(CoverField.TEXT_PRIMARY)" in strip, "a 2 dp neutral ring: never the accent")
+        assertTrue("private val RING_WIDTH = 2.dp" in strip && "colors.live(if (selected) CoverField.TEXT_PRIMARY else CoverField.ACCENT)" in strip, "the accent ring says something is new, the ink ring says picked")
         val chips = code("VideoChips")
         assertTrue("OrbitChipRow(CosmoSpacing.margin, modifier)" in chips && "OrbitSelectChip(label" in chips)
     }
@@ -251,7 +253,7 @@ class VideoBlocksStructureTest {
                 assertTrue(inDraw || inDrawScopeFunction(src, at), "$file: live( at line ${src.take(at).count { it == '\n' } + 1} is not in a draw lambda")
             }
         }
-        assertTrue(seen >= 4, "the check found the blocks' live reads (found $seen)")
+        assertTrue(seen >= 3, "the check found the blocks' live reads (found $seen)")
     }
 
     @Test fun nothingRemembersALiveColourOrABrushAndNoDrawLambdaAllocates() {
@@ -300,8 +302,7 @@ class VideoBlocksStructureTest {
         assertTrue(".semantics(mergeDescendants = true) { role = Role.Button }" in helper, "one button for assistive technology")
         assertTrue(".cosmoFocusRing(interaction, radius)" in helper && "FocusInteraction.Focus()" in helper, "keyboard focus draws the ring")
         assertTrue(".videoClickable(" in code("VideoRow"), "the row uses the helper")
-        // the cards are the kit's video card, whose button takes the hold and the right click
-        assertTrue("onLongClick = onMore" in code("VideoCard") && "VideoCardBody(" in code("VideoShelfCard"))
+        assertTrue(".videoClickable(CARD_RADIUS, onClick, onMore)" in code("VideoCard") && ".videoClickable(LEAD_RADIUS, onPlay, onMore)" in code("VideoLeadCard") && "VideoCardBody(" in code("VideoShelfCard"))
         assertFalse(".clickable(" in code("VideoShelfCard") + code("VideoRow") + code("PlaylistRow"), "no bare clickable on a card or a row")
         assertTrue(".clickable(role = Role.Button, onClick = onAvatarClick)" in code("VideoCard"), "only the channel's disc, which opens the channel")
         // the card has no visible more button: a screen reader gets the action instead
@@ -347,7 +348,7 @@ class VideoBlocksStructureTest {
             val src = code(file)
             assertFalse(Regex("""Color\(0x""").containsMatchIn(src), "$file picks a colour by hand")
             assertFalse(Regex("""Color\.(Red|Green|Blue|Gray|Yellow|Cyan|Magenta|DarkGray|LightGray|Transparent)\b""").containsMatchIn(src), "$file uses a named colour")
-            if (file != "ThumbnailBox") assertFalse(Regex("""Color\.(White|Black)\b""").containsMatchIn(src), "$file uses white or black away from the picture")
+            if (file != "ThumbnailBox" && file != "VideoLeadCard") assertFalse(Regex("""Color\.(White|Black)\b""").containsMatchIn(src), "$file uses white or black away from the picture")
         }
     }
 

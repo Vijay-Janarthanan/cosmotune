@@ -180,7 +180,7 @@ fun LocalFolderPage(route: VideoRoute.LocalFolder, contentPadding: PaddingValues
                         else -> listOfNotNull(
                             folders.size.takeIf { it > 0 }?.let { "$it ${if (it == 1) "folder" else "folders"}" },
                             videos.size.takeIf { it > 0 }?.let { "$it ${if (it == 1) "video" else "videos"}" },
-                        ).joinToString(" · ")
+                        ).joinToString(", ")
                     },
                     style = fonts.body, color = look.dim, modifier = Modifier.padding(top = 2.dp),
                 )
@@ -231,7 +231,7 @@ fun LocalReelsPage(route: VideoRoute.LocalReels) {
         }
         Row(Modifier.padding(top = top + 8.dp, start = 12.dp, end = 12.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             OrbitAction(CosmoIcons.ArrowLeft, "Back", { navigator.pop() }, size = 40.dp)
-            Text("Reels · ${route.name}", style = fonts.title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp))
+            Text("Reels from ${route.name}", style = fonts.title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp))
         }
     }
 }

@@ -71,6 +71,8 @@ fun VideoNavHost(navigator: VideoNavigator, contentPadding: PaddingValues, wide:
             when (r) {
                 is VideoRoute.Home -> com.cosmotune.video.ui.home.VideoHome(contentPadding, wide)
 
+                is VideoRoute.ShortsHome -> com.cosmotune.video.ui.shorts.ShortsWall(contentPadding, wide)
+
                 is VideoRoute.Subscriptions -> com.cosmotune.video.ui.subscriptions.SubscriptionsPage(contentPadding, wide)
 
                 is VideoRoute.Library -> com.cosmotune.video.ui.library.LibraryPage(contentPadding, wide)   // Y-22

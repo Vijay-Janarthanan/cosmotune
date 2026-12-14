@@ -5,6 +5,7 @@ import com.cosmotune.video.feed.FeedChannelGroup
 import com.cosmotune.video.feed.FeedGroups
 
 import com.cosmotune.video.ui.blocks.VideoPageHeading
+import com.cosmotune.video.resources.video_new_videos
 import com.cosmotune.video.resources.video_subscriptions_label
 import com.cosmotune.ui.orbit.OrbitSelectChip
 import com.cosmotune.ui.orbit.OrbitLabel
@@ -49,7 +50,6 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.cosmotune.ui.blocks.CosmoOverline
 import com.cosmotune.ui.chrome.CosmoPullIndicator
 import com.cosmotune.ui.states.CosmoEmptyState
 import com.cosmotune.ui.theme.CosmoSpacing
@@ -90,7 +90,10 @@ import com.cosmotune.video.ui.actions.rememberVideoActions
 import com.cosmotune.video.ui.blocks.ChannelStrip
 import com.cosmotune.video.ui.blocks.LocalVideoNowMs
 import com.cosmotune.video.ui.blocks.VideoActionsSheet
-import com.cosmotune.video.ui.blocks.VideoCard
+import com.cosmotune.video.ui.blocks.LEAD_ROWS
+import com.cosmotune.video.ui.blocks.VideoLeadCard
+import com.cosmotune.video.ui.blocks.VideoLeadWide
+import com.cosmotune.video.ui.blocks.VideoRow
 import com.cosmotune.video.ui.blocks.VideoCardBody
 import com.cosmotune.video.ui.blocks.VideoSheetContext
 import com.cosmotune.video.ui.branding.rememberChannelAvatar
@@ -108,11 +111,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import com.cosmotune.video.feed.OtherSitesFeed
 import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import java.time.ZoneId
-import com.cosmotune.ui.kit.KitChip
 import com.cosmotune.ui.kit.KitEmptyState
-import com.cosmotune.ui.kit.KitPageTitle
 import com.cosmotune.video.ui.blocks.VideoChips
 import com.cosmotune.video.resources.video_filter_empty
 import com.cosmotune.video.resources.video_filter_unwatched
@@ -126,15 +128,16 @@ import androidx.compose.runtime.setValue
 /**
  * The Subscriptions tab (DESIGN_SYSTEM.md 6.2): the feed of the channels you follow.
  *
- * From the top: the large title; the channel strip ("All" and the channels, the newest uploads first, "View all" last); the chips (All, Today,
- * Continue watching, Unwatched); a Shorts shelf of the feed's Shorts, newest
- * first (hidden by "Hide Shorts" and below [SubscriptionsFeedPlan.SHELF_MIN_SHORTS] Shorts); the status line (when the feed was
- * updated, the channels that could not be loaded with "Try again", "Download all"); then the feed under the day overlines (Today,
- * Yesterday, This week, This month, Older) as feed cards, one column on the phone and, on a [wide] page, a grid of the columns of
- * [VideoMetrics.gridColumns] for each day. A Short in the feed keeps its card and opens the Shorts pager.
+ * From the top: "3 new videos" over "Following."; the channels as discs, the newest uploads first, with a ring round each that has
+ * something new, "Show all" last; one chip row (the channel groups' menu, then All, Today, Continue watching, Unwatched); the newest
+ * video as the page's one large card ([VideoLeadCard]), the next few beside it on a [wide] page; the status line (when the feed was
+ * updated, the channels that could not be loaded with "Try again", "Download all"); then the rest of the feed under the day overlines
+ * (Today, Yesterday, This week, This month, Older), as rows on the phone and as a grid of the columns of [VideoMetrics.gridColumns]
+ * on a wide page, with a shelf of the feed's Shorts after the first day (hidden by "Hide Shorts" and below
+ * [SubscriptionsFeedPlan.SHELF_MIN_SHORTS] Shorts). A Short in the feed keeps its card and opens the Shorts pager.
  *
- * A channel picked in the strip filters the feed and the shelf and brings an "Open channel" chip. With no subscription the page
- * is the empty state with "Import" and "Find channels".
+ * A tap on a disc keeps the feed and the shelf to that channel and brings an "Open channel" chip; a second tap lets it go. With no
+ * subscription the page is the empty state with "Import" and "Find channels".
  *
  * The feed refreshes when the page opens (it skips what was read lately) and when the list is pulled (every channel, forced); a
  * [wide] page (the desktop) is not pulled and its status line has a "Refresh" button instead. [contentPadding] is what the shell keeps
@@ -195,7 +198,17 @@ fun SubscriptionsPage(contentPadding: PaddingValues, wide: Boolean) {
         SubscriptionsFeedPlan.stripOrder(if (group == null) channels else channels.filter { it.channelId in group.channelIds }, items)
     }
     val clock = LocalVideoNowMs.current
-    val groups = remember(shown, clock) { SubscriptionsFeedPlan.groups(shown, clock ?: System.currentTimeMillis()) }
+    // What is new: the rings round the discs and the count over the title.
+    val newVideos = remember(items, watchedNow, clock) { SubscriptionsFeedPlan.newVideos(items, watchedNow, clock ?: System.currentTimeMillis()) }
+    val freshChannels = remember(newVideos) { newVideos.mapNotNullTo(HashSet()) { it.channelId } }
+    val headLine = if (newVideos.isEmpty()) stringResource(Res.string.video_subscriptions_label) else pluralStringResource(Res.plurals.video_new_videos, newVideos.size, newVideos.size)
+    // The newest video is the large card; on a wide page the next few stand beside it, and the days hold the rest.
+    val lead = remember(shown) { shown.firstOrNull { !it.isShort } }
+    val beside = remember(shown, lead, wide) { if (wide && lead != null) shown.filter { it.id != lead.id }.take(LEAD_ROWS) else emptyList() }
+    val groups = remember(shown, lead, beside, clock) {
+        val above = beside.mapTo(HashSet()) { it.id }.apply { lead?.let { add(it.id) } }
+        SubscriptionsFeedPlan.groups(shown.filter { it.id !in above }, clock ?: System.currentTimeMillis())
+    }
     val watched = remember(history) { history.associateBy { it.item.id } }
 
     // On open: what is due. A pull, "Try again" and "Refresh" read every channel (one at a time: a second pull waits for the first).
@@ -224,7 +237,7 @@ fun SubscriptionsPage(contentPadding: PaddingValues, wide: Boolean) {
         if (shown.isEmpty()) null else ({ actions.downloadBatch(DownloadBatchInfo("feed", BatchKind.FEED, title), shown, latestPicker = false) })
     }
     val shortsOrigin = if (selectedId == null) ShortsOrigin.Subscriptions else ShortsOrigin.Channel(selectedId)
-    val model = FeedModel(strip, selectedId, shelf, feedState.updatedAtMs, feedState.failedChannels.size, filter)
+    val model = FeedModel(strip, selectedId, filter)
     // A wide page (the desktop, a tablet) is not pulled: a wheel scrolling up at the top would start it. Its status line has "Refresh" instead.
     val pullEnabled = LocalPullToRefreshEnabled.current && !wide
 
@@ -236,6 +249,7 @@ fun SubscriptionsPage(contentPadding: PaddingValues, wide: Boolean) {
                 val noFeed = if (channels.isEmpty() && otherChannels.isEmpty()) onAccount.items.isEmpty() else false
                 if (noFeed) {
                     NoSubscriptions(
+                        title = title,
                         contentPadding = contentPadding,
                         onImport = { navigator.push(VideoRoute.Import) },
                         onFind = { navigator.push(VideoRoute.Search("")) },
@@ -245,71 +259,100 @@ fun SubscriptionsPage(contentPadding: PaddingValues, wide: Boolean) {
                         val columns = if (wide) VideoMetrics.gridColumns(maxWidth.value) else 1
                         val rows = remember(groups, columns) { if (wide) groups.map { (group, list) -> group to list.chunked(columns) } else emptyList() }
                         val listState = rememberLazyListState()
+                        val inset = if (wide) WIDE_INSET else 0.dp
+                        val openItem: (VideoItem) -> Unit = { openCard(it, shown, navigator, actions, shortsOrigin, playOther) }
                         LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
-                            item(key = KEY_TITLE, contentType = "title") { VideoPageHeading(title, stringResource(Res.string.video_subscriptions_label), Modifier.padding(horizontal = if (wide) WIDE_INSET else 0.dp)) }
+                            item(key = KEY_TITLE, contentType = "title") { VideoPageHeading(title, headLine, Modifier.padding(horizontal = inset)) }
                             if (onAccount.expired) {
                                 item(key = KEY_ACCOUNT, contentType = "account") {
                                     AccountExpiredNotice(Modifier.padding(horizontal = if (wide) WIDE_INSET else 0.dp))
                                 }
                             }
-                            item(key = KEY_GROUPS, contentType = "groups") {
-                                FeedGroupChips(
-                                    groups = feedGroups,
-                                    selectedId = group?.id,
-                                    onSelect = { groupId = it; picked = null },
-                                    onNew = { editing = FeedChannelGroup(FeedGroups.newId(feedGroups, System.currentTimeMillis()), "", emptySet()) to true },
-                                    onEdit = { editing = it to false },
-                                    inset = if (wide) WIDE_INSET else 0.dp,
-                                )
-                            }
                             feedHead(
                                 model = model,
-                                inset = if (wide) WIDE_INSET else 0.dp,
+                                fresh = freshChannels,
+                                inset = inset,
                                 onSelect = { picked = it },
                                 onFilter = { filter = it },
-                                onOpenShort = { navigator.openShort(it, shortsOrigin, shelf) },
-                                onSeeAllShorts = { navigator.push(VideoRoute.Shorts(shortsOrigin)) },
-                                onRetry = refresh,
-                                onRefresh = if (pullEnabled) null else refresh,
-                                onDownloadAll = downloadAll,
                                 onOpenChannel = { id -> navigator.push(VideoRoute.Channel(id)) },
                                 onViewAll = { navigator.push(VideoRoute.Channels) },
+                                groupMenu = {
+                                    FeedGroupMenu(
+                                        groups = feedGroups,
+                                        picked = group,
+                                        otherSites = otherChannels.size,
+                                        onSelect = { groupId = it; picked = null },
+                                        onNew = { editing = FeedChannelGroup(FeedGroups.newId(feedGroups, System.currentTimeMillis()), "", emptySet()) to true },
+                                        onEdit = { editing = it to false },
+                                        onOtherSites = { otherSheet = true },
+                                    )
+                                },
                             )
-                            item(key = KEY_OTHER_SITES, contentType = "other") {
-                                OtherSitesRow(otherChannels.size, onOpen = { otherSheet = true }, modifier = Modifier.padding(horizontal = if (wide) WIDE_INSET else 0.dp))
+                            if (lead != null) item(key = KEY_LEAD, contentType = "lead") {
+                                val card: @Composable (Modifier) -> Unit = { modifier ->
+                                    VideoLeadCard(
+                                        item = brandedFeedItem(lead),
+                                        onPlay = { openItem(lead) },
+                                        onMore = { sheetFor = lead },
+                                        modifier = modifier,
+                                        onChannel = lead.channelId?.takeIf { id -> channels.any { it.channelId == id } }?.let { id -> { navigator.push(VideoRoute.Channel(id)) } },
+                                        watchedFraction = watched.watchedFractionOf(lead),
+                                    )
+                                }
+                                val room = Modifier.padding(horizontal = inset + CosmoSpacing.margin).padding(top = 12.dp)
+                                if (wide) VideoLeadWide(card, if (beside.isEmpty()) null else ({
+                                    for (item in beside) FeedRow(item, true, item.id in downloaded, watched.watchedFractionOf(item), { openItem(item) }, { sheetFor = item })
+                                }), room) else card(room)
+                            }
+                            item(key = KEY_STATUS, contentType = "status") {
+                                FeedStatusLine(
+                                    updatedAtMs = feedState.updatedAtMs,
+                                    failedCount = feedState.failedChannels.size,
+                                    onRetry = refresh,
+                                    modifier = Modifier.padding(horizontal = inset),
+                                    onRefresh = if (pullEnabled) null else refresh,
+                                    onDownloadAll = downloadAll,
+                                )
                             }
                             if (shown.isEmpty() && filter != FeedFilter.ALL) {
                                 item(key = KEY_FILTER_EMPTY, contentType = "empty") {
                                     KitEmptyState(title = stringResource(Res.string.video_filter_empty), message = "", icon = VideoIcons.Subscriptions)
                                 }
                             }
+                            val shorts: LazyListScope.() -> Unit = {
+                                if (shelf.isNotEmpty()) item(key = KEY_SHORTS, contentType = "shorts") {
+                                    ShortsShelf(
+                                        title = stringResource(Res.string.video_shorts),
+                                        items = shelf,
+                                        onOpen = { navigator.openShort(it, shortsOrigin, shelf) },
+                                        onSeeAll = { navigator.push(VideoRoute.Shorts(shortsOrigin)) },
+                                        modifier = Modifier.padding(horizontal = inset),
+                                    )
+                                }
+                            }
+                            if (groups.isEmpty()) shorts()
                             if (wide) {
-                                for ((group, groupRows) in rows) {
-                                    groupHeader(group, WIDE_INSET)
-                                    items(groupRows, key = { "feed:row:${it.first().id}" }, contentType = { "row" }) { row ->
+                                for ((index, entry) in rows.withIndex()) {
+                                    groupHeader(entry.first, inset)
+                                    items(entry.second, key = { "feed:row:${it.first().id}" }, contentType = { "row" }) { row ->
                                         FeedGridRow(
                                             row = row,
                                             columns = columns,
                                             downloaded = downloaded,
                                             watched = watched,
-                                            onOpen = { openCard(it, shown, navigator, actions, shortsOrigin, playOther) },
+                                            onOpen = openItem,
                                             onMore = { sheetFor = it },
                                         )
                                     }
+                                    if (index == 0) shorts()
                                 }
                             } else {
-                                for ((group, list) in groups) {
-                                    groupHeader(group, 0.dp)
-                                    items(list, key = { it.id }, contentType = { "card" }) { item ->
-                                        FeedCard(
-                                            item = item,
-                                            wide = false,
-                                            downloaded = item.id in downloaded,
-                                            watchedFraction = watched.watchedFractionOf(item),
-                                            onClick = { openCard(item, shown, navigator, actions, shortsOrigin, playOther) },
-                                            onMore = { sheetFor = item },
-                                        )
+                                for ((index, entry) in groups.withIndex()) {
+                                    groupHeader(entry.first, inset)
+                                    items(entry.second, key = { it.id }, contentType = { "row" }) { item ->
+                                        FeedRow(item, false, item.id in downloaded, watched.watchedFractionOf(item), { openItem(item) }, { sheetFor = item })
                                     }
+                                    if (index == 0) shorts()
                                 }
                             }
                         }
@@ -363,59 +406,33 @@ private val WIDE_INSET = (VideoMetrics.DESKTOP_MARGIN_DP - VideoMetrics.MARGIN_D
 private class FeedModel(
     val strip: List<Subscription>,
     val selectedId: String?,
-    val shelf: List<VideoItem>,
-    val updatedAtMs: Long?,
-    val failedCount: Int,
     val filter: FeedFilter,
 )
 
 /**
- * The items above the day groups: the strip, the chips, the Shorts shelf when there is one, the status line and, with a channel picked, its
+ * The items above the videos: the strip, the one chip row (the channel groups' menu, then the filters) and, with a channel picked, its
  * "Open channel" chip. Each is one item with its own key.
  */
 private fun LazyListScope.feedHead(
     model: FeedModel,
+    fresh: Set<String>,
     inset: Dp,
     onSelect: (String?) -> Unit,
     onFilter: (FeedFilter) -> Unit,
-    onOpenShort: (VideoItem) -> Unit,
-    onSeeAllShorts: () -> Unit,
-    onRetry: () -> Unit,
-    onRefresh: (() -> Unit)?,
-    onDownloadAll: (() -> Unit)?,
     onOpenChannel: (String) -> Unit,
     onViewAll: () -> Unit,
+    groupMenu: @Composable () -> Unit,
 ) {
     item(key = KEY_STRIP, contentType = "strip") {
-        ChannelStrip(channels = model.strip, selectedId = model.selectedId, onSelect = onSelect, modifier = Modifier.padding(horizontal = inset), onViewAll = onViewAll)
+        ChannelStrip(channels = model.strip, selectedId = model.selectedId, onSelect = onSelect, modifier = Modifier.padding(horizontal = inset), onViewAll = onViewAll, fresh = fresh)
     }
     item(key = KEY_FILTERS, contentType = "chips") {
         VideoChips(
             labels = FeedFilter.entries.map { stringResource(it.label()) },
             selected = model.filter.ordinal,
             onSelect = { onFilter(FeedFilter.entries[it]) },
-            modifier = Modifier.padding(horizontal = inset),
-        )
-    }
-    if (model.shelf.isNotEmpty()) {
-        item(key = KEY_SHORTS, contentType = "shorts") {
-            ShortsShelf(
-                title = stringResource(Res.string.video_shorts),
-                items = model.shelf,
-                onOpen = onOpenShort,
-                onSeeAll = onSeeAllShorts,
-                modifier = Modifier.padding(horizontal = inset),
-            )
-        }
-    }
-    item(key = KEY_STATUS, contentType = "status") {
-        FeedStatusLine(
-            updatedAtMs = model.updatedAtMs,
-            failedCount = model.failedCount,
-            onRetry = onRetry,
-            modifier = Modifier.padding(horizontal = inset),
-            onRefresh = onRefresh,
-            onDownloadAll = onDownloadAll,
+            modifier = Modifier.padding(horizontal = inset).padding(top = 6.dp),
+            leading = groupMenu,
         )
     }
     val picked = model.selectedId
@@ -453,14 +470,13 @@ private fun OpenChannelChip(onOpen: () -> Unit, modifier: Modifier = Modifier) {
 
 private const val KEY_TITLE = "feed:title"
 private const val KEY_FILTERS = "feed:filters"
-private const val KEY_GROUPS = "feed:groups"
+private const val KEY_LEAD = "feed:lead"
 private const val KEY_FILTER_EMPTY = "feed:filter-empty"
 private const val KEY_STRIP = "feed:strip"
 private const val KEY_SHORTS = "feed:shorts"
 private const val KEY_STATUS = "feed:status"
 private const val KEY_OPEN_CHANNEL = "feed:open-channel"
 private const val KEY_ACCOUNT = "feed:account"
-private const val KEY_OTHER_SITES = "feed:other-sites"
 
 /** The day overline of a group, one item, keyed by the group. */
 private fun LazyListScope.groupHeader(group: FeedGroup, inset: Dp) {
@@ -484,29 +500,21 @@ private fun Map<String, HistoryEntry>.watchedFractionOf(item: VideoItem): Float?
     return item.watchedFraction(entry.positionMs, entry.durationMs)
 }
 
-/**
- * One feed card with the settings' DeArrow title and picture. On the phone the full-width [VideoCard] (its own 16 dp margin); on a wide
- * page the card body alone, for a grid cell.
- */
+/** [item] with the settings' DeArrow title and picture, and its channel's picture. */
 @Composable
-private fun FeedCard(
-    item: VideoItem,
-    wide: Boolean,
-    downloaded: Boolean,
-    watchedFraction: Float?,
-    onClick: () -> Unit,
-    onMore: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun brandedFeedItem(item: VideoItem): VideoItem {
     val title = rememberVideoTitle(item)
     val picture = rememberVideoThumbnail(item)
     val avatar = rememberChannelAvatar(item)
-    val shown = remember(item, picture, avatar) { if (picture == item.thumbnailUrl && avatar == item.channelAvatarUrl) item else item.copy(thumbnailUrl = picture, channelAvatarUrl = avatar) }
-    if (wide) {
-        VideoCardBody(shown, onClick, onMore, modifier, watchedFraction, title, downloaded)
-    } else {
-        VideoCard(shown, onClick, onMore, modifier, watchedFraction, title, downloaded)
+    return remember(item, title, picture, avatar) {
+        if (title == item.title && picture == item.thumbnailUrl && avatar == item.channelAvatarUrl) item else item.copy(title = title, thumbnailUrl = picture, channelAvatarUrl = avatar)
     }
+}
+
+/** One video of the feed as a small row: the phone's days, and beside the large card on a [wide] page. */
+@Composable
+private fun FeedRow(item: VideoItem, wide: Boolean, downloaded: Boolean, watchedFraction: Float?, onClick: () -> Unit, onMore: () -> Unit) {
+    VideoRow(brandedFeedItem(item), onClick, onMore, watchedFraction = watchedFraction, desktop = wide, downloaded = downloaded)
 }
 
 /**
@@ -532,14 +540,8 @@ private fun FeedGridRow(
             val item = row.getOrNull(cell)
             Box(Modifier.weight(1f)) {
                 if (item != null) {
-                    FeedCard(
-                        item = item,
-                        wide = true,
-                        downloaded = item.id in downloaded,
-                        watchedFraction = watched.watchedFractionOf(item),
-                        onClick = { onOpen(item) },
-                        onMore = { onMore(item) },
-                    )
+                    val shown = brandedFeedItem(item)
+                    VideoCardBody(shown, { onOpen(item) }, { onMore(item) }, Modifier, watched.watchedFractionOf(item), shown.title, item.id in downloaded)
                 }
             }
         }
@@ -551,12 +553,12 @@ private fun FeedGridRow(
  * button stands under it, drawn up into the room the block keeps below its own button.
  */
 @Composable
-private fun NoSubscriptions(contentPadding: PaddingValues, onImport: () -> Unit, onFind: () -> Unit) {
+private fun NoSubscriptions(title: String, contentPadding: PaddingValues, onImport: () -> Unit, onFind: () -> Unit) {
     Column(
         Modifier.fillMaxSize().padding(contentPadding).verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
     ) {
+        VideoPageHeading(title, stringResource(Res.string.video_subscriptions_label))
         CosmoEmptyState(
             message = stringResource(Res.string.video_no_subscriptions_text),
             title = stringResource(Res.string.video_no_subscriptions),
@@ -676,6 +678,15 @@ internal object SubscriptionsFeedPlan {
                 .thenBy { it.name.lowercase() },
         )
     }
+
+    /** The videos of [items] that are new to the viewer as of [nowMs]: up in the last three days and never opened. Shorts are not counted. */
+    fun newVideos(items: List<VideoItem>, watched: Map<String, HistoryEntry>, nowMs: Long): List<VideoItem> = items.filter { item ->
+        val at = item.uploadedAtMs
+        at != null && nowMs - at in 0..NEW_FOR_MS && !item.isShort && !item.isUpcoming && item.id !in watched
+    }
+
+    /** How long an upload counts as new. */
+    const val NEW_FOR_MS = 3 * 24 * 60 * 60 * 1000L
 
     /** [items] under the day overlines as of [nowMs] in [zone] (the device's by default): [FeedMerge.groups] from the local midnight. */
     fun groups(items: List<VideoItem>, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): List<Pair<FeedGroup, List<VideoItem>>> =

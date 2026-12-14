@@ -1,19 +1,27 @@
 package com.cosmotune.video.ui.blocks
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.cosmotune.ui.orbit.OrbitVideoCard
+import androidx.compose.ui.unit.sp
 import com.cosmotune.ui.orbit.orbitFonts
 import com.cosmotune.ui.orbit.orbitLook
 import com.cosmotune.ui.theme.CosmoSpacing
@@ -23,13 +31,12 @@ import com.cosmotune.video.resources.video_more
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The feed card (Orbit board B, "Video mode"): the kit's [OrbitVideoCard], the picture across the page's width less its margins, a
- * 16:9 rectangle with nothing on it and the play moon off its corner; under it the channel's disc, the title on two lines and the
- * meta line ("Channel · 12:04 · 2 days ago"). It stands in the page's 16 dp margin with 12 dp after it, so a list needs no padding of its own.
+ * A video as a card across the page (a single search result): the picture, then the channel's disc beside the title and the line. It
+ * stands in the page's 16 dp margin with 12 dp after it, so a list needs no padding of its own.
  *
- * A tap (or the moon) calls [onClick]; a hold, a right click and the screen reader's "More options" call [onMore] (the video sheet).
- * [watchedFraction] puts the watched line under the picture, [title] stands in for the item's (a DeArrow title), [downloaded] says
- * so in the meta line, [onAvatarClick] opens the channel. On a wide page the grid ([videoGridItems]) draws the same card in its cells.
+ * A tap calls [onClick]; a hold, a right click and the screen reader's "More options" call [onMore] (the video sheet).
+ * [watchedFraction] puts a moon before the line, [title] stands in for the item's (a DeArrow title), [downloaded] says so in the
+ * line, [onAvatarClick] opens the channel. On a wide page the grid ([videoGridItems]) draws the same card in its cells.
  */
 @Composable
 fun VideoCard(
@@ -65,32 +72,32 @@ internal fun VideoCardBody(
     val fonts = orbitFonts()
     val look = orbitLook()
     val meta = CardMetaLine(item, rememberNowMs(), downloaded = downloaded)
-    val badge = badgeText(item)
     val more = stringResource(Res.string.video_more)
     val hover = rememberCardHover()
     if (!item.isPlaylistCard) PreResolveOnHover(hover, item)
-    OrbitVideoCard(
-        title = title,
-        meta = meta,
-        thumbnail = item.thumbnailUrl,
-        live = item.isLive,
-        fonts = fonts,
-        look = look,
-        onClick = onClick,
-        onLongClick = onMore,
-        width = width,
-        progress = watchedFraction,
-        modifier = with(hover) { modifier.track() }.semantics { customActions = listOf(CustomAccessibilityAction(more) { onMore(); true }) },
-        picture = { m -> ThumbnailFrame(item.thumbnailUrl, with(hover) { m.lifted() }, RectangleShape, badge = badge, badgeLive = item.isLive && item.playlist == null, badgeEnd = CARD_BADGE_END) },
-        avatar = if (!avatar || item.isPlaylistCard) null else ({
-            val tap = if (onAvatarClick != null) Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onAvatarClick) else Modifier
-            ChannelAvatar(item.channelAvatarUrl, CARD_AVATAR, tap, name = item.channelName)
-        }),
-    )
+    Column(
+        with(hover) { modifier.then(if (width == Dp.Unspecified) Modifier.fillMaxWidth() else Modifier.width(width)).track() }
+            .semantics { customActions = listOf(CustomAccessibilityAction(more) { onMore(); true }) }
+            .videoClickable(CARD_RADIUS, onClick, onMore),
+    ) {
+        ThumbnailFrame(item.thumbnailUrl, with(hover) { Modifier.fillMaxWidth().aspectRatio(16f / 9f).lifted() }, CARD_SHAPE,
+            badge = badgeText(item), badgeLive = item.isLive && item.playlist == null)
+        Row(Modifier.padding(top = 9.dp, bottom = 4.dp)) {
+            if (avatar && !item.isPlaylistCard) {
+                val tap = if (onAvatarClick != null) Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onAvatarClick) else Modifier
+                ChannelAvatar(item.channelAvatarUrl, CARD_AVATAR, tap, name = item.channelName)
+                Spacer(Modifier.width(10.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(title, style = fonts.title.copy(fontSize = 14.sp, lineHeight = 18.sp), color = look.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 4.dp))
+                VideoMetaText(meta, live = item.isLive, watched = watchedFraction, modifier = Modifier.padding(top = 2.dp))
+            }
+        }
+    }
 }
 
-/** The badge stands clear of the play moon that hangs off the picture's corner. */
-private val CARD_BADGE_END = 40.dp
+private val CARD_RADIUS = 16.dp
+private val CARD_SHAPE = RoundedCornerShape(CARD_RADIUS)
 
 /** The room after a card of a list (12 dp, so two to three cards show on a phone's screen). */
 private val CARD_AFTER = 12.dp

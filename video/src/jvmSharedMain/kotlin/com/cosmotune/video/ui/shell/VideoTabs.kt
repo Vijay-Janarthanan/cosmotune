@@ -30,7 +30,6 @@ import com.cosmotune.video.resources.video_search
 import com.cosmotune.video.resources.video_shorts
 import com.cosmotune.video.resources.video_tab_home
 import com.cosmotune.video.resources.video_tab_subscriptions
-import com.cosmotune.video.shorts.ShortsOrigin
 import com.cosmotune.video.ui.VideoIcons
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.delay
@@ -42,8 +41,7 @@ import androidx.compose.runtime.getValue
 
 /**
  * The four tabs of the dock (DESIGN_SYSTEM.md 5.2): Home, Shorts, Subscriptions and Library. Shorts is not a stack of its own: its tab
- * opens the Shorts pager over the page that is shown. Home, Subscriptions and Library are [VideoTab.HOME], [VideoTab.SUBSCRIPTIONS]
- * and [VideoTab.LIBRARY] (spec 5.1). The Library's name is the app's own word, translated in every language.
+ * opens the wall of Shorts. They are [VideoTab.HOME], [VideoTab.SHORTS], [VideoTab.SUBSCRIPTIONS] and [VideoTab.LIBRARY] (spec 5.1). The Library's name is the app's own word, translated in every language.
  */
 @Composable
 internal fun videoTabs(): List<CosmoTab> {
@@ -77,16 +75,17 @@ internal fun videoTabIndex(navigator: VideoNavigator): Int = when {
     navigator.top is VideoRoute.Shorts -> TAB_SHORTS
     else -> when (navigator.tab) {
         VideoTab.HOME -> TAB_HOME
+        VideoTab.SHORTS -> TAB_SHORTS
         VideoTab.SUBSCRIPTIONS -> TAB_SUBSCRIPTIONS
         VideoTab.LIBRARY -> TAB_LIBRARY
     }
 }
 
-/** A tab of the bar or the rail chosen: its stack ([VideoNavigator.selectTab]), or the Shorts pager over the page shown. */
+/** A tab of the bar or the rail chosen: its stack ([VideoNavigator.selectTab]). */
 internal fun selectVideoTab(navigator: VideoNavigator, index: Int) {
     when (index) {
         TAB_HOME -> navigator.selectTab(VideoTab.HOME)
-        TAB_SHORTS -> if (navigator.top !is VideoRoute.Shorts) navigator.push(VideoRoute.Shorts(ShortsOrigin.Home))
+        TAB_SHORTS -> navigator.selectTab(VideoTab.SHORTS)
         TAB_SUBSCRIPTIONS -> navigator.selectTab(VideoTab.SUBSCRIPTIONS)
         else -> navigator.selectTab(VideoTab.LIBRARY)
     }

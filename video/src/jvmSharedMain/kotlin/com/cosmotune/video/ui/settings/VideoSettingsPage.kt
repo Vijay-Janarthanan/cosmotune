@@ -26,7 +26,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cosmotune.design.TypeScale
-import com.cosmotune.ui.blocks.CosmoPageHeader
 import com.cosmotune.ui.components.CosmoIcons
 import com.cosmotune.ui.components.CosmoSwitch
 import com.cosmotune.ui.settings.CosmoRowDivider
@@ -465,7 +464,7 @@ private fun RemoteButtonsSheets(settings: VideoSettings, update: SettingsUpdate,
         ChoiceSheet(
             title = stringResource(Res.string.video_set_remote),
             options = com.cosmotune.video.player.RemoteButton.entries.map { b ->
-                ChoiceOption(b, remoteButtonLabel(b) + " · " + remoteActionLabel(com.cosmotune.video.player.RemoteButtons.actionOf(settings.remoteButtons, b)))
+                ChoiceOption(b, remoteButtonLabel(b) + ": " + remoteActionLabel(com.cosmotune.video.player.RemoteButtons.actionOf(settings.remoteButtons, b)))
             },
             selected = current,
             onSelect = { button = it },
@@ -634,7 +633,7 @@ private fun LibrarySettings(historyPaused: Boolean, setHistoryPaused: (Boolean) 
         CosmoSettingsRow(
             icon = CosmoIcons.Clock,
             title = stringResource(Res.string.video_set_auto_backup),
-            subtitle = backupLabel(autoBackupDays) + " · " + stringResource(Res.string.video_set_auto_backup_where),
+            subtitle = backupLabel(autoBackupDays) + ", " + stringResource(Res.string.video_set_auto_backup_where),
             onClick = openAutoBackup,
         )
     }

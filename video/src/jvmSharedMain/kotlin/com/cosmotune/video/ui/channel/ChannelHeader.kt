@@ -7,54 +7,27 @@ import com.cosmotune.ui.orbit.OrbitHeaderSkeleton
 import com.cosmotune.ui.orbit.OrbitCardColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.sp
-import com.cosmotune.ui.orbit.OrbitRoundButton
-import com.cosmotune.ui.orbit.WatchCardChip
 import com.cosmotune.ui.orbit.coverFill
 import com.cosmotune.ui.orbit.orbitFonts
 import com.cosmotune.ui.orbit.orbitLook
 import com.cosmotune.video.resources.video_channel_label
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.cosmotune.ui.orbit.OrbitBiteCard
-import com.cosmotune.ui.orbit.OrbitPlayButton
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import com.cosmotune.theme.CoverField
-import com.cosmotune.ui.components.CosmoIconButton
-import com.cosmotune.ui.components.CosmoIconButtonStyle
 import com.cosmotune.ui.components.CosmoIcons
-import com.cosmotune.ui.states.CosmoShimmer
-import com.cosmotune.ui.theme.CosmoRadii
-import com.cosmotune.ui.theme.LocalCosmoColors
-import com.cosmotune.ui.theme.LocalCosmoType
-import com.cosmotune.video.design.VideoMetrics
 import com.cosmotune.video.design.VideoText
 import com.cosmotune.video.model.ChannelItem
 import com.cosmotune.video.resources.Res
@@ -78,15 +51,10 @@ import com.cosmotune.video.ui.blocks.ChannelAvatar
 import com.cosmotune.video.ui.blocks.LocalThumbnailStandIn
 import com.cosmotune.video.ui.blocks.SubscribePill
 import com.cosmotune.video.ui.blocks.VideoChips
-import com.cosmotune.video.ui.blocks.rememberMetaStyle
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.semantics.Role
-import com.cosmotune.ui.kit.KitButton
-import com.cosmotune.ui.kit.KitButtonKind
 
 /*
  * The head of a channel page (board frame 4): one colour card of about 200 dp in the colour of the channel's picture, its banner
@@ -130,11 +98,11 @@ internal fun ChannelCard(
         val quantity = count.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
         pluralStringResource(Res.plurals.video_count_videos, quantity, quantity)
     }
-    val label = listOfNotNull(stringResource(Res.string.video_channel_label), handle, videos).joinToString(" · ").uppercase()
+    val label = listOfNotNull(stringResource(Res.string.video_channel_label), handle, videos).joinToString(", ")
     val description = channel.description?.lineSequence()?.firstOrNull { it.isNotBlank() }
     val latest = stringResource(Res.string.video_dl_latest)
     val share = stringResource(Res.string.video_share)
-    val line = listOfNotNull(subscribers, description).joinToString(" · ").ifBlank { null }
+    val line = listOfNotNull(subscribers, description).joinToString(", ").ifBlank { null }
     // The shared compact header (the board's channel card): the disc beside the words, the banner faded into the card behind them,
     // Subscribe, Latest and Share as the one row of actions, and Play (the latest upload) in the bite.
     OrbitPageHeader(

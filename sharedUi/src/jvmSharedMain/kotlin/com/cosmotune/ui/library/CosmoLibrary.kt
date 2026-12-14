@@ -1,7 +1,6 @@
 package com.cosmotune.ui.library
 
 import com.cosmotune.ui.components.CoverImage
-import com.cosmotune.ui.orbit.nowRowFill
 import com.cosmotune.ui.orbit.OrbitViewToggle
 import com.cosmotune.ui.orbit.BiteShape
 import androidx.compose.ui.graphics.Brush
@@ -12,8 +11,6 @@ import androidx.compose.ui.graphics.Color
 import com.cosmotune.ui.orbit.OrbitSpace
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.background
@@ -31,7 +28,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -40,9 +36,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -60,7 +53,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CreateNewFolder
@@ -83,8 +75,6 @@ import com.cosmotune.music.sharedui.resources.cosmo_sort_default
 import com.cosmotune.music.sharedui.resources.cosmo_sort_title_asc
 import com.cosmotune.music.sharedui.resources.cosmo_sort_title_desc
 import com.cosmotune.music.sharedui.resources.cosmo_state_empty
-import com.cosmotune.music.sharedui.resources.cosmo_view_grid
-import com.cosmotune.music.sharedui.resources.cosmo_view_list
 import com.cosmotune.music.sharedui.resources.import_spotify
 import com.cosmotune.music.sharedui.resources.library_sign_in_description
 import com.cosmotune.music.sharedui.resources.more
@@ -106,14 +96,16 @@ import com.cosmotune.music.ui.screens.localizeCardSubtitle
 import com.cosmotune.ui.blocks.shelfKey
 import com.cosmotune.ui.components.CosmoIcons
 import com.cosmotune.ui.orbit.Disc
-import com.cosmotune.ui.orbit.OrbitBiteCard
 import com.cosmotune.ui.orbit.OrbitChipRow
 import com.cosmotune.ui.orbit.OrbitFonts
-import com.cosmotune.ui.orbit.OrbitLabel
 import com.cosmotune.ui.orbit.OrbitLook
 import com.cosmotune.ui.orbit.OrbitMenu
 import com.cosmotune.ui.orbit.OrbitMenuItem
 import com.cosmotune.ui.orbit.OrbitPageHeading
+import com.cosmotune.ui.orbit.OrbitPlace
+import com.cosmotune.ui.orbit.PlaceTint
+import com.cosmotune.ui.orbit.OrbitPlaceIcon
+import com.cosmotune.ui.orbit.OrbitPlaces
 import com.cosmotune.ui.orbit.OrbitPlayButton
 import com.cosmotune.ui.orbit.OrbitPortrait
 import com.cosmotune.ui.orbit.OrbitRecord
@@ -347,7 +339,7 @@ private fun libraryCounts(library: LibraryPage, pinned: List<String>, liked: She
 private fun LibraryHeading(count: Int, onNewPlaylist: () -> Unit, page: LibraryLook) {
     OrbitPageHeading(
         title = "Library",
-        label = if (count > 0) "Your library · $count items" else "Your library",
+        label = if (count > 0) "$count items in your library" else "Your library",
         fonts = page.fonts,
         look = page.look,
         modifier = Modifier.padding(start = page.side + 4.dp, end = page.side, top = 6.dp),
@@ -421,32 +413,24 @@ private fun QuickPlaces(
             else -> "None yet"
         }
         tiles += { m ->
-            QuickPlace(entry.label, line, entry.fill, page, m.testTag("music:library:place:${entry.name.lowercase()}"), selected = entry == chip, onClick = { onChip(entry) }) {
-                if (art != null) CoverImage(art, 44.dp, if (entry == LibraryChip.ARTISTS) 22.dp else 12.dp, shadow = false) else PlaceIcon(entry.icon, page)
+            OrbitPlace(entry.label, line, entry.fill, page.fonts, page.look, onClick = { onChip(entry) }, modifier = m.testTag("music:library:place:${entry.name.lowercase()}"), selected = entry == chip) {
+                if (art != null) CoverImage(art, 44.dp, if (entry == LibraryChip.ARTISTS) 22.dp else 12.dp, shadow = false) else OrbitPlaceIcon(entry.icon, page.look)
             }
         }
     }
     if (onHistory != null) tiles += { m ->
-        QuickPlace("History", "What you played", Color(0xFF3B3470), page, m.testTag("music:library:history"), onClick = onHistory) { PlaceIcon(CosmoIcons.Clock, page) }
+        OrbitPlace("History", "What you played", PlaceTint.Indigo, page.fonts, page.look, onClick = onHistory, modifier = m.testTag("music:library:history")) { OrbitPlaceIcon(CosmoIcons.Clock, page.look) }
     }
     if (taggedCount > 0) tiles += { m ->
-        QuickPlace("Moods and tags", songsText(taggedCount), Color(0xFF6A4B14), page, m.testTag("music:library:tags"), onClick = onTagged) { PlaceIcon(Icons.Rounded.Star, page) }
+        OrbitPlace("Moods and tags", songsText(taggedCount), PlaceTint.Olive, page.fonts, page.look, onClick = onTagged, modifier = m.testTag("music:library:tags")) { OrbitPlaceIcon(Icons.Rounded.Star, page.look) }
     }
-    val columns = if (page.wide) 4 else 2
-    Column(Modifier.padding(horizontal = page.side).padding(top = 8.dp).testTag("music:library:places").selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        tiles.chunked(columns).forEach { line ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // A last row that is not full shares its width, so no hole is left at its end.
-                line.forEach { tile -> tile(Modifier.weight(1f)) }
-            }
-        }
-    }
+    OrbitPlaces(tiles, if (page.wide) 4 else 2, Modifier.padding(horizontal = page.side).padding(top = 8.dp).testTag("music:library:places").selectableGroup())
 }
 
 /** A place's own colour, the same in both themes' hue: deep on dark, pale on light. */
 private val LibraryChip.fill: Color get() = when (this) {
-    LibraryChip.PLAYLISTS -> Color(0xFF1E5D58); LibraryChip.ALBUMS -> Color(0xFF2B4F86); LibraryChip.ARTISTS -> Color(0xFF6B4423)
-    LibraryChip.SONGS -> Color(0xFF7A2E4B); LibraryChip.DOWNLOADED -> Color(0xFF1F6142)
+    LibraryChip.PLAYLISTS -> PlaceTint.Teal; LibraryChip.ALBUMS -> PlaceTint.Blue; LibraryChip.ARTISTS -> PlaceTint.Brown
+    LibraryChip.SONGS -> PlaceTint.Rose; LibraryChip.DOWNLOADED -> PlaceTint.Green
 }
 private val LibraryChip.icon: ImageVector get() = when (this) {
     LibraryChip.PLAYLISTS -> CosmoIcons.List; LibraryChip.ALBUMS -> CosmoIcons.Library; LibraryChip.ARTISTS -> CosmoIcons.User
@@ -454,34 +438,6 @@ private val LibraryChip.icon: ImageVector get() = when (this) {
 }
 
 private fun songsText(count: Int): String = if (count == 1) "1 song" else "$count songs"
-
-/** One 56 dp quick place: [lead] (a 44 dp cover or icon), the [title] over its [line], on its own [tint]. [selected] null is a plain door, not a tab. */
-@Composable
-private fun QuickPlace(title: String, line: String, tint: Color, page: LibraryLook, modifier: Modifier, selected: Boolean? = null, onClick: () -> Unit, lead: @Composable () -> Unit) {
-    val look = page.look
-    val shape = RoundedCornerShape(17.dp)
-    Row(
-        modifier.height(56.dp).clip(shape).background(nowRowFill(tint, look).copy(alpha = if (look.dark) 0.78f else 1f))
-            .then(if (selected == true) Modifier.border(1.5.dp, look.accent, shape) else Modifier)
-            .then(if (selected != null) Modifier.selectable(selected, role = Role.Tab, onClick = onClick) else Modifier.clickable(role = Role.Button, onClick = onClick))
-            .padding(start = 6.dp, end = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(11.dp),
-    ) {
-        lead()
-        Column(Modifier.weight(1f)) {
-            Text(title, style = page.fonts.title, color = look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(line, style = page.fonts.label, color = look.ink.copy(alpha = 0.76f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
-@Composable
-private fun PlaceIcon(icon: ImageVector, page: LibraryLook) {
-    Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(page.look.ink.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-        Icon(icon, contentDescription = null, tint = page.look.ink, modifier = Modifier.size(20.dp))
-    }
-}
 
 /**
  * The chosen part's head: its name with the grid or list button at its end, and under it find in what it shows (a 40 dp field) and the

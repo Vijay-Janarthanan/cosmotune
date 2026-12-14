@@ -273,8 +273,8 @@ fun WatchCard(
 internal fun WatchLiveLine(now: String?, fonts: OrbitFonts, look: OrbitLook, modifier: Modifier = Modifier) {
     Text(
         buildAnnotatedString {
-            withStyle(SpanStyle(color = if (look.dark) WATCH_LIVE else WATCH_LIVE_INK, fontWeight = FontWeight.Bold, fontSize = 11.sp)) { append("● LIVE") }
-            if (!now.isNullOrBlank()) append(" · $now")
+            withStyle(SpanStyle(color = if (look.dark) WATCH_LIVE else WATCH_LIVE_INK, fontWeight = FontWeight.Bold, fontSize = 11.sp)) { append("● Live") }
+            if (!now.isNullOrBlank()) append(", $now")
         },
         style = fonts.body.copy(fontSize = 12.sp, lineHeight = 15.sp), color = look.dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier,
     )

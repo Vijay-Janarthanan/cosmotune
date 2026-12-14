@@ -6,17 +6,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,36 +28,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cosmotune.ui.components.CosmoIcons
-import com.cosmotune.ui.orbit.OrbitBiteCard
 import com.cosmotune.ui.orbit.OrbitFonts
 import com.cosmotune.ui.orbit.OrbitLook
 import com.cosmotune.ui.orbit.OrbitMenu
 import com.cosmotune.ui.orbit.OrbitMenuItem
-import com.cosmotune.ui.orbit.OrbitPlayButton
 import com.cosmotune.ui.orbit.OrbitRoundButton
-import com.cosmotune.ui.orbit.WatchCardChip
-import com.cosmotune.ui.orbit.clock
 import com.cosmotune.ui.orbit.coverFill
-import com.cosmotune.video.graph.LocalVideoGraph
-import com.cosmotune.video.player.LiveWindow
 import com.cosmotune.video.player.PlaybackUiState
-import com.cosmotune.video.player.PlayerStatus
 import com.cosmotune.video.player.VideoPlayback
-import com.cosmotune.video.player.controller.VideoPlayerController
 import com.cosmotune.video.resources.Res
 import com.cosmotune.video.resources.video_badge_live
-import com.cosmotune.video.resources.video_captions
 import com.cosmotune.video.resources.video_download
-import com.cosmotune.video.resources.video_go_live
 import com.cosmotune.video.resources.video_next
-import com.cosmotune.video.resources.video_player_settings
 import com.cosmotune.video.resources.video_previous
-import com.cosmotune.video.resources.video_seek_back
-import com.cosmotune.video.resources.video_seek_forward
-import com.cosmotune.video.resources.video_skip_segment
-import com.cosmotune.video.resources.video_skipped
 import com.cosmotune.video.resources.video_theatre
-import com.cosmotune.video.resources.video_undo
 import com.cosmotune.video.resources.video_watch_cinema
 import com.cosmotune.video.resources.video_watch_cinema_detail
 import com.cosmotune.video.resources.video_watch_fill
@@ -75,20 +54,6 @@ import com.cosmotune.video.resources.video_watch_screen
 import com.cosmotune.video.resources.video_watch_theatre_detail
 import com.cosmotune.video.resources.video_watch_whole
 import com.cosmotune.video.resources.video_watch_whole_detail
-import com.cosmotune.video.ui.VideoIcons
-import com.cosmotune.video.ui.player.Playhead
-import com.cosmotune.video.ui.player.PlayerScrubber
-import com.cosmotune.video.ui.player.goToLive
-import com.cosmotune.video.ui.player.showsGoLive
-import com.cosmotune.video.ui.player.PlayerSettingsMenu
-import com.cosmotune.video.ui.player.PlayerSettingsSheet
-import com.cosmotune.video.ui.player.PlayerStatsSwitch
-import com.cosmotune.video.ui.player.RunPlayhead
-import com.cosmotune.video.ui.player.TickMode
-import com.cosmotune.video.ui.player.preferredSubtitle
-import com.cosmotune.video.ui.player.rememberPlayhead
-import com.cosmotune.video.ui.player.segmentName
-import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 
 /*
@@ -150,7 +115,7 @@ internal fun WatchTransportCard(
 /** The card's corners: Home's colour card without its bite (play is on the picture now). */
 private val CARD_SHAPE = RoundedCornerShape(34.dp)
 
-/** "PLAYING · 1080P" (PAUSED; "● LIVE" for a stream). The time is on the picture. */
+/** "Playing, 1080p" (Paused; "● Live" for a stream). The time is on the picture. */
 @Composable
 private fun WatchCardLabel(state: PlaybackUiState, fonts: OrbitFonts, ink: Color) {
     val head = when {
@@ -158,7 +123,7 @@ private fun WatchCardLabel(state: PlaybackUiState, fonts: OrbitFonts, ink: Color
         state.playing -> stringResource(Res.string.video_watch_playing)
         else -> stringResource(Res.string.video_watch_paused)
     }
-    val text = listOfNotNull(head, state.quality?.label).joinToString(" · ").uppercase()
+    val text = listOfNotNull(head, state.quality?.label).joinToString(", ")
     Text(text, style = fonts.label, color = ink.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 

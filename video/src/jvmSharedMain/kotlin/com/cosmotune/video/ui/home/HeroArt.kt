@@ -42,11 +42,11 @@ import kotlinx.coroutines.withContext
  * middle over a blurred, darkened, enlarged copy of itself, so no empty bands show beside it.
  */
 @Composable
-internal fun HeroArt(item: VideoItem, modifier: Modifier, shape: Shape) {
+internal fun HeroArt(item: VideoItem, modifier: Modifier, shape: Shape, badge: Boolean = true) {
     val url = item.thumbnailUrl
     val portrait = rememberPortraitArt(item)
     if (url == null || !portrait) {
-        ThumbnailFrame(url, modifier, shape, badge = badgeText(item), badgeLive = item.isLive)
+        ThumbnailFrame(url, modifier, shape, badge = if (badge) badgeText(item) else null, badgeLive = item.isLive)
         return
     }
     // A true portrait picture is centred as it is; a 16:9 still with bands is enlarged so its middle fills the blur.
@@ -59,8 +59,8 @@ internal fun HeroArt(item: VideoItem, modifier: Modifier, shape: Shape) {
         )
         // A 9:16 box: Crop shows the picture's middle at its full height, which is the vertical frame in both cases.
         ThumbnailFrame(url, Modifier.fillMaxHeight().aspectRatio(9f / 16f).align(Alignment.Center), shape = androidx.compose.ui.graphics.RectangleShape)
-        badgeText(item)?.let { badge ->
-            ThumbnailBadge(badge, item.isLive, Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 8.dp))
+        if (badge) badgeText(item)?.let { words ->
+            ThumbnailBadge(words, item.isLive, Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 8.dp))
         }
     }
 }

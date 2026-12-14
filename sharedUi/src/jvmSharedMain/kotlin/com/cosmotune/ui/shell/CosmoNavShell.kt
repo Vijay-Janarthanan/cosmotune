@@ -255,9 +255,9 @@ internal fun CosmoSearchButton(search: CosmoNavSearch, size: Dp, look: OrbitLook
 
 /** The bottom bar's search button, at the tab bar's height on its fill. */
 @Composable
-internal fun DockSearchButton(search: CosmoNavSearch, modifier: Modifier = Modifier) {
+internal fun DockSearchButton(search: CosmoNavSearch, modifier: Modifier = Modifier, size: Dp = com.cosmotune.ui.orbit.OrbitDockMetrics.BAR_DP.dp) {
     val look = orbitLook()
-    CosmoSearchButton(search, size = com.cosmotune.ui.orbit.OrbitDockMetrics.BAR_DP.dp, look = look, fill = orbitDockFill(look), modifier = modifier)
+    CosmoSearchButton(search, size = size, look = look, fill = orbitDockFill(look), modifier = modifier)
 }
 
 /** The dock's way out of an open search: the mode's first page ([tab]), round, where the mode's button stands otherwise. */

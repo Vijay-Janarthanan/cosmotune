@@ -2,20 +2,17 @@ package com.cosmotune.video.ui.home
 
 import com.cosmotune.ui.orbit.OrbitShelfRow
 import com.cosmotune.video.ui.blocks.VideoSectionHeading
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
@@ -26,19 +23,16 @@ import com.cosmotune.video.design.VideoMetrics
 import com.cosmotune.video.model.Kiosk
 import com.cosmotune.video.model.VideoItem
 import com.cosmotune.video.resources.Res
-import com.cosmotune.video.resources.video_all
+import com.cosmotune.video.resources.video_home_label
 import com.cosmotune.video.ui.blocks.VideoChips
 import com.cosmotune.video.ui.blocks.VideoShelfCard
 import com.cosmotune.video.ui.blocks.uniqueKeys
 import com.cosmotune.video.ui.branding.rememberChannelAvatar
 import com.cosmotune.video.ui.branding.rememberVideoThumbnail
 import com.cosmotune.video.ui.branding.rememberVideoTitle
-import com.cosmotune.music.ui.components.LocalShelfRowChrome
 import org.jetbrains.compose.resources.stringResource
-import com.cosmotune.ui.kit.KitSectionHeader
 import com.cosmotune.music.sharedui.resources.show_all
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.cosmotune.ui.theme.CosmoRadii
 import com.cosmotune.music.sharedui.resources.Res as SharedRes
 
 /*
@@ -72,9 +66,9 @@ private val CHIP_PLACEHOLDER_WIDTH = 84.dp
 private val CHIP_PLACEHOLDER_HEIGHT = 32.dp
 
 /**
- * The chip row: "All" first (the mixed feed; chosen while [selectedId] is null), then a chip for each of [kiosks] with [selectedId]
+ * The chip row: "For you" first (the mixed feed; chosen while [selectedId] is null), then a chip for each of [kiosks] with [selectedId]
  * chosen; a tap on a kiosk calls [onSelect]. Shorts are not a chip: they have their own tab and their shelf on Home. While [kiosks]
- * is null (not answered yet) placeholders stand after the others.
+ * is null (not answered yet) placeholders stand after the others. [end] closes the row (the region and language button).
  */
 @Composable
 internal fun HomeChips(
@@ -83,9 +77,9 @@ internal fun HomeChips(
     onAll: () -> Unit,
     onSelect: (Kiosk) -> Unit,
     modifier: Modifier = Modifier,
-    leading: (@Composable () -> Unit)? = null,
+    end: (@Composable () -> Unit)? = null,
 ) {
-    val allLabel = stringResource(Res.string.video_all)
+    val allLabel = stringResource(Res.string.video_home_label)
     val lead = 1
     val labels = remember(kiosks, allLabel) {
         buildList {
@@ -104,15 +98,11 @@ internal fun HomeChips(
             }
         },
         modifier = modifier,
-        leading = leading,
-        trailing = if (kiosks == null) {
-            {
-                repeat(CHIP_PLACEHOLDERS) {
-                    CosmoShimmer(Modifier.size(CHIP_PLACEHOLDER_WIDTH, CHIP_PLACEHOLDER_HEIGHT), CircleShape)
-                }
+        trailing = {
+            if (kiosks == null) repeat(CHIP_PLACEHOLDERS) {
+                CosmoShimmer(Modifier.size(CHIP_PLACEHOLDER_WIDTH, CHIP_PLACEHOLDER_HEIGHT), CircleShape)
             }
-        } else {
-            null
+            end?.invoke()
         },
     )
 }
@@ -134,7 +124,7 @@ private val SHELF_BOTTOM = 12.dp
  * apart, the platform's arrows and wheel on the desktop), with each card's title and picture taken through DeArrow
  * ([rememberBranded]) inside the row's own item, which `VideoShelf` has no place for. A tap calls [onOpen] with the original item;
  * a hold, a right click and the screen reader's action call [onMore]. [watched] gives a video's watched fraction by id,
- * [downloaded] says whether a video is downloaded, [cardWidth] is 280 dp (DESIGN_SYSTEM.md 6.2).
+ * [downloaded] says whether a video is downloaded, [cardWidth] is a small card's 200 dp.
  */
 @Composable
 internal fun HomeShelf(
@@ -173,17 +163,29 @@ private val SKELETON_TITLE_HEIGHT = 16.dp
 private val SKELETON_META_HEIGHT = 13.dp
 private val SKELETON_TEXT_GAP = 6.dp
 
-/** A feed card's skeleton: a 16:9 picture (the Orbit card's 24 dp corner), a 32 dp disc and two lines of text, as the card it stands in for. */
+/** A feed card's skeleton: a 16:9 picture (the card's 16 dp corner), a 32 dp disc and two lines of text, as the card it stands in for. */
 @Composable
-internal fun CardSkeleton(modifier: Modifier = Modifier) {
+internal fun CardSkeleton(modifier: Modifier = Modifier, radius: Dp = 16.dp) {
     Column(modifier) {
-        CosmoShimmer(Modifier.padding(end = 12.dp).fillMaxWidth().aspectRatio(16f / 9f), RoundedCornerShape(24.dp))
+        CosmoShimmer(Modifier.fillMaxWidth().aspectRatio(16f / 9f), RoundedCornerShape(radius))
         Row(Modifier.fillMaxWidth().padding(top = 14.dp)) {
             CosmoShimmer(Modifier.size(32.dp), CircleShape)
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 CosmoShimmer(Modifier.fillMaxWidth(SKELETON_TITLE_FRACTION).height(SKELETON_TITLE_HEIGHT))
                 CosmoShimmer(Modifier.padding(top = SKELETON_TEXT_GAP).fillMaxWidth(SKELETON_META_FRACTION).height(SKELETON_META_HEIGHT))
             }
+        }
+    }
+}
+
+/** A row's skeleton: the small picture and two lines beside it. */
+@Composable
+internal fun RowSkeleton(modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().padding(horizontal = CosmoSpacing.margin, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        CosmoShimmer(Modifier.size(VideoMetrics.ROW_THUMB_W_DP.dp, VideoMetrics.ROW_THUMB_H_DP.dp), RoundedCornerShape(16.dp))
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            CosmoShimmer(Modifier.fillMaxWidth(SKELETON_TITLE_FRACTION).height(SKELETON_TITLE_HEIGHT))
+            CosmoShimmer(Modifier.padding(top = SKELETON_TEXT_GAP).fillMaxWidth(SKELETON_META_FRACTION).height(SKELETON_META_HEIGHT))
         }
     }
 }

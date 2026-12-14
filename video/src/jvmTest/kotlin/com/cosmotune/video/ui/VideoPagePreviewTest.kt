@@ -1,5 +1,8 @@
 package com.cosmotune.video.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import com.cosmotune.video.ui.blocks.LocalVideoBarHead
+import com.cosmotune.video.ui.blocks.VideoBarHead
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -138,6 +141,8 @@ class VideoPagePreviewTest {
 
     @Test fun youTabSignedOutDraws() = render("page-you-signed-out-phone-dark", 390, 900, dark = true, signedIn = false) { LibraryPage(PaddingValues(top = 8.dp), false) }
 
+    @Test fun shortsWallDraws() = both("shorts-wall") { wide -> { com.cosmotune.video.ui.shorts.ShortsWall(PaddingValues(top = 8.dp), wide) } }
+
     @Test fun subscriptionsDraws() = both("subscriptions") { wide -> { SubscriptionsPage(PaddingValues(top = 8.dp), wide) } }
     @Test fun searchResultsDraw() = both("search", phoneHeight = 1500) { wide ->
         { VideoSearch(VideoRoute.Search("synth"), if (wide) PaddingValues(top = 8.dp) else phonePadding, wide) }
@@ -212,6 +217,7 @@ class VideoPagePreviewTest {
         val navigator = VideoNavigator()
         if (route == VideoRoute.Subscriptions) navigator.selectTab(VideoTab.SUBSCRIPTIONS)
         else if (route == VideoRoute.Library) navigator.selectTab(VideoTab.LIBRARY)
+        else if (route == VideoRoute.ShortsHome) navigator.selectTab(VideoTab.SHORTS)
         else if (route != VideoRoute.Home) navigator.push(route)
         val playback = if (loaded) {
             FakeVideoPlayback(initial = PlaybackUiState.Idle.copy(item = FakeVideoSource.videos[0], status = PlayerStatus.READY, playing = true, durationMs = 600_000)).apply { position = 150_000 }
@@ -229,10 +235,13 @@ class VideoPagePreviewTest {
             ),
         ) {
             Box(Modifier.fillMaxSize()) {
-                VideoNavHost(navigator, PaddingValues(top = if (topBar) 52.dp else 0.dp, bottom = if (dock) 150.dp else 12.dp), wide = false)
+                val head = remember { VideoBarHead() }
+                CompositionLocalProvider(LocalVideoBarHead provides head.takeIf { topBar && !navigator.canPop }) {
+                    VideoNavHost(navigator, PaddingValues(top = if (topBar) 52.dp else 0.dp, bottom = if (dock) 150.dp else 12.dp), wide = false)
+                }
                 if (topBar) {
                     val tracker = remember { TopBarScroll() }
-                    VideoBar(route, tracker, scrolled = { false }, height = 52.dp, onBack = if (navigator.canPop) ({ navigator.pop() }) else null, onOpenFile = {})
+                    VideoBar(route, tracker, scrolled = { false }, height = 52.dp, onBack = if (navigator.canPop) ({ navigator.pop() }) else null, onOpenFile = {}, label = head.label)
                 }
                 if (dock) VideoBottomChrome(navigator, playback, null, capsuleShown = loaded, Modifier.align(Alignment.BottomCenter))
             }
@@ -283,6 +292,7 @@ class VideoPagePreviewTest {
             phoneScreen("home", 1500, VideoRoute.Home, dark, loaded = true)
             phoneScreen("subscriptions", 1300, VideoRoute.Subscriptions, dark)
             phoneScreen("library", 1500, VideoRoute.Library, dark)
+            phoneScreen("shorts-wall", 900, VideoRoute.ShortsHome, dark)
             phoneScreen("channel", 1200, VideoRoute.Channel(FakeVideoSource.CHANNEL_1), dark)
             phoneScreen("watch", 1300, VideoRoute.Watch(FakeVideoSource.videos[0].id), dark, topBar = false, dock = false)
             phoneScreen("shorts", 720, VideoRoute.Shorts(ShortsOrigin.Home), dark, topBar = false, dock = false)

@@ -1,5 +1,12 @@
 package com.cosmotune.ui.orbit
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -125,5 +132,78 @@ fun OrbitCover(
             over?.invoke(this)
         }
         if (onPlay != null) OrbitPlayButton(playing, onPlay, look, Modifier.align(Alignment.BottomEnd), size = button, touch = 48.dp)
+    }
+}
+
+// ---- quick places ----
+
+/** Play on a picture or a coloured card: white on a dark see-through round, so it reads on any colour. */
+@Composable
+fun OrbitPicturePlay(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 44.dp) {
+    Box(modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.55f))) {
+        OrbitRoundButton(CosmoIcons.Play, label, Color.White, onClick, size = size, bare = true)
+    }
+}
+
+/** The colours a library's places wear: deep enough for light words on the dark theme, paled by the kit on the light one. */
+object PlaceTint {
+    val Rose = Color(0xFF7A2E4B)
+    val Green = Color(0xFF1F6142)
+    val Brown = Color(0xFF6B4423)
+    val Teal = Color(0xFF1E5D58)
+    val Blue = Color(0xFF2B4F86)
+    val Indigo = Color(0xFF3B3470)
+    val Olive = Color(0xFF6A4B14)
+}
+
+/**
+ * A quick place: a small door to one part of a library, 56 dp high on its own [tint] (deep on dark, pale on light): [lead] (a 44 dp
+ * cover or [OrbitPlaceIcon]), then the [title] over its [line]. [selected] null is a plain door; otherwise it is a tab, ringed in the
+ * accent while it is the one on show.
+ */
+@Composable
+fun OrbitPlace(
+    title: String,
+    line: String,
+    tint: Color,
+    fonts: OrbitFonts,
+    look: OrbitLook,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean? = null,
+    lead: @Composable () -> Unit,
+) {
+    val shape = RoundedCornerShape(17.dp)
+    Row(
+        modifier.height(56.dp).clip(shape).background(nowRowFill(tint, look).copy(alpha = if (look.dark) 0.78f else 1f))
+            .then(if (selected == true) Modifier.border(1.5.dp, look.accent, shape) else Modifier)
+            .then(if (selected != null) Modifier.selectable(selected, role = Role.Tab, onClick = onClick) else Modifier.clickable(role = Role.Button, onClick = onClick))
+            .padding(start = 6.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(11.dp),
+    ) {
+        lead()
+        Column(Modifier.weight(1f)) {
+            Text(title, style = fonts.title, color = look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(line, style = fonts.label, color = look.ink.copy(alpha = 0.76f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** The lead of a place with no cover to show: its icon on a 44 dp tile. */
+@Composable
+fun OrbitPlaceIcon(icon: ImageVector, look: OrbitLook) {
+    Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(look.ink.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = look.ink, modifier = Modifier.size(20.dp))
+    }
+}
+
+/** [places] in lines of [columns]; a last line that is not full shares its width, so no hole is left at its end. */
+@Composable
+fun OrbitPlaces(places: List<@Composable (Modifier) -> Unit>, columns: Int, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        places.chunked(columns).forEach { line ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { line.forEach { place -> place(Modifier.weight(1f)) } }
+        }
     }
 }

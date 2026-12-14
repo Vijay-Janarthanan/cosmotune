@@ -84,19 +84,6 @@ internal fun rememberOtherSiteVideos(channels: Map<String, String>): List<VideoI
     return videos
 }
 
-/** The feed's row that opens [OtherSitesSheet]: "Channels on other sites" and how many are followed. */
-@Composable
-internal fun OtherSitesRow(count: Int, onOpen: () -> Unit, modifier: Modifier = Modifier) {
-    androidx.compose.foundation.layout.Box(modifier) {
-        CosmoSettingsRow(
-            icon = CosmoIcons.Explore,
-            title = stringResource(Res.string.video_other_title),
-            subtitle = if (count == 0) stringResource(Res.string.video_other_note) else count.toString(),
-            onClick = onOpen,
-        )
-    }
-}
-
 /**
  * The channels followed on other sites (a tap on one stops following it) and the field to follow one more: a channel's address
  * ("https://site/c/name") or its handle ("name@site"). The site is asked for the channel's name before it is kept.

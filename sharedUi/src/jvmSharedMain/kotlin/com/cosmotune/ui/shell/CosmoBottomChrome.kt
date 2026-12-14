@@ -232,7 +232,11 @@ fun CosmoBottomChrome(
             }
             val clearance = if ((song != null || miniPlayer != null) && miniHeightPx > 0) with(density) { miniHeightPx.toDp() } + DOCK_GAP else 0.dp
             if (showTabs) CompositionLocalProvider(com.cosmotune.ui.orbit.LocalOrbitTooltipClearance provides clearance) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DOCK_GAP)) {
+                // On a small phone the round buttons give the tabs some of their room, so four tabs and their names fit without scrolling.
+                BoxWithConstraints {
+                val small = maxWidth < SMALL_DOCK
+                val circle = if (small) 54.dp else OrbitDockMetrics.BAR_DP.dp
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (small) 6.dp else DOCK_GAP)) {
                     val round = Modifier.shadow(12.dp, androidx.compose.foundation.shape.CircleShape, clip = false).border(0.7.dp, dockRim(look), androidx.compose.foundation.shape.CircleShape)
                     if (field != null) {
                         // Search is open: the way back to the mode's first page, and the field.
@@ -240,11 +244,12 @@ fun CosmoBottomChrome(
                         com.cosmotune.ui.search.DockSearchField(field, orbitFonts(), look, OrbitDockMetrics.BAR_DP.dp,
                             Modifier.weight(1f).then(round).clip(androidx.compose.foundation.shape.CircleShape).background(orbitDockFill(look)))
                     } else {
-                        com.cosmotune.ui.kit.KitModeButton(OrbitDockMetrics.BAR_DP.dp, orbitDockFill(look), round)
+                        com.cosmotune.ui.kit.KitModeButton(circle, orbitDockFill(look), round)
                         // While Search is open no tab is lit: the round button beside them is.
                         FloatingTabBar(tabs, if (search?.selected == true) -1 else selectedIndex, onTabSelected, Modifier.weight(1f))
-                        if (search != null) DockSearchButton(search, round)
+                        if (search != null) DockSearchButton(search, round, circle)
                     }
+                }
                 }
             }
         }
@@ -291,7 +296,7 @@ private fun FloatingTabBar(tabs: List<CosmoTab>, selectedIndex: Int, onTabSelect
         val tabWidth = (maxWidth / tabs.size.coerceAtLeast(1)).coerceAtLeast(minWidth)
         Row(Modifier.horizontalScroll(scroll).orbitGlide(selectedIndex, tabs.size, orbitActionFill(look)), verticalAlignment = Alignment.CenterVertically) {
             tabs.forEachIndexed { index, tab ->
-                TabPill(tab, selected = index == selectedIndex, onClick = { onTabSelected(index) }, fonts = fonts, look = look, modifier = Modifier.width(tabWidth))
+                TabPill(tab, selected = index == selectedIndex, onClick = { onTabSelected(index) }, fonts = fonts, look = look, modifier = Modifier.width(tabWidth), small = tabWidth < SMALL_TAB * fontScale)
             }
         }
     }
@@ -299,7 +304,7 @@ private fun FloatingTabBar(tabs: List<CosmoTab>, selectedIndex: Int, onTabSelect
 
 /** One tab: an [OrbitDockTab] that plays the select haptic and shrinks to 0.94 under the finger (not under reduced motion). */
 @Composable
-private fun TabPill(tab: CosmoTab, selected: Boolean, onClick: () -> Unit, fonts: OrbitFonts, look: OrbitLook, modifier: Modifier) {
+private fun TabPill(tab: CosmoTab, selected: Boolean, onClick: () -> Unit, fonts: OrbitFonts, look: OrbitLook, modifier: Modifier, small: Boolean) {
     val reduced = LocalReducedMotion.current
     val haptics = rememberHaptics()
     val interaction = remember { MutableInteractionSource() }
@@ -318,6 +323,7 @@ private fun TabPill(tab: CosmoTab, selected: Boolean, onClick: () -> Unit, fonts
         fonts = fonts,
         look = look,
         interaction = interaction,
+        small = small,
         modifier = modifier.bringIntoViewRequester(bringIntoView).graphicsLayer { scaleX = press.value; scaleY = press.value },
     )
 }
@@ -335,6 +341,10 @@ private val DOCK_SHAPE = RoundedCornerShape((OrbitDockMetrics.BAR_DP / 2).dp)
 /** The light line round every piece of the dock. */
 private fun dockRim(look: OrbitLook): Color = look.ink.copy(alpha = if (look.dark) 0.14f else 0.1f)
 private val DOCK_SIDE_INSET = 14.dp
+/** A dock narrower than this (a 360 dp phone) is a small one. */
+private val SMALL_DOCK = 350.dp
+/** A tab narrower than this sets its name a little smaller, to keep a word such as "Following" whole. */
+private val SMALL_TAB = 60.dp
 /** Between the small player and the tab bar. */
 private val DOCK_GAP = 8.dp
 private const val TAB_PRESS_SCALE = 0.94f

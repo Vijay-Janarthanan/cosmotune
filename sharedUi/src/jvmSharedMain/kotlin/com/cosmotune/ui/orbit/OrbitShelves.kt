@@ -30,7 +30,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.SpanStyle
@@ -234,8 +233,8 @@ fun OrbitVideoCard(
         if (progress != null) WatchProgressLine(progress, look, Modifier.padding(end = 56.dp, bottom = 6.dp))
         val line = buildAnnotatedString {
             if (live) {
-                withStyle(SpanStyle(color = liveRed(look), fontFamily = fonts.label.fontFamily, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, fontSize = 10.5.sp)) { append("● LIVE") }
-                if (meta.isNotBlank()) append(" · ")
+                withStyle(SpanStyle(color = liveRed(look), fontFamily = fonts.label.fontFamily, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, fontSize = 10.5.sp)) { append("● Live") }
+                if (meta.isNotBlank()) append(", ")
             }
             append(meta)
         }
@@ -266,7 +265,7 @@ internal fun OrbitVideoRow(
 ) {
     OrbitShelfRow(side, 18.dp) {
         itemsIndexed(items, key = { i, it -> shelfItemKey(it, i) }) { _, item ->
-            val meta = listOfNotNull(item.song?.durationText, item.subtitle.takeIf { it.isNotBlank() }).joinToString(" · ")
+            val meta = listOfNotNull(item.song?.durationText, item.subtitle.takeIf { it.isNotBlank() }).joinToString(", ")
             OrbitVideoCard(item.title, meta, item.thumbnailUrl, live, fonts, look, onClick = { onClick(item) },
                 onLongClick = onLongClick?.let { { it(item) } }, width = width)
         }

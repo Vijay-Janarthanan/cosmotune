@@ -178,7 +178,7 @@ class ShellStructureTest {
         navigator.push(VideoRoute.Channel(FakeVideoSource.CHANNEL_2))
         navigator.push(VideoRoute.Watch("fakevideo01"))
         val keys = navigator.pageKeys()
-        assertEquals(3 + 5, keys.size, "three roots and five pages, no two alike, the same channel twice included")
+        assertEquals(4 + 5, keys.size, "four roots and five pages, no two alike, the same channel twice included")
         assertTrue(navigator.topPageKey() in keys)
         navigator.pop()
         assertTrue(navigator.topPageKey() in keys, "a page keeps its key while it stays in the stack")
@@ -206,7 +206,7 @@ class ShellStructureTest {
         navigator.push(VideoRoute.Watch(FakeVideoSource.videos[1].id))
         navigator.push(VideoRoute.Watch(FakeVideoSource.videos[2].id))
         assertEquals(VideoRoute.Watch(FakeVideoSource.videos[2].id), navigator.top)
-        assertEquals(3 + 2, navigator.pageKeys().size, "the roots, the search and one watch page")
+        assertEquals(4 + 2, navigator.pageKeys().size, "the roots, the search and one watch page")
         assertTrue(navigator.pop())
         assertEquals(VideoRoute.Search("lofi"), navigator.top, "back leaves the watch page for the search it came from")
         assertEquals(searchKey, navigator.topPageKey(), "the same entry, with its scroll")
@@ -242,7 +242,7 @@ class ShellStructureTest {
     private val owners = mapOf(
         "Home" to "Y-17", "Search" to "Y-18", "Watch" to "Y-19", "Channel" to "Y-20", "Playlist" to "Y-20", "LocalPlaylist" to "Y-20",
         "Subscriptions" to "Y-21", "Library" to "Y-22", "History" to "Y-22", "WatchLater" to "Y-22", "Liked" to "Y-22",
-        "SavedPlaylists" to "Y-22", "Channels" to "Y-22", "Import" to "Y-22", "Downloads" to "Y-33", "Settings" to "Y-25", "Shorts" to "Y-31",
+        "SavedPlaylists" to "Y-22", "Channels" to "Y-22", "Import" to "Y-22", "Downloads" to "Y-33", "Settings" to "Y-25", "Shorts" to "Y-31", "ShortsHome" to "Y-31",
         "LocalPlayer" to "local", "LocalFiles" to "local", "LocalFolder" to "local", "LocalReels" to "local",
     )
 
@@ -253,10 +253,12 @@ class ShellStructureTest {
                 "Liked", "SavedPlaylists", "Channels", "Downloads", "Settings", "Import", "LocalPlayer", "LocalFiles",
                 // 1.0.36: an added folder of videos, and its Reels.
                 "LocalFolder", "LocalReels",
+                // The wall of Shorts behind its own tab; Shorts is the swipe player a tap on it opens.
+                "ShortsHome",
             ),
             routeNames.toSet(),
         )
-        assertEquals(21, routeNames.size)
+        assertEquals(22, routeNames.size)
         assertEquals(routeNames.toSet(), owners.keys, "every route has an owner")
     }
 
@@ -355,9 +357,9 @@ class ShellStructureTest {
         assertEquals(1, Regex("""CosmoBottomChrome\(""").findAll(tabs).count())
         assertTrue("mode = AppMode.VIDEO," in tabs, "CosmoBottomChrome is called with mode = AppMode.VIDEO")
         val labels = Regex("""CosmoTab\((\w+), ([\w.]+), ([\w.]+)\)""").findAll(tabs).map { it.groupValues[1] }.toList()
-        assertEquals(listOf("home", "shorts", "subscriptions", "library"), labels, "Home, Shorts (the pager), Subscriptions and Library")
+        assertEquals(listOf("home", "shorts", "subscriptions", "library"), labels, "Home, Shorts, Following and Library")
         assertTrue("stringResource(SharedRes.string.library)" in tabs, "Library is the app's own word, translated in every language")
-        assertEquals(listOf(VideoTab.HOME, VideoTab.SUBSCRIPTIONS, VideoTab.LIBRARY), VideoTab.entries)
+        assertEquals(listOf(VideoTab.HOME, VideoTab.SHORTS, VideoTab.SUBSCRIPTIONS, VideoTab.LIBRARY), VideoTab.entries)
         assertTrue("CosmoIcons.Home" in tabs && "CosmoIcons.Library" in tabs && "VideoIcons.Subscriptions" in tabs)
         assertTrue("navigator.push(VideoRoute.Watch(it.videoId))" in tabs, "a tap on the mini player opens the watch page")
         assertTrue("playback.togglePlayPause()" in tabs && "playback.playNext()" in tabs && "onClose = { playback.stop() }" in tabs)
@@ -474,7 +476,7 @@ class ShellStructureTest {
             ),
             rows,
         )
-        assertTrue("navigator.push(VideoRoute.Shorts(ShortsOrigin.Home))" in src, "the Shorts row pushes the pager of the Home origin")
+        assertTrue("navigator.push(VideoRoute.ShortsHome)" in src, "the Shorts row opens the wall of Shorts")
         assertTrue("navigator.push(VideoRoute.Library)" in src, "Playlists is the third tab's root")
         for (route in listOf("Home", "Subscriptions", "History", "WatchLater", "Downloads")) assertTrue("navigator.push(VideoRoute.$route)" in src)
         assertTrue("navigator.push(VideoRoute.Settings)" in src && "Res.string.video_drawer_settings" in src, "Settings stands at the bottom")

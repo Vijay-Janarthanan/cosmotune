@@ -4,6 +4,7 @@ import com.cosmotune.video.feed.FakeSubscriptionFeed
 import com.cosmotune.video.feed.FeedGroup
 import com.cosmotune.video.feed.FeedState
 import com.cosmotune.video.feed.SubscriptionFeed
+import com.cosmotune.video.library.HistoryEntry
 import com.cosmotune.video.library.Subscription
 import com.cosmotune.video.model.VideoItem
 import com.cosmotune.video.source.FakeVideoSource
@@ -141,7 +142,7 @@ class SubscriptionsStructureTest {
         assertTrue("navigator.push(VideoRoute.Shorts(shortsOrigin))" in page, "See all")
         assertTrue("if (selectedId == null) ShortsOrigin.Subscriptions else ShortsOrigin.Channel(selectedId)" in page)
         assertTrue("item.isShort -> navigator.openShort(item, shortsOrigin, shown)" in page && "else -> actions.play(item, shown)" in page && "isPeerTube(item.id) -> playOther(item)" in page, "a Short card opens the pager, a video its page, another site's video its file")
-        assertTrue("if (model.shelf.isNotEmpty())" in page, "the shelf is left out when there is nothing for it")
+        assertTrue("if (shelf.isNotEmpty()) item(key = KEY_SHORTS" in page, "the shelf is left out when there is nothing for it")
         // the cards below are every item of the feed: Shorts are not removed from the groups
         assertFalse(Regex("""groups\([^)]*isShort""").containsMatchIn(page))
     }
@@ -182,8 +183,8 @@ class SubscriptionsStructureTest {
         assertTrue("VideoMetrics.GRID_COL_GAP_DP.dp" in page && "VideoMetrics.GRID_ROW_GAP_DP.dp" in page && "VideoMetrics.DESKTOP_MARGIN_DP.dp" in page)
         assertTrue("(VideoMetrics.DESKTOP_MARGIN_DP - VideoMetrics.MARGIN_DP).dp" in page, "the phone blocks' 16 dp plus 12 stand on the 28 dp line")
         assertTrue("list.chunked(columns)" in page)
-        assertTrue("VideoCardBody(shown, onClick, onMore, modifier, watchedFraction, title, downloaded)" in page, "the card without its margin in a cell")
-        assertTrue("VideoCard(shown, onClick, onMore, modifier, watchedFraction, title, downloaded)" in page, "the full card on the phone")
+        assertTrue("VideoCardBody(shown, { onOpen(item) }, { onMore(item) }, Modifier, watched.watchedFractionOf(item), shown.title, item.id in downloaded)" in page, "the card without its margin in a cell")
+        assertTrue("VideoLeadCard(" in page && "VideoRow(brandedFeedItem(item)" in page && " VideoCard(" !in page, "one large card, then small rows on the phone")
     }
 
     // ---- The status line ---------------------------------------------------------------------------------------------------
@@ -249,6 +250,20 @@ class SubscriptionsStructureTest {
         assertEquals(listOf("a1", "a2"), SubscriptionsFeedPlan.forChannel(items, "A").map { it.id })
         assertEquals(emptyList(), SubscriptionsFeedPlan.forChannel(items, "C"))
         assertEquals(emptyList(), SubscriptionsFeedPlan.forChannel(emptyList(), null))
+    }
+
+    @Test fun newVideosAreTheLastThreeDaysUploadsYouHaveNotOpened() {
+        val hour = 60 * 60 * 1000L
+        val fresh = video("fresh", "A", now - hour)
+        val edge = video("edge", "B", now - SubscriptionsFeedPlan.NEW_FOR_MS)
+        val old = video("old", "B", now - SubscriptionsFeedPlan.NEW_FOR_MS - 1)
+        val short = video("short", "A", now - hour, short = true)
+        val premiere = video("premiere", "A", now + hour, upcoming = true)
+        val undated = video("undated", "C", null)
+        val all = listOf(fresh, edge, old, short, premiere, undated)
+        assertEquals(listOf("fresh", "edge"), SubscriptionsFeedPlan.newVideos(all, emptyMap(), now).map { it.id })
+        val opened = HistoryEntry(fresh, now, 0L, 0L, 1)
+        assertEquals(listOf("edge"), SubscriptionsFeedPlan.newVideos(all, mapOf("fresh" to opened), now).map { it.id }, "an opened video is not new")
     }
 
     @Test fun theShelfShowsFromThreeShortsNewestFirstAndNotWithHideShorts() {

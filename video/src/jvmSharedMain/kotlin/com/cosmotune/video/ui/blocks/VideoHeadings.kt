@@ -6,6 +6,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
@@ -22,8 +27,15 @@ import com.cosmotune.ui.theme.CosmoSpacing
  * wide face and the peach full stop ("FOR YOU" over "Video."), and a section is the wide section title with its "Show all".
  */
 
-/** Whether the top bar carries the page's large name (a root page on the phone), so [VideoPageHeading] leaves it out. */
-val LocalVideoBarHeading = androidx.compose.runtime.staticCompositionLocalOf { false }
+/**
+ * The phone's top bar, for the root page under it: the bar shows the page's [label] ("Monday, 14 December", "3 new videos") in line
+ * with the account, and the page draws only its name below. Null where there is no such bar (the desktop, a pushed page).
+ */
+class VideoBarHead {
+    var label by mutableStateOf("")
+}
+
+val LocalVideoBarHead = staticCompositionLocalOf<VideoBarHead?> { null }
 
 /**
  * A page's heading: [OrbitPageHeading] with [label] over [title], in the page's 16 dp margin; [actions] stand at its end (the
@@ -31,12 +43,16 @@ val LocalVideoBarHeading = androidx.compose.runtime.staticCompositionLocalOf { f
  */
 @Composable
 fun VideoPageHeading(title: String, label: String, modifier: Modifier = Modifier, actions: (@Composable RowScope.() -> Unit)? = null) {
-    if (LocalVideoBarHeading.current) {
-        // The bar already carries the name: what is left here is the page's own buttons.
-        if (actions != null) Row(
-            modifier.fillMaxWidth().padding(horizontal = CosmoSpacing.margin).padding(bottom = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, androidx.compose.ui.Alignment.End), verticalAlignment = Alignment.CenterVertically, content = actions,
-        )
+    val bar = LocalVideoBarHead.current
+    if (bar != null) {
+        SideEffect { bar.label = label }
+        Row(
+            modifier.fillMaxWidth().padding(start = CosmoSpacing.margin + 4.dp, end = CosmoSpacing.margin, bottom = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OrbitPageHeading(title, "", orbitFonts(), orbitLook(), Modifier.weight(1f))
+            if (actions != null) actions()
+        }
         return
     }
     OrbitPageHeading(

@@ -2,16 +2,15 @@ package com.cosmotune.ui.chrome
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -39,8 +38,6 @@ import com.cosmotune.ui.theme.LocalReducedMotion
 import com.cosmotune.ui.theme.cosmoTopGround
 import com.cosmotune.music.sharedui.resources.Res
 import com.cosmotune.music.sharedui.resources.cosmo_back
-import com.cosmotune.music.sharedui.resources.ic_logo
-import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -74,6 +71,8 @@ fun CosmoTopBar(
     accessory: (@Composable () -> Unit)? = null,
     /** On a root page the bar itself carries the page's large heading, always shown, for a page whose list starts under the bar. */
     heading: Boolean = false,
+    /** With [heading]: the quiet line the bar shows at rest (a date, a count) while the page draws its own large name under the bar. */
+    label: String? = null,
     actions: @Composable () -> Unit = {},
 ) {
     val palette = LocalCosmoColors.current.palette
@@ -81,7 +80,8 @@ fun CosmoTopBar(
     val collapsedHeader = com.cosmotune.ui.orbit.LocalOrbitHeaderSlot.current?.header?.takeIf { onBack != null }
     val type = LocalCosmoType.current
     val reduced = LocalReducedMotion.current
-    val large = heading && onBack == null
+    val large = heading && onBack == null && label == null
+    val resting = label?.takeIf { heading && onBack == null && it.isNotEmpty() }
     val titleShown = scrolled || trailingTitle != null || large
     val titleAlpha = animateFloatAsState(
         targetValue = if (titleShown) 1f else 0f,
@@ -136,10 +136,13 @@ fun CosmoTopBar(
             } else if (collapsedHeader != null && scrolled) {
                 // The page's header has scrolled away: its disc, title, Shuffle and Play take the bar (the Music board's 4b).
                 com.cosmotune.ui.orbit.OrbitCollapsedHeaderRow(collapsedHeader, Modifier.weight(1f))
-            } else {
+            } else Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                if (resting != null) com.cosmotune.ui.orbit.OrbitLabel(
+                    resting, com.cosmotune.ui.orbit.orbitFonts(), com.cosmotune.ui.orbit.orbitLook().dim,
+                    Modifier.padding(start = 4.dp).graphicsLayer { alpha = 1f - titleAlpha.value }.semantics { if (titleShown) hideFromAccessibility() },
+                )
                 Row(
                     Modifier
-                        .weight(1f)
                         .graphicsLayer { alpha = titleAlpha.value }
                         // Invisible is silent: the page has its own heading.
                         .semantics { if (!titleShown) hideFromAccessibility() else heading() },

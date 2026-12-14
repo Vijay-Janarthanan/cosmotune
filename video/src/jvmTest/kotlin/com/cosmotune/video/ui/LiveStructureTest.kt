@@ -145,7 +145,7 @@ class LiveStructureTest {
         assertTrue("behindSecond <= 0 -> liveLabel" in text && "else -> \"-\" + ScrubberGeometry.timeLabel(behindSecond * 1000)" in text, "the bubble says how far behind live")
         // The live edge moves every second or so: the gestures must not restart with it (a drag would be lost).
         assertTrue("val span by rememberUpdatedState(duration)" in text)
-        assertEquals(2, Regex("""\.pointerInput\(playback\)""").findAll(text).count())
+        assertTrue(".lineInput(" in text, "the one gesture of every seek bar, which never restarts in the middle of a drag")
         assertFalse(".pointerInput(duration)" in text)
     }
 

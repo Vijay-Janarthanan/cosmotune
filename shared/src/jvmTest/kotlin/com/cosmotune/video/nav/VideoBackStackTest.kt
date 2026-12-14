@@ -241,6 +241,7 @@ class VideoBackStackTest {
     private val everyRoute: List<VideoRoute> = listOf(
         VideoRoute.Home,
         VideoRoute.Subscriptions,
+        VideoRoute.ShortsHome,
         VideoRoute.Library,
         VideoRoute.Search(),
         VideoRoute.Search("cats and dogs"),
@@ -342,22 +343,22 @@ class VideoBackStackTest {
 
     @Test
     fun textThatIsNotAStackDecodesToNull() {
-        for (bad in listOf("", "v1", "v1|HOME", "v1|HOME|", "v2|HOME|||", "v1|NOPE|||", "v1|HOME|a|b|c|d", "garbage", "v1|HOME|home;||")) {
+        for (bad in listOf("", "v1", "v1|HOME", "v1|HOME|", "v2|HOME||||", "v1|NOPE||||", "v1|HOME|||", "v1|HOME|a|b|c|d|e", "garbage", "v1|HOME|home;|||")) {
             val back = VideoBackStack.decode(bad)
-            // "v1|HOME|home;||" holds a root as a pushed route, which is dropped rather than refused: it still reads
-            if (bad == "v1|HOME|home;||") assertEquals(VideoRoute.Home, back?.top) else assertNull(back, "'$bad' is not a stack")
+            // "v1|HOME|home;|||" holds a root as a pushed route, which is dropped rather than refused: it still reads
+            if (bad == "v1|HOME|home;|||") assertEquals(VideoRoute.Home, back?.top) else assertNull(back, "'$bad' is not a stack")
         }
     }
 
     @Test
     fun aRouteThatNoLongerExistsIsLeftOutAndTheRestStays() {
-        val back = VideoBackStack.decode("v1|HOME|history;futurepage:x;downloads||")!!
+        val back = VideoBackStack.decode("v1|HOME|history;futurepage:x;downloads|||")!!
         assertEquals(listOf(VideoRoute.Home, VideoRoute.History, VideoRoute.Downloads), back.routesOf(VideoTab.HOME))
     }
 
     @Test
     fun aStackThatIsTooDeepIsCutToItsNewestEntries() {
-        val text = "v1|HOME|" + (1..500).joinToString(";") { "watch:v$it:~" } + "||"
+        val text = "v1|HOME|" + (1..500).joinToString(";") { "watch:v$it:~" } + "|||"
         val back = VideoBackStack.decode(text)!!
         val routes = back.routesOf(VideoTab.HOME)
         assertEquals(VideoRoute.Home, routes.first())

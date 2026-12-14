@@ -1,11 +1,12 @@
 package com.cosmotune.video.nav
 
 /**
- * The three tabs of the phone's capsule (spec 5.1), each the root of its own stack: Home, Subscriptions and Library. On the
- * desktop they are the sidebar's Home, Subscriptions and Playlists rows.
+ * The tabs of the phone's dock, each the root of its own stack: Home, Shorts, Following and Library. On the desktop they are the
+ * sidebar's rows of the same names.
  */
 enum class VideoTab(val root: VideoRoute) {
     HOME(VideoRoute.Home),
+    SHORTS(VideoRoute.ShortsHome),
     SUBSCRIPTIONS(VideoRoute.Subscriptions),
     LIBRARY(VideoRoute.Library),
     ;
@@ -112,7 +113,7 @@ class VideoBackStack {
         }
     }
 
-    /** The stack as one line: `v1|<tab>|<routes of Home>|<routes of Subscriptions>|<routes of Library>`, routes joined by `;`. */
+    /** The stack as one line: `v1|<tab>|<routes of each tab, in their order>`, routes joined by `;`. */
     fun encode(): String =
         "$VERSION|${current.name}|" + VideoTab.entries.joinToString("|") { tab -> pushed.getValue(tab).joinToString(";") { it.encode() } }
 

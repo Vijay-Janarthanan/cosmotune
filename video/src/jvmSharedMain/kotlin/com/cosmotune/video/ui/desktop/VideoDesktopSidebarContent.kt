@@ -6,23 +6,19 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -38,15 +34,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -54,10 +46,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
-import com.cosmotune.design.ColorMix
-import com.cosmotune.design.ControlMetrics
-import com.cosmotune.design.CssGradient
 import com.cosmotune.design.ShellMetrics
 import com.cosmotune.theme.CoverField
 import com.cosmotune.ui.components.CosmoIcons
@@ -84,12 +72,10 @@ import com.cosmotune.music.sharedui.resources.library
 import com.cosmotune.music.sharedui.resources.Res as SharedRes
 import com.cosmotune.video.resources.video_tab_subscriptions
 import com.cosmotune.video.resources.video_watch_later
-import com.cosmotune.video.shorts.ShortsOrigin
 import com.cosmotune.video.ui.VideoIcons
 import com.cosmotune.video.ui.shell.VideoNavigator
 import org.jetbrains.compose.resources.stringResource
 import com.cosmotune.music.sharedui.resources.playlists
-import androidx.compose.foundation.background
 import com.cosmotune.ui.theme.CosmoRadii
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -309,7 +295,7 @@ private fun sidebarNav(navigator: VideoNavigator, route: VideoRoute): List<Sideb
     val localVideos = stringResource(Res.string.video_local_title)
     return listOf(
         SidebarNavItem(CosmoIcons.Home, CosmoIcons.HomeFill, home, route == VideoRoute.Home) { navigator.push(VideoRoute.Home) },
-        SidebarNavItem(VideoIcons.Shorts, VideoIcons.Shorts, shorts, route is VideoRoute.Shorts) { navigator.push(VideoRoute.Shorts(ShortsOrigin.Home)) },
+        SidebarNavItem(VideoIcons.Shorts, VideoIcons.Shorts, shorts, route == VideoRoute.ShortsHome || route is VideoRoute.Shorts) { navigator.push(VideoRoute.ShortsHome) },
         SidebarNavItem(VideoIcons.Subscriptions, VideoIcons.Subscriptions, subscriptions, route == VideoRoute.Subscriptions) { navigator.push(VideoRoute.Subscriptions) },
         SidebarNavItem(VideoIcons.History, VideoIcons.History, history, route == VideoRoute.History) { navigator.push(VideoRoute.History) },
         SidebarNavItem(CosmoIcons.Clock, CosmoIcons.Clock, watchLater, route == VideoRoute.WatchLater) { navigator.push(VideoRoute.WatchLater) },

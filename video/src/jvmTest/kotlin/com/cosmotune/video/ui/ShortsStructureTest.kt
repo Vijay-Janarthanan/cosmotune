@@ -187,7 +187,7 @@ class ShortsStructureTest {
         val heart = shorts("HeartBurst")
         assertTrue("VideoMetrics.HEART_BURST_DP" in heart && "VideoMetrics.HEART_BURST_MS" in heart && "Springs.REDUCED_MS" in heart && "CosmoIcons.HeartFill" in heart)
         val card = VideoSourceContract.code(shorts("ShortsCard"))
-        assertTrue("VideoMetrics.shortsCardHeightDp(pictureWidth.value)" in card && "DiscPlayMoon(look, onClick" in card, "the tall picture with the play moon off its corner")
+        assertTrue("VideoMetrics.shortsCardHeightDp(width.value)" in card && "DiscPlayMoon(" !in card, "the tall picture, with nothing hanging off it")
         assertTrue("rememberVideoTitle(item)" in card && "rememberVideoThumbnail(item)" in card, "DeArrow, limited and batched")
         assertFalse("Scrim" in card, "nothing is drawn on the picture: the words are under it")
         val stubs = VideoSourceContract.code(shorts("ShortsStubs"))

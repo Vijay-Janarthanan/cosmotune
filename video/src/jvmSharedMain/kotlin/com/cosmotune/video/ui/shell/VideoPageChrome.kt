@@ -27,6 +27,7 @@ import com.cosmotune.video.resources.video_tab_home
 import com.cosmotune.video.resources.video_tab_subscriptions
 import com.cosmotune.video.resources.video_watch_later
 import com.cosmotune.music.sharedui.resources.library
+import com.cosmotune.video.resources.video_shorts
 import com.cosmotune.video.ui.VideoIcons
 import org.jetbrains.compose.resources.stringResource
 import com.cosmotune.music.sharedui.resources.Res as SharedRes
@@ -41,6 +42,7 @@ import androidx.compose.runtime.setValue
 @Composable
 internal fun routeTitle(route: VideoRoute): String = when (route) {
     VideoRoute.Home -> stringResource(Res.string.video_tab_home)
+    VideoRoute.ShortsHome -> stringResource(Res.string.video_shorts)
     VideoRoute.Subscriptions -> stringResource(Res.string.video_tab_subscriptions)
     VideoRoute.Library -> stringResource(SharedRes.string.library)
     is VideoRoute.Search -> stringResource(Res.string.video_search)

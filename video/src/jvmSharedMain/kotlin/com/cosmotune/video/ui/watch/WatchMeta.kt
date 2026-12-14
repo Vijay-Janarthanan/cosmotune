@@ -30,7 +30,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import com.cosmotune.video.account.AccountState
 import com.cosmotune.video.account.Rating
 import com.cosmotune.video.graph.LocalVideoGraph
@@ -46,9 +45,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.cosmotune.ui.components.CosmoIcons
 import com.cosmotune.ui.components.cosmoFocusRing
-import com.cosmotune.ui.theme.CosmoRadii
-import com.cosmotune.ui.theme.LocalCosmoColors
-import com.cosmotune.ui.theme.LocalCosmoType
 import com.cosmotune.video.design.VideoText
 import com.cosmotune.video.model.VideoItem
 import com.cosmotune.video.resources.Res
@@ -69,14 +65,11 @@ import com.cosmotune.video.ui.VideoIcons
 import com.cosmotune.video.ui.blocks.ChannelAvatar
 import com.cosmotune.video.ui.blocks.SubscribePill
 import com.cosmotune.video.ui.blocks.MetaLine
-import com.cosmotune.video.ui.blocks.rememberMetaStyle
 import com.cosmotune.video.ui.blocks.rememberNowMs
-import com.cosmotune.video.ui.blocks.rememberTitleStyle
 import com.cosmotune.video.ui.blocks.videoClickable
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -184,7 +177,7 @@ private fun WatchMetaLine(info: WatchInfo, sidePadding: Dp, onOpen: (() -> Unit)
     val more = stringResource(Res.string.video_show_more)
     val first = description?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }
     val whole = rememberWholeVideoLabel(info.item)
-    val line = listOfNotNull(MetaLine(info.item, rememberNowMs(), showChannel = false).takeIf { it.isNotEmpty() }, whole, first).joinToString(" · ")
+    val line = listOfNotNull(MetaLine(info.item, rememberNowMs(), showChannel = false).takeIf { it.isNotEmpty() }, whole, first).joinToString(", ")
     if (line.isEmpty() && onOpen == null) return
     val openLabel = stringResource(Res.string.video_description)
     val tap = if (onOpen != null) Modifier.clickable(onClickLabel = openLabel, role = Role.Button, onClick = onOpen) else Modifier
