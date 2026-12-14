@@ -40,6 +40,10 @@ internal object DesktopPlaybackTracker {
     ) {
         var reportedSeconds = 0L
 
+        /** Where the song was last heard. The player is on the next song by the time this one is closed. */
+        @Volatile
+        var heardSeconds = 0L
+
         /** Set before the network call, so a slow flush cannot stack up. */
         var flushingTo = 0L
         var atrSent = false
@@ -80,12 +84,12 @@ internal object DesktopPlaybackTracker {
         }
     }
 
-    /** Call when the queue moves on. */
-    fun onTrackChanged(positionSeconds: Long) {
+    /** Call when the queue moves on: the song that was on is closed at the place it was last heard at. */
+    fun onTrackChanged() {
         val closing = session ?: return
         session = null
         scope.launch {
-            runCatching { flush(closing, positionSeconds, final = true) }
+            runCatching { flush(closing, closing.heardSeconds, final = true) }
                 .onFailure { DesktopTrackLog.log("history: final ping failed for ${closing.videoId} — ${it.message}") }
         }
     }
@@ -94,6 +98,7 @@ internal object DesktopPlaybackTracker {
     fun onProgress(videoId: String, positionSeconds: Long) {
         val current = session ?: return
         if (current.videoId != videoId) return
+        current.heardSeconds = positionSeconds
         if (!current.atrSent && positionSeconds >= current.tracking.atrAfterSeconds) {
             current.atrSent = true
             current.tracking.atrUrl?.let { url ->
