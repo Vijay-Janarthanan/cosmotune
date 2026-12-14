@@ -77,7 +77,7 @@ internal class WatchPodioCatalogue(private val library: PodioLibrary,
         return Cached(items.map { row(it, W.RowKind.STATION) }, items.associateBy { it.id }, now())
     }
     private fun row(item: PodioItem, kind: W.RowKind) = W.Row(item.id, kind, item.title,
-        if (item.live) listOf("Live", item.author).filter(String::isNotBlank).joinToString(" · ") else item.author,
+        if (item.live) listOf("Live", item.author).filter(String::isNotBlank).joinToString(", ") else item.author,
         item.durationSeconds.coerceIn(0, 604_800) * 1000,
         if (item.live) 0 else library.resumePosition(item.id, item.durationSeconds * 1000))
 

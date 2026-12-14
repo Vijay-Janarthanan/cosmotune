@@ -1,5 +1,19 @@
 package com.cosmotune.music.desktop
 
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.BlurOff
+import androidx.compose.material.icons.outlined.BlurOn
+import androidx.compose.material.icons.outlined.FastForward
+import androidx.compose.material.icons.outlined.FilterAlt
+import androidx.compose.material.icons.outlined.Fullscreen
+import androidx.compose.material.icons.outlined.Gradient
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.SurroundSound
+import androidx.compose.material.icons.outlined.VolumeOff
+import androidx.compose.material.icons.outlined.WebAsset
 import com.cosmotune.ui.browse.musicRadio
 import androidx.compose.ui.draw.clipToBounds
 import kotlinx.coroutines.flow.debounce
@@ -1329,7 +1343,7 @@ fun CosmotuneDesktopApp() {
             return
         }
         if (sourcePage != null || id.startsWith("local:")) {
-            DesktopExternalLinks.copy("${collection.title}\n${collection.subtitle}\n${collection.songs.size} songs · Shared from Cosmotune")
+            DesktopExternalLinks.copy("${collection.title}\n${collection.subtitle}\n${collection.songs.size} songs, Shared from Cosmotune")
             return
         }
         val url = when (collection.type) {
@@ -2010,13 +2024,30 @@ fun CosmotuneDesktopApp() {
         com.cosmotune.music.data.cast.dlna.DlnaCast.pauseLocal = { playbackEngine.pause() }
         onDispose { com.cosmotune.music.data.cast.dlna.DlnaCast.pauseLocal = null }
     }
+    // The media keys and the system's media card: what they show is what they drive, a video or a show while one is on there.
+    fun videoHasKeys() = DesktopTrayVideo.active(playbackEngine.state.value.isPlaying)
+    fun systemPlay() { if (videoHasKeys()) DesktopTrayVideo.play() else playFromUser() }
+    fun systemPause() { if (videoHasKeys()) DesktopTrayVideo.pause() else pauseFromUser() }
+    fun systemToggle() { if (videoHasKeys()) DesktopTrayVideo.playPause() else togglePlayPauseFromUser() }
+    fun systemNext() { if (videoHasKeys()) DesktopTrayVideo.next() else playNext() }
+    fun systemPrevious() { if (videoHasKeys()) DesktopTrayVideo.previous() else playPrevious() }
+    // The shell's scrubber (BC-35), refused while the party host holds the controls.
+    fun systemSeek(positionMs: Long) {
+        val video = DesktopTrayVideo.now(playbackEngine.state.value.isPlaying)
+        if (video != null) {
+            DesktopTrayVideo.seekTo(DesktopWindowsMedia.seekTarget(positionMs, video.durationMs))
+        } else if (!DesktopListenTogether.state.value.controlsLocked) {
+            playbackEngine.seekTo(DesktopWindowsMedia.seekTarget(positionMs, playbackEngine.state.value.durationMs))
+            partySync.onLocalIntent()
+        }
+    }
     val mprisController = remember(playbackEngine) {
         DesktopMprisController(
-            onPlay = ::playFromUser,
-            onPause = ::pauseFromUser,
-            onPlayPause = ::togglePlayPauseFromUser,
-            onNext = ::playNext,
-            onPrevious = ::playPrevious,
+            onPlay = ::systemPlay,
+            onPause = ::systemPause,
+            onPlayPause = ::systemToggle,
+            onNext = ::systemNext,
+            onPrevious = ::systemPrevious,
             onShuffleChanged = { enabled ->
                 shuffle = enabled
                 persistence.saveBoolean("shuffle", enabled)
@@ -2037,14 +2068,9 @@ fun CosmotuneDesktopApp() {
                 volume = value.toFloat().coerceIn(0.0f, 1.0f)
                 persistence.saveString("volume", volume.toString())
             },
-            onSeek = { positionMs ->
-                if (!DesktopListenTogether.state.value.controlsLocked) {
-                    playbackEngine.seekTo(positionMs)
-                    partySync.onLocalIntent()
-                }
-            },
+            onSeek = ::systemSeek,
             // Position is read by the shell whenever it likes, so from the engine, not the last update.
-            livePlayback = { playbackEngine.state.value },
+            livePlayback = { DesktopTrayVideo.now(playbackEngine.state.value.isPlaying)?.asPlayback() ?: playbackEngine.state.value },
         )
     }
     DisposableEffect(mprisController) {
@@ -2054,27 +2080,15 @@ fun CosmotuneDesktopApp() {
     // The Windows half of the same idea. Linux has MPRIS above; on Windows this
     // is what the media keys and the volume flyout's card talk to.
     DisposableEffect(playbackEngine) {
-        DesktopMacMedia.start(DesktopMacMedia.Actions(::playFromUser, ::pauseFromUser, ::togglePlayPauseFromUser,
-            ::playNext, ::playPrevious, { positionMs ->
-                if (!DesktopListenTogether.state.value.controlsLocked) {
-                    playbackEngine.seekTo(DesktopWindowsMedia.seekTarget(positionMs, playbackEngine.state.value.durationMs))
-                    partySync.onLocalIntent()
-                }
-            }))
+        DesktopMacMedia.start(DesktopMacMedia.Actions(::systemPlay, ::systemPause, ::systemToggle, ::systemNext, ::systemPrevious, ::systemSeek))
         DesktopWindowsMedia.start(
             DesktopWindowsMedia.Controller(
-                onPlay = ::playFromUser,
-                onPause = ::pauseFromUser,
-                onNext = ::playNext,
-                onPrevious = ::playPrevious,
-                onStop = ::pauseFromUser,
-                // The shell's scrubber (BC-35): as MPRIS's SetPosition, refused while the party host holds the controls.
-                onSeek = { positionMs ->
-                    if (!DesktopListenTogether.state.value.controlsLocked) {
-                        playbackEngine.seekTo(DesktopWindowsMedia.seekTarget(positionMs, playbackEngine.state.value.durationMs))
-                        partySync.onLocalIntent()
-                    }
-                },
+                onPlay = ::systemPlay,
+                onPause = ::systemPause,
+                onNext = ::systemNext,
+                onPrevious = ::systemPrevious,
+                onStop = ::systemPause,
+                onSeek = ::systemSeek,
             ),
         )
         onDispose { DesktopWindowsMedia.stop(); DesktopMacMedia.stop() }
@@ -2246,9 +2260,22 @@ fun CosmotuneDesktopApp() {
     val chapterImage by chapterMedia.state.collectAsState()
     DisposableEffect(chapterMedia) { onDispose { chapterMedia.close() } }
     // Chapter art belongs to system metadata; never replace the queued recording or its history.
-    val systemPlayback = chapterImage?.takeIf { it.episodeId == playback.song?.videoId }?.let { chapter ->
+    val musicPlayback = chapterImage?.takeIf { it.episodeId == playback.song?.videoId }?.let { chapter ->
         playback.copy(song = playback.song?.copy(thumbnailUrl = chapter.artworkUri))
     } ?: playback
+    // A video, a film or a show on in Video or Watch, while Music is not playing: the tray, the mini player and the system's media
+    // controls show it and drive it.
+    val videoNow by rememberDesktopTrayVideo(playback.isPlaying)
+    // What Windows and Linux are shown: the cover as a file they can read. The title goes out at once, the cover when it is ready.
+    val systemPlayback = videoNow?.asPlayback() ?: musicPlayback
+    val systemCover = systemPlayback.song?.thumbnailUrl?.takeIf { it.isNotBlank() }
+    val systemArt by androidx.compose.runtime.produceState<Pair<String, String?>?>(null, systemCover) {
+        value = null
+        if (systemCover != null && !DesktopPlatform.isMac) value = systemCover to DesktopSystemArtwork.shared.file(systemCover)
+    }
+    val shellPlayback = systemPlayback.copy(
+        song = systemPlayback.song?.copy(thumbnailUrl = systemArt?.takeIf { it.first == systemCover }?.let { it.second ?: it.first }),
+    )
 
     // The shared player reads the playhead off this one object, and only where it
     // draws it — see PlaybackPosition — so a tick never recomposes the player.
@@ -2402,22 +2429,30 @@ fun CosmotuneDesktopApp() {
         playbackSpeed,
         songPlaybackOverrides,
         chapterImage,
+        shellPlayback.song,
+        shellPlayback.seeks,
+        shellPlayback.isPlaying,
+        shellPlayback.durationMs,
     ) {
+        val systemRate = videoNow?.speed ?: playbackEngine.playbackRate
         mprisController.update(
-            playback = systemPlayback,
+            playback = shellPlayback,
             shuffle = shuffle,
             loopStatus = when (repeatMode) {
                 DesktopRepeatMode.OFF -> "None"
                 DesktopRepeatMode.ALL -> "Playlist"
                 DesktopRepeatMode.ONE -> "Track"
             },
-            rate = playbackEngine.playbackRate.toDouble(),
+            rate = systemRate.toDouble(),
         )
-        DesktopMacMedia.publish(systemPlayback, playbackEngine.playbackRate.toDouble())
+        DesktopMacMedia.publish(systemPlayback, systemRate.toDouble())
     }
     LaunchedEffect(playback.song?.videoId, playback.isPlaying, playback.durationMs, chapterImage) {
         DesktopScrobbling.onPlaybackStateChanged(playback)
-        DesktopWindowsMedia.publish(systemPlayback)
+    }
+    // The whole song, as for the others: an album or a cover found after the track started, and where a seek went.
+    LaunchedEffect(shellPlayback.song, shellPlayback.seeks, shellPlayback.isPlaying, shellPlayback.durationMs) {
+        DesktopWindowsMedia.publish(shellPlayback)
     }
     // Refetched on opening the page rather than cached for the session: the
     // point of it is that something played elsewhere shows up here.
@@ -3210,7 +3245,6 @@ fun CosmotuneDesktopApp() {
         )
     }
     // A video on in Video (while Music is not playing) takes the tray and the mini player: its title, its state, its controls.
-    val videoNow by rememberDesktopTrayVideo(playback.isPlaying)
     val trayVideo = videoNow?.let { it.title to it.playing }
     LaunchedEffect(selectedSong, playback.isPlaying, trayVideo) {
         val title = trayVideo?.let { (t, _) -> listOf(t, videoNow?.channel.orEmpty()).filter { it.isNotBlank() }.joinToString(" — ") }
@@ -4166,7 +4200,7 @@ fun CosmotuneDesktopApp() {
                     if (preferences.preferLocal) selectDestination(DesktopDestination.LOCAL_MUSIC)
                     DesktopStrings.setLanguage(preferences.contentLanguage)
                 },
-                sourceSummary = listOfNotNull(playback.streamSourceId?.let { "Playing source: $it" }, playback.streamFormat?.summary).joinToString(" · "),
+                sourceSummary = listOfNotNull(playback.streamSourceId?.let { "Playing source: $it" }, playback.streamFormat?.summary).joinToString(", "),
             )
             DesktopFrame(
                 // The phone's page is black, not the near-black of its cards; the light theme's own ground in light.
@@ -4956,7 +4990,7 @@ fun CosmotuneDesktopApp() {
                         episodeDownloadStatus = downloadQueue.also { podioEta.keepOnly(it.keys) }.mapValues { (id, item) -> when (val status = item.state) {
                             DesktopDownloadState.Queued -> "Queued"
                             is DesktopDownloadState.Running -> com.cosmotune.podio.PodioFormatting.downloading(status.fraction, podioEta.left(id, status.fraction.coerceIn(0f, 1f)))
-                            is DesktopDownloadState.Failed -> "Download failed: ${status.reason} · tap to retry"
+                            is DesktopDownloadState.Failed -> "Download failed: ${status.reason}, tap to retry"
                         } },
                         episodeDownloadsRunning = downloadQueue.filterValues { it.state !is DesktopDownloadState.Failed }.keys,
                         recordingsFolder = remember { com.cosmotune.podio.PodioRecordings.desktopFolder() },
@@ -5232,7 +5266,7 @@ fun CosmotuneDesktopApp() {
                                                     val info = requireNotNull(DesktopSourceRegistry.subsonic(candidate)) {
                                                         "Add the user name and password or API key"
                                                     }.client.ping()
-                                                    listOfNotNull("Connected", info.type, info.version.takeIf(String::isNotBlank)).joinToString(" · ")
+                                                    listOfNotNull("Connected", info.type, info.version.takeIf(String::isNotBlank)).joinToString(", ")
                                                 }
                                                 else -> DesktopModuleSource.health(candidate)
                                             }
@@ -5830,7 +5864,7 @@ fun CosmotuneDesktopApp() {
                             val downloadHistory by com.cosmotune.settings.Extras.settings.downloadHistory.collectAsState()
                             if (downloadInProgress.isNotEmpty() || downloadHistory.isNotEmpty()) {
                                 DesktopActionButton(
-                                    if (downloadInProgress.isNotEmpty()) "Queue · ${downloadInProgress.size}" else "Download history",
+                                    if (downloadInProgress.isNotEmpty()) "Queue, ${downloadInProgress.size}" else "Download history",
                                     CosmotuneIcons.Download,
                                     onClick = { overlays.downloadManager = true },
                                     modifier = Modifier
@@ -6514,6 +6548,7 @@ private fun DesktopSettingsScreen(
                         }
                     }
                     if (searching) SettingsToggle(
+                        com.cosmotune.ui.components.CosmoIcons.Waveform,
                         DesktopStrings["automix", "Automix [BETA]"],
                         if (automix) {
                             "Calculates timing and blends transitions from the tracks"
@@ -6524,6 +6559,7 @@ private fun DesktopSettingsScreen(
                         onAutomixChange,
                     )
                     SettingsToggle(
+                        com.cosmotune.ui.components.CosmoIcons.Next,
                         DesktopStrings["automix_on_skip", "Automix on skip"],
                         DesktopStrings["automix_on_skip_subtitle", "When you skip ahead, mix into the next song over ~15s instead of cutting"],
                         automixOnSkip,
@@ -6578,6 +6614,7 @@ private fun DesktopSettingsScreen(
                         }
                     }
                     if (searching) SettingsToggle(
+                        com.cosmotune.ui.components.CosmoIcons.Volume,
                         DesktopStrings["loudness_normalization", "Loudness normalization"],
                         "Balances YouTube tracks using their loudness metadata and local files measured in Listening tools → Library review. Other sources keep their original level.",
                         loudnessNormalization,
@@ -6587,17 +6624,20 @@ private fun DesktopSettingsScreen(
                     // As the phone's: a music video in the queue plays as its song, when the catalogue has the same recording.
                     var preferSong by remember { mutableStateOf(DesktopPersistence().boolean(KEY_PREFER_MUSIC_ONLY, false)) }
                     SettingsToggle(
+                        com.cosmotune.ui.components.CosmoIcons.VideoOff,
                         "Prefer the song to its video",
                         "A music video plays as the song from the album when there is one, with the album's sound and cover",
                         preferSong,
                     ) { preferSong = it; DesktopPersistence().saveBoolean(KEY_PREFER_MUSIC_ONLY, it) }
                     SettingsToggle(
+                        Icons.Outlined.FastForward,
                         DesktopStrings["skip_silence", "Skip silence"],
                         DesktopStrings["d_shorten_long_gaps_rather_than_playing_them_out", "Shorten long gaps rather than playing them out"],
                         skipSilence,
                         onSkipSilenceChange,
                     )
                     SettingsToggle(
+                        Icons.Outlined.SurroundSound,
                         DesktopStrings["stereo_widening", "Spatial audio"],
                         DesktopStrings["stereo_widening_subtitle", "Crossfeed, virtual speakers or mono over headphones, in the style below"],
                         spatialAudio,
@@ -6623,6 +6663,7 @@ private fun DesktopSettingsScreen(
                         com.cosmotune.ui.settings.PitchRow()
                     }
                     SettingsToggle(
+                        Icons.Outlined.GraphicEq,
                         DesktopStrings["dolby_atmos", "Dolby Atmos"],
                         if (DesktopCodecs.supportsDolbyAtmos) {
                             "Prefer an add-on's immersive mix and decode E-AC-3 with FFmpeg"
@@ -6705,12 +6746,14 @@ private fun DesktopSettingsScreen(
             DesktopSettingsSection.DESKTOP_PLAYBACK -> {
                 SettingsGroup(DesktopStrings["d_desktop_playback", "Desktop playback"]) {
                     SettingsToggle(
+                        com.cosmotune.ui.components.CosmoIcons.Endless,
                         DesktopStrings["autoplay", "Autoplay"],
                         DesktopStrings["d_keep_the_music_going_with_similar_songs", "Keep the music going with similar songs"],
                         autoplay,
                         onAutoplayChange,
                     )
                     SettingsToggle(
+                        com.cosmotune.ui.components.CosmoIcons.Shuffle,
                         DesktopStrings["shuffle", "Shuffle"],
                         DesktopStrings["d_mix_the_order_of_the_current_queue", "Mix the order of the current queue"],
                         shuffle,
@@ -6719,7 +6762,7 @@ private fun DesktopSettingsScreen(
                     SettingsRow(
                         CosmotuneIcons.Repeat,
                         DesktopStrings["d_repeat", "Repeat"],
-                        "${repeatMode.label()} · Tap to change",
+                        "${repeatMode.label()}, Tap to change",
                     ) { onRepeatModeChange(repeatMode.next()) }
                     SettingsRow(
                         Icons.Rounded.Tune,
@@ -6749,6 +6792,7 @@ private fun DesktopSettingsScreen(
             DesktopSettingsSection.LYRICS -> {
                 SettingsGroup(DesktopStrings["open_lyrics", "Lyrics"]) {
                     SettingsToggle(
+                        com.cosmotune.ui.components.CosmoIcons.Lyrics,
                         DesktopStrings["synced_lyrics", "Synced lyrics"],
                         DesktopStrings["synced_lyrics_subtitle", "Lights up the words on the player as they're sung"],
                         syncedLyrics,
@@ -6758,6 +6802,7 @@ private fun DesktopSettingsScreen(
                     // third-party services reached on the listener's connection.
                     if (syncedLyrics) {
                         SettingsToggle(
+                            Icons.Outlined.BlurOn,
                             DesktopStrings["d_blur_unfocused_lyrics", "Blur unfocused lyrics"],
                             DesktopStrings["d_keeps_the_spotlight_on_the_current_line", "Keeps the spotlight on the current line"],
                             lyricsBlur,
@@ -6928,6 +6973,7 @@ private fun DesktopSettingsScreen(
                         "smb" -> DesktopSmbDialog(onChanged = shareChanged, onDismiss = { shareDialog = null })
                     }
                     SettingsToggle(
+                        Icons.Outlined.FilterAlt,
                         DesktopStrings["filter_non_music_audio", "Filter non-music audio"],
                         DesktopStrings[
                             "filter_non_music_audio_subtitle",
@@ -6955,6 +7001,7 @@ private fun DesktopSettingsScreen(
                     DesktopThemeRows { title, subtitle -> settingsRowVisible(title, subtitle) }
                     val reduceDynamicBlur by DesktopAppearanceSettings.reduceDynamicBlur.collectAsState()
                     SettingsToggle(
+                        Icons.Outlined.BlurOff,
                         DesktopStrings["reduce_dynamic_blur", "Reduce dynamic blur"],
                         DesktopStrings["reduce_dynamic_blur_subtitle", "Swaps frosted glass for solid fills across the app"],
                         reduceDynamicBlur,
@@ -6965,6 +7012,7 @@ private fun DesktopSettingsScreen(
                     if (DesktopPlatform.drawsOwnWindowFrame) {
                         val titleBar by DesktopTitleBarSetting.enabled.collectAsState()
                         SettingsToggle(
+                            Icons.Outlined.WebAsset,
                             DesktopStrings["d_title_bar", "Title bar"],
                             DesktopStrings[
                                 "d_a_slim_bar_above_the_toolbar",
@@ -7016,14 +7064,16 @@ private fun DesktopSettingsScreen(
                             }
                         }
                     }
-                    com.cosmotune.desktop.CosmoLookDesktopToggles { title, subtitle, checked, onChange -> SettingsToggle(title, subtitle, checked, onChange) }
+                    com.cosmotune.desktop.CosmoLookDesktopToggles { title, subtitle, checked, onChange -> SettingsToggle(Icons.Outlined.Palette, title, subtitle, checked, onChange) }
                     SettingsToggle(
+                        Icons.Outlined.Fullscreen,
                         DesktopStrings["full_screen_cover_art", "Full-screen cover art"],
                         DesktopStrings["full_screen_cover_art_subtitle", "Runs the cover to the edges of the player instead of a square sleeve"],
                         fullBleedArtwork,
                         onFullBleedArtworkChange,
                     )
                     SettingsToggle(
+                        Icons.Outlined.Gradient,
                         DesktopStrings["legacy_mesh_gradient", "Legacy mesh gradient"],
                         DesktopStrings["d_use_the_older_blob_backdrop_behind_the_player", "Use the older blob backdrop behind the player"],
                         legacyMeshGradient,
@@ -7032,6 +7082,7 @@ private fun DesktopSettingsScreen(
                     DesktopArtistSignatureSettings()
                     val queueHistory by DesktopPlayerSettings.showQueueHistory.collectAsState()
                     SettingsToggle(
+                        Icons.Outlined.History,
                         DesktopStrings["show_queue_history", "Show queue history"],
                         DesktopStrings["show_queue_history_subtitle", "Show up to 25 previously played songs above Now playing in the queue"],
                         queueHistory,
@@ -7039,6 +7090,7 @@ private fun DesktopSettingsScreen(
                     )
                     val hideVolumeBar by DesktopAppearanceSettings.hideVolumeBar.collectAsState()
                     SettingsToggle(
+                        Icons.Outlined.VolumeOff,
                         DesktopStrings["hide_volume_bar", "Hide volume bar"],
                         DesktopStrings["hide_volume_bar_subtitle", "Removes the volume slider from the main player"],
                         hideVolumeBar,
@@ -7050,6 +7102,7 @@ private fun DesktopSettingsScreen(
             DesktopSettingsSection.MISCELLANEOUS -> {
                 SettingsGroup(com.cosmotune.ui.settings.SettingsText.GROUP_WINDOW.text()) {
                     SettingsToggle(
+                        Icons.Outlined.PushPin,
                         DesktopStrings["d_tray_icon", "Tray icon"],
                         DesktopStrings[
                             "d_show_cosmotune_in_the_system_tray_with_playback_controls",
@@ -7060,6 +7113,7 @@ private fun DesktopSettingsScreen(
                     )
                     if (trayIconEnabled) {
                         SettingsToggle(
+                            com.cosmotune.ui.components.CosmoIcons.Play,
                             DesktopStrings["d_keep_playing_when_closed", "Keep playing when closed"],
                             DesktopStrings[
                                 "d_closing_the_window_leaves_cosmotune_in_the_tray_instead_o",
@@ -7203,8 +7257,8 @@ private fun DesktopSettingsScreen(
                         com.cosmotune.ui.providers.ProviderPackagesEntry(onPlay = onPlayProviderSongs)
                     }
                 }
-                SettingsGroup(DesktopStrings["sources_order_header", "Sources · tried in this order"]) {
-                    val sourcesHeading = DesktopStrings["sources_order_header", "Sources · tried in this order"]
+                SettingsGroup(DesktopStrings["sources_order_header", "Sources, tried in this order"]) {
+                    val sourcesHeading = DesktopStrings["sources_order_header", "Sources, tried in this order"]
                     val userAddedIds = sourceConfigs.inSourceOrder()
                         .filter(DesktopSourceConfig::isUserAdded)
                         .map(DesktopSourceConfig::id)
@@ -7391,6 +7445,7 @@ private fun DesktopSettingsScreen(
             DesktopSettingsSection.ADVANCED -> {
                 SettingsGroup(DesktopStrings["advanced_options", "Advanced options"]) {
                     SettingsToggle(
+                        Icons.Outlined.BarChart,
                         DesktopStrings["show_nerd_stats", "Show stats for nerds"],
                         DesktopStrings["show_nerd_stats_subtitle", "Codec, bitrate and sample rate on the player"],
                         showNerdStats,
@@ -7426,6 +7481,7 @@ private fun DesktopSettingsScreen(
             DesktopSettingsSection.CANVAS -> {
                 SettingsGroup(com.cosmotune.ui.settings.SettingsText.GROUP_CANVAS.text()) {
                     SettingsToggle(
+                        com.cosmotune.ui.components.CosmoIcons.Canvas,
                         DesktopStrings["d_animated_canvas", "Animated canvas"],
                         DesktopStrings["d_show_motion_artwork_when_it_is_available", "Show motion artwork when it is available"],
                         animatedCanvas,
@@ -7435,6 +7491,7 @@ private fun DesktopSettingsScreen(
                         val openCanvasEnabled by DesktopAppearanceSettings.openCanvasEnabled.collectAsState()
 
                         SettingsToggle(
+                            com.cosmotune.ui.components.CosmoIcons.Video,
                             "Dynamic YouTube Canvas (OpenCanvas)",
                             "Plays the artist's music video behind the song, in step with it. Powered by OpenCanvas. Looks up the video on YouTube and sync maps on jsDelivr.",
                             openCanvasEnabled,
@@ -7455,10 +7512,10 @@ private fun DesktopSettingsScreen(
                             Column(Modifier.fillMaxWidth().padding(horizontal = settingsInset, vertical = 12.dp)) {
                                 Text("OpenCanvas Stream Resolution", fontWeight = FontWeight.Medium)
                                 val resDescription = when (openCanvasResolution) {
-                                    "360p" -> "360p · Uses less data"
-                                    "480p" -> "480p · Standard definition"
-                                    "720p" -> "720p · High definition"
-                                    "1080p" -> "1080p · Full HD"
+                                    "360p" -> "360p, Uses less data"
+                                    "480p" -> "480p, Standard definition"
+                                    "720p" -> "720p, High definition"
+                                    "1080p" -> "1080p, Full HD"
                                     else -> openCanvasResolution
                                 }
                                 Text(
@@ -7499,6 +7556,7 @@ private fun DesktopSettingsScreen(
                 SettingsGroup(DesktopStrings["d_recommendations", "Recommendations"]) {
                     if (settingsRowVisible("Learn from my listening")) com.cosmotune.ui.listening.RecommendationLearningSettings()
                     SettingsToggle(
+                        com.cosmotune.ui.components.CosmoIcons.Repeat,
                         DesktopStrings["d_dont_repeat_songs_in_current_session", "Don\u2019t repeat songs in current session"],
                         DesktopStrings["d_autoplay_wont_suggest_a_song_already_played_or_suggested", "AutoPlay won\u2019t suggest a song already played or suggested this session"],
                         dontRepeatSuggestions,
@@ -7617,9 +7675,9 @@ private fun DesktopSettingsScreen(
                 settingsScope.launch { listState.scrollToItem(0) }
             }
             val settingsAccountCard: @Composable (Boolean) -> Unit = { compactCard ->
-                val syncLine = cloudStatusText(cloudStatusNow, cloudActivityNow, cloudOnNow, System.currentTimeMillis()).let { (title, summary) -> "$title · $summary" }
+                val syncLine = cloudStatusText(cloudStatusNow, cloudActivityNow, cloudOnNow, System.currentTimeMillis()).let { (title, summary) -> "$title, $summary" }
                 com.cosmotune.ui.settings.SettingsAccountCard(
-                    label = if (accountName != null) "Account · Google" else "Account",
+                    label = if (accountName != null) "Account, Google" else "Account",
                     name = accountName ?: DesktopStrings["d_sign_in", "Sign in"],
                     line = syncLine,
                     pictureUrl = accountAvatar,
@@ -7929,7 +7987,7 @@ private fun DesktopSourceSettingsRow(
                     config.kind.needsServer -> "Checking…"
                     else -> config.kind.detail
                 } + if (!config.allowDownloads) {
-                    " · " + DesktopStrings["source_downloads_off", "Streaming only"]
+                    ", " + DesktopStrings["source_downloads_off", "Streaming only"]
                 } else {
                     ""
                 },
@@ -7998,7 +8056,7 @@ private fun DesktopSourceEditorDialog(
                             if (duplicate != null) {
                                 message = "Already added as ${duplicate.displayName}"
                             } else {
-                                message = "Addon · ${detected.manifest.displayName}"
+                                message = "Addon, ${detected.manifest.displayName}"
                                 if (thenSave) onSave(named)
                             }
                         }
@@ -8007,7 +8065,7 @@ private fun DesktopSourceEditorDialog(
                                 kind = DesktopSourceKind.CUSTOM_MODULE,
                                 baseUrl = detected.url.ifBlank { candidate.baseUrl },
                             )
-                            message = "Module index · ${detected.moduleCount} modules"
+                            message = "Module index, ${detected.moduleCount} modules"
                             if (thenSave) onSave(asIndex)
                         }
                         is DesktopDetectedFormat.Unsupported -> message = detected.reason
@@ -8247,11 +8305,11 @@ private fun AutomixPerformanceMode.label(): String = when (this) {
 /** Android's description of each rung. */
 private fun AutomixPerformanceMode.detail(): String = when (this) {
     AutomixPerformanceMode.EFFICIENT ->
-        "1 thread · lowest heat and battery use · analysis may take longer"
+        "1 thread, lowest heat and battery use, analysis may take longer"
     AutomixPerformanceMode.BALANCED ->
-        "2 threads · recommended balance of speed, heat and battery"
+        "2 threads, recommended balance of speed, heat and battery"
     AutomixPerformanceMode.PERFORMANCE ->
-        "4 threads · fastest analysis · higher heat and battery use"
+        "4 threads, fastest analysis, higher heat and battery use"
 }
 
 /** Android's wording for the Automix line, so both players read alike. */
@@ -8545,9 +8603,9 @@ internal fun DesktopBareSlider(
 }
 
 @Composable
-internal fun SettingsToggle(title: String, subtitle: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+internal fun SettingsToggle(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     if (!settingsRowVisible(title, subtitle)) return
-    com.cosmotune.ui.settings.CosmoSettingsRow(title = title, subtitle = subtitle, onClick = { onCheckedChange(!checked) }, trailing = { com.cosmotune.ui.components.CosmoSwitch(checked = checked, onCheckedChange = onCheckedChange) })
+    com.cosmotune.ui.settings.CosmoSettingsRow(icon = icon, title = title, subtitle = subtitle, onClick = { onCheckedChange(!checked) }, trailing = { com.cosmotune.ui.components.CosmoSwitch(checked = checked, onCheckedChange = onCheckedChange) })
 }
 
 @Composable

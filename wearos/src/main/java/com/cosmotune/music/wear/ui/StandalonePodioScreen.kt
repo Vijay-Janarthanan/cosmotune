@@ -49,7 +49,7 @@ import kotlinx.coroutines.CancellationException
 
 private enum class PodioDirectory { RADIO, PODCASTS, SAVED }
 
-private data class WatchAudio(val id: String, val title: String, val detail: String, val url: String, val hls: Boolean = false, val episode: Boolean = false)
+private data class WatchAudio(val id: String, val title: String, val detail: String, val url: String, val hls: Boolean = false, val episode: Boolean = false, val cover: String? = null)
 
 private data class WatchPlayerState(
     val title: String,
@@ -134,14 +134,14 @@ internal fun StandalonePodioScreen() {
             val address = feed
             if (address != null) {
                 results = catalogue.publisherFeed(address).episodes.mapNotNull { episode ->
-                    httpsUrl(episode.url)?.let { WatchAudio(episode.id, episode.title, episode.show, it, episode = true) }
+                    httpsUrl(episode.url)?.let { WatchAudio(episode.id, episode.title, episode.show, it, episode = true, cover = episode.artwork) }
                 }
             } else if (directory == PodioDirectory.SAVED) {
                 results = emptyList()
             } else if (directory == PodioDirectory.RADIO) {
                 results = catalogue.stations(query = query, limit = 180).asSequence().mapNotNull { station ->
                     httpsUrl(station.url)?.let {
-                        WatchAudio(station.id, station.name, station.country, it, station.codec.equals("HLS", true))
+                        WatchAudio(station.id, station.name, station.country, it, station.codec.equals("HLS", true), cover = station.artwork)
                     }
                 }.take(50).toList()
             } else {
@@ -191,7 +191,7 @@ internal fun StandalonePodioScreen() {
                         current.playing -> "Pause"
                         else -> "Play"
                     }
-                    PodioCell(action, if (current.buffering) "Buffering · ${current.title}" else current.title, play = true) {
+                    PodioCell(action, if (current.buffering) "Buffering, ${current.title}" else current.title, play = true) {
                         controller?.let {
                             when {
                                 current.failed -> { it.prepare(); it.play() }
@@ -206,7 +206,7 @@ internal fun StandalonePodioScreen() {
                     item("forward") { PodioCell("Forward 15 seconds") { controller?.seekForward() } }
                 }
                 if (current.episode) {
-                    item("speed") { PodioCell("Speed · ${current.speed}×", "Change episode speed") { chooseSpeed = !chooseSpeed } }
+                    item("speed") { PodioCell("Speed, ${current.speed}×", "Change episode speed") { chooseSpeed = !chooseSpeed } }
                     if (chooseSpeed) items(listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f), key = { "rate:$it" }) { rate ->
                         PodioCell(if (rate == 1f) "Normal speed" else "${rate}×",
                             if (rate == current.speed) "Selected" else "") {
@@ -223,11 +223,11 @@ internal fun StandalonePodioScreen() {
                     item("save") {
                         when {
                             stored != null -> PodioCell("Saved on this watch", "Remove it to free space") { WatchPodioDownloads.remove(context, audio.id) }
-                            progress != null -> PodioCell("Saving to watch…", if (progress >= 0) "${(progress * 100).toInt()}% · tap to stop" else "Tap to stop") {
+                            progress != null -> PodioCell("Saving to watch…", if (progress >= 0) "${(progress * 100).toInt()}%, tap to stop" else "Tap to stop") {
                                 WatchPodioDownloads.cancel(audio.id)
                             }
                             else -> PodioCell("Save to watch", "Listen later without a connection") {
-                                WatchPodioDownloads.save(context, audio.id, audio.title, audio.detail, audio.url)
+                                WatchPodioDownloads.save(context, audio.id, audio.title, audio.detail, audio.url, audio.cover)
                             }
                         }
                     }
@@ -282,6 +282,7 @@ internal fun StandalonePodioScreen() {
                         controller?.let {
                             it.setMediaItem(MediaItem.Builder().setMediaId(episode.id).setUri(android.net.Uri.fromFile(episode.file))
                                 .setMediaMetadata(MediaMetadata.Builder().setTitle(episode.title).setArtist(episode.show)
+                                    .setArtworkUri(episode.cover?.let(::httpsUrl)?.let(android.net.Uri::parse))
                                     .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE).build()).build())
                             it.setPlaybackSpeed(episodeSpeed)
                             it.prepare()
@@ -302,6 +303,7 @@ internal fun StandalonePodioScreen() {
                         lastAudio = audio
                         val media = MediaItem.Builder().setMediaId(audio.id).setUri(audio.url)
                             .setMediaMetadata(MediaMetadata.Builder().setTitle(audio.title).setArtist(audio.detail)
+                                .setArtworkUri(audio.cover?.let(::httpsUrl)?.let(android.net.Uri::parse))
                                 .setMediaType(if (audio.episode) MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE else MediaMetadata.MEDIA_TYPE_RADIO_STATION)
                                 .build())
                         if (audio.hls) media.setMimeType(MimeTypes.APPLICATION_M3U8)

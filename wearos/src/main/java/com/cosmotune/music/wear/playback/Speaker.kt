@@ -161,6 +161,7 @@ object Speaker {
                 MediaMetadata.Builder()
                     .setTitle(it.getString(P.KEY_TITLE))
                     .setArtist(it.getString(P.KEY_ARTIST))
+                    .setArtworkUri(it.getString(P.KEY_ART_URL)?.let(android.net.Uri::parse))
                     .build(),
             )
             .build()

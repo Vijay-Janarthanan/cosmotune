@@ -199,7 +199,10 @@ object WearProtocol {
     /** On [PATH_NOW_PLAYING] and [PATH_OUTPUTS]: the watch is the speaker. */
     const val KEY_WATCH_SPEAKER = "watch_speaker"
 
-    /** DataMap list: [KEY_MEDIA_ID], [KEY_TITLE], [KEY_ARTIST], [KEY_URI]. */
+    /** In [KEY_TRACKS]: the cover's web address, for the watch's own media controls. Absent for a cover only the phone has. */
+    const val KEY_ART_URL = "art_url"
+
+    /** DataMap list: [KEY_MEDIA_ID], [KEY_TITLE], [KEY_ARTIST], [KEY_URI], [KEY_ART_URL]. */
     const val KEY_TRACKS = "tracks"
 
     /** The phone's own media URI for a track, which the watch streams it by. */

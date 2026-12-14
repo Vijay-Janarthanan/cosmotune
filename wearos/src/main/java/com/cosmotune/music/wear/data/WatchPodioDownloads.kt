@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /** An episode kept on the watch, to play with no phone and no connection. */
-data class WatchEpisode(val id: String, val title: String, val show: String, val file: File)
+data class WatchEpisode(val id: String, val title: String, val show: String, val file: File, val cover: String? = null)
 
 /**
  * Podcast episodes saved on the watch itself (Pocket Casts' watch downloads): fetched over the watch's own connection into its
@@ -46,11 +46,11 @@ object WatchPodioDownloads {
         _saved.value = runCatching { index(context).readLines() }.getOrDefault(emptyList()).mapNotNull { line ->
             val parts = line.split('\t')
             if (parts.size < 4) return@mapNotNull null
-            WatchEpisode(parts[0], parts[1], parts[2], File(dir, parts[3])).takeIf { it.file.isFile }
+            WatchEpisode(parts[0], parts[1], parts[2], File(dir, parts[3]), parts.getOrNull(4)?.takeIf(String::isNotBlank)).takeIf { it.file.isFile }
         }
     }
 
-    fun save(context: Context, id: String, title: String, show: String, url: String) {
+    fun save(context: Context, id: String, title: String, show: String, url: String, cover: String? = null) {
         val app = context.applicationContext
         if (_saved.value.any { it.id == id } || jobs.containsKey(id)) return
         _failed.value = null
@@ -83,7 +83,7 @@ object WatchPodioDownloads {
                 val file = File(folder(app), name)
                 check(part.renameTo(file)) { "could not keep the file" }
                 synchronized(this@WatchPodioDownloads) {
-                    val next = (listOf(WatchEpisode(id, title, show, file)) + _saved.value.filterNot { it.id == id })
+                    val next = (listOf(WatchEpisode(id, title, show, file, cover)) + _saved.value.filterNot { it.id == id })
                     next.drop(MAX).forEach { it.file.delete() }
                     write(app, next.take(MAX))
                 }
@@ -108,7 +108,7 @@ object WatchPodioDownloads {
     }
 
     private fun write(context: Context, list: List<WatchEpisode>) {
-        index(context).writeText(list.joinToString("\n") { listOf(it.id, it.title.clean(), it.show.clean(), it.file.name).joinToString("\t") })
+        index(context).writeText(list.joinToString("\n") { listOf(it.id, it.title.clean(), it.show.clean(), it.file.name, it.cover.orEmpty().replace('\t', ' ').replace('\n', ' ')).joinToString("\t") })
         _saved.value = list
     }
 

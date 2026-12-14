@@ -48,7 +48,7 @@ internal object DesktopArtworkCache {
         loader.diskCache?.clear()
     }
 
-    suspend fun load(url: String?, px: Int = CARD_ART_PX): ImageBitmap? {
+    suspend fun load(url: String?, px: Int? = CARD_ART_PX): ImageBitmap? {
         if (url.isNullOrBlank()) return null
         val context = PlatformContext.INSTANCE
         val result = SingletonImageLoader.get(context).execute(request(context, url, px))

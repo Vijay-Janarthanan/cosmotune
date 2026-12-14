@@ -21,8 +21,6 @@ import com.cosmotune.music.data.canvas.CanvasRepository
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.cosmotune.music.playback.audio.usb.UsbDirectManager
-import com.cosmotune.music.playback.audio.usb.DirectUsbProbeResult
-import android.util.Log
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.DeviceInfo
@@ -34,7 +32,6 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
-import androidx.core.net.toUri
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.SonicAudioProcessor
@@ -55,7 +52,6 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
-import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
@@ -71,7 +67,6 @@ import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaLibraryService.LibraryParams
 import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
@@ -96,7 +91,6 @@ import com.cosmotune.music.playback.audio.OutputNegotiator
 import com.cosmotune.music.playback.audio.PcmEncoding
 import com.cosmotune.music.playback.audio.SourceDescriptor
 import com.cosmotune.music.playback.audio.bluetooth.BluetoothAudioTracker
-import com.cosmotune.music.playback.audio.bluetooth.BluetoothTelemetry
 import com.cosmotune.music.MainActivity
 import com.cosmotune.music.data.listentogether.ListenTogether
 import com.cosmotune.music.data.listentogether.partyQueueIndexOf
@@ -110,7 +104,6 @@ import com.cosmotune.music.data.lyrics.LyricLine
 import com.cosmotune.music.data.lyrics.LyricsStore
 import com.cosmotune.music.data.model.durationMillis
 import com.cosmotune.music.data.model.NOTIFICATION_ART_PX
-import com.cosmotune.music.data.model.PlaybackSourceType
 import com.cosmotune.music.data.model.SearchFilter
 import com.cosmotune.music.data.model.SearchResult
 import com.cosmotune.music.data.model.BrowseItem
@@ -148,7 +141,6 @@ import com.cosmotune.music.data.scrobbling.ScrobbleManager
 import com.cosmotune.music.data.scrobbling.primaryArtist
 import com.cosmotune.music.data.settings.AppSettings
 import com.cosmotune.music.data.settings.EqualizerMode
-import com.cosmotune.music.data.settings.OutputPcmMode
 import com.cosmotune.music.data.sources.SourceResolver
 import com.cosmotune.music.data.sources.SourceStream
 import com.cosmotune.music.data.sources.StreamFormat
@@ -825,6 +817,25 @@ class PlaybackService : MediaLibraryService() {
     private val podioProgressScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val podioChapterMedia by lazy { com.cosmotune.podio.PodioChapterMedia(java.io.File(cacheDir, "podio-chapters")) }
     private var podioChapterImage: com.cosmotune.podio.PodioChapterImage? = null
+
+    /**
+     * The cover inside the playing file when it is on a WebDAV or SMB share, by song id. Such a song arrives without an address for
+     * its cover: the player's page reads it out of the file, and the notification, the lock screen and the car had none.
+     */
+    private var shareCover: Pair<String, Uri>? = null
+    private var shareCoverJob: Job? = null
+
+    private fun loadShareCover(item: MediaItem?) {
+        shareCoverJob?.cancel()
+        val id = item?.mediaId ?: return
+        if (shareCover?.first == id || item.mediaMetadata.artworkUri != null || !(id.startsWith("webdav:") || id.startsWith("smb:"))) return
+        shareCoverJob = scope.launch {
+            val cover = com.cosmotune.music.data.remote.RemoteArtworkStore.resolveArt(this@PlaybackService, item.toSong()) ?: return@launch
+            if (player?.currentMediaItem?.mediaId != id) return@launch
+            shareCover = id to Uri.parse(cover)
+            (mediaSession?.player as? SessionPlayer)?.chapterMetadataChanged()
+        }
+    }
 
     /** Player properties stay on Main; the IO worker serializes disk updates and final flush. */
     private fun watchPodioProgress() {
@@ -2095,6 +2106,7 @@ class PlaybackService : MediaLibraryService() {
         lockedTransport = { playing -> partySync?.onLockedTransport(playing) == true },
         cast = speakers,
         getChapterImage = { podioChapterImage?.takeIf { it.episodeId == player.currentMediaItem?.mediaId } },
+        getShareCover = { shareCover?.takeIf { it.first == player.currentMediaItem?.mediaId }?.second },
     ) { lastPublishedSubtitle }
 
     /**
@@ -3793,6 +3805,7 @@ class PlaybackService : MediaLibraryService() {
         reason: Int,
         alreadyAudible: Boolean = false,
     ) {
+        loadShareCover(mediaItem)
         val exoPlayer = player ?: return
         bluetoothReconnect.cancel()
         com.cosmotune.podio.PodioPlaybackPolicy.speedOnTransition(speedTrackId, mediaItem?.mediaId, AppSettings.playbackSpeed.value)
@@ -8459,6 +8472,7 @@ class PlaybackService : MediaLibraryService() {
         /** Cast or the watch, whichever is the speaker — its clock is what this reports. */
         private val cast: RemoteSpeaker,
         private val getChapterImage: () -> com.cosmotune.podio.PodioChapterImage?,
+        private val getShareCover: () -> Uri?,
         private val getSubtitle: () -> String?,
     ) : ForwardingPlayer(player), CastSink {
 
@@ -8837,7 +8851,9 @@ class PlaybackService : MediaLibraryService() {
             val chapter = getChapterImage()
             val base = chapter?.let { wrappedPlayer.mediaMetadata.buildUpon().setArtworkUri(null)
                 .setArtworkData(it.bytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER).setSubtitle(it.chapter.title).build() }
-                ?: wrappedPlayer.mediaMetadata
+                ?: wrappedPlayer.mediaMetadata.let { own ->
+                    if (own.artworkUri != null) own else getShareCover()?.let { own.buildUpon().setArtworkUri(it).build() } ?: own
+                }
             if (chapter != null) return base
             val subtitle = getSubtitle()
             return if (!subtitle.isNullOrBlank()) {
@@ -8941,6 +8957,7 @@ class PlaybackService : MediaLibraryService() {
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
         ): MediaSession.ConnectionResult {
+            if (!mayControl(this@PlaybackService, session, controller)) return MediaSession.ConnectionResult.reject()
             val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
                 .buildUpon()
                 .add(favoriteCommand)

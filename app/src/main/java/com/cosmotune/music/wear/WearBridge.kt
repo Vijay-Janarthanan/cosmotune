@@ -1141,6 +1141,7 @@ internal class WatchSpeaker(
                 putString(P.KEY_TITLE, item.mediaMetadata.title?.toString().orEmpty())
                 putString(P.KEY_ARTIST, item.mediaMetadata.artist?.toString().orEmpty())
                 putString(P.KEY_URI, uri.toString())
+                item.mediaMetadata.artworkUri?.takeIf { it.scheme == "https" }?.let { putString(P.KEY_ART_URL, it.toString()) }
             }
         }
     }
