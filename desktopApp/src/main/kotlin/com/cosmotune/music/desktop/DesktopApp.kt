@@ -4925,8 +4925,8 @@ fun CosmotuneDesktopApp() {
                         com.cosmotune.podio.PodioDownloads.withOfflinePath(item.song(), downloads.firstOrNull { it.videoId == item.id })
                     // How long each running episode download still needs.
                     val podioEta = remember { com.cosmotune.podio.PodioDownloadEta() }
-                    BoxWithConstraints {
-                    val podioCompact = maxWidth < com.cosmotune.design.ShellMetrics.DESKTOP_COMPACT_DP.dp
+                    Box {
+                    val podioCompact = !com.cosmotune.video.host.LocalDesktopSidebarShown.current
                     com.cosmotune.podio.ui.PodioApp(
                         storage = com.cosmotune.podio.PodioLibrary.desktopFile(),
                         playback = com.cosmotune.podio.ui.PodioPlayback(playback.song?.videoId, playback.song?.title.orEmpty(), playback.song?.artist.orEmpty(),
@@ -5802,7 +5802,7 @@ fun CosmotuneDesktopApp() {
                                 // The phone's wallet of Replay cards, or nothing until there is
                                 // listening to deal them from.
                                 val cards = remember(replaySummary) { replaySummary.heroCards() }
-                                if (!replaySummary.isEmpty && cards.isNotEmpty()) {
+                                if (replaySummary.minutes > 0 && cards.isNotEmpty()) {
                                     ShelfRow(
                                         modifier = Modifier.padding(vertical = 6.dp),
                                         contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
@@ -6100,12 +6100,13 @@ private fun DesktopFrame(
                     // With a material the look's ground lies here, below the title bar (without one, the window's own ground above is it).
                     if (glass) Box(Modifier.fillMaxSize().hazeSource(haze)) { backdrop(); com.cosmotune.ui.orbit.OrbitFrameWash(frameWash.value); com.cosmotune.ui.orbit.OrbitFrameArt(framePicture.value) }
                     BoxWithConstraints(Modifier.fillMaxSize()) {
-                        val compact = maxWidth < 980.dp
+                        val compact = maxWidth < com.cosmotune.design.ShellMetrics.DESKTOP_COMPACT_DP.dp
                         // The navigation rule (CosmoNav): under 600 dp the bottom bar, from 600 dp the side rail, and from the
                         // sidebar's width the full sidebar.
                         val railed = compact && com.cosmotune.ui.shell.CosmoNav.usesRail(maxWidth)
                         // The sidebar runs the full height of the window, its head the window's
                         // caption; the player's bar and the page share the column beside it.
+                        CompositionLocalProvider(com.cosmotune.video.host.LocalDesktopSidebarShown provides !compact) {
                         Row(Modifier.fillMaxSize()) {
                             if (!compact) sidebar()
                             if (railed) rail()
@@ -6147,6 +6148,7 @@ private fun DesktopFrame(
                                 ) { trailing() }
                             }
                             }
+                        }
                         }
                     }
                     overlay()

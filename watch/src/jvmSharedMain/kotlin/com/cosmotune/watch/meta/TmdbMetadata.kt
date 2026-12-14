@@ -255,22 +255,22 @@ class TmdbMetadata(
         fun rowDefs(type: TitleType?, languages: List<String>): List<RowDef> = buildList {
             val names = languages.distinct().map { it to (LANGUAGES[it] ?: it) }
             if (type != TitleType.SERIES) {
-                add(RowDef("tmdb:today:film", "Top 10 · trending today", topTen = true))
+                add(RowDef("tmdb:today:film", "Top 10 films today", topTen = true))
                 add(RowDef("tmdb:trending:film", "Trending films"))
                 add(RowDef("tmdb:popular:film", "Popular films"))
                 names.forEach { (code, name) ->
-                    add(RowDef("tmdb:regional10:film:$code", "Top 10 · $name films", topTen = true))
+                    add(RowDef("tmdb:regional10:film:$code", "Top 10 $name films", topTen = true))
                     add(RowDef("tmdb:lang:film:$code", "$name films"))
                 }
                 add(RowDef("tmdb:top:film", "Top rated films"))
                 listOf(18 to "Drama", 35 to "Comedy", 28 to "Action", 53 to "Thriller").forEach { (g, n) -> add(RowDef("tmdb:genre:film:$g", n)) }
             }
             if (type != TitleType.FILM) {
-                add(RowDef("tmdb:today:series", "Top 10 series · today", topTen = true))
+                add(RowDef("tmdb:today:series", "Top 10 series today", topTen = true))
                 add(RowDef("tmdb:trending:series", "Trending series"))
                 add(RowDef("tmdb:popular:series", "Popular series"))
                 names.forEach { (code, name) ->
-                    add(RowDef("tmdb:regional10:series:$code", "Top 10 · $name series", topTen = true))
+                    add(RowDef("tmdb:regional10:series:$code", "Top 10 $name series", topTen = true))
                     add(RowDef("tmdb:web:series:$code", "$name web series"))
                     add(RowDef("tmdb:soap:series:$code", "$name daily soaps"))
                 }

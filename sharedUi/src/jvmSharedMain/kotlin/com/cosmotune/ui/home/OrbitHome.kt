@@ -153,7 +153,7 @@ fun OrbitHome(
     val blockedArtists = lookSettings?.blockedArtists?.collectAsState()?.value.orEmpty()
     val hideExplicit = lookSettings?.hideExplicit?.collectAsState()?.value ?: false
     val shelves = remember(allShelves, hiddenHome, blockedArtists, hideExplicit) {
-        allShelves.filter { it.title !in hiddenHome }.map { shelf ->
+        allShelves.filter { it.title !in hiddenHome && it.title.replace(" charts, ", " charts \u00b7 ") !in hiddenHome }.map { shelf ->
             if (blockedArtists.isEmpty() && !hideExplicit) shelf
             else shelf.copy(items = shelf.items.filter { item -> item.song?.let(com.cosmotune.music.data.recommendations.MusicBlocks::allows) ?: true })
         }
@@ -187,7 +187,7 @@ fun OrbitHome(
                 // Wide, the first shelf of covers stands beside the mix, so the page is not one disc in an empty row.
                 val beside = if (wide && pick != null) styles.indexOfFirst { it == ShelfStyle.COVERS } else -1
                 if (pick != null) item(key = "orbit:hero") {
-                    val mix: @Composable (Modifier) -> Unit = { PickUpMix(pick, elsewhere, shelves, isPlaying, onItemClick, onItemLongPress, onPlayShelf, fonts, look, it) }
+                    val mix: @Composable (Modifier) -> Unit = { PickUpMix(pick, elsewhere, shelves, isPlaying, currentSong, onPlayPause, onItemClick, onItemLongPress, onPlayShelf, fonts, look, it) }
                     if (beside < 0) mix(Modifier.fillMaxWidth())
                     else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         mix(Modifier.width(400.dp))
@@ -343,14 +343,17 @@ private val PICK_UP_WORDS = Regex("\\b(listen again|recent|recently|back|keep li
  * Home's top card: [elsewhere] (another device's song) first; else the first album or playlist of a shelf that is the person's own
  * recent listening ("Listen again"), "PICK UP · PLAYLIST"; else an item of the first shelf, "START HERE · QUICK PICKS", another one at
  * every start of the app ([HomeLead]): the shelf is ranked, so its first is nearly always the same favourite.
- * Never the loaded song: the mini player shows that already.
+ * It never starts on the loaded song (the mini player shows that already), and once it stands there it stays: playing it does not
+ * put another song in its place.
  */
 @Composable
 private fun pickUp(shelves: List<HomeShelf>, elsewhere: ElsewhereOffer?, loaded: String?): PickUp? {
     val first = shelves.firstOrNull { it.items.isNotEmpty() }
     val from = localizeShelfTitle(first?.title.orEmpty())
     val turn = remember { HomeLead.turn() }
-    return remember(shelves, elsewhere, from, loaded, turn) {
+    // What was loaded when these shelves came: the song started from the card must not push the card on to the next one.
+    val before = remember(first?.items, turn) { loaded }
+    return remember(shelves, elsewhere, from, before, turn) {
         if (elsewhere != null) return@remember PickUp(null, "", "")
         val again = shelves.takeUnless { first?.sourceId?.startsWith("discovery:") == true }
             ?.firstOrNull { PICK_UP_WORDS.containsMatchIn(it.title) }?.let { shelf ->
@@ -358,7 +361,7 @@ private fun pickUp(shelves: List<HomeShelf>, elsewhere: ElsewhereOffer?, loaded:
         }
         when {
             again != null -> PickUp(again.first, "Pick up, ${kindOf(again.first)}", again.second)
-            first != null -> HomeLead.index(first.items, turn, loaded)?.let { at ->
+            first != null -> HomeLead.index(first.items, turn, before)?.let { at ->
                 val isMix = first.sourceId?.startsWith("discovery:mix:") == true
                 val mix = if (isMix) (first.items.drop(at) + first.items.take(at)).mapNotNull { it.song } else emptyList()
                 PickUp(first.items[at], if (mix.size > 1) "$from, ${mix.size} songs" else "Start here, $from", first.title, mix)
@@ -378,11 +381,13 @@ private fun kindOf(item: ShelfItem): String = when {
  * What to play, as Home's mix ([OrbitMix]): the item's cover in the middle of its orbits with the page's other music circling it. For
  * another device's song the line says where it plays and how far it got; Play (or a tap) carries on with it, a hold puts it aside.
  * For a mix a tap plays the whole of it from the card's song; for another item a tap opens (or plays) it and a hold opens its menu.
+ * While one of its own songs is the player's ([current]) the card shows that song, and its button pauses and goes on ([onPlayPause]).
  */
 @Composable
-private fun PickUpMix(pick: PickUp, elsewhere: ElsewhereOffer?, shelves: List<HomeShelf>, turning: Boolean, onItemClick: (ShelfItem, String) -> Unit,
+private fun PickUpMix(pick: PickUp, elsewhere: ElsewhereOffer?, shelves: List<HomeShelf>, turning: Boolean, current: Song?, onPlayPause: (() -> Unit)?, onItemClick: (ShelfItem, String) -> Unit,
     onItemLongPress: ((ShelfItem) -> Unit)?, onPlayMix: ((List<Song>, Int) -> Unit)?, fonts: OrbitFonts, look: OrbitLook, modifier: Modifier) {
-    val centre = elsewhere?.song?.thumbnailUrl ?: pick.item?.thumbnailUrl
+    val own = current?.takeIf { song -> onPlayPause != null && elsewhere == null && (pick.item?.videoId == song.videoId || pick.mix.any { it.videoId == song.videoId }) }
+    val centre = elsewhere?.song?.thumbnailUrl ?: own?.thumbnailUrl ?: pick.item?.thumbnailUrl
     val satellites = remember(shelves, centre, onItemClick) {
         shelves.flatMap { shelf -> shelf.items.map { it to shelf.title } }.filter { (item, _) -> item.thumbnailUrl != null && item.thumbnailUrl != centre }
             .distinctBy { it.first.thumbnailUrl }.take(5).map { (item, from) -> Satellite(item.title, requireNotNull(item.thumbnailUrl)) { onItemClick(item, from) } }
@@ -397,6 +402,11 @@ private fun PickUpMix(pick: PickUp, elsewhere: ElsewhereOffer?, shelves: List<Ho
         return
     }
     val item = pick.item ?: return
+    if (own != null && onPlayPause != null) {
+        OrbitMix(own.thumbnailUrl, own.title, own.title, listOf(own.artist, pick.label).filter { it.isNotBlank() }.joinToString("\n"), satellites, turning, onPlayPause, onPlayPause,
+            fonts, look, modifier.testTag("music:home:hero"), onLongPress = onItemLongPress?.let { held -> { held(ShelfItem(own.title, own.artist, own.thumbnailUrl, own.videoId, null, own)) } }, playing = turning)
+        return
+    }
     val open = { if (pick.mix.size > 1 && onPlayMix != null) onPlayMix(pick.mix, 0) else onItemClick(item, pick.shelfTitle) }
     val line = listOf(localizeCardSubtitle(item.subtitle), pick.label).filter { it.isNotBlank() }.joinToString("\n")
     OrbitMix(item.thumbnailUrl, item.title, item.title, line, satellites, turning, open, open, fonts, look, modifier.testTag("music:home:hero"),

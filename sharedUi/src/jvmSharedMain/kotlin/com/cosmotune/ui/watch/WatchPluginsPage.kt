@@ -571,7 +571,7 @@ internal fun InstallPreviewCard(p: InstallPreview, fonts: OrbitFonts, look: Orbi
             WatchLogoTile("ADD", logoFill("ADD"), fonts, logoUrl = p.logoUrl)
             Column(Modifier.weight(1f)) {
                 Text(p.name, style = fonts.title, color = look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                OrbitLabel(listOfNotNull(p.version?.let { "v$it" }, p.manifestUrl.substringAfter("://").substringBefore('/')).joinToString(" · "), fonts, look.dim)
+                OrbitLabel(listOfNotNull(p.version?.let { "v$it" }, p.manifestUrl.substringAfter("://").substringBefore('/')).joinToString(", "), fonts, look.dim)
             }
         }
         p.description?.let { Text(it, style = fonts.body, color = look.dim, modifier = Modifier.padding(top = 10.dp)) }

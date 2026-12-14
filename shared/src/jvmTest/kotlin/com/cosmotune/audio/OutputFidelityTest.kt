@@ -54,6 +54,6 @@ class OutputFidelityTest {
             clean.copy(dsdConvertedToPcm = true, alteringStage = "equalizer", mixing = OutputMixing.BIT_PERFECT_CONFIRMED),
         )
         assertEquals(OutputFidelity.Altered("DSD converted to PCM"), verdict)
-        assertEquals("No · DSD converted to PCM", OutputFidelityVerdict.label(verdict))
+        assertEquals("No: DSD converted to PCM", OutputFidelityVerdict.label(verdict))
     }
 }

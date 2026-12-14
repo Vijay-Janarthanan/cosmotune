@@ -161,7 +161,16 @@ fun orbitFonts(): OrbitFonts {
 }
 
 /** The page's own colours: ink and its dim from the theme, peach for what is playing, a quiet fill for chips and rows. */
-class OrbitLook(val dark: Boolean, val ink: Color, val dim: Color, val chip: Color, val row: Color, val accent: Color, val ground: Color)
+class OrbitLook(
+    val dark: Boolean, val ink: Color, val dim: Color, val chip: Color, val row: Color, val accent: Color, val ground: Color,
+    /** What floats over the page (0 to 1: how far it stands from it) in the page's own hue; null for a look with no page under it. */
+    private val floating: ((Float) -> Color)? = null,
+) {
+    /** A menu's, a dialog's and a floating card's ground. Worked out when first asked for: most looks never float anything. */
+    internal val float: Color by lazy(LazyThreadSafetyMode.PUBLICATION) { floating?.invoke(if (dark) 0.42f else 0.62f) ?: if (dark) Color(0xFF1C1418) else Color(0xFFFBF6F2) }
+    /** A sheet's ground, a shade under [float] so a menu opened from a sheet stands off it. */
+    internal val sheet: Color by lazy(LazyThreadSafetyMode.PUBLICATION) { floating?.invoke(if (dark) 0.5f else 0.46f) ?: if (dark) Color(0xFF1A1215) else Color(0xFFF7EFE9) }
+}
 
 @Composable
 fun orbitLook(): OrbitLook = orbitLook(LocalCosmoColors.current)
@@ -178,6 +187,7 @@ fun orbitLook(colors: com.cosmotune.ui.theme.CosmoColors): OrbitLook {
         row = ink.copy(alpha = if (dark) 0.05f else 0.045f),
         accent = if (dark) PEACH else PEACH_INK,
         ground = Color(colors.palette.backgroundTop),
+        floating = colors.palette.let { palette -> { step -> com.cosmotune.ui.theme.floatingGround(palette, dark, step) } },
     )
 }
 

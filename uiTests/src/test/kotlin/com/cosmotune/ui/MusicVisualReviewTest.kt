@@ -201,7 +201,7 @@ class MusicVisualReviewTest {
             capture("search-$name")
             page(palette, dark) {
                 CompositionLocalProvider(com.cosmotune.ui.search.LocalExploreShelves provides com.cosmotune.ui.search.ExploreShelves(
-                    listOf(HomeShelf("India charts · Top songs", List(9) { i -> Song("vChart$i", "Chart song ${i + 1}", "Fixture artist", art[i % 4]).let { ShelfItem(it.title, it.artist, it.thumbnailUrl, it.videoId, null, it) } }, sourceId = "discovery:charts:IN")),
+                    listOf(HomeShelf("India charts, Top songs", List(9) { i -> Song("vChart$i", "Chart song ${i + 1}", "Fixture artist", art[i % 4]).let { ShelfItem(it.title, it.artist, it.thumbnailUrl, it.videoId, null, it) } }, sourceId = "discovery:charts:IN")),
                     null, false, { _, _, _ -> }, { _, _ -> },
                 )) {
                 CosmoBrowsePage(

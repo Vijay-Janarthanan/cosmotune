@@ -1242,8 +1242,8 @@ internal fun PartyTrack.toSong(): Song = Song(
     // How the music player reaches a station or an episode: as Podio's own player does ([com.cosmotune.podio.PodioItem.song]).
     localUri = url?.takeIf { kind != PartyTrack.KIND_MUSIC && RoomKinds.isHttps(it) },
     albumName = when (kind) {
-        PartyTrack.KIND_RADIO -> "Podio · Live radio"
-        PartyTrack.KIND_PODCAST -> "Podio · Podcast"
+        PartyTrack.KIND_RADIO -> "Podio, live radio"
+        PartyTrack.KIND_PODCAST -> "Podio, podcast"
         else -> null
     },
     // Not cosmetic: this is what a cross-source match is made on, so a device

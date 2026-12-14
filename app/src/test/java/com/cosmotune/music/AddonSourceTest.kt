@@ -239,7 +239,7 @@ class AddonSourceTest {
         val health = source().health()
 
         assertTrue("expected Ok, got $health", health is SourceHealth.Ok)
-        assertEquals("No manifest · search works", (health as SourceHealth.Ok).detail)
+        assertEquals("No manifest, search works", (health as SourceHealth.Ok).detail)
     }
 
     @Test

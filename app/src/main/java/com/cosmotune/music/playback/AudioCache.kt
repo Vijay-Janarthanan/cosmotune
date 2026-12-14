@@ -749,7 +749,7 @@ object AudioCache {
                     // The row's second line: where the copy came from and
                     // what it costs on disk.
                     downloadFormat = listOfNotNull(origin.label, formatBytes(bytes),
-                        appContext.getString(R.string.cached_song_partial).takeUnless { complete }).joinToString(" · "),
+                        appContext.getString(R.string.cached_song_partial).takeUnless { complete }).joinToString(", "),
                     localDateAddedSeconds = lastUsed / 1000,
                 ),
                 origin = origin,

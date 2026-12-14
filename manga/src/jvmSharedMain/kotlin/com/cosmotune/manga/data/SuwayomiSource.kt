@@ -127,7 +127,7 @@ class SuwayomiSource(override val config: MangaSourceConfig, client: OkHttpClien
                 if (username.isNotBlank()) { put("username", username.trim()); put("password", password) }
                 catalogue?.let { put("source", it.id) }
             }
-            return MangaSourceConfig("suwayomi:$hash:${catalogue?.id ?: "library"}", "suwayomi", catalogue?.let { "${it.name} · Suwayomi" } ?: "Suwayomi · ${url.host}",
+            return MangaSourceConfig("suwayomi:$hash:${catalogue?.id ?: "library"}", "suwayomi", catalogue?.let { "${it.name}, Suwayomi" } ?: "Suwayomi, ${url.host}",
                 language = catalogue?.language?.takeIf { it != "all" && it != "localsourcelang" }.orEmpty(), baseUrl = address, settings = settings)
         }
     }

@@ -164,11 +164,11 @@ class JellyfinPlugin(
         return info.list("MediaSources").flatMap { ms ->
             val msId = ms.str("Id") ?: channelId
             val live = ms.str("LiveStreamId")
-            val direct = if (ms.bool("SupportsDirectStream") != false) Stream(source, "Live · direct", "The tuner's stream as it comes",
+            val direct = if (ms.bool("SupportsDirectStream") != false) Stream(source, "Live, direct", "The tuner's stream as it comes",
                 "$server/Videos/$channelId/stream?static=true&MediaSourceId=${msId.urlEncode()}${live?.let { "&LiveStreamId=${it.urlEncode()}" } ?: ""}",
                 StreamProtocol.PROGRESSIVE, com.cosmotune.watch.model.Container.TS, auth, isLive = true, serverSession = playSession) else null
             val hls = ms.str("TranscodingUrl")?.let { path ->
-                Stream(source, "Live · converted", "Converted by the server for this device", if (path.startsWith("http")) path else "$server$path",
+                Stream(source, "Live, converted", "Converted by the server for this device", if (path.startsWith("http")) path else "$server$path",
                     StreamProtocol.HLS, headers = auth, isLive = true, serverSession = playSession)
             }
             listOfNotNull(direct, hls)
@@ -207,7 +207,7 @@ class JellyfinPlugin(
                 filename = ms.str("Path")?.substringAfterLast('/')?.substringAfterLast('\\') ?: ms.str("Name"), durationMs = durationMs, serverItemId = itemId,
                 defaultSubtitleId = defaultSub?.takeIf { it.bool("IsExternal") == true }?.int("Index")?.let { "$id:$itemId:$it" },
                 defaultSubtitleLanguage = defaultSub?.takeIf { it.bool("IsExternal") != true }?.str("Language"))
-            val hls = direct.copy(label = "Transcoded · HLS", description = "Converted by the server for this device",
+            val hls = direct.copy(label = "Transcoded, HLS", description = "Converted by the server for this device",
                 url = "$server/Videos/$itemId/master.m3u8?MediaSourceId=$msId&VideoCodec=h264&AudioCodec=aac&TranscodingMaxAudioChannels=2&SegmentContainer=ts&DeviceId=cosmotune",
                 protocol = StreamProtocol.HLS, height = height?.coerceAtMost(1080), hdr = null, videoCodec = "avc")
             // Styled (ASS) and picture (PGS, DVD) subtitles lose their look or do not show at all on many players: the server can draw
@@ -215,7 +215,7 @@ class JellyfinPlugin(
             val styled = subs.filter { (it.str("Codec") ?: "").lowercase() in BURN_IN_CODECS }
             val burn = styled.firstOrNull { it.int("Index") == defaultIndex } ?: styled.firstOrNull { it.bool("IsDefault") == true } ?: styled.firstOrNull()
             val burnt = burn?.int("Index")?.let { index ->
-                hls.copy(label = "Transcoded · ${burn.str("Language")?.let { "${it.uppercase()} " } ?: ""}subtitles burnt in",
+                hls.copy(label = "Transcoded, ${burn.str("Language")?.let { "${it.uppercase()} " } ?: ""}subtitles burnt in",
                     description = "${burn.str("DisplayTitle") ?: "Subtitles"} drawn into the picture by the server",
                     url = "${hls.url}&SubtitleStreamIndex=$index&SubtitleMethod=Encode", subtitles = emptyList())
             }

@@ -87,6 +87,6 @@ class BitPerfectMixerPolicyTest {
     fun theConfirmedStateNamesTheFormat() {
         val confirmed = BitPerfectMixerPolicy.State(Status.CONFIRMED, listOf(pcm16At44), pcm16At44, deviceId = 7)
         assertTrue(confirmed.confirmed)
-        assertEquals("Confirmed by Android · PCM16 / 44.1 kHz / 2 ch", confirmed.detail)
+        assertEquals("Confirmed by Android: PCM16 / 44.1 kHz / 2 ch", confirmed.detail)
     }
 }

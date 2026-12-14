@@ -29,5 +29,5 @@ class PodioDownloadEta(private val nowMs: () -> Long = System::currentTimeMillis
 /** Words the hosts show for downloads. */
 object PodioFormatting {
     /** "Downloading 40% · about 2 min left". */
-    fun downloading(fraction: Float, left: String?): String = "Downloading ${(fraction.coerceIn(0f, 1f) * 100).toInt()}%" + left?.let { " · $it" }.orEmpty()
+    fun downloading(fraction: Float, left: String?): String = "Downloading ${(fraction.coerceIn(0f, 1f) * 100).toInt()}%" + left?.let { ", $it" }.orEmpty()
 }

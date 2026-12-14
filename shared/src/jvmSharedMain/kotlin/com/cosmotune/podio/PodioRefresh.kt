@@ -88,7 +88,7 @@ object PodioRefresh {
     /** "3 new episodes" and the lines under it ("Show · Episode"), for the notification. */
     fun notificationText(found: List<Found>): Pair<String, List<String>> {
         val title = if (found.size == 1) "1 new episode" else "${found.size} new episodes"
-        val lines = found.take(5).map { "${it.show.title.ifBlank { "Podcast" }} · ${it.episode.title}" }
+        val lines = found.take(5).map { "${it.show.title.ifBlank { "Podcast" }}: ${it.episode.title}" }
         return title to lines
     }
 

@@ -258,7 +258,7 @@ class EngineWatchPlayer(
                         lease.close()
                     } else {
                         playbackLease = lease
-                        lease.resolvedBy?.let { name -> mutable.update { it.copy(stream = stream.copy(source = stream.source.copy(pluginName = "${stream.source.pluginName} · $name"))) } }
+                        lease.resolvedBy?.let { name -> mutable.update { it.copy(stream = stream.copy(source = stream.source.copy(pluginName = "${stream.source.pluginName}, $name"))) } }
                         load(stream, lease.url, startMs, current, target)
                         startTicker()
                     }

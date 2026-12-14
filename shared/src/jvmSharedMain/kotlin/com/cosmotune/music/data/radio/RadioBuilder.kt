@@ -50,11 +50,11 @@ object RadioBuilder {
     /** How many songs one pick may give. */
     private const val POOL_SIZE = 50
 
-    /** A name for a radio from its picks: "Radio · Moon Road, Test Artist +1". */
+    /** A name for a radio from its picks: "Radio: Moon Road, Test Artist +1". */
     fun name(picks: List<RadioPick>): String {
         val shown = picks.take(2).joinToString(", ") { it.title }
         val more = picks.size - 2
-        return if (picks.isEmpty()) "Radio" else "Radio · $shown" + if (more > 0) " +$more" else ""
+        return if (picks.isEmpty()) "Radio" else "Radio: $shown" + if (more > 0) " +$more" else ""
     }
 
     /** The artist names a radio's picks stand for: an artist's own, and a picked song's. */

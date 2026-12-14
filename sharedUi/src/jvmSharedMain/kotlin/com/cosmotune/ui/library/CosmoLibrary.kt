@@ -523,7 +523,7 @@ private fun LazyListScope.signedOutSegment(
     page: LibraryLook,
 ) {
     if (chip == LibraryChip.PLAYLISTS) {
-        item(key = "replay") { replay() }
+        item(key = "replay") { Box(Modifier.padding(horizontal = page.side - com.cosmotune.music.ui.components.PAGE_GUTTER)) { replay() } }
         makeChips(onNewPlaylist, onImportSpotifyPlaylist, page)
     }
     item(key = "sign-in") {
@@ -566,7 +566,7 @@ private fun LazyListScope.playlistsSegment(
         if (inside.isEmpty()) item(key = "folder:empty") { MessageState("Nothing in this folder yet. Choose playlists to put here.") }
         inside.matching(page)
     } else {
-        item(key = "replay") { replay() }
+        item(key = "replay") { Box(Modifier.padding(horizontal = page.side - com.cosmotune.music.ui.components.PAGE_GUTTER)) { replay() } }
         makeChips(onNewPlaylist, onImportSpotifyPlaylist, page, onNewFolder = folders.onNew)
         // The folders first; a playlist in one is left off the top of the page, unless the listener is looking for it.
         val shownFolders = folders.folders.filter { page.query.isEmpty() || it.name.contains(page.query, ignoreCase = true) }

@@ -76,9 +76,9 @@ data class PodioItem(val id: String, val title: String, val author: String, val 
         durationText = durationSeconds.takeIf { it > 0 }?.let { "${it / 60}:${(it % 60).toString().padStart(2, '0')}" },
         localUri = downloadedUri?.takeIf { runCatching { URI(it).scheme in setOf("file", "content") }.getOrDefault(false) }
             ?: if (YouTubePodcasts.videoId(id) != null) null else requireNotNull(PodioCatalogue.httpUrl(url)),
-        localPath = downloadedPath, albumName = if (live) "Podio · Live radio" else "Podio · Podcast", podcastSkipSilence = skipSilence, podcastChaptersUrl = chaptersUrl)
+        localPath = downloadedPath, albumName = if (live) "Podio, live radio" else "Podio, podcast", podcastSkipSilence = skipSilence, podcastChaptersUrl = chaptersUrl)
 }
-fun RadioStation.item() = PodioItem("podio:radio:$id", name, listOf(country, language).filter(String::isNotBlank).joinToString(" · "), url, artwork, live = true)
+fun RadioStation.item() = PodioItem("podio:radio:$id", name, listOf(country, language).filter(String::isNotBlank).joinToString(", "), url, artwork, live = true)
 fun PodcastEpisode.item() = PodioItem("podio:episode:$id", title, show, url, artwork, durationSeconds = durationSeconds, chaptersUrl = chaptersUrl)
 /** Only download records supplied by the platform host can create a local episode row. */
 fun Song.offlinePodioItem(): PodioItem? {
@@ -249,7 +249,7 @@ class PodioCatalogue(private val client: OkHttpClient = OkHttpClient.Builder().c
             val info = (o["imageinfo"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return@mapNotNull null
             val thumb = httpUrl(info.text("thumburl")) ?: return@mapNotNull null
             fun meta(key: String) = (((info["extmetadata"] as? JsonObject)?.get(key) as? JsonObject)?.text("value")).orEmpty()
-            val credit = listOf(Jsoup.parse(meta("Artist")).text().trim().take(40), meta("LicenseShortName").trim()).filter(String::isNotBlank).joinToString(" · ")
+            val credit = listOf(Jsoup.parse(meta("Artist")).text().trim().take(40), meta("LicenseShortName").trim()).filter(String::isNotBlank).joinToString(", ")
             (o.number("index") ?: 0.0) to PodioPhoto(file.substringBeforeLast('.').replace('_', ' '), thumb, httpUrl(info.text("descriptionurl")).orEmpty(), credit)
         }.sortedBy { it.first }.map { it.second }.distinctBy { it.image }.take(limit.coerceIn(1, 30))
     }.orEmpty()
@@ -418,7 +418,7 @@ class PodioCatalogue(private val client: OkHttpClient = OkHttpClient.Builder().c
             val episodes = if (expected == null) publisher.episodes else publisher.episodes.filter {
                 sameEpisode(it, expected)
             }
-            if (episodes.isNotEmpty()) return publisher.copy(show = publisher.show.copy(source = "Publisher RSS · matched from Spotify link"), episodes = episodes)
+            if (episodes.isNotEmpty()) return publisher.copy(show = publisher.show.copy(source = "Publisher RSS, matched from Spotify link"), episodes = episodes)
         }
         error("No matching public RSS audio was found for this Spotify link. Add the publisher's RSS feed if available.")
     }

@@ -86,7 +86,7 @@ class OpenLibraryBookCatalogue internal constructor(private val userAgent: Strin
                 editionFormats = listOf(item.text("physical_format"), item.text("edition_name")).filter(String::isNotBlank),
                 publishers = item.strings("publishers"), publishedDate = item.text("publish_date").takeIf(String::isNotBlank),
                 links = listOf(ReadingLink("Open Library edition", "https://openlibrary.org$id", "text/html", "alternate", ReadingLinkKind.DETAILS)),
-                accessEvidence = "Edition metadata · check source for readable or borrowable copies")
+                accessEvidence = "Edition metadata, check source for readable or borrowable copies")
         }
         val total = (response["size"] as? JsonPrimitive)?.longOrNull ?: books.size.toLong()
         ReadingSearchPage("openlibrary", books, total, (offset + entries.size).takeIf { !edition && entries.isNotEmpty() && it < total && it <= 1_000 })

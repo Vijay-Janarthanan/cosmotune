@@ -46,7 +46,7 @@ class OfficialLivePluginTest {
         assertEquals("https://www.youtube.com/watch?v=ddnewsLive1", stream.url)
         assertEquals(StreamProtocol.YOUTUBE, stream.protocol)
         assertTrue(stream.isLive && stream.isPublic)
-        assertEquals("DD News · DD News 24x7", stream.description)
+        assertEquals("DD News, DD News 24x7", stream.description)
         assertEquals(emptyList(), plugin.streams(PlayTarget.Live(sports)), "nothing live: no stream, never somebody else's")
 
         val guide = plugin.guide(listOf(news, sports), now - 6 * 3_600_000, now + 12 * 3_600_000)

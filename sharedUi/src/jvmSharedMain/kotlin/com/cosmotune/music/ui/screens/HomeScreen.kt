@@ -695,8 +695,15 @@ internal fun localizeShelfSubtitle(subtitle: String): String {
             trimmed.equals("Bảng xếp hạng YouTube", ignoreCase = true) ||
             trimmed.equals("YouTube チャート", ignoreCase = true) ->
             stringResource(Res.string.shelf_youtube_charts)
-        else -> subtitle
+        else -> sentenceCase(subtitle)
     }
+}
+
+/** A line YouTube wrote all in capitals ("MUSIC FOR A RAINY DAY") as a sentence; one with any small letter, or a short name, is kept. */
+internal fun sentenceCase(line: String): String {
+    val letters = line.filter(Char::isLetter)
+    if (letters.length < 12 || ' ' !in line.trim() || letters.any { it.isLowerCase() } || letters.none { it.isUpperCase() }) return line
+    return line.lowercase(Locale.ROOT).replaceFirstChar { it.titlecase(Locale.ROOT) }
 }
 
 @Composable
@@ -738,7 +745,7 @@ internal fun localizeCardSubtitle(subtitle: String): String {
             else -> part
         }
     }
-    return localizedParts.joinToString(delimiter)
+    return localizedParts.joinToString(", ")
 }
 
 @Composable

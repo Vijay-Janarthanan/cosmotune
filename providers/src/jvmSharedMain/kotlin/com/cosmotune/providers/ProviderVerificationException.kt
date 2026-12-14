@@ -9,7 +9,7 @@ class ProviderAccessRequiredException : IllegalStateException("Provider sign-in 
 
 /** The provider's bounded error category and HTTP status, without its message or signed address. */
 class ProviderResolutionException(val errorType: String?, val httpStatus: Int?, val hostApi: String? = null, val hostFailureKind: String? = null) :
-    IllegalArgumentException("Provider could not resolve this recording${errorType?.let { " ($it)" }.orEmpty()}${httpStatus?.let { " · HTTP $it" }.orEmpty()}")
+    IllegalArgumentException("Provider could not resolve this recording${errorType?.let { " ($it)" }.orEmpty()}${httpStatus?.let { ", HTTP $it" }.orEmpty()}")
 
 /** The package has no track search method (`searchTracks`, `customSearch` or `search`). */
 class ProviderSearchUnsupportedException : IllegalStateException("This provider does not offer search")

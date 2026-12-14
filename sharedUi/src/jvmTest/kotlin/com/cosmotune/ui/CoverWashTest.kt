@@ -9,7 +9,11 @@ import com.cosmotune.theme.layered
 import com.cosmotune.ui.orbit.coverCardTint
 import com.cosmotune.ui.theme.CosmoColors
 import com.cosmotune.ui.theme.CosmoPaletteState
+import com.cosmotune.ui.orbit.orbitFloatGround
+import com.cosmotune.ui.orbit.orbitLook
+import com.cosmotune.ui.orbit.orbitSheetGround
 import com.cosmotune.ui.theme.coverWash
+import com.cosmotune.ui.theme.panelGround
 import androidx.compose.ui.graphics.toArgb
 import kotlin.math.abs
 import kotlin.random.Random
@@ -140,6 +144,31 @@ class CoverWashTest {
             for ((what, ink) in listOf("primary" to palette.textPrimary, "secondary" to palette.textSecondary, "tertiary" to palette.textTertiary)) {
                 val ratio = CoverWash.contrast(wash, ink)
                 assertTrue(ratio >= 4.5 - 1e-6, "${cover.name}, ${if (dark) "dark" else "light"}: $what text on ${describe(wash)} is ${"%.2f".format(ratio)}:1")
+            }
+        }
+    }
+
+    @Test fun aPanelOverThePageWearsThePagesHueAndReadsBetter() {
+        for (cover in all) for (dark in listOf(true, false)) {
+            val (_, wash, palette) = cardAndWash(cover, dark)
+            val panel = panelGround(colors(palette, dark), if (palette.isFallback) 0f else 1f).toArgb()
+            val w = CoverWash.oklch(wash)
+            val p = CoverWash.oklch(panel)
+            val what = "${cover.name}, ${if (dark) "dark" else "light"}: page ${describe(wash)}, panel ${describe(panel)}"
+            assertTrue(if (dark) p[0] < w[0] else p[0] > w[0], "the panel stands off the page: $what")
+            if (p[1] >= 0.02) assertTrue(hueDistance(w[2], p[2]) <= 15.0, "the panel keeps the page's hue: $what")
+            for (ink in listOf(palette.textPrimary, palette.textSecondary, palette.textTertiary)) assertTrue(CoverWash.contrast(panel, ink) >= 4.5 - 1e-6, what)
+        }
+    }
+
+    @Test fun menusAndSheetsWearThePagesHueAndRead() {
+        for (cover in all) for (dark in listOf(true, false)) {
+            val (_, wash, palette) = cardAndWash(cover, dark)
+            val look = orbitLook(colors(palette, dark))
+            for ((what, ground) in listOf("menu" to orbitFloatGround(look), "sheet" to orbitSheetGround(look))) {
+                val g = CoverWash.oklch(ground.toArgb())
+                if (g[1] >= 0.02) assertTrue(hueDistance(CoverWash.oklch(wash)[2], g[2]) <= 15.0, "${cover.name}: the $what ${describe(ground.toArgb())} on ${describe(wash)}")
+                for (ink in listOf(palette.textPrimary, palette.textSecondary, palette.textTertiary)) assertTrue(CoverWash.contrast(ground.toArgb(), ink) >= 4.5 - 1e-6, "${cover.name}: $what")
             }
         }
     }

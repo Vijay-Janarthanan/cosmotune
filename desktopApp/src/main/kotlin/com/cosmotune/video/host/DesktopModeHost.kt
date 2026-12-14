@@ -144,8 +144,8 @@ fun DesktopWatchPage(contentPadding: PaddingValues) {
         qrCode = { payload, size -> com.cosmotune.music.desktop.DesktopQrCode(payload, size) }) {
         // A compact window has no sidebar: the page then carries its own navigation, as on the phone (the bottom bar under 600 dp, the
         // rail from 600 dp), and keeps no room for Music's dock, which does not draw in Watch.
-        androidx.compose.foundation.layout.BoxWithConstraints {
-            val compact = maxWidth < com.cosmotune.design.ShellMetrics.DESKTOP_COMPACT_DP.dp
+        androidx.compose.foundation.layout.Box {
+            val compact = !LocalDesktopSidebarShown.current
             // Beside the sidebar the page keeps Music's 28 dp gutters, so its cards line up with the other modes' pages.
             com.cosmotune.ui.watch.WatchApp(contentPadding = modePagePadding(contentPadding, compact), showNavigation = compact, side = if (compact) null else 28.dp)
         }
@@ -188,8 +188,8 @@ fun DesktopMangaPage(contentPadding: PaddingValues) {
     // The sidebar carries the tabs on the desktop, so the pages draw no tabs of their own; a compact window has no sidebar, and
     // the page then carries its own navigation with Music's small player (LocalCosmoMusicMini, from the root), as Watch does and as
     // on the phone. The tab is the same either way (ModeNav). While a chapter or a book is open the music player bar stands aside.
-    androidx.compose.foundation.layout.BoxWithConstraints {
-        val compact = maxWidth < com.cosmotune.design.ShellMetrics.DESKTOP_COMPACT_DP.dp
+    androidx.compose.foundation.layout.Box {
+        val compact = !LocalDesktopSidebarShown.current
         val padding = modePagePadding(contentPadding, compact)
         val reader: (Boolean) -> Unit = { DesktopModeHost.readerOpen = it }
         // Beside the sidebar the pages keep Music's 28 dp gutters (their own 16 and 12 more), so they line up with the other modes;
@@ -201,6 +201,12 @@ fun DesktopMangaPage(contentPadding: PaddingValues) {
         }
     }
 }
+
+/**
+ * Whether the window shows the sidebar beside the page (the frame knows; a page must not guess it from its own width, which the
+ * sidebar has already taken its share of: in a middling window the page then drew a second navigation beside the sidebar).
+ */
+val LocalDesktopSidebarShown = androidx.compose.runtime.compositionLocalOf { false }
 
 /** What Manga and Read add to their own 16 dp page gutters beside the sidebar, to make Music's 28. */
 private val MODE_PAGE_EXTRA_GUTTER = 12.dp

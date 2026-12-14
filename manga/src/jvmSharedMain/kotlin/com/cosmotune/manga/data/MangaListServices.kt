@@ -87,7 +87,7 @@ class MangaListApi(client: OkHttpClient, private val anilist: String = "https://
                 val titles = media["title"] as? JsonObject
                 val title = listOf("english", "romaji").firstNotNullOfOrNull { (titles?.get(it) as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank) } ?: return@mapNotNull null
                 val year = ((media["startDate"] as? JsonObject)?.get("year") as? JsonPrimitive)?.intOrNull
-                MangaTrackerMatch(id.toString(), title, listOfNotNull(words((media["format"] as? JsonPrimitive)?.contentOrNull), year?.toString()).joinToString(" · "),
+                MangaTrackerMatch(id.toString(), title, listOfNotNull(words((media["format"] as? JsonPrimitive)?.contentOrNull), year?.toString()).joinToString(", "),
                     ((media["coverImage"] as? JsonObject)?.get("medium") as? JsonPrimitive)?.contentOrNull, (media["siteUrl"] as? JsonPrimitive)?.contentOrNull.orEmpty())
             }
 
@@ -96,7 +96,7 @@ class MangaListApi(client: OkHttpClient, private val anilist: String = "https://
             val id = node["id"]?.jsonPrimitive?.intOrNull ?: return@mapNotNull null
             val title = node["title"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
             val year = (node["start_date"] as? JsonPrimitive)?.contentOrNull?.take(4)?.takeIf { it.length == 4 }
-            MangaTrackerMatch(id.toString(), title, listOfNotNull(words((node["media_type"] as? JsonPrimitive)?.contentOrNull), year).joinToString(" · "),
+            MangaTrackerMatch(id.toString(), title, listOfNotNull(words((node["media_type"] as? JsonPrimitive)?.contentOrNull), year).joinToString(", "),
                 ((node["main_picture"] as? JsonObject)?.get("medium") as? JsonPrimitive)?.contentOrNull, "https://myanimelist.net/manga/$id")
         }
 

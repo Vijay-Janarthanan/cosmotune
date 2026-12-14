@@ -68,13 +68,13 @@ object OutputFidelityVerdict {
     /** The readout's English wording. "Bit-perfect" appears only for [OutputFidelity.BitPerfect]. */
     fun label(verdict: OutputFidelity): String = when (verdict) {
         is OutputFidelity.BitPerfect ->
-            "Bit-perfect (confirmed by the system)${verdict.detail?.let { " · $it" }.orEmpty()}"
+            "Bit-perfect (confirmed by the system)${verdict.detail?.let { ", $it" }.orEmpty()}"
         is OutputFidelity.UnchangedByApp -> when (verdict.mixing) {
             OutputMixing.DIRECT_UNCONFIRMED ->
-                "Unchanged by Cosmotune · direct path, not confirmed bit-perfect by ${verdict.systemName}"
-            else -> "Unchanged by Cosmotune · ${verdict.systemName}'s mixer may resample or apply volume"
+                "Unchanged by Cosmotune: direct path, not confirmed bit-perfect by ${verdict.systemName}"
+            else -> "Unchanged by Cosmotune: ${verdict.systemName}'s mixer may resample or apply volume"
         }
-        is OutputFidelity.Altered -> "No · ${verdict.reason}"
+        is OutputFidelity.Altered -> "No: ${verdict.reason}"
     }
 
     fun label(facts: OutputFidelityFacts): String = label(of(facts))

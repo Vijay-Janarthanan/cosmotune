@@ -31,17 +31,17 @@ object BuiltInPlugins {
     const val WATCHHUB_URL = "https://watchhub.strem.io/manifest.json"
 
     val all: List<Def> = listOf(
-        Def(IPTV_ORG, PluginKind.IPTV_ORG, "iptv-org free channels", "Live TV · public channel lists · guide where available", "IPTV", true,
+        Def(IPTV_ORG, PluginKind.IPTV_ORG, "iptv-org free channels", "Live TV, public channel lists, guide where available", "IPTV", true,
             setOf(Capability.LIVE, Capability.EPG, Capability.SEARCH)),
-        Def(FREE_TV, PluginKind.M3U, "Free-TV/IPTV", "Live TV · worldwide free-to-air and free online channels", "FREE TV", true,
+        Def(FREE_TV, PluginKind.M3U, "Free-TV/IPTV", "Live TV, worldwide free-to-air and free online channels", "FREE TV", true,
             setOf(Capability.LIVE, Capability.SEARCH, Capability.STREAMS)),
         Def(PLUTO, PluginKind.PLUTO_TV, "Pluto TV", "Live TV and free films and series", "PLUTO", true,
             setOf(Capability.LIVE, Capability.EPG, Capability.CATALOG, Capability.SEARCH, Capability.STREAMS, Capability.META)),
-        Def(SAMSUNG, PluginKind.SAMSUNG_TV_PLUS, "Samsung TV Plus", "Live TV · free", "TV+", true,
+        Def(SAMSUNG, PluginKind.SAMSUNG_TV_PLUS, "Samsung TV Plus", "Live TV, free", "TV+", true,
             setOf(Capability.LIVE, Capability.EPG, Capability.SEARCH)),
-        Def(PRASAR_BHARATI, PluginKind.PRASAR_BHARATI, "Prasar Bharati (DD)", "Live TV · DD National, DD News, DD Sports, DD Tamil and the regional DD channels, from their official YouTube", "DD", true,
+        Def(PRASAR_BHARATI, PluginKind.PRASAR_BHARATI, "Prasar Bharati (DD)", "Live TV, DD National, DD News, DD Sports, DD Tamil and the regional DD channels, from their official YouTube", "DD", true,
             setOf(Capability.LIVE, Capability.EPG, Capability.STREAMS)),
-        Def(YOUTUBE_LIVE, PluginKind.YOUTUBE_LIVE, "Live on YouTube", "Live TV · broadcasters' own 24x7 news streams: Tamil, Telugu, Malayalam, Kannada, Hindi, English", "YT LIVE", true,
+        Def(YOUTUBE_LIVE, PluginKind.YOUTUBE_LIVE, "Live on YouTube", "Live TV, broadcasters' own 24x7 news streams: Tamil, Telugu, Malayalam, Kannada, Hindi, English", "YT LIVE", true,
             setOf(Capability.LIVE, Capability.EPG, Capability.STREAMS)),
         Def(PLEX, PluginKind.PLEX_FREE, "Plex free", "Free films and series, live TV", "PLEX", true,
             setOf(Capability.CATALOG, Capability.SEARCH, Capability.STREAMS, Capability.LIVE, Capability.EPG, Capability.META)),

@@ -10,8 +10,8 @@ import kotlin.test.assertTrue
 class RegionalRowsTest {
     @Test fun eachHomeLanguageGetsFilmAndSeriesRows() {
         val titles = TmdbMetadata.rowDefs(null, listOf("ta", "te")).map { it.title }
-        listOf("Top 10 · Tamil films", "Tamil films", "Top 10 · Tamil series", "Tamil web series", "Tamil daily soaps",
-            "Top 10 · Telugu films", "Telugu daily soaps").forEach { assertTrue(it in titles, "missing $it in $titles") }
+        listOf("Top 10 Tamil films", "Tamil films", "Top 10 Tamil series", "Tamil web series", "Tamil daily soaps",
+            "Top 10 Telugu films", "Telugu daily soaps").forEach { assertTrue(it in titles, "missing $it in $titles") }
     }
 
     @Test fun filmsOnlyLeavesSeriesRowsOut() {

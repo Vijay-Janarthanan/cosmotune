@@ -41,6 +41,6 @@ class ReleaseChecksTest {
         assertEquals("New from Artist One" to listOf("Title 1"), ReleaseChecks.notificationText(listOf(release("1"))))
         val many = ReleaseChecks.notificationText(listOf(release("1"), release("2"), release("3", "B2", "Artist Two")))
         assertEquals("3 new releases", many.first)
-        assertEquals(listOf("Artist One · Title 1", "Artist One · Title 2", "Artist Two · Title 3"), many.second)
+        assertEquals(listOf("Artist One: Title 1", "Artist One: Title 2", "Artist Two: Title 3"), many.second)
     }
 }

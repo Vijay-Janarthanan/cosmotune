@@ -50,7 +50,7 @@ class ReadingLookup internal constructor(client: OkHttpClient, private val wikti
         return root.entries.sortedBy { if (it.key == code) 0 else if (it.key == "en") 1 else 2 }.flatMap { (_, value) ->
             (value as? JsonArray).orEmpty().flatMap { usage ->
                 val entry = usage.jsonObject
-                val heading = listOfNotNull(entry["language"]?.jsonPrimitive?.contentOrNull, entry["partOfSpeech"]?.jsonPrimitive?.contentOrNull).joinToString(" · ")
+                val heading = listOfNotNull(entry["language"]?.jsonPrimitive?.contentOrNull, entry["partOfSpeech"]?.jsonPrimitive?.contentOrNull).joinToString(", ")
                 (entry["definitions"] as? JsonArray).orEmpty().mapNotNull { item ->
                     val definition = item.jsonObject["definition"]?.jsonPrimitive?.contentOrNull?.let { Jsoup.parse(it).text() }?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
                     val example = (item.jsonObject["examples"] as? JsonArray)?.firstOrNull()?.jsonPrimitive?.contentOrNull?.let { Jsoup.parse(it).text() }.orEmpty()

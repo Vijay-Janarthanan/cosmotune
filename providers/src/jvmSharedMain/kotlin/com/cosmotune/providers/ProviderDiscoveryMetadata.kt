@@ -16,7 +16,7 @@ internal object ProviderDiscoveryMetadata {
             ?.let { value -> runCatching { LocalDate.parse(value.take(10)) }.getOrNull() }
         return MusicCandidate(track.song(), MusicCandidateOrigin.PROVIDER, rank, language, date,
             raw.text("isrc", "ISRC"), track.provider,
-            "${track.provider} catalogue" + if (language != null) " · language stated by provider" else " · language not supplied")
+            "${track.provider} catalogue" + if (language != null) ", language stated by provider" else ", language not supplied")
     }
     private fun language(value: String?): String? {
         val clean = value?.trim()?.lowercase(Locale.ROOT) ?: return null

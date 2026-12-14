@@ -106,7 +106,7 @@ class XtreamPlugin(
         runCatching { (call(action) as? JsonArray).orEmpty() }.getOrDefault(emptyList()).mapNotNull { c ->
             val cid = c.str("category_id") ?: return@mapNotNull null
             val name = c.str("category_name")?.trim()?.ifBlank { null } ?: return@mapNotNull null
-            CatalogDef(id, "$kind:$cid", "$name · $displayName", type, pageSize = 40, tabOnly = true)
+            CatalogDef(id, "$kind:$cid", "$name, $displayName", type, pageSize = 40, tabOnly = true)
         }
 
     private suspend fun vodList() = lock.withLock { vod ?: (call("get_vod_streams") as? JsonArray).orEmpty().toList().also { vod = it } }

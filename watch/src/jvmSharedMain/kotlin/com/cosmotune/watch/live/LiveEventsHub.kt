@@ -154,7 +154,7 @@ class LiveEventsHub(
 
     private fun option(c: LiveChannelNow, v: VideoItem): WatchOption =
         if (c.lives.firstOrNull()?.id == v.id) WatchOption(c.channel.name, PlayTarget.Live(c.channel), c.channel, c.badge)
-        else WatchOption("${c.channel.name} · live", PlayTarget.Item(WatchKey.item(c.channel.pluginId, v.id), c.channel.pluginId, v.id, OfficialLivePlugin.cleanTitle(v.title)), c.channel, c.badge)
+        else WatchOption("${c.channel.name}, live", PlayTarget.Item(WatchKey.item(c.channel.pluginId, v.id), c.channel.pluginId, v.id, OfficialLivePlugin.cleanTitle(v.title)), c.channel, c.badge)
 
     /**
      * The live specials of a channel: every live video of a channel that is not on all day; beside a 24x7 stream, the others

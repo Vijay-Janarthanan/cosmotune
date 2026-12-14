@@ -36,5 +36,5 @@ object GlobalShortcuts {
     }.let { (it * 100).let(Math::round) / 100f }
 
     /** The settings line: every shortcut with what it does. */
-    fun summary(): String = BINDINGS.joinToString(" · ") { "${it.label} ${it.action.label.lowercase()}" }
+    fun summary(): String = BINDINGS.joinToString(", ") { "${it.label} ${it.action.label.lowercase()}" }
 }

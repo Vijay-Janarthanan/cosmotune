@@ -184,7 +184,7 @@ class IptvParsersTest {
             assertEquals(com.cosmotune.watch.model.Container.MKV, film.single().container)
             // The provider's folders are rows of the Films tab, never of Home.
             val folders = plugin.catalogs().filter { it.tabOnly }
-            assertEquals(listOf("Action · Family", "Kids · Family"), folders.map { it.name })
+            assertEquals(listOf("Action, Family", "Kids, Family"), folders.map { it.name })
             assertEquals(listOf("Paddington"), plugin.catalogPage(folders[1]).map { it.name })
         }
     }

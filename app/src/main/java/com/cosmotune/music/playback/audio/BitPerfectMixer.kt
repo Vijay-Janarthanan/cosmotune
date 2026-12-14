@@ -69,7 +69,7 @@ object BitPerfectMixerPolicy {
                 Status.NO_MATCHING_FORMAT -> "No bit-perfect format matches the track (${formatList(bitPerfectFormats)})"
                 Status.REFUSED -> "Android refused the request"
                 Status.REQUESTED_UNCONFIRMED -> "Requested; Android has not confirmed it for this track"
-                Status.CONFIRMED -> "Confirmed by Android · ${requested?.let(::describe).orEmpty()}"
+                Status.CONFIRMED -> "Confirmed by Android: ${requested?.let(::describe).orEmpty()}"
             }
     }
 

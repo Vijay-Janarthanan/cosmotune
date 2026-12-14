@@ -157,20 +157,20 @@ class ReleaseMetaTest {
 
     @Test
     fun theLineIsTypeYearSongsAndDurationAroundMiddleDots() {
-        assertEquals("Album · 2026 · 10 songs · 38 min", ReleaseMeta.line("Album", "2026", "10 songs", "38 min"))
+        assertEquals("Album, 2026, 10 songs, 38 min", ReleaseMeta.line("Album", "2026", "10 songs", "38 min"))
     }
 
     @Test
     fun missingPartsAreDroppedAndNoDotIsLeftOver() {
-        assertEquals("2026 · 38 min", ReleaseMeta.line(null, "2026", null, "38 min"))
-        assertEquals("Playlist · 64 songs", ReleaseMeta.line("Playlist", null, "64 songs", null))
+        assertEquals("2026, 38 min", ReleaseMeta.line(null, "2026", null, "38 min"))
+        assertEquals("Playlist, 64 songs", ReleaseMeta.line("Playlist", null, "64 songs", null))
         assertEquals("Album", ReleaseMeta.line("Album", null, null, null))
         assertEquals("", ReleaseMeta.line(null, null, null, null))
     }
 
     @Test
     fun blankPartsCountAsMissing() {
-        assertEquals("2026 · 10 songs", ReleaseMeta.line("", "2026", "10 songs", "  "))
+        assertEquals("2026, 10 songs", ReleaseMeta.line("", "2026", "10 songs", "  "))
     }
 
     // ---- a name that is several artists (looksLikeCredit) ----

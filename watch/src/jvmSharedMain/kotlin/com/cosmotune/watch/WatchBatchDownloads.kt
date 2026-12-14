@@ -184,7 +184,7 @@ class WatchBatchDownloads internal constructor(private val downloads: WatchDownl
             val stream = choose(candidates, batch.maxHeight, episode.hint, episode.target)
                 ?: error("No matching direct MP4, MKV or WebM copy at this quality. Check your sources and retry.")
             val d = checkNotNull(downloads.start(episode.target, batch.summary, stream,
-                "S${episode.target.season} E${episode.target.episode} · ${episode.target.episodeName.orEmpty()}", batch.directoryPath))
+                "S${episode.target.season} E${episode.target.episode}, ${episode.target.episodeName.orEmpty()}", batch.directoryPath))
             activeDownload = d.id
             val hint = StreamHint(stream.source.pluginId, stream.label, stream.filename, stream.sizeBytes, stream.durationMs, stream.bingeGroup)
             episode(id, episode.copy(status = WatchBatchEpisodeStatus.DOWNLOADING, downloadId = d.id, hint = hint, error = null))

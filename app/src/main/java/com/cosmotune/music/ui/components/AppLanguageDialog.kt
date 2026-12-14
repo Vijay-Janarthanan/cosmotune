@@ -178,7 +178,7 @@ private fun LanguageRow(language: AppLanguage, selected: Boolean, onClick: () ->
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = stringResource(language.nameRes) + if (language.mangaOnlyTranslation) ", Manga" else "",
+            text = stringResource(language.nameRes) + if (language.mangaOnlyTranslation) " (Manga only)" else "",
             style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),

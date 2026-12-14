@@ -112,7 +112,7 @@ internal val LocalPodioModeSwitcher = staticCompositionLocalOf { false }
 
 /** A notice or an error along the foot of the page, over the content: a raised rounded row, one line, one action. */
 @Composable internal fun PodioBanner(text: String, actionLabel: String, onAction: () -> Unit, danger: Boolean, look: OrbitLook, fonts: OrbitFonts, modifier: Modifier = Modifier) {
-    val ground = if (look.dark) Color(0xFF1C1418) else Color(0xFFFBF6F2)
+    val ground = com.cosmotune.ui.orbit.orbitFloatGround(look)
     Row(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(22.dp)).background(ground)
         .border(1.dp, look.ink.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
         .padding(start = 18.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {

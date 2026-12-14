@@ -60,7 +60,7 @@ object DiscoveryFeed {
             try {
                 val shelves = withTimeoutOrNull(10_000) {
                     InnertubeParser.parseDiscoveryCharts(Innertube.discoveryCharts(region.country)).take(8).map { shelf ->
-                        shelf.copy(title = "${region.countryLabel} charts · ${shelf.title}", sourceId = "discovery:charts:${region.country}")
+                        shelf.copy(title = "${region.countryLabel} charts, ${shelf.title}", sourceId = "discovery:charts:${region.country}")
                     }
                 }.orEmpty()
                 if (shelves.isNotEmpty()) publish(shelves)

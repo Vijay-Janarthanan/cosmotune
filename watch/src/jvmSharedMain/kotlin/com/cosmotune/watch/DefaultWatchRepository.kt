@@ -293,14 +293,14 @@ class DefaultWatchRepository(
     }
 
     private fun describe(spec: UserSourceSpec): String = when (spec) {
-        is UserSourceSpec.NuvioScript -> "Watch script · ${host(spec.scriptUrl)}"
-        is UserSourceSpec.StremioAddon -> "Add-on · ${host(spec.manifestUrl)}"
-        is UserSourceSpec.Jellyfin -> "Jellyfin · ${host(spec.server)}"
-        is UserSourceSpec.Emby -> "Emby · ${host(spec.server)}"
-        is UserSourceSpec.Plex -> "Plex · ${host(spec.server)}"
-        is UserSourceSpec.M3u -> "M3U playlist${if (spec.epgUrl != null) " · guide" else ""}"
-        is UserSourceSpec.Xtream -> "Xtream · ${host(spec.server)}"
-        is UserSourceSpec.LocalFolder -> "Folder · ${File(spec.path).name}"
+        is UserSourceSpec.NuvioScript -> "Watch script, ${host(spec.scriptUrl)}"
+        is UserSourceSpec.StremioAddon -> "Add-on, ${host(spec.manifestUrl)}"
+        is UserSourceSpec.Jellyfin -> "Jellyfin, ${host(spec.server)}"
+        is UserSourceSpec.Emby -> "Emby, ${host(spec.server)}"
+        is UserSourceSpec.Plex -> "Plex, ${host(spec.server)}"
+        is UserSourceSpec.M3u -> "M3U playlist${if (spec.epgUrl != null) ", guide" else ""}"
+        is UserSourceSpec.Xtream -> "Xtream, ${host(spec.server)}"
+        is UserSourceSpec.LocalFolder -> "Folder, ${File(spec.path).name}"
     }
 
     private fun host(url: String) = runCatching { java.net.URI(if ("://" in url) url else "http://$url").host }.getOrNull() ?: url

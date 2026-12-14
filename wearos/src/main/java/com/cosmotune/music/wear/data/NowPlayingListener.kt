@@ -97,7 +97,7 @@ class NowPlayingListener : WearableListenerService() {
                 .setStaticIcon(R.drawable.ic_notification)
                 .setTouchIntent(open)
                 .setTitle(title)
-                .setStatus(Status.Builder().addTemplate(if (artist.isBlank()) title else "$title · $artist").build())
+                .setStatus(Status.Builder().addTemplate(if (artist.isBlank()) title else "$title, $artist").build())
                 .build()
                 .apply(context)
             runCatching { manager.notify(NOTIFICATION_ID, builder.build()) }

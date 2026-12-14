@@ -36,7 +36,7 @@ class ProviderHomeTest {
             val published = mutableListOf<com.cosmotune.music.data.model.HomeShelf>()
             ProviderHome.load("GB", "en", manager = manager) { published += it }
             val shelf = published.single()
-            assertEquals("fixture music · US te", shelf.title)
+            assertEquals("fixture music, US te", shelf.title)
             assertEquals("sflx-fixture", shelf.sourceId)
             val song = requireNotNull(shelf.items.first().song)
             assertEquals("src:sflx-fixture::recording", song.videoId)

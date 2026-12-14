@@ -10,7 +10,7 @@ data class LyricWidgetState(val song: String, val line: String, val next: String
          * (a gap, or before the first) the coming line is shown dimmed under a quiet mark, so the widget never goes blank.
          */
         fun at(title: String, artist: String, lines: List<LyricLine>?, positionMs: Long): LyricWidgetState {
-            val song = listOf(title, artist).filter { it.isNotBlank() }.joinToString(" · ")
+            val song = listOf(title, artist).filter { it.isNotBlank() }.joinToString(", ")
             val sung = lines?.filter { it.isGap || it.text.isNotBlank() }.orEmpty()
             if (sung.isEmpty()) return LyricWidgetState(song, "No lyrics for this song", "")
             if (sung.size > 1 && sung.all { it.timeMs == 0L }) return LyricWidgetState(song, "These lyrics are not timed", "Open the player to read them")

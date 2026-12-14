@@ -160,7 +160,7 @@ class PodioDiscoveryTest {
                 {"title":"File:Market.jpg","index":3,"imageinfo":[{"thumburl":"https://upload.example/market.jpg","descriptionurl":"https://commons.example/market"}]}]}}"""))
             val photos = PodioCatalogue(commonsBase = server.url("/").toString().trimEnd('/')).photos(12.67, 79.28)
             assertEquals(listOf("Arani fort gate", "Market"), photos.map { it.title }, "an svg map is not a photograph")
-            assertEquals("A. Photographer · CC BY-SA 4.0", photos.first().credit)
+            assertEquals("A. Photographer, CC BY-SA 4.0", photos.first().credit)
             assertEquals("https://commons.example/gate", photos.first().page)
         }
     }

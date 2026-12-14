@@ -123,7 +123,7 @@ open class OfficialLivePlugin(
     }
 
     private fun stream(videoId: String, title: String, channelName: String?) = Stream(source, "Live on YouTube",
-        listOfNotNull(channelName, cleanTitle(title)).distinct().joinToString(" · "), "https://www.youtube.com/watch?v=$videoId",
+        listOfNotNull(channelName, cleanTitle(title)).distinct().joinToString(", "), "https://www.youtube.com/watch?v=$videoId",
         StreamProtocol.YOUTUBE, isLive = true, isPublic = true)
 
     override suspend fun guide(channels: List<Channel>, fromMs: Long, toMs: Long): List<EpgProgramme> = coroutineScope {

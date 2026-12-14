@@ -7,13 +7,13 @@ class LyricWidgetStateTest {
     private val lines = listOf(LyricLine(1_000, "First line"), LyricLine(4_000, ""), LyricLine(6_000, "Second line"), LyricLine(9_000, "Last line"))
 
     @Test fun theSungLineIsShownWithTheNextOneUnderIt() {
-        assertEquals(LyricWidgetState("Song · Singer", "First line", "Second line"), LyricWidgetState.at("Song", "Singer", lines, 2_000))
-        assertEquals(LyricWidgetState("Song · Singer", "Last line", ""), LyricWidgetState.at("Song", "Singer", lines, 60_000))
+        assertEquals(LyricWidgetState("Song, Singer", "First line", "Second line"), LyricWidgetState.at("Song", "Singer", lines, 2_000))
+        assertEquals(LyricWidgetState("Song, Singer", "Last line", ""), LyricWidgetState.at("Song", "Singer", lines, 60_000))
     }
 
     @Test fun beforeTheFirstLineAndInAGapTheComingLineWaits() {
-        assertEquals(LyricWidgetState("Song · Singer", "♪", "First line"), LyricWidgetState.at("Song", "Singer", lines, 0))
-        assertEquals(LyricWidgetState("Song · Singer", "♪", "Second line"), LyricWidgetState.at("Song", "Singer", lines, 5_000))
+        assertEquals(LyricWidgetState("Song, Singer", "♪", "First line"), LyricWidgetState.at("Song", "Singer", lines, 0))
+        assertEquals(LyricWidgetState("Song, Singer", "♪", "Second line"), LyricWidgetState.at("Song", "Singer", lines, 5_000))
     }
 
     @Test fun noLyricsOrUntimedLyricsSaySo() {

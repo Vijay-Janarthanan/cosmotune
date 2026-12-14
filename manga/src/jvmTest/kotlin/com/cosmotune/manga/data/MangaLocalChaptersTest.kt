@@ -47,7 +47,7 @@ class MangaLocalChaptersTest {
     @Test fun differingPathPartsNameNestedChaptersAndRootPagesKeepOneChapter() = runBlocking {
         val reader = MangaArchive(temporary.newFolder())
         val nested = reader.import("Volumes.cbz") { ByteArrayInputStream(archive("Vol 2/Ch 1/1.png" to "a", "Vol 1/Ch 1/1.png" to "b")) }
-        assertEquals(listOf("Vol 1 · Ch 1", "Vol 2 · Ch 1"), nested.chapters.map { it.title })
+        assertEquals(listOf("Vol 1, Ch 1", "Vol 2, Ch 1"), nested.chapters.map { it.title })
         // Pages at the root, or a single folder, stay one chapter with the identity every earlier import used.
         val mixed = reader.import("Mixed.cbz") { ByteArrayInputStream(archive("cover.png" to "c", "Ch 1/1.png" to "1", "Ch 2/1.png" to "2")) }
         assertEquals("${mixed.id}:chapter", mixed.chapters.single().id)

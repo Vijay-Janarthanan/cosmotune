@@ -116,7 +116,7 @@ class KomgaSource(override val config: MangaSourceConfig, client: OkHttpClient) 
             require(apiKey.isNotBlank() || username.isNotBlank()) { "Enter an API key, or a user name and password" }
             val id = "komga:" + java.security.MessageDigest.getInstance("SHA-256").digest(address.toByteArray()).take(12).joinToString("") { "%02x".format(it) }
             val settings = if (apiKey.isNotBlank()) mapOf("apiKey" to apiKey.trim()) else mapOf("username" to username.trim(), "password" to password)
-            return MangaSourceConfig(id, "komga", "Komga · ${url.host}", baseUrl = address, settings = settings)
+            return MangaSourceConfig(id, "komga", "Komga, ${url.host}", baseUrl = address, settings = settings)
         }
     }
 }

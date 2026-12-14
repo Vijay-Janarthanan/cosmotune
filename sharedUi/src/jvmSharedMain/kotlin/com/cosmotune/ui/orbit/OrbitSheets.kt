@@ -37,11 +37,11 @@ import androidx.compose.ui.unit.sp
  * or the dark card of a problem with a peach one). The `ui/sheets` pieces every screen calls are drawn from these.
  */
 
-/** A menu's, a dialog's and a problem toast's ground: a deep plum of its own in dark, a warm paper in light. */
-fun orbitFloatGround(look: OrbitLook): Color = if (look.dark) Color(0xFF1C1418) else Color(0xFFFBF6F2)
+/** A menu's, a dialog's and a problem toast's ground: the page's own hue, deeper in dark and paler in light. */
+fun orbitFloatGround(look: OrbitLook): Color = look.float
 
 /** A sheet's ground, a shade under the menu's so a menu opened from a sheet stands off it. */
-fun orbitSheetGround(look: OrbitLook): Color = if (look.dark) Color(0xFF1A1215) else Color(0xFFF7EFE9)
+fun orbitSheetGround(look: OrbitLook): Color = look.sheet
 
 /** The edge round a floating card: the ink at 8 %. */
 fun orbitFloatEdge(look: OrbitLook): Color = look.ink.copy(alpha = 0.08f)

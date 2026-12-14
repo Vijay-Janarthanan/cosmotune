@@ -40,7 +40,7 @@ class DesktopStringsTest {
         val partial = DesktopStrings.available.filter { it.mangaOnlyTranslation }
         assertEquals(9, partial.size)
         partial.forEach { language ->
-            assertTrue(language.label.endsWith(" · Manga"))
+            assertTrue(language.label.endsWith(" (Manga only)"))
             assertTrue(keysIn("/strings/${language.tag}.xml").containsAll(english))
         }
     }

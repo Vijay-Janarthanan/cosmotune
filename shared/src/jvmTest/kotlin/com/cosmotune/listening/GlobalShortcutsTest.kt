@@ -12,6 +12,6 @@ class GlobalShortcutsTest {
         assertEquals(1f, GlobalShortcuts.stepVolume(0.98f, GlobalShortcuts.Action.VOLUME_UP))
         assertEquals(0f, GlobalShortcuts.stepVolume(0.02f, GlobalShortcuts.Action.VOLUME_DOWN))
         assertEquals(0.5f, GlobalShortcuts.stepVolume(0.5f, GlobalShortcuts.Action.NEXT))
-        assertEquals(true, GlobalShortcuts.summary().startsWith("Ctrl+Alt+Space play or pause · Ctrl+Alt+Right next song"))
+        assertEquals(true, GlobalShortcuts.summary().startsWith("Ctrl+Alt+Space play or pause, Ctrl+Alt+Right next song"))
     }
 }

@@ -28,7 +28,7 @@ import javax.net.ssl.X509TrustManager
 data class NearbyDevice(val info: NearbyInfo, val host: String) {
     val id: String get() = info.fingerprint
     val name: String get() = info.alias
-    val kind: String get() = listOfNotNull(info.deviceModel, when (info.deviceType) { "mobile" -> "phone"; "desktop" -> "computer"; else -> null }).joinToString(" · ")
+    val kind: String get() = listOfNotNull(info.deviceModel, when (info.deviceType) { "mobile" -> "phone"; "desktop" -> "computer"; else -> null }).joinToString(", ")
 }
 
 /** A file another device offers to send. */

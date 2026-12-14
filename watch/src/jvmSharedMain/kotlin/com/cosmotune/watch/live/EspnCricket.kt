@@ -104,10 +104,10 @@ class EspnCricket(
             return LiveEvent(
                 id = "cricket:espn:$leagueId:$id", kind = LiveEventKind.CRICKET,
                 title = names.joinToString(" v ") + (matchTitle?.let { ", $it" } ?: ""), competition = leagueName.ifBlank { null }, teams = teams,
-                scoreText = teams.filter { !it.score.isNullOrBlank() }.joinToString(" · ") { "${it.shortName ?: it.name} ${it.score}" }.ifBlank { null },
+                scoreText = teams.filter { !it.score.isNullOrBlank() }.joinToString(", ") { "${it.shortName ?: it.name} ${it.score}" }.ifBlank { null },
                 statusText = statusLine?.takeUnless { it.equals("Live", true) || it.equals("Scheduled", true) || it.equals("Result", true) },
                 status = status, startMs = utcMs(e.str("date")), countries = countries, source = "ESPN", updatedAtMs = nowMs, link = e.str("link"),
-                competitionId = leagueId, venue = e.str("location"), format = listOfNotNull(card?.let(::formatName), day?.let { "Day $it" }).joinToString(" · ").ifBlank { null },
+                competitionId = leagueId, venue = e.str("location"), format = listOfNotNull(card?.let(::formatName), day?.let { "Day $it" }).joinToString(", ").ifBlank { null },
                 major = major, endMs = utcMs(e.str("endDate"))?.let { if (status == LiveEventStatus.FINISHED) minOf(it, nowMs) else it },
             )
         }
@@ -126,7 +126,7 @@ class EspnCricket(
             return e.copy(
                 batting = batters(comp) ?: e.batting,
                 statusText = line ?: e.statusText,
-                format = listOfNotNull(card, session).joinToString(" · ").ifBlank { e.format },
+                format = listOfNotNull(card, session).joinToString(", ").ifBlank { e.format },
             )
         }
 

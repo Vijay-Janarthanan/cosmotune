@@ -155,7 +155,7 @@ class AddonSource(
                 // kinds of working this is.
                 if (client.probeSearch().isSuccess) {
                     TrackLog.d(TAG, "${config.displayName}: no manifest, but search answers")
-                    return@fold SourceHealth.Ok("No manifest · search works")
+                    return@fold SourceHealth.Ok("No manifest, search works")
                 }
                 val reason = failure.message ?: "Could not reach the addon"
                 if (failure is AddonException) {

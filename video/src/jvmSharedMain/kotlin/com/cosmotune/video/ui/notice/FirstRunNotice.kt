@@ -19,8 +19,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -92,7 +94,8 @@ fun FirstRunNotice(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier
             .fillMaxSize()
-            .background(SCRIM)
+            // It comes in under the top edge: beside a top bar of the window's own, an edge to it read as a band across the page.
+            .background(Brush.verticalGradient(0f to Color.Transparent, 1f to SCRIM, endY = with(LocalDensity.current) { 120.dp.toPx() }))
             // A pointer handler on the front sibling keeps the page behind it from seeing touches, clicks and the wheel.
             .pointerInput(Unit) { detectTapGestures() },
         contentAlignment = Alignment.Center,

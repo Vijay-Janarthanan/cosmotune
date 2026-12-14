@@ -28,12 +28,12 @@ class MangaListSignInTest {
         val ani = MangaListApi.aniListMatches(anilist)
         assertEquals(listOf("30013", "2"), ani.map { it.remoteId })
         assertEquals(listOf("One Piece", "Wan Pīsu Party"), ani.map { it.title })
-        assertEquals("Manga · 1997", ani[0].detail)
+        assertEquals("Manga, 1997", ani[0].detail)
         assertEquals("One shot", ani[1].detail)
         val mal = Json.parseToJsonElement("""{"data":[{"node":{"id":13,"title":"One Piece","main_picture":{"medium":"https://cdn.myanimelist.net/13.jpg"},"media_type":"manga","start_date":"1997-07-22"}}]}""") as JsonObject
         val found = MangaListApi.malMatches(mal).single()
         assertEquals("13", found.remoteId)
-        assertEquals("Manga · 1997", found.detail)
+        assertEquals("Manga, 1997", found.detail)
         assertEquals("https://myanimelist.net/manga/13", found.url)
     }
 

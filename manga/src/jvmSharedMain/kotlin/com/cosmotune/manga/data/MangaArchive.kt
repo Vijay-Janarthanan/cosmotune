@@ -191,7 +191,7 @@ class MangaArchive(private val root: File) {
             val split = folders.map { it.split('/') }
             var common = 0
             while (split.all { it.size > common + 1 } && split.map { it[common] }.distinct().size == 1) common++
-            return folders.sortedWith(NaturalPageOrder).map { folder -> folder to folder.split('/').drop(common).joinToString(" · ").take(500) }
+            return folders.sortedWith(NaturalPageOrder).map { folder -> folder to folder.split('/').drop(common).joinToString(", ").take(500) }
         }
 
         private fun safeFolder(name: String): String = name.filterNot { it == '/' || it == '\\' || it.isISOControl() }.trim()

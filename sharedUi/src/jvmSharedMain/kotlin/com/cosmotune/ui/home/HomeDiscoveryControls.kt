@@ -43,7 +43,7 @@ import kotlinx.coroutines.withContext
 /**
  * Music Home's discovery row in Orbit: Region and Language as chips that name their choice ("Region: India") and open their list in
  * the Orbit menu, "Make my playlist" as a third chip, and while a choice is saved a small orbit whose moon circles at the row's end.
- * Under it the line that says what Home shows, and a line in the theme's danger colour when a choice could not be saved.
+ * Under it a line in the theme's danger colour when a choice could not be saved.
  */
 @Composable
 fun HomeDiscoveryControls(onRefresh: () -> Unit, onCreatePlaylist: (() -> Unit)? = null) {
@@ -86,10 +86,6 @@ fun HomeDiscoveryControls(onRefresh: () -> Unit, onCreatePlaylist: (() -> Unit)?
             // Saving: Orbit's progress, the ring with its moon going round.
             if (saving) OrbitRing(28.dp, look.ink, progress = null, spinning = true, stroke = 1.5.dp, moon = 3.dp, modifier = Modifier.semantics { contentDescription = "Saving" })
         }
-        Text(
-            "${selected.countryLabel} charts, ${selected.languageLabel}",
-            style = fonts.body, color = look.dim, modifier = Modifier.padding(horizontal = CosmoSpacing.margin),
-        )
         if (error) {
             Text(
                 "Could not save discovery preferences. Try again.", style = fonts.body, color = Color(LocalCosmoColors.current.palette.danger),

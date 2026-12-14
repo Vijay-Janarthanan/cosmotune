@@ -157,7 +157,7 @@ class PodioRefreshTest {
         val (title, lines) = PodioRefresh.notificationText(found)
         assertEquals("7 new episodes", title)
         assertEquals(5, lines.size)
-        assertEquals("Show · Episode e1", lines.first())
+        assertEquals("Show: Episode e1", lines.first())
         assertEquals("1 new episode", PodioRefresh.notificationText(found.take(1)).first)
     }
 

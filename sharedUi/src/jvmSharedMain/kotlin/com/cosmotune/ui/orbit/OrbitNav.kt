@@ -50,6 +50,7 @@ import com.cosmotune.ui.components.CoverImage
 import com.cosmotune.ui.kit.modeIcon
 import com.cosmotune.ui.kit.modeName
 import com.cosmotune.ui.kit.modeShortcutLabel
+import com.cosmotune.ui.theme.cosmoPanelGround
 import com.cosmotune.ui.theme.tabular
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.ColumnScope
@@ -75,7 +76,7 @@ private fun wash(look: OrbitLook, hovered: Boolean, pressed: Boolean): Color =
 
 /**
  * The window's navigation as a panel that floats over the page: 10 dp off the window's edges, corners of 24 dp, see-through enough
- * that a page's picture shows faintly under it. From the top: the host's [head] (the name, and the window's caption), the six modes
+ * that a page's picture shows faintly under it, in the playing cover's colour like the page ([cosmoPanelGround]). From the top: the host's [head] (the name, and the window's caption), the six modes
  * in one pill ([OrbitNavModes]), then the mode's own [content].
  */
 @Composable
@@ -83,7 +84,7 @@ fun OrbitSidebar(head: @Composable () -> Unit, modifier: Modifier = Modifier, wi
     val look = orbitLook()
     Box(modifier.width(width).fillMaxHeight().padding(start = 10.dp, top = 10.dp, bottom = 10.dp)) {
         Column(
-            Modifier.fillMaxSize().clip(PANEL).background(orbitFloatGround(look).copy(alpha = 0.78f)).border(1.dp, orbitFloatEdge(look), PANEL)
+            Modifier.fillMaxSize().clip(PANEL).cosmoPanelGround().border(1.dp, orbitFloatEdge(look), PANEL)
                 .padding(start = if (modes) 12.dp else 4.dp, end = if (modes) 12.dp else 4.dp, bottom = 12.dp),
         ) {
             head()
@@ -94,7 +95,7 @@ fun OrbitSidebar(head: @Composable () -> Unit, modifier: Modifier = Modifier, wi
 }
 
 /**
- * The modes side by side in one pill, one click each: the open one wears the page's ground and the accent, which glides to the one
+ * The modes side by side in one pill, one click each: the open one stands on a brighter plate in the accent, which glides to the one
  * picked. Each names itself and its keys in a tooltip. Nothing without a shell, or with one mode only.
  */
 @Composable
@@ -106,7 +107,7 @@ fun OrbitNavModes(modifier: Modifier = Modifier) {
     if (modes.size < 2) return
     Row(
         modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(look.chip).padding(3.dp)
-            .orbitGlide(modes.indexOf(mode), modes.size, look.ground.copy(alpha = 1f), corner = 11.dp).selectableGroup(),
+            .orbitGlide(modes.indexOf(mode), modes.size, if (look.dark) look.ink.copy(alpha = 0.16f) else look.ground.copy(alpha = 1f), corner = 11.dp).selectableGroup(),
     ) {
         modes.forEachIndexed { index, item ->
             val name = modeName(item)

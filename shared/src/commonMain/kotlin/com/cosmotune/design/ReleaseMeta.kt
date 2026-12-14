@@ -91,7 +91,7 @@ object ReleaseMeta {
 
     /** The line itself: what is given, in this order, around middle dots; a part that is missing or blank is left out with its dot. */
     fun line(type: String?, year: String?, songs: String?, duration: String?): String =
-        listOf(type, year, songs, duration).filter { !it.isNullOrBlank() }.joinToString(" · ")
+        listOf(type, year, songs, duration).filter { !it.isNullOrBlank() }.joinToString(", ")
 
     /** `CREDIT_SEPARATOR`: a comma, an ampersand, or "x", "and", "feat.", "ft.", "with" between two names. */
     private val CREDIT_SEPARATOR = Regex(""",\s|\s&\s|\s(?:x|and|feat\.?|ft\.?|with)\s""", RegexOption.IGNORE_CASE)

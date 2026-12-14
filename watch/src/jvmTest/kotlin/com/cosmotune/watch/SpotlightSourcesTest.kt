@@ -150,7 +150,7 @@ class SpotlightSourcesTest {
         val enriched = EspnCricket.enrich(header, summary)
         assertEquals("Smith 6*, Philippe 45*", enriched.batting)
         assertEquals("NSW trail by 179 runs", enriched.statusText)
-        assertEquals("First-class · Day 2", enriched.format)
+        assertEquals("First-class, Day 2", enriched.format)
     }
 
     @Test fun aFinishedCricketSummaryGivesTheBattingBowlingAndPartnershipCards() {

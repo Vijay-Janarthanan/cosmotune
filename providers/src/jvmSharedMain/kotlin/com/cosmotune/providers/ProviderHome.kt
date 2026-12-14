@@ -58,7 +58,7 @@ object ProviderHome {
             ShelfItem(page.title, page.subtitle, page.artwork?.takeIf(CatalogueArtwork::handles), null, page.key.encode())
         }
         (tracks + collections).take(50).takeIf { it.isNotEmpty() }?.let {
-            HomeShelf("$title · ${section.title}", it, subtitle = title, sourceId = "sflx-${section.provider}")
+            HomeShelf("$title, ${section.title}", it, subtitle = title, sourceId = "sflx-${section.provider}")
         }
     }
 }

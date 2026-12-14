@@ -88,7 +88,7 @@ class EngineWatchPlayerTest {
         until("loaded") { engine.lastRequest != null }
         engine.setSnapshot { it.copy(status = PlayerStatus.READY, playing = true, durationMs = 6_720_000) }
         engine.setPosition(60_000)
-        until("saved") { repo.savedProgress.isNotEmpty() }
+        until("saved") { repo.savedProgress.lastOrNull()?.durationMs == 6_720_000L }
         val saved = repo.savedProgress.last()
         assertEquals(film.key, saved.key)
         assertEquals("ember.mkv", saved.lastHint?.filename)

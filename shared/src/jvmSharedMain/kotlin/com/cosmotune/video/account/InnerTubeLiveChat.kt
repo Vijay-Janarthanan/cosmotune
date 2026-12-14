@@ -96,7 +96,7 @@ class InnerTubeLiveChat internal constructor(private val web: YoutubeWeb) : Live
         private fun text(r: JsonObject, offsetMs: Long?, paid: ChatPaid?, prefix: String? = null): ChatMessage? {
             val id = r.str("id") ?: return null
             val body = runs(r.obj("message")?.arr("runs"))
-            val text = listOfNotNull(prefix, body.takeIf { it.isNotBlank() }).joinToString(" · ")
+            val text = listOfNotNull(prefix, body.takeIf { it.isNotBlank() }).joinToString(", ")
             if (text.isBlank() && paid == null) return null
             return ChatMessage(
                 id = id,

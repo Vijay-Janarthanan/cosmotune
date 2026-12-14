@@ -77,5 +77,5 @@ object PodioSmartLists {
         when (list.withinDays) { 0 -> null; 1 -> "Today"; 7 -> "This week"; 30 -> "This month"; else -> "Last ${list.withinDays} days" },
         showCount.takeIf { it > 0 }?.let { if (it == 1) "1 show" else "$it shows" },
         list.words.trim().takeIf { it.isNotEmpty() }?.let { "“${it.take(40)}”" },
-    ).joinToString(" · ").ifBlank { "Every episode" }
+    ).joinToString(", ").ifBlank { "Every episode" }
 }

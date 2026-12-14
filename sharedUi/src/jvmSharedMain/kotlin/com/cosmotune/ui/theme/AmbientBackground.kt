@@ -139,11 +139,41 @@ internal fun coverWash(colors: CosmoColors, wash: Float): Color {
     val primary = colors.live(CoverField.TEXT_PRIMARY).toArgb()
     val secondary = colors.live(CoverField.TEXT_SECONDARY).toArgb()
     val tertiary = colors.live(CoverField.TEXT_TERTIARY).toArgb()
-    fun groundOf(seed: Int) = Color(CoverWash.ground(vivid(seed).fill.toArgb(), colors.dark, primary, secondary, tertiary))
+    fun groundOf(seed: Int) = washOf(seed, colors.dark, primary, secondary, tertiary)
     val neutral = groundOf(NEUTRAL_CARD_SEED)
     if (wash <= 0f) return neutral
     val cover = groundOf(colors.live(CoverField.SEED).toArgb())
     return if (wash >= 1f) cover else androidx.compose.ui.graphics.lerp(neutral, cover, wash)
+}
+
+private fun washOf(seed: Int, dark: Boolean, vararg inks: Int) = Color(CoverWash.ground(vivid(seed).fill.toArgb(), dark, *inks))
+
+/**
+ * What a menu, a dialog or a sheet stands on ([step]: how far from the page, 0 to 1): the page's hue under [palette], deeper in the
+ * dark theme and paler in the light one. The palette's settled colours, not the fading ones: these are open for a moment only.
+ */
+internal fun floatingGround(palette: com.cosmotune.theme.CoverColors, dark: Boolean, step: Float): Color = androidx.compose.ui.graphics.lerp(
+    washOf(if (palette.isFallback) NEUTRAL_CARD_SEED else palette.seed, dark, palette.textPrimary, palette.textSecondary, palette.textTertiary),
+    if (dark) Color.Black else Color.White, step,
+)
+
+/**
+ * The ground of a panel that floats over the page (the desktop's side nav): the page's own [coverWash], a step deeper in the dark
+ * theme and a step paler in the light one, so the panel stands off the page in the cover's own hue. Each step is away from the ink,
+ * so whatever reads on the page reads on the panel.
+ */
+internal fun panelGround(colors: CosmoColors, wash: Float): Color =
+    androidx.compose.ui.graphics.lerp(coverWash(colors, wash), if (colors.dark) Color.Black else Color.White, if (colors.dark) 0.34f else 0.5f)
+
+/** Paints [panelGround] at [alpha] behind a panel. The colours are read while drawing, so it glides with the page as the song changes. */
+@Composable
+fun Modifier.cosmoPanelGround(alpha: Float = 0.82f): Modifier {
+    val colors = LocalCosmoColors.current
+    val wash by animateFloatAsState(if (colors.palette.isFallback) 0f else 1f, tween(600), label = "panelWash")
+    return drawWithCache {
+        val ground = panelGround(colors, wash).copy(alpha = alpha)
+        onDrawBehind { drawRect(ground) }
+    }
 }
 
 /**

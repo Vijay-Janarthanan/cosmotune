@@ -84,7 +84,7 @@ class RadioBuilderTest {
     @Test fun nameSaysWhatItIsMadeOf() {
         assertEquals("Radio", RadioBuilder.name(emptyList()))
         val picks = listOf("Moon Road", "Test Artist", "Lo-fi").map { RadioPick(RadioPick.Kind.GENRE, it) }
-        assertEquals("Radio · Moon Road, Test Artist +1", RadioBuilder.name(picks))
+        assertEquals("Radio: Moon Road, Test Artist +1", RadioBuilder.name(picks))
     }
 
     @Test fun savedRadiosSurviveARestartAndTheSamePicksReplaceTheOldOne() {

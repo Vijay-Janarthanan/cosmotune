@@ -2328,7 +2328,7 @@ private fun CosmotuneApp(
         (selectedTab == TAB_LIBRARY && detail == null && !showSettings)
     val (replay, setReplayPeriod) = rememberReplayState(replayOpen)
     val replayCards = remember(replay.summary) {
-        replay.summary?.takeUnless { it.isEmpty }?.cards(context).orEmpty()
+        replay.summary?.takeUnless { it.isEmpty || it.totalMs < 60_000L }?.cards(context).orEmpty()
     }
 
     // ---- The track in the player ----

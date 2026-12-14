@@ -20,7 +20,7 @@ class PodioHistoryTest {
         saved = PodioHistory.heard(saved, "One FM", one, 3)
         saved = PodioHistory.heard(saved, "Artist - Song", two, 4)
         assertEquals(listOf("Two FM", "One FM"), saved.heardSongs.map { it.station })
-        assertEquals("Artist - Song · Two FM\nArtist - Song · One FM", PodioHistory.songsText(saved.heardSongs))
+        assertEquals("Artist - Song, Two FM\nArtist - Song, One FM", PodioHistory.songsText(saved.heardSongs))
         assertTrue(PodioHistory.clear(saved).heardSongs.isEmpty())
     }
 }

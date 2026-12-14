@@ -25,7 +25,7 @@ internal object ReadingNotesExport {
 
     fun html(book: ReadingBook, state: ReadingState): String = buildString {
         fun e(value: String) = ReadingConvert.escape(value)
-        append("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>").append(e(book.title)).append(" · notes</title><style>")
+        append("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>").append(e(book.title)).append(", notes</title><style>")
         append("body{font-family:Georgia,serif;max-width:40em;margin:2em auto;padding:0 1em;line-height:1.5}blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #e0a93d}")
         append(".green{border-color:#59a85f}.blue{border-color:#4f86c6}.pink{border-color:#d0679a}.underline{border-color:#e0533d}.note{color:#555}")
         append("</style></head><body><h1>").append(e(book.title)).append("</h1>")

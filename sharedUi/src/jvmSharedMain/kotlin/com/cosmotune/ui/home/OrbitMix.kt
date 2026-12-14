@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -34,6 +35,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,6 +51,17 @@ import com.cosmotune.ui.theme.LocalReducedMotion
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+
+/**
+ * How far the covers circle: [across] and [down] from the centre. Beside the mix there is room out to the page's edge; above it stands
+ * the greeting and under it the mix's name, so the far orbit is an oval that keeps a whole cover inside [height].
+ */
+internal fun mixOrbit(size: Dp, width: Dp, height: Dp, far: Boolean): DpSize {
+    val near = size / 2 + 34.dp
+    val room = (height - SATELLITE) / 2
+    val across = if (far) minOf(size / 2 + 66.dp, (width - SATELLITE) / 2).coerceAtLeast(near) else near
+    return DpSize(across, minOf(across, room))
+}
 
 /** A cover that circles Home's mix: something played lately. [onClick] opens it. */
 internal class Satellite(val title: String, val cover: String, val onClick: () -> Unit)
@@ -75,6 +88,8 @@ internal fun OrbitMix(
     onLongPress: (() -> Unit)? = null,
     size: Dp = 204.dp,
     progress: (() -> Float?)? = null,
+    /** Whether the mix itself is what plays: its button is then Pause. */
+    playing: Boolean = false,
 ) {
     val (glow, _) = coverFill(cover, key)
     val turns = turning && !LocalReducedMotion.current
@@ -89,14 +104,16 @@ internal fun OrbitMix(
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         BoxWithConstraints(Modifier.fillMaxWidth().height(size + 124.dp), contentAlignment = Alignment.Center) {
             // The satellites keep their whole covers inside the page at any width.
-            val near = size / 2 + 34.dp
-            val far = minOf(size / 2 + 66.dp, (maxWidth - SATELLITE) / 2).coerceAtLeast(near)
+            val near = mixOrbit(size, maxWidth, maxHeight, far = false)
+            val far = mixOrbit(size, maxWidth, maxHeight, far = true)
             Canvas(Modifier.fillMaxSize()) {
                 val r = size.toPx() / 2
                 drawCircle(Brush.radialGradient(0f to glow, 0.55f to glow.copy(alpha = if (look.dark) 0.75f else 0.42f), 1f to glow.copy(alpha = 0f), center = center, radius = r * 1.62f), r * 1.62f)
                 val orbit = look.ink.copy(alpha = if (look.dark) 0.17f else 0.12f)
-                drawCircle(orbit, near.toPx(), style = Stroke(1.dp.toPx()))
-                drawCircle(orbit.copy(alpha = orbit.alpha * 0.7f), far.toPx(), style = Stroke(1.dp.toPx()))
+                for ((path, alpha) in listOf(near to 1f, far to 0.7f)) {
+                    val reach = Size(path.width.toPx(), path.height.toPx())
+                    drawOval(orbit.copy(alpha = orbit.alpha * alpha), Offset(center.x - reach.width, center.y - reach.height), reach * 2f, style = Stroke(1.dp.toPx()))
+                }
             }
             Box(
                 Modifier.size(size).clip(CircleShape).longPressMenuClickable(onClick = onOpen, onLongClick = onLongPress).contextClick(onLongPress)
@@ -110,7 +127,7 @@ internal fun OrbitMix(
                 Box(
                     Modifier.offset {
                         val a = Math.toRadians((place.first + angle.value).toDouble())
-                        IntOffset((at.toPx() * cos(a)).roundToInt(), (at.toPx() * sin(a)).roundToInt())
+                        IntOffset((at.width.toPx() * cos(a)).roundToInt(), (at.height.toPx() * sin(a)).roundToInt())
                     }.size(SATELLITE).clip(CircleShape).background(look.ground).padding(3.dp).clip(CircleShape)
                         .longPressMenuClickable(onClick = it.onClick, onLongClick = null).semantics { contentDescription = it.title },
                     contentAlignment = Alignment.Center,
@@ -119,7 +136,7 @@ internal fun OrbitMix(
             // Play stands in a bite of the disc's edge, ringed in the page's ground.
             val edge = size / 2 * 0.74f
             Box(Modifier.offset(edge, edge).size(76.dp).clip(CircleShape).background(look.ground).padding(6.dp)) {
-                OrbitPlayButton(false, onPlay, look, size = 64.dp)
+                OrbitPlayButton(playing, onPlay, look, size = 64.dp)
             }
         }
         Text(

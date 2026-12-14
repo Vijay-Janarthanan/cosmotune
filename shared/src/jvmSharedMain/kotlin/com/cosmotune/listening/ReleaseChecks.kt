@@ -39,7 +39,7 @@ object ReleaseChecks {
     /** The notification's title and its lines: one release by its artist and title, several counted, each on its own line. */
     fun notificationText(found: List<ReleaseNotice>): Pair<String, List<String>> =
         if (found.size == 1) "New from ${found[0].artist}" to listOf(found[0].title)
-        else "${found.size} new releases" to found.take(MAX_LINES).map { "${it.artist} · ${it.title}" }
+        else "${found.size} new releases" to found.take(MAX_LINES).map { "${it.artist}: ${it.title}" }
 
     private const val MAX_LINES = 6
 }

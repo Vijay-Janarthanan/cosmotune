@@ -29,7 +29,7 @@ class PodioSmartListsTest {
         assertEquals("My list", saved.smartLists.single().name)
         saved = PodioSmartLists.put(saved, saved.smartLists.single().copy(name = "Quick"))
         assertEquals(listOf("Quick"), saved.smartLists.map { it.name })
-        assertEquals("Unplayed · 30 min or less · This week", PodioSmartLists.describe(saved.smartLists.single()))
+        assertEquals("Unplayed, 30 min or less, This week", PodioSmartLists.describe(saved.smartLists.single()))
         assertTrue(PodioSmartLists.remove(saved, "1").smartLists.isEmpty())
     }
 }

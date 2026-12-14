@@ -77,7 +77,7 @@ class MangaUpdatesTracker(private val client: OkHttpClient, private val base: St
             val record = hit.jsonObject["record"]?.jsonObject ?: return@mapNotNull null
             val id = record["series_id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
             val name = record["title"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-            val detail = listOfNotNull(record["type"]?.jsonPrimitive?.contentOrNull, record["year"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }).joinToString(" · ")
+            val detail = listOfNotNull(record["type"]?.jsonPrimitive?.contentOrNull, record["year"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }).joinToString(", ")
             val cover = record["image"]?.jsonObject?.get("url")?.jsonObject?.get("thumb")?.jsonPrimitive?.contentOrNull
             MangaTrackerMatch(id, org.jsoup.Jsoup.parse(name).text(), detail, cover, record["url"]?.jsonPrimitive?.contentOrNull.orEmpty())
         }

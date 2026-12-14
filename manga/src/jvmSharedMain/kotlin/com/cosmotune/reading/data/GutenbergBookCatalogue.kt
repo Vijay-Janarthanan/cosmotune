@@ -21,7 +21,7 @@ class GutenbergBookCatalogue internal constructor(private val client: OkHttpClie
                 publication.copy(id = number?.let { "gutenberg:$it" } ?: publication.id,
                     authors = publication.authors.ifEmpty { listOfNotNull(publication.description.takeIf { it.isNotBlank() && it.length < 200 }) },
                     links = publication.links + listOfNotNull(number?.let { ReadingLink("Project Gutenberg", "https://www.gutenberg.org/ebooks/$it", "text/html", "alternate", ReadingLinkKind.DETAILS) }),
-                    accessEvidence = "Project Gutenberg catalogue · check source availability", sourceId = "gutenberg")
+                    accessEvidence = "Project Gutenberg catalogue, check source availability", sourceId = "gutenberg")
             })
     }
 
@@ -37,6 +37,6 @@ class GutenbergBookCatalogue internal constructor(private val client: OkHttpClie
             .sortedBy { if ("epub3.images" in it.url) 0 else if ("noimages" !in it.url) 1 else 2 }
         return book.copy(id = publication.id, sourceId = "gutenberg", authors = book.authors.ifEmpty { publication.authors },
             links = (acquisitions + book.links.filter { it.kind != ReadingLinkKind.ACQUIRE } + publication.links.filter { it.kind == ReadingLinkKind.DETAILS }).distinct(),
-            accessEvidence = "Project Gutenberg source-offered files · source availability applies")
+            accessEvidence = "Project Gutenberg source-offered files, source availability applies")
     }
 }

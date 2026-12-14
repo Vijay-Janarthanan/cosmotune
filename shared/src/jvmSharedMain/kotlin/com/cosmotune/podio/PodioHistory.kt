@@ -24,5 +24,5 @@ object PodioHistory {
     fun clear(saved: PodioSaved): PodioSaved = saved.copy(heardSongs = emptyList(), recentStations = emptyList())
 
     /** The songs heard as plain lines ("Artist - Song · Station"), for copying out. */
-    fun songsText(songs: List<PodioHeardSong>): String = songs.joinToString("\n") { "${it.title} · ${it.station}" }
+    fun songsText(songs: List<PodioHeardSong>): String = songs.joinToString("\n") { "${it.title}, ${it.station}" }
 }

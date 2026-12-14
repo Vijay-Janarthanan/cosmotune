@@ -45,7 +45,7 @@ class PodioTiles(private val enabled: Boolean = true,
 
     companion object {
         const val MAX_ZOOM = 8
-        const val ATTRIBUTION = "Imagery: NASA GIBS · Blue Marble"
+        const val ATTRIBUTION = "Imagery: NASA GIBS, Blue Marble"
         fun key(z: Int, x: Int, y: Int): Long = (z.toLong() shl 56) or (x.toLong() shl 28) or y.toLong()
         fun zOf(key: Long): Int = (key ushr 56).toInt()
         fun xOf(key: Long): Int = ((key ushr 28) and 0xfffffff).toInt()

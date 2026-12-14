@@ -74,7 +74,7 @@ class YouTubePodcasts(private val request: suspend (String, JsonObject) -> JsonO
             val title = text(renderer["title"]).ifBlank { column(renderer, 0) }.trim().take(400)
             if (title.isBlank()) return@mapNotNull null
             PodcastShow("youtube:$id", title, text(renderer["subtitle"]).ifBlank { column(renderer, 1) }.take(300),
-                "https://music.youtube.com/browse/$id", artwork(renderer), source = "YouTube Music · public podcast")
+                "https://music.youtube.com/browse/$id", artwork(renderer), source = "YouTube Music, public podcast")
         }.distinctBy { it.id }.toList()
 
         internal fun parseFeed(root: JsonElement, showId: String, fallback: PodcastShow? = null): PodcastFeed {
@@ -83,7 +83,7 @@ class YouTubePodcasts(private val request: suspend (String, JsonObject) -> JsonO
             val title = header?.let { text(it["title"]) }?.takeIf(String::isNotBlank) ?: fallback?.title ?: "Podcast"
             val address = "https://music.youtube.com/browse/$showId"
             val show = PodcastShow("youtube:$showId", title, header?.let { text(it["subtitle"]) }.orEmpty().ifBlank { fallback?.author.orEmpty() },
-                address, header?.let(::artwork).orEmpty().ifBlank { fallback?.artwork.orEmpty() }, address, "YouTube Music · public podcast")
+                address, header?.let(::artwork).orEmpty().ifBlank { fallback?.artwork.orEmpty() }, address, "YouTube Music, public podcast")
             val episodeShelf = episodeArea(root)
             val multiRows = nodes(episodeShelf).mapNotNull { it["musicMultiRowListItemRenderer"] as? JsonObject }.toList()
             val rows = multiRows.ifEmpty { nodes(episodeShelf).mapNotNull { it["musicResponsiveListItemRenderer"] as? JsonObject }.toList() }

@@ -148,7 +148,7 @@ object MusicCandidateService {
                 val song = row.song; ShelfItem(song.title, song.artist, song.thumbnailUrl, song.videoId, null, song)
             }, subtitle = when (kind) {
                 MusicPlaylistKind.REDISCOVER -> "Outside your recent listening"
-                MusicPlaylistKind.FOLLOWED_RELEASES -> "From your artist watch · dates may be unknown"
+                MusicPlaylistKind.FOLLOWED_RELEASES -> "From your artist watch, dates may be unknown"
                 else -> "Your library and available discovery pools"
             }, sourceId = "discovery:mix:${kind.name.lowercase()}")
         }
