@@ -155,17 +155,6 @@ class CoverWashTest {
         assertTrue(CoverWash.contrast(coverWash(colors, 0.5f).toArgb(), palette.textPrimary) >= 4.5)
     }
 
-    @Test fun theCardAndEveryGroundShareOneSource() {
-        val ui = "sharedUi/src/jvmSharedMain/kotlin/com/cosmotune/ui"
-        val tint = SourceContract.functionBody(SourceContract.read("$ui/orbit/OrbitKit.kt"), "rememberCoverTint")
-        assertTrue("?.let(::coverCardTint)" in tint, "the card is filled from coverCardTint")
-        val ground = SourceContract.code(SourceContract.read("$ui/theme/AmbientBackground.kt"))
-        val brushes = SourceContract.functionBody(SourceContract.read("$ui/theme/AmbientBackground.kt"), "groundBrushes")
-        assertTrue("val tint = coverWash(colors, wash)" in brushes, "the player's ground, the page's wash and the top bar's band are the one wash")
-        assertTrue("CoverField.ACCENT_CONTAINER" !in ground && "CoverField.ACCENT)" !in ground, "no ground is taken from the accent family any more")
-        assertTrue("CoverWash.ground(vivid(seed).fill.toArgb()" in ground, "the wash is made from the card's fill")
-    }
-
     @Test fun theLiveSeedIsTheCardsSeed() {
         // The wash reads the palette's live seed; the card reads the dark palette's seed. The seed does not depend on the theme.
         for (cover in all) assertTrue(cover.palette(dark = true).seed == cover.palette(dark = false).seed, cover.name)

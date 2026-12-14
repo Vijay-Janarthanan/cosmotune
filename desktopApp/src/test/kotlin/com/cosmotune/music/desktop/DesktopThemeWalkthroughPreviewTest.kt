@@ -1,5 +1,6 @@
 package com.cosmotune.music.desktop
 
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -260,8 +261,10 @@ class DesktopThemeWalkthroughPreviewTest {
     @Composable
     private fun Frame(panel: Boolean = false, trailing: @Composable () -> Unit = {}, overlay: @Composable () -> Unit = {}, page: @Composable (PaddingValues) -> Unit) {
         val picture = remember { androidx.compose.runtime.mutableStateOf<com.cosmotune.ui.orbit.OrbitFramePicture?>(null) }
-        CompositionLocalProvider(com.cosmotune.ui.orbit.LocalOrbitFramePicture provides picture) { Box(Modifier.fillMaxSize()) {
+        val wash = remember { androidx.compose.runtime.mutableStateOf<com.cosmotune.ui.orbit.OrbitWashSpec?>(null) }
+        CompositionLocalProvider(com.cosmotune.ui.orbit.LocalOrbitFramePicture provides picture, com.cosmotune.ui.orbit.LocalOrbitFrameWash provides wash) { Box(Modifier.fillMaxSize()) {
             com.cosmotune.ui.theme.AmbientBackground(Modifier.fillMaxSize())
+            com.cosmotune.ui.orbit.OrbitFrameWash(wash.value)
             com.cosmotune.ui.orbit.OrbitFrameArt(picture.value)
             Row(Modifier.fillMaxSize()) {
                 com.cosmotune.desktop.CosmoDesktopSidebar(
@@ -375,7 +378,7 @@ class DesktopThemeWalkthroughPreviewTest {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp, vertical = 16.dp).padding(padding).widthIn(max = 760.dp)) {
                         com.cosmotune.ui.settings.CosmoSettingsGroup(header = "Appearance") {
                             DesktopThemeRows { _, _ -> true }
-                            com.cosmotune.desktop.CosmoLookDesktopToggles { title, subtitle, checked, onChange -> SettingsToggle(title, subtitle, checked, onChange) }
+                            com.cosmotune.desktop.CosmoLookDesktopToggles { title, subtitle, checked, onChange -> SettingsToggle(androidx.compose.material.icons.Icons.Outlined.Palette, title, subtitle, checked, onChange) }
                         }
                     }
                 }

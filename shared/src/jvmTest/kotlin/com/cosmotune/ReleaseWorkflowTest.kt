@@ -182,7 +182,7 @@ class ReleaseWorkflowTest {
     fun theAndroidPackagesAreBuiltInParallelAndVerifiedTogether() {
         val verify = release.substringAfter("\n  android:\n").substringBefore("\n  web:")
         assertTrue("needs: [android-phone, android-tv]" in verify, "the verify job waits for both builds")
-        assertTrue("needs: [linux, windows, macos, android, web]" in release, "publishing waits for the verify job")
+        assertTrue("needs: [tests, linux, windows, macos, android, web]" in release, "publishing waits for the tests and the verify job")
         for (job in listOf("android-phone", "android-tv")) assertTrue("\n  $job:" in release, "$job is its own job")
         val handedOver = Regex("""name: (android-[a-z]+-build)""").findAll(release).map { it.groupValues[1] }.toSet()
         assertEquals(setOf("android-phone-build", "android-watch-build", "android-tv-build"), handedOver)

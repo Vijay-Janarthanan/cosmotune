@@ -99,7 +99,7 @@ class MangaLibraryInteractionTest {
         compose.onNode(hasNavTab("Updates") and hasContentDescription("Updates, 1 new")).assertExists()
         compose.onNode(hasNavTab("Library")).performClick()
         compose.onNodeWithText("1 series, 3 unread", substring = true).assertExists()
-        compose.onNodeWithText("3 unread", substring = true).assertExists()
+        compose.onAllNodesWithText("3 unread", substring = true).assertCountEquals(2)   // the heading's, and the series' own
         assertEquals(setOf("net:c3"), MangaStore(store.root).state.value.newChapters, "the mark survives a restart")
         // The new chapter's row comes first on the page; the series' cover is the last of its name.
         compose.onAllNodesWithText("Network series").onLast().performClick()

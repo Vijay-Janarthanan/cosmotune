@@ -104,7 +104,7 @@ class CosmoTypeTest {
     @Test fun theTokensAreTheDesignersNumbers() {
         assertEquals(listOf(4, 8, 12, 16, 20, 24, 32, 40, 48, 64, 80, 96).map { it.dp }, with(CosmoSpacing) { listOf(s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12) })
         assertEquals(listOf(8, 12, 16, 22, 28, 32).map { it.dp }, with(CosmoRadii) { listOf(xs, sm, md, lg, xl, xxl) })
-        assertEquals(listOf(28, 14, 9, 12, 12, 14).map { it.dp }, with(CosmoRadii) { listOf(coverNowPlaying, coverMini, coverChip, coverRow, coverDesktopBar, coverDesktopHead) })
+        assertEquals(listOf(14, 14, 9, 12, 12, 14).map { it.dp }, with(CosmoRadii) { listOf(coverNowPlaying, coverMini, coverChip, coverRow, coverDesktopBar, coverDesktopHead) })
         assertEquals(8.dp, CosmoRadii.coverByFormula(52.dp), "the formula would round the 52 dp mini cover down to 8, the screen draws 14")
         assertEquals(28.dp, CosmoRadii.coverByFormula(300.dp))
     }

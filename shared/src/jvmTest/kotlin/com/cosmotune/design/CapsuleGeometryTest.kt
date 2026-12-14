@@ -2,7 +2,6 @@ package com.cosmotune.design
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /**
  * The capsule describes itself: what the player that grows out of it starts from (the card's corners, the cover's place, size
@@ -29,42 +28,10 @@ class CapsuleGeometryTest {
         assertEquals((ShellMetrics.CAPSULE_HEIGHT_DP - g.coverSizeDp) / 2f, g.coverInsetTopDp, 0f)
     }
 
-    @Test
-    fun theDesktopBarIsNotThePhoneCapsule() {
-        val g = PlayerBarMetrics.capsuleGeometry(PlayerBarMetrics.planFor(PlayerBarMetrics.Tier.FULL), 908f)
-        assertEquals(28f, g.cornerRadiusDp, 0f)
-        assertEquals(16f, g.coverInsetLeftDp, 0f)
-        assertEquals(16f, g.coverInsetTopDp, 0f)
-        assertEquals(48f, g.coverSizeDp, 0f)
-        assertEquals(12f, g.coverRadiusDp, 0f)
-        assertEquals(76f, g.textStartDp, 0f)
-        // the title column is 220 dp wide in the full plan: what is right of it is the capsule's width less 76 and 220
-        assertEquals(908f - 76f - 220f, g.textEndDp, 0f)
-        assertTrue(g != CapsuleGeometry.PHONE)
-    }
-
-    @Test
-    fun theBarsGeometryIsItsOwnLayoutAtEveryWidthAndPlan() {
-        for (widthDp in 368..2400 step 8) {
-            val w = widthDp.toFloat()
-            val plan = PlayerBarMetrics.plan(w)
-            val g = PlayerBarMetrics.capsuleGeometry(plan, w)
-            val at = "at $w ($plan)"
-            assertEquals(PlayerBarMetrics.RADIUS_DP, g.cornerRadiusDp, 0f, at)
-            // the cover is 16 dp in, and centred in the 80 dp bar
-            assertEquals(PlayerBarMetrics.PADDING_DP, g.coverInsetLeftDp, 0f, at)
-            assertEquals((PlayerBarMetrics.HEIGHT_DP - PlayerBarMetrics.COVER_DP) / 2f, g.coverInsetTopDp, 0f, at)
-            // the words start after the cover and its gap, and the column that holds them is inside the capsule
-            assertEquals(g.coverInsetLeftDp + g.coverSizeDp + PlayerBarMetrics.GAP_DP, g.textStartDp, 0f, at)
-            assertTrue(g.textEndDp >= 0f, "the words end inside the capsule $at")
-            val column = w - g.textStartDp - g.textEndDp
-            if (plan.tier == PlayerBarMetrics.Tier.MINIMAL) {
-                assertTrue(column >= PlayerBarMetrics.MINIMAL_TEXT_DP - 0.001f, "the narrowest plan keeps its least title column $at: $column")
-            } else {
-                assertEquals(plan.textDp, column, 0.001f, "the column is the plan's own $at")
-            }
-        }
-    }
+    /** The desktop bar's, at a typical width; the bar's own numbers are checked where it is drawn (`OrbitBarMetricsTest`). */
+    private val desktopBar = CapsuleGeometry(
+        cornerRadiusDp = 34f, coverInsetLeftDp = 232f, coverInsetTopDp = 11f, coverSizeDp = 46f, coverRadiusDp = 8f, textStartDp = 290f, textEndDp = 306f,
+    )
 
     // ---- the grow starts from the capsule --------------------------------------------------------------------------------
 
@@ -74,7 +41,7 @@ class CapsuleGeometryTest {
 
     @Test
     fun theCardStartsOnTheCapsulesRectangleAndCorners() {
-        for (g in listOf(CapsuleGeometry.PHONE, PlayerBarMetrics.capsuleGeometry(PlayerBarMetrics.planFor(PlayerBarMetrics.Tier.FULL), 908f))) {
+        for (g in listOf(CapsuleGeometry.PHONE, desktopBar)) {
             val radiusPx = g.cornerRadiusDp * density
             // the card's rectangle and corners at t = 0 are exactly the capsule's own
             assertEquals(phoneCapsuleLeft, Morph.lerp(phoneCapsuleLeft, 0f, 0f), 0f)
@@ -87,7 +54,7 @@ class CapsuleGeometryTest {
 
     @Test
     fun theCoverStartsWhereTheCapsulesCoverIsExactly() {
-        for (g in listOf(CapsuleGeometry.PHONE, PlayerBarMetrics.capsuleGeometry(PlayerBarMetrics.planFor(PlayerBarMetrics.Tier.FULL), 908f))) {
+        for (g in listOf(CapsuleGeometry.PHONE, desktopBar)) {
             val origin = 0f
             val fromX = Morph.insetFrom(phoneCapsuleLeft, origin, g.coverInsetLeftDp * density)
             val fromY = Morph.insetFrom(phoneCapsuleTop, origin, g.coverInsetTopDp * density)
@@ -103,7 +70,7 @@ class CapsuleGeometryTest {
 
     @Test
     fun theCoverStartsAtTheCapsulesCoverSizeAndCornerOnScreen() {
-        for (g in listOf(CapsuleGeometry.PHONE, PlayerBarMetrics.capsuleGeometry(PlayerBarMetrics.planFor(PlayerBarMetrics.Tier.FULL), 908f))) {
+        for (g in listOf(CapsuleGeometry.PHONE, desktopBar)) {
             val startSize = g.coverSizeDp * density
             val startRadius = g.coverRadiusDp * density
             // the player's cover is laid out once at its own size (320 dp here), then scaled
@@ -121,7 +88,7 @@ class CapsuleGeometryTest {
 
     @Test
     fun theWordsStartWhereTheCapsulesWordsAreAndFitTheColumnItGivesThem() {
-        for (g in listOf(CapsuleGeometry.PHONE, PlayerBarMetrics.capsuleGeometry(PlayerBarMetrics.planFor(PlayerBarMetrics.Tier.FULL), 908f))) {
+        for (g in listOf(CapsuleGeometry.PHONE, desktopBar)) {
             assertEquals(phoneCapsuleLeft + g.textStartDp * density, Morph.insetFrom(phoneCapsuleLeft, 0f, g.textStartDp * density), 0f)
         }
         val phone = CapsuleGeometry.PHONE

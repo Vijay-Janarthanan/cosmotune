@@ -2,7 +2,6 @@ package com.cosmotune.ui
 
 import com.cosmotune.theme.layered
 import com.cosmotune.ui.theme.cosmoAmbientGround
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -151,7 +150,7 @@ class MusicVisualReviewTest {
                     }
                 }
                 // The pick-up card's one mono line: where it plays, how far it got and what comes after it.
-                compose.onNode(hasTestTag("music:home:hero") and hasAnyDescendant(hasText("On your phone · 2:13 / 4:45 · 24 up next", substring = true)), useUnmergedTree = true).assertExists()
+                compose.onNode(hasTestTag("music:home:hero") and hasAnyDescendant(hasText("On your phone, 2:13 / 4:45, 24 up next", substring = true)), useUnmergedTree = true).assertExists()
                 compose.onNodeWithText("Fixture phone song", useUnmergedTree = true).assertExists()
                 capture("home-elsewhere-$width-$name")
             }

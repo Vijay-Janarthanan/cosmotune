@@ -62,19 +62,20 @@ class CosmoPaletteStateTest {
         assertEquals(red.backgroundTop, state.liveArgb(CoverField.BACKGROUND_TOP))
     }
 
-    @Test fun aPaletteThatSnapsInStillInvalidatesWhatReadTheGround() = runBlocking {
+    @Test fun aPaletteThatSnapsInStillInvalidatesWhatReadTheGround() {
         val green = solid(0xFF466044.toInt()); val red = solid(0xFFD4552E.toInt())
         val state = CosmoPaletteState(green, dark = true)
         val read = mutableSetOf<Any>()
         val snapshot = Snapshot.takeSnapshot(readObserver = { read += it })
         snapshot.enter { state.liveArgb(CoverField.BACKGROUND_TOP) }   // what a drawWithCache lambda reads
         snapshot.dispose()
+        // Its own snapshot's writes, not the global apply notifications: another test's frames can take those first.
         val changed = mutableSetOf<Any>()
-        val handle = Snapshot.registerApplyObserver { objects, _ -> changed.addAll(objects) }
+        val writing = Snapshot.takeMutableSnapshot(writeObserver = { changed += it })
         try {
-            withContext(NoFrameClock()) { state.show(red, dark = true, reducedMotion = false, animate = false) }
-            Snapshot.sendApplyNotifications()
-        } finally { handle.dispose() }
+            writing.enter { runBlocking(NoFrameClock()) { state.show(red, dark = true, reducedMotion = false, animate = false) } }
+            writing.apply().check()
+        } finally { writing.dispose() }
         assertTrue(read.any { it in changed }, "the ground's draw cache is told the palette changed even though no fade ran")
     }
 

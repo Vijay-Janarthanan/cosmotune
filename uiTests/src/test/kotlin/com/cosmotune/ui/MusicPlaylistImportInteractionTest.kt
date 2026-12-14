@@ -1,6 +1,5 @@
 package com.cosmotune.ui
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.cosmotune.listening.*
@@ -44,11 +43,11 @@ class MusicPlaylistImportInteractionTest {
         show(MusicPlaylistFile("Mixed.m3u8", text), listOf(track))
         assertEquals(null, saved, "opening the file does not save or play it")
         assertEquals(0, calls, "opening a document never starts catalogue searches")
-        compose.onNodeWithTag("listening:playlist:status").assertTextEquals("3 ready · 0 need matching · 1 skipped")
+        compose.onNodeWithTag("listening:playlist:status").assertTextEquals("3 ready, 0 need matching, 1 skipped")
         compose.onNodeWithTag("listening:playlist:preview").performScrollTo()
         compose.onNodeWithTag("listening:playlist:preview").performScrollToNode(hasTestTag("listening:playlist:include:2"))
         compose.onNodeWithTag("listening:playlist:include:2").assertIsDisplayed().performClick()
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("2 ready · 0 need matching · 1 skipped").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("2 ready, 0 need matching, 1 skipped").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("listening:playlist:save").performScrollTo().performClick()
         compose.waitUntil(10_000) { saved != null }
         assertEquals(listOf("local", "dQw4w9WgXcQ"), saved!!.map { it.videoId })
@@ -65,7 +64,7 @@ class MusicPlaylistImportInteractionTest {
         assertEquals(0, calls)
         compose.onNodeWithTag("listening:playlist:save").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithTag("listening:playlist:match").performScrollTo().performClick()
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("2 ready · 0 need matching · 0 skipped").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("2 ready, 0 need matching, 0 skipped").fetchSemanticsNodes().isNotEmpty() }
         assertEquals(1, calls)
         compose.onNodeWithTag("listening:playlist:save").performScrollTo().performClick()
         compose.waitUntil(10_000) { saved != null }

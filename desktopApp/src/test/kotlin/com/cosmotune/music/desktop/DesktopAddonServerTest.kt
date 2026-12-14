@@ -163,7 +163,7 @@ class DesktopAddonServerTest {
 
             val config = DesktopSourceConfig("addon-bare", DesktopSourceKind.ADDON, baseUrl = base)
 
-            assertEquals("No manifest · search works", DesktopAddonSource.health(config).getOrThrow())
+            assertEquals("No manifest, search works", DesktopAddonSource.health(config).getOrThrow())
 
             val detected = DesktopSourceFormats.identify(base).getOrThrow()
             assertTrue(detected is DesktopDetectedFormat.Addon)

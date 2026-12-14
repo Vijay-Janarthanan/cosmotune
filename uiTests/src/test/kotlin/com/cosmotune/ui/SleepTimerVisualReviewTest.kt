@@ -1,7 +1,6 @@
 package com.cosmotune.ui
 
 import com.cosmotune.ui.theme.cosmoAmbientGround
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,7 +25,6 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -173,7 +171,7 @@ class SleepTimerVisualReviewTest {
             capture("now-playing-chips-$name")
             compose.onAllNodesWithText("23:41")[0].performClick()
             compose.waitForIdle()
-            says("SLEEP TIMER · 23:41 LEFT")   // the kit sets a menu's header in capitals
+            says("Sleep timer, 23:41 left")
             says("Extend")
             says("Turn off timer")
             capture("sleep-menu-$name", popup = true)

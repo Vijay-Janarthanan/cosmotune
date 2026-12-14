@@ -14,10 +14,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -73,7 +75,8 @@ class SettingsHubInteractionTest {
         }
         for (page in SettingsCategory.pages) {
             compose.onNodeWithTag("settings:hub:${page.name}").performScrollTo().assertIsDisplayed()
-            compose.onNodeWithText("Summary ${page.name}").assertIsDisplayed()
+            // A row shows a value when there is one; what the page holds is said to a screen reader.
+            compose.onNodeWithTag("settings:hub:${page.name}").assert(hasContentDescription("Title ${page.name}, Summary ${page.name}"))
         }
         compose.onNodeWithTag("settings:hub:LYRICS").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(SettingsCategory.LYRICS, opened) }

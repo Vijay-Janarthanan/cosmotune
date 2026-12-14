@@ -147,7 +147,7 @@ class MangaInteractionTest {
         compose.onNodeWithText("Read").performClick()
         compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Manga page").fetchSemanticsNodes().isNotEmpty() }
         showReaderCard()
-        compose.waitUntil(10000) { compose.onAllNodesWithText("PAGE 2 OF 3", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10000) { compose.onAllNodesWithText("page 2 of 3", substring = true).fetchSemanticsNodes().isNotEmpty() }
         val restored = MangaStore(repository.store.root)
         assertEquals(1, restored.state.value.progress[book.id]?.page, restored.recoveryMessage ?: "Library file missing")
     }

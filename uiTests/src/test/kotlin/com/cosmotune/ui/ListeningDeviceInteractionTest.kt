@@ -43,6 +43,6 @@ class ListeningDeviceInteractionTest {
         compose.onNodeWithText("Restore saved EQ on reconnect").performScrollTo().performClick()
         compose.runOnIdle { assertTrue(assertNotNull(store.forRoute(key)).restoreOnConnect) }
         val out = File("../build/video-playback-review/listening-device-sheet.png").apply { parentFile.mkdirs() }
-        ImageIO.write(compose.onNode(isRoot() and hasAnyDescendant(hasText("LISTENING DEVICE", substring = false))).captureToImage().toAwtImage(), "png", out)
+        ImageIO.write(compose.onNode(isRoot() and hasAnyDescendant(hasText("Listening device", substring = false))).captureToImage().toAwtImage(), "png", out)
     }
 }

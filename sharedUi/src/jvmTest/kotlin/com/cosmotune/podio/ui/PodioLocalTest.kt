@@ -20,7 +20,7 @@ class PodioLocalTest {
 
     @Test fun aTopSongsSecondLineNeverRepeatsItsTitle() {
         val single = Song("a", "Ala Bolelo (From \"Jailer 2\")", "Anirudh Ravichander", null, albumName = "Ala Bolelo (From \"Jailer 2\")")
-        assertEquals("Single · Anirudh Ravichander", topSongLine(single))
+        assertEquals("Single, Anirudh Ravichander", topSongLine(single))
         val track = Song("b", "Bindaas", "Anirudh Ravichander", null, albumName = "Jailer 2 (Original Motion Picture Soundtrack)")
         assertEquals("Jailer 2 (Original Motion Picture Soundtrack)", topSongLine(track))
         assertEquals("Anirudh Ravichander", topSongLine(Song("c", "Hukum", "Anirudh Ravichander", null)), "no album known: the artists")

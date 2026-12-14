@@ -18,7 +18,7 @@ class DesktopPageClearanceTest {
 
     @Test
     fun aWideWindowWithASongReservesTheBarsFootprint() {
-        assertEquals(108f, ShellMetrics.desktopPageBottomDp(compact = false, songShown = true), "80 dp for the bar and 14 dp above and below it")
+        assertEquals(96f, ShellMetrics.desktopPageBottomDp(compact = false, songShown = true), "68 dp for the bar and 14 dp above and below it")
         assertEquals(ShellMetrics.desktopBarFootprintDp(), ShellMetrics.desktopPageBottomDp(compact = false, songShown = true))
     }
 

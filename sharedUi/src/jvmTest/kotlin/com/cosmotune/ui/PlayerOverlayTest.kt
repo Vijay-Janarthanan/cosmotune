@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import com.cosmotune.design.CapsuleGeometry
 import com.cosmotune.design.PlayerBarMetrics
+import com.cosmotune.ui.orbit.OrbitBarMetrics
 import com.cosmotune.settings.CosmoLookSettings
 import com.cosmotune.settings.KeyValueStore
 import com.cosmotune.ui.shell.CosmoPlayerOverlay
@@ -250,7 +251,7 @@ class PlayerOverlayTest {
      */
     @Test fun theFirstFramesOfTheGrowTakeTheCornersAndTheCoverOfTheCapsuleThatSaysSo() {
         val t = 0.03f
-        val desktop = PlayerBarMetrics.capsuleGeometry(PlayerBarMetrics.planFor(PlayerBarMetrics.Tier.FULL), 800f)
+        val desktop = OrbitBarMetrics.geometry(OrbitBarMetrics.planFor(PlayerBarMetrics.Tier.FULL), 800f)
         val target = Rect(100f, 60f, 420f, 380f)
         val cornerAlpha = HashMap<String, Int>()
         val coverLeft = HashMap<String, Int>()
@@ -274,12 +275,13 @@ class PlayerOverlayTest {
                 cornerAlpha[name] = h.pixel(3, 3) ushr 24
                 // Where the cover is: the box of the pixels that are the cover's own colour (inside its rim and its rounded corners).
                 var minX = Int.MAX_VALUE; var minY = Int.MAX_VALUE; var maxX = -1; var maxY = -1
-                for (y in 0 until 200) for (x in 0 until 200) if (h.pixel(x, y) == cover) {
+                for (y in 0 until 200) for (x in 0 until 800) if (h.pixel(x, y) == cover) {
                     minX = minOf(minX, x); minY = minOf(minY, y); maxX = maxOf(maxX, x); maxY = maxOf(maxY, y)
                 }
                 assertTrue(maxX > 0, "$name: the travelling cover is on screen")
-                // 320 dp laid out, drawn at 48 / 320 of that growing to 1: 56 dp at 3 %, from where the capsule's cover is to where the player's will be
-                val side = 320f * (48f / 320f + (1f - 48f / 320f) * t)
+                // 320 dp laid out, drawn at the capsule cover's share of that growing to 1, from where the capsule's cover is to where the player's will be
+                val start = geometry.coverSizeDp / 320f
+                val side = 320f * (start + (1f - start) * t)
                 val x0 = geometry.coverInsetLeftDp + (target.left - geometry.coverInsetLeftDp) * t
                 val y0 = geometry.coverInsetTopDp + (target.top - geometry.coverInsetTopDp) * t
                 assertEquals(x0, minX.toFloat(), 3f, "$name: the cover's left edge")

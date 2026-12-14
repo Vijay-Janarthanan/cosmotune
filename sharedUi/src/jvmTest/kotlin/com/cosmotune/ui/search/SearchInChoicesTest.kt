@@ -61,7 +61,7 @@ class SearchInChoicesTest {
     @Test fun sectionHeadersSayWhatEachSourceDid() {
         assertEquals("Searching…", sectionStatus(AddonSourceResult("a", "A", AddonSourceStatus.SEARCHING)))
         assertEquals("No results", sectionStatus(AddonSourceResult("a", "A", AddonSourceStatus.DONE)))
-        assertEquals("Failed · HTTP 500", sectionStatus(AddonSourceResult("a", "A", AddonSourceStatus.FAILED, reason = "HTTP 500")))
+        assertEquals("Failed, HTTP 500", sectionStatus(AddonSourceResult("a", "A", AddonSourceStatus.FAILED, reason = "HTTP 500")))
         assertEquals("Needs verification", sectionStatus(AddonSourceResult("a", "A", AddonSourceStatus.NEEDS_VERIFICATION)))
         assertEquals("sflx-qobuz".let(::providerNameOf), "qobuz")
         assertEquals(null, providerNameOf("addon-1"))

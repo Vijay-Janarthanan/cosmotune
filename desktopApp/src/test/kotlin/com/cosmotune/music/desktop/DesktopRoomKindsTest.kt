@@ -210,7 +210,7 @@ class DesktopRoomKindsTest {
         val radio = station.toDesktopSong()
         assertEquals(station.videoId, radio.videoId)
         assertEquals(station.url, radio.localUri, "the resolver fetches the stream from here")
-        assertEquals("Podio · Live radio", radio.albumName)
+        assertEquals("Podio, Live radio", radio.albumName)
         assertNull(radio.durationText)
         val show = episode.toDesktopSong()
         assertEquals(episode.url, show.localUri)

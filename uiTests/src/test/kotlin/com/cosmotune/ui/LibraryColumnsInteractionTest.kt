@@ -52,8 +52,8 @@ class LibraryColumnsInteractionTest {
         compose.onNodeWithTag("library:column:QUALITY").performClick()
         compose.onNodeWithTag("library:columns:menu").performClick()
         compose.onNodeWithTag("library:column:LOUDNESS").performClick()
-        compose.onNodeWithTag("library:columns:local:a").assertTextEquals("Bombay  ·  Lossless  ·  -12.3 LUFS")
-        compose.onNodeWithTag("library:columns:local:b").assertTextEquals("Bombay  ·  Lossy  ·  -9.0 LUFS")
+        compose.onNodeWithTag("library:columns:local:a").assertTextEquals("Bombay, Lossless, -12.3 LUFS")
+        compose.onNodeWithTag("library:columns:local:b").assertTextEquals("Bombay, Lossy, -9.0 LUFS")
 
         compose.onNodeWithTag("library:filter:quality").performClick()
         compose.onNodeWithTag("library:quality:LOSSLESS").performClick()

@@ -1,6 +1,5 @@
 package com.cosmotune.ui
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -159,7 +158,7 @@ class ProviderPackagesInteractionTest {
                 ProviderUpdateStatus(now - 2 * 3_600_000L, failure = "Couldn't reach the repository"))) } }
             compose.waitUntil(10_000) { compose.onAllNodesWithText("Couldn't reach the repository", substring = true).fetchSemanticsNodes().isNotEmpty() }
             runBlocking { manager.store.update { it.copy(updateStatus = mapOf("fixture" to ProviderUpdateStatus(now - 2 * 3_600_000L))) } }
-            compose.waitUntil(10_000) { compose.onAllNodesWithText("Up to date · checked 2 hours ago").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(10_000) { compose.onAllNodesWithText("Up to date, checked 2 hours ago").fetchSemanticsNodes().isNotEmpty() }
         }
     }
 
@@ -167,14 +166,14 @@ class ProviderPackagesInteractionTest {
         manager().use { manager ->
             compose.setContent { PodioTestTheme { ProviderPackagesDialog(onDismiss = {}, manager = manager) } }
             compose.onNodeWithTag("providers:discover").assertIsDisplayed()
-            compose.onNodeWithTag("provider:fixture:access").assertTextEquals("Enabled · ready")
+            compose.onNodeWithTag("provider:fixture:access").assertTextEquals("Enabled, ready")
             compose.onNodeWithTag("provider:fixture:settings").performClick()
             compose.onNodeWithText("IN", substring = false).performTextReplacement("US")
             compose.onNodeWithText("Save", substring = false).performClick()
             compose.waitUntil(10_000) { manager.store.state.value.settings["fixture"]?.get("country") == JsonPrimitive("US") }
             compose.onNodeWithTag("provider:fixture:enabled").performClick()
             compose.waitUntil(10_000) { !manager.store.state.value.installed.single().enabled }
-            compose.onNodeWithTag("provider:fixture:access").assertTextEquals("Disabled · saved connection retained")
+            compose.onNodeWithTag("provider:fixture:access").assertTextEquals("Disabled, saved connection retained")
             runBlocking { assertFailsWith<IllegalArgumentException> { manager.search("fixture", "Song") } }
         }
     }
@@ -226,7 +225,7 @@ class ProviderPackagesInteractionTest {
             assertEquals("album/one", ProviderBrowseKey.parse(requireNotNull(played?.albumId))?.id)
         }
         compose.onNodeWithContentDescription("More", substring = false).performClick()
-        compose.onNodeWithText("Artist · Singer").performClick()
+        compose.onNodeWithText("Artist, Singer").performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("provider:track:top").fetchSemanticsNodes().isNotEmpty() }
         assertTrue(calls.contains("album" to "album/one"))
         assertTrue(calls.contains("artist" to "singer"))

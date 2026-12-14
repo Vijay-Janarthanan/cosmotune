@@ -78,9 +78,9 @@ class UpdateBoardRenderTest {
     @Test fun cardWordsPerState() {
         assertEquals("Update now", card(UpdateStep.Idle).primary.label)
         // Cosmotune installs for all users, so Windows asks whatever the folder.
-        assertEquals("1.0.22 → 1.0.23 · 151 MB · Windows will ask for permission", card(UpdateStep.Idle).meta)
+        assertEquals("1.0.22 → 1.0.23, 151 MB, Windows will ask for permission", card(UpdateStep.Idle).meta)
         assertEquals(
-            "1.0.22 → 1.0.23 · 151 MB · Windows will ask for permission",
+            "1.0.22 → 1.0.23, 151 MB, Windows will ask for permission",
             card(UpdateStep.Idle, windows.copy(writable = false)).meta,
         )
         assertEquals("Cancel", card(UpdateStep.Downloading(0.4f)).primary.label)

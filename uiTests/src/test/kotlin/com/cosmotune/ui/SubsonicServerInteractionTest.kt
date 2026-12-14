@@ -1,6 +1,5 @@
 package com.cosmotune.ui
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.cosmotune.providers.SubsonicCatalogue
@@ -60,7 +59,7 @@ class SubsonicServerInteractionTest {
         assertEquals("http://127.0.0.1:${server.address.port}", edit.address)
         assertEquals(mapOf(SubsonicCatalogue.KEY_USER to "vijay", SubsonicCatalogue.KEY_PASSWORD to "sesame"), edit.settings)
         assertEquals("Navidrome", edit.label) // named after the server when left blank
-        compose.onNodeWithText("Connected · navidrome 1.16.1").assertExists()
+        compose.onNodeWithText("Connected, navidrome 1.16.1").assertExists()
     }
 
     @Test fun editingKeepsTheSavedPasswordWhenTheFieldIsLeftEmpty() {

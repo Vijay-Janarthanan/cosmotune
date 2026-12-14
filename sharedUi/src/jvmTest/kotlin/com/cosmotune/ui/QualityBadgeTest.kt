@@ -38,14 +38,14 @@ class QualityBadgeTest {
 
     @Test fun losslessNamesTheCodecDepthAndRate() {
         val hiRes = stream("audio/flac", kbps = 2400, rate = 96_000, bits = 24).measuredQualityBadge()!!
-        assertEquals("FLAC · 24/96", hiRes.text)
+        assertEquals("FLAC, 24/96", hiRes.text)
         assertEquals(QualityTone.HI_RES, hiRes.tone)
         assertEquals(QualityEvidence.MEASURED, hiRes.evidence)
-        assertEquals("ALAC · 16/44.1", stream("audio/alac", rate = 44_100, bits = 16).measuredQualityBadge()!!.text)
+        assertEquals("ALAC, 16/44.1", stream("audio/alac", rate = 44_100, bits = 16).measuredQualityBadge()!!.text)
         assertEquals(QualityTone.LOSSLESS, stream("audio/alac", rate = 44_100, bits = 16).measuredQualityBadge()!!.tone)
-        assertEquals("FLAC · 48 kHz", stream("audio/flac", rate = 48_000).measuredQualityBadge()!!.text, "only the known half")
+        assertEquals("FLAC, 48 kHz", stream("audio/flac", rate = 48_000).measuredQualityBadge()!!.text, "only the known half")
         assertEquals("FLAC", stream("audio/flac").measuredQualityBadge()!!.text)
-        assertEquals("DSF · 2.8224 MHz", stream("audio/raw", rate = 2_822_400, container = "dsf").measuredQualityBadge()!!.text)
+        assertEquals("DSF, 2.8224 MHz", stream("audio/raw", rate = 2_822_400, container = "dsf").measuredQualityBadge()!!.text)
     }
 
     @Test fun lossyNamesTheCodecAndBitrateAndNeverABitDepth() {

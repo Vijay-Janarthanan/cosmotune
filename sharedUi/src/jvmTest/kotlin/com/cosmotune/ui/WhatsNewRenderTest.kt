@@ -145,8 +145,8 @@ class WhatsNewRenderTest {
 
     @Test fun everyIconHasADrawing() {
         assertEquals(HighlightIcon.entries.size, HighlightIcon.entries.map { highlightIcon(it) }.size)
-        assertEquals("1.0.20 → 1.0.21 · 39 MB", whatsNewMeta("1.0.20", "1.0.21", 41_200_000))
-        assertEquals("1.0.20 → 1.0.21 · 8.6 MB", whatsNewMeta("1.0.20", "1.0.21", 9_000_000))
+        assertEquals("1.0.20 → 1.0.21, 39 MB", whatsNewMeta("1.0.20", "1.0.21", 41_200_000))
+        assertEquals("1.0.20 → 1.0.21, 8.6 MB", whatsNewMeta("1.0.20", "1.0.21", 9_000_000))
         assertEquals("1.0.20 → 1.0.21", whatsNewMeta("1.0.20", "1.0.21", null))
     }
 }

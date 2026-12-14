@@ -3,7 +3,6 @@ package com.cosmotune.ui
 import com.cosmotune.ui.theme.cosmoAmbientGround
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -180,8 +179,8 @@ class WatchVisualReviewTest {
         compose.waitUntil(5_000) {
             compose.onAllNodes(hasText("Weather", substring = true)).fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNode(hasText("Now ·", substring = true) and hasText("Live news", substring = true)).assertIsDisplayed()
-        compose.onNode(hasText("Next ·", substring = true) and hasText("Weather", substring = true)).assertIsDisplayed()
+        compose.onNode(hasText("Now, ", substring = true) and hasText("Live news", substring = true)).assertIsDisplayed()
+        compose.onNode(hasText("Next, ", substring = true) and hasText("Weather", substring = true)).assertIsDisplayed()
         compose.onNodeWithText("Test channel 28").assertIsDisplayed().performClick()
         assertEquals(channels.last().key, (WatchNav.stack.value.lastOrNull() as? WatchRoute.Play)?.target?.key)
     }
@@ -385,7 +384,7 @@ class WatchVisualReviewTest {
         // The copies to play from are in Settings › Sources, each with what is known of it: the 4K copy's size.
         compose.onNodeWithTag("player:settings").performClick()
         compose.onNodeWithText("Sources").performClick()
-        compose.onNodeWithText("My Jellyfin (home) · Direct play · HEVC").assertIsDisplayed()
+        compose.onNodeWithText("My Jellyfin (home), Direct play · HEVC").assertIsDisplayed()
         compose.onNodeWithText("58.0 GB", substring = true).assertIsDisplayed()
     }
 

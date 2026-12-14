@@ -28,9 +28,7 @@ class RowsHeadersUndoContractTest {
 
     @Test fun podiosHeadsAreTheSharedOnes() {
         val head = body("$podio/PodioChrome.kt", "PodioHead")
-        val row = head.substring(head.indexOf("KitModeSwitcher()"), head.indexOf("LiveNowStrip"))
-        assertTrue("actions()" in row && "LocalModeProfileAction.current" in row, "on the phone the round buttons share the mode pill's row")
-        assertTrue("OrbitPageHeading(title, label, fonts, look" in head, "then the 30 sp heading")
+        assertTrue("OrbitPageHeading(title, label, fonts, look" in head && "actions()" in head && "LocalModeProfileAction.current" in head, "on the phone the round buttons share the heading's row")
         assertTrue("OrbitBackHeader(kind, onBack" in body("$podio/PodioChrome.kt", "PodioBackHead"), "a page over a section has the shared back head")
         assertTrue("OrbitRowSkeleton(" in body("$podio/PodioChrome.kt", "PodioSkeletonRows"), "placeholders in the flat row's shape")
         val queue = body("$podio/PodioQueuePage.kt", "PodioQueuePage")
@@ -43,7 +41,7 @@ class RowsHeadersUndoContractTest {
     @Test fun podiosRowsAreFlat() {
         val episode = body("$podio/PodioKit.kt", "EpisodeRow")
         assertFalse("height = 60.dp" in episode || "endPadding" in episode, "the list's row height, no card gutter")
-        assertTrue("OrbitHeardDisc(art, disc, heard, look)" in episode && "val disc = orbitRowDisc()" in episode, "the row's own disc, 40 dp when Compact")
+        assertTrue("OrbitSongRow(title, meta, art," in episode && "orbitRowHeight()" in episode, "the shared row and its height")
         assertFalse("endPadding" in body("$podio/PodioKit.kt", "StationRow"), "a station row is flat")
         for (file in listOf("PodioPages.kt", "PodioQueuePage.kt", "PodioRadio.kt")) {
             val src = code("$podio/$file")

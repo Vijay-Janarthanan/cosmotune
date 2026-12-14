@@ -311,7 +311,7 @@ class VideoPagePreviewTest {
                 val graph = LocalVideoGraph.current
                 SideEffect { DesktopVideoState.graph = graph }
                 Row(Modifier.fillMaxSize()) {
-                    VideoDesktopSidebarContent(focusSearch = false, onSearchFocused = {}, caption = null)
+                    VideoDesktopSidebarContent(focusSearch = false, onSearchFocused = {}, head = {}, canFold = true)
                     Column(Modifier.weight(1f)) {
                         VideoDesktopHeader()
                         VideoHome(PaddingValues(top = 4.dp), wide = true)

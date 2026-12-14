@@ -1,6 +1,5 @@
 package com.cosmotune.ui
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.cosmotune.providers.*
@@ -43,7 +42,7 @@ class ProviderServiceHealthInteractionTest {
             compose.setContent { PodioTestTheme { ProviderPackagesDialog({}, manager) } }
             compose.onNodeWithTag("provider:fixture:health").performScrollTo().performClick()
             compose.waitUntil(10_000) { manager.serviceHealth.reports.value.isNotEmpty() }
-            compose.onNodeWithText("Gateway · Endpoint or service unavailable · HTTP 404", substring = true).assertExists()
+            compose.onNodeWithText("Gateway, Endpoint or service unavailable, HTTP 404", substring = true).assertExists()
             compose.onNodeWithTag("provider:fixture:enabled").assertIsOn()
             compose.runOnIdle { assertTrue(manager.store.state.value.installed.single().enabled); assertEquals(1, calls.get()) }
             compose.onNodeWithText("Details", substring = false).performScrollTo().performClick()

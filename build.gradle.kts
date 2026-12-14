@@ -35,8 +35,21 @@ extra["cosmotuneVersionCode"] = 49
 extra["cosmotuneVersionName"] = providers.gradleProperty("cosmotune.version").getOrElse("1.0.42")
 extra["cosmotuneBetaSuffix"] = ""
 
+// Tests that only draw the screens into build/ for a person to look at, and check nothing. They take longer than every other
+// test together, so they run on request: ./gradlew :uiTests:test -Pcosmotune.pictures --tests "*VisualReview*"
+val pictureTests = listOf(
+    "DesktopAccountPreviewTest", "DesktopOrbitPanelsPreviewTest", "DesktopSpacingPreviewTest", "DesktopThemeWalkthroughPreviewTest",
+    "QualityPillPreviewTest", "LyricStylesVisualReviewTest", "NowPlayingSheetsVisualReviewTest", "BatchAVisualReviewTest",
+    "BooksVisualReviewTest", "KitbaseVisualReviewTest", "LiveNowVisualReviewTest", "MusicVisualReviewTest",
+    "OldScreensMangaPodioReviewTest", "OrbitBatchA2ReviewTest", "PodioVisualReviewTest", "ReadOrbitVisualReviewTest",
+    "ReplayOrbitVisualReviewTest", "SharedDialogsVisualReviewTest", "SpacingVisualReviewTest", "VideoBadgePreviewTest",
+    "VideoOldScreensRenderTest", "VideoOrbitRenderTest", "VideoPagePreviewTest", "VideoSectionPreviewTest",
+)
+val drawPictures = providers.gradleProperty("cosmotune.pictures").isPresent
+
 subprojects {
     tasks.withType<Test>().configureEach {
         testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        if (!drawPictures) exclude(pictureTests.map { "**/$it*.class" })
     }
 }

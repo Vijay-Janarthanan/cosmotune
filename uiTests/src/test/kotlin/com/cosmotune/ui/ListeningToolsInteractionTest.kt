@@ -1,6 +1,5 @@
 package com.cosmotune.ui
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
@@ -111,8 +110,8 @@ class ListeningToolsInteractionTest {
         show()
         compose.onNodeWithTag("listening:tab:CONNECTION").performScrollTo().performClick()
         compose.onNodeWithTag("listening:diagnostics:run").performClick()
-        compose.waitUntil(10000) { compose.onAllNodesWithText("Media stream · Needs attention").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Music catalogue · Connected").assertExists()
+        compose.waitUntil(10000) { compose.onAllNodesWithText("Media stream, Needs attention").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Music catalogue, Connected").assertExists()
         compose.onNodeWithText("Request timed out").assertExists()
         screenshot("connection")
     }
@@ -193,7 +192,7 @@ class ListeningToolsInteractionTest {
         remoteRows = listOf("a", "c", "d")
         compose.onNodeWithTag("listening:linked:check").performScrollTo().performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("listening:linked:preview").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("1 new · 1 become placeholders · 0 restored · 0 of your removals kept").assertExists()
+        compose.onNodeWithText("1 new, 1 become placeholders, 0 restored, 0 of your removals kept").assertExists()
         // Nothing is saved before the preview is applied.
         assertEquals(listOf("a", "b", "c"), ListeningStore(file).state.value.linkedPlaylists.single().entries.map { it.track.id })
         compose.onNodeWithTag("listening:linked:apply").performScrollTo().performClick()
@@ -201,7 +200,7 @@ class ListeningToolsInteractionTest {
         val saved = ListeningStore(file).state.value.linkedPlaylists.single()
         assertEquals(listOf("a", "b", "c", "d"), saved.entries.map { it.track.id })
         assertEquals(listOf(false, true, false, false), saved.entries.map { it.ghost })
-        compose.onNodeWithTag("listening:linked:counts").assertTextEquals("3 playable · 1 placeholders")
+        compose.onNodeWithTag("listening:linked:counts").assertTextEquals("3 playable, 1 placeholders")
         compose.onNodeWithText("Save as playlist").performScrollTo().performClick()
         compose.waitUntil(10_000) { playlist != null }
         assertEquals("Road" to listOf("a", "c", "d"), playlist!!.first to playlist!!.second.map { it.videoId })
@@ -277,7 +276,7 @@ class ListeningToolsInteractionTest {
         compose.onNodeWithTag("listening:releases:check").performScrollTo().performClick()
         compose.waitUntil(10_000) { ListeningStore(file).state.value.inbox.isNotEmpty() }
         assertEquals("Single 2", ListeningStore(file).state.value.inbox.single().title)
-        compose.onNodeWithText("New · Single 2").performScrollTo().assertExists()
+        compose.onNodeWithText("New, Single 2").performScrollTo().assertExists()
     }
 
     @Test fun artistExceptionAddedInTheReviewPersistsAndAppliesToMatching() {

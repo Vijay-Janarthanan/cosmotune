@@ -2,12 +2,10 @@ package com.cosmotune.ui
 
 import com.cosmotune.design.CapsuleGeometry
 import com.cosmotune.design.PlayerBarMetrics
-import com.cosmotune.design.ShellMetrics
 import com.cosmotune.ui.orbit.OrbitBarMetrics
 import com.cosmotune.ui.shell.COVER_SIZE
 import com.cosmotune.ui.orbit.OrbitMiniMetrics
 import com.cosmotune.ui.theme.CapsuleLabel
-import com.cosmotune.ui.theme.CosmoRadii
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -43,11 +41,11 @@ class CapsuleDescribesItselfTest {
 
     @Test fun theDesktopBarsGeometryIsTheBarsTokens() {
         val g = OrbitBarMetrics.geometry(OrbitBarMetrics.planFor(PlayerBarMetrics.Tier.FULL), 908f)
-        assertEquals(OrbitBarMetrics.DISC_DP / 2f, g.coverRadiusDp, 0f, "the cover is a disc")
-        assertEquals(OrbitBarMetrics.DISC_DP, g.coverSizeDp, 0f)
+        assertEquals(OrbitBarMetrics.COVER_RADIUS_DP, g.coverRadiusDp, 0f, "the cover keeps its corners")
+        assertEquals(OrbitBarMetrics.COVER_DP, g.coverSizeDp, 0f)
         assertEquals(OrbitBarMetrics.RADIUS_DP, g.cornerRadiusDp, 0f)
-        assertEquals((OrbitBarMetrics.HEIGHT_DP - OrbitBarMetrics.DISC_DP) / 2f, g.coverInsetTopDp, 0f, "centred in the bar's height")
-        assertEquals(OrbitBarMetrics.PAD_START_DP + OrbitBarMetrics.RING_DP + OrbitBarMetrics.GAP_DP, g.textStartDp, 0f, "the words start after the orbit")
+        assertEquals((OrbitBarMetrics.HEIGHT_DP - OrbitBarMetrics.COVER_DP) / 2f, g.coverInsetTopDp, 0f, "centred in the bar's height")
+        assertEquals(g.coverInsetLeftDp + OrbitBarMetrics.COVER_DP + OrbitBarMetrics.GAP_DP, g.textStartDp, 0f, "the words start after the cover")
     }
 
     @Test fun aLabelThatSaysNothingIsThePhonesAsItAlwaysWas() {
@@ -62,7 +60,7 @@ class CapsuleDescribesItselfTest {
     @Test fun theMiniCapsuleSaysItsOwnGeometryAndIsBuiltOfIt() {
         val src = code(shell("CosmoBottomChrome.kt"))
         assertTrue(src.contains("CapsuleLabel(song.title, song.artist, coverUrl, OrbitMiniMetrics.geometry, capsuleTitleStyle(type.textFamily), capsuleArtistStyle(type.textFamily))"))
-        assertTrue(src.contains("padding(start = OrbitMiniMetrics.PAD_START_DP.dp, end = OrbitMiniMetrics.END_PAD_DP.dp)") && src.contains("Spacer(Modifier.width(OrbitMiniMetrics.GAP_DP.dp))"), "the layout is made of the geometry's insets")
+        assertTrue(src.contains("padding(start = OrbitMiniMetrics.PAD_START_DP.dp, end = OrbitMiniMetrics.END_DP.dp)") && src.contains("Spacer(Modifier.width(OrbitMiniMetrics.GAP_DP.dp))"), "the layout is made of the geometry's insets")
         assertTrue(src.contains("COVER_SIZE = OrbitMiniMetrics.DISC_DP.dp"))
     }
 

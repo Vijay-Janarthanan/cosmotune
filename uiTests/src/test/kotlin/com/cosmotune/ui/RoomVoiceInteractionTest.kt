@@ -12,6 +12,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -201,7 +204,7 @@ class RoomVoiceInteractionTest {
         compose.onNodeWithTag(RoomTags.MIC_BLOCKED).assertIsDisplayed()
         compose.onNodeWithTag(RoomTags.MIC_SETTINGS).performClick()
         assertEquals(listOf("openMicSettings", "openMicSettings"), actions.calls.filter { it != "chatSeen" })
-        compose.onNodeWithText("Mic on", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNode(hasText("Mic on") and !hasAnyAncestor(hasTestTag(RoomTags.AVATARS)), useUnmergedTree = true).assertDoesNotExist()   // the strip of people says it of others
         compose.onNodeWithTag(RoomTags.MIC_METER, useUnmergedTree = true).assertDoesNotExist()
     }
 
@@ -228,7 +231,7 @@ class RoomVoiceInteractionTest {
             .assert(hasDescription("Microphone, voice calls are coming soon"))
             .performClick()
         compose.onNodeWithTag(RoomTags.VOICE_NOTE).assertIsDisplayed()
-        compose.onNodeWithText("Mic on", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNode(hasText("Mic on") and !hasAnyAncestor(hasTestTag(RoomTags.AVATARS)), useUnmergedTree = true).assertDoesNotExist()   // the strip of people says it of others
         assertEquals(0, rings("mira"))
         compose.onNodeWithTag(RoomTags.TAB_PEOPLE).performClick()
         compose.onNodeWithTag(RoomTags.member("anu")).performClick()

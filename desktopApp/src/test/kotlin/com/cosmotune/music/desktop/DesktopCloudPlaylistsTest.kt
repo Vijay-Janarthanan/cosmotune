@@ -49,9 +49,9 @@ class DesktopCloudPlaylistsTest {
         val google = CloudStatus(signedIn = true, isGuest = false, name = "Vijay", email = "v@example.com", lastSyncMs = now - 5 * 60_000L, lastError = "offline")
         val (who, detail) = cloudStatusText(google, DesktopCloud.Activity(), enabled = true, nowMs = now)
         assertEquals("Signed in as Vijay (v@example.com)", who)
-        assertEquals("Last sync failed: offline · Last synced 5 min ago", detail)
+        assertEquals("Last sync failed: offline, Last synced 5 min ago", detail)
         assertEquals("Waiting for your browser...", cloudStatusText(google, DesktopCloud.Activity(waitingForBrowser = true), true, now).second)
-        assertEquals("Syncing... · Last synced 5 min ago", cloudStatusText(google.copy(syncing = true), DesktopCloud.Activity(), true, now).second)
+        assertEquals("Syncing... Last synced 5 min ago", cloudStatusText(google.copy(syncing = true), DesktopCloud.Activity(), true, now).second)
     }
 
     @Test fun whileOffTheStatusLineSaysSoWhateverTheAccountLastSaid() {

@@ -6,8 +6,8 @@ import kotlin.test.assertTrue
 
 class DesktopWindowTitleTest {
     @Test fun aPlayingSongNamesTheWindow() {
-        assertEquals("Song – Artist · Cosmotune", DesktopWindowTitle.of("Song", "Artist", playing = true))
-        assertEquals("Song · Cosmotune", DesktopWindowTitle.of("Song", " ", playing = true))
+        assertEquals("Song – Artist – Cosmotune", DesktopWindowTitle.of("Song", "Artist", playing = true))
+        assertEquals("Song – Cosmotune", DesktopWindowTitle.of("Song", " ", playing = true))
     }
 
     @Test fun pausedOrEmptyIsJustTheApp() {
@@ -17,6 +17,6 @@ class DesktopWindowTitleTest {
 
     @Test fun aLongTitleIsCut() {
         val title = DesktopWindowTitle.of("x".repeat(200), "Artist", playing = true)
-        assertTrue(title.length < 110 && title.endsWith("… · Cosmotune"))
+        assertTrue(title.length < 110 && title.endsWith("… – Cosmotune"))
     }
 }

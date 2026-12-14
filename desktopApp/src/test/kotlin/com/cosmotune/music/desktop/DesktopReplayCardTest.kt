@@ -21,7 +21,7 @@ class DesktopReplayCardTest {
         assertEquals("125 minutes", text.headline)
         assertEquals(listOf("42 plays", "7 songs", "2 artists"), text.stats)
         assertEquals(5, text.songs.size)
-        assertEquals("1. Song 1 · Artist 1", text.songs.first())
+        assertEquals("1. Song 1, Artist 1", text.songs.first())
         assertEquals(listOf("1. A. R. Rahman", "2. Ilaiyaraaja"), text.artists)
         assertEquals("Replay", DesktopReplaySummary(label = "").cardText("").title)
     }

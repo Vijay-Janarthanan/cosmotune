@@ -82,7 +82,7 @@ class ShellClearanceTest {
 
     @Test
     fun theWideDesktopPagePadsForExactlyThePlayerBarAndTheCompactOneForThePhoneChrome() {
-        assertTrue(desktopPaddingWithShell(compact = false) == 108f, "80 dp for the bar and 14 dp above and below it: ${desktopPaddingWithShell(compact = false)}")
+        assertTrue(desktopPaddingWithShell(compact = false) == 96f, "68 dp for the bar and 14 dp above and below it: ${desktopPaddingWithShell(compact = false)}")
         assertTrue(desktopPaddingWithShell(compact = true) == 154f, "the compact window's capsules (16 + 64 + 10 + 64 dp): ${desktopPaddingWithShell(compact = true)}")
     }
 

@@ -41,7 +41,7 @@ class ShellMetricsTest {
 
     @Test
     fun theDesktopBarFootprintIsItsHeightPlusBothMargins() {
-        assertEquals(108f, ShellMetrics.desktopBarFootprintDp())
+        assertEquals(96f, ShellMetrics.desktopBarFootprintDp())
     }
 
     @Test
@@ -56,9 +56,9 @@ class ShellMetricsTest {
         assertEquals(10f, ShellMetrics.CAPSULE_GAP_DP)
         assertEquals(16f, ShellMetrics.MIN_BOTTOM_DP)
         assertEquals(8f, ShellMetrics.INSET_GAP_DP)
-        assertEquals(80f, ShellMetrics.DESKTOP_BAR_HEIGHT_DP)
+        assertEquals(68f, ShellMetrics.DESKTOP_BAR_HEIGHT_DP)
         assertEquals(14f, ShellMetrics.DESKTOP_BAR_MARGIN_DP)
-        assertEquals(220f, ShellMetrics.DESKTOP_SIDEBAR_DP)
+        assertEquals(242f, ShellMetrics.DESKTOP_SIDEBAR_DP)
         assertEquals(360f, ShellMetrics.DESKTOP_SIDE_PANEL_DP)
         assertEquals(980f, ShellMetrics.DESKTOP_COMPACT_DP)
     }

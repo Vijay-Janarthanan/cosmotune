@@ -74,17 +74,17 @@ class ReleasesPageInteractionTest {
         )
         show()
         compose.waitUntil(5_000) { compose.onAllNodesWithText("An album").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("THIS WEEK").assertExists()
-        compose.onNodeWithText("LAST WEEK").assertExists()
-        compose.onNodeWithText("EARLIER").assertExists()
-        // A flat row's line is "Album · Artist · day found".
-        compose.onNodeWithText("Album · Fixture Artist · ", substring = true).assertExists()
-        compose.onNodeWithText("Single · Fixture Artist · ", substring = true).assertExists()
+        compose.onNodeWithText("This week").assertExists()
+        compose.onNodeWithText("Last week").assertExists()
+        compose.onNodeWithText("Earlier").assertExists()
+        // A flat row's line is "Album, Artist, day found".
+        compose.onNodeWithText("Album, Fixture Artist, ", substring = true).assertExists()
+        compose.onNodeWithText("Single, Fixture Artist, ", substring = true).assertExists()
 
         // Singles are hidden by the Albums chip; a release the catalogue did not file stays under All only.
         compose.onNodeWithTag("music:releases:filter:albums").performClick()
         compose.onNodeWithText("A single").assertDoesNotExist()
-        compose.onNodeWithText("LAST WEEK").assertDoesNotExist()
+        compose.onNodeWithText("Last week").assertDoesNotExist()
         compose.onNodeWithText("An album").assertExists()
         compose.onNodeWithText("An old one").assertDoesNotExist()
 

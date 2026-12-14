@@ -77,7 +77,7 @@ class LiveNowTextTest {
     @Test fun theStripSaysTheMinuteTheScoreAndTheLatestScorerAndNeverLiveForNews() {
         val line = stripLine(arsenal, evening)
         assertEquals("67'", line.label)
-        assertEquals("Arsenal 2–1 Chelsea · Saka 54'", line.text)
+        assertEquals("Arsenal 2–1 Chelsea, Saka 54'", line.text)
         assertTrue(line.inPlay)
         assertEquals("68'", stripLine(arsenal, evening + 61_000).label, "the minute goes on between reads")
         val headline = events.first { it.kind == LiveEventKind.NEWS && !it.local }
@@ -85,7 +85,7 @@ class LiveNowTextTest {
         assertTrue(story.label.startsWith(headline.source))
         assertFalse(story.inPlay, "news never has the live dot")
         val test = stripLine(events.first { it.kind == LiveEventKind.CRICKET }, evening)
-        assertEquals("India 287/6 v New Zealand · India lead by 197 runs", test.text)
+        assertEquals("India 287/6 v New Zealand, India lead by 197 runs", test.text)
     }
 
     @Test fun scorersGoUnderTheirSideWithTheirMinutes() {
@@ -100,8 +100,8 @@ class LiveNowTextTest {
 
     @Test fun storiesSayHowManyOutletsCarryThem() {
         val story = events.first { it.title.startsWith("Climate") }
-        assertEquals("5 OUTLETS", outletsTag(story))
-        assertEquals("BBC · Guardian · Al Jazeera · 40 min", outletsLine(story, evening))
+        assertEquals("5 outlets", outletsTag(story))
+        assertEquals("BBC, Guardian, Al Jazeera, 40 min", outletsLine(story, evening))
         assertNull(outletsTag(events.first { it.local }), "one outlet: no tag")
     }
 
@@ -123,7 +123,7 @@ class LiveNowTextTest {
             incidents = arsenal.incidents + MatchIncident(1, "71'", "Nicolas Jackson", IncidentType.GOAL))
         val follows: (LiveEvent) -> Boolean = { it.followedBy(listOf("Chelsea"), emptyList()) }
         val alerts = newGoals(before, listOf(goal), follows)
-        assertEquals("Goal · Arsenal 2–2 Chelsea", alerts.single().title)
+        assertEquals("Goal, Arsenal 2–2 Chelsea", alerts.single().title)
         assertEquals("Jackson 71'", alerts.single().text)
         assertTrue(newGoals(emptyList(), listOf(goal), follows).isEmpty(), "just opened: what was already scored is not news")
         assertTrue(newGoals(before, listOf(goal)) { false }.isEmpty(), "not followed: nothing told")
@@ -135,8 +135,8 @@ class LiveNowTextTest {
         fun option(name: String) = WatchOption(name, PlayTarget.Live(channel(name)), channel(name), "DD")
         fun show(vararg names: String) = LiveEvent("show:yt:x", LiveEventKind.SHOW, "Sringaar Aarti", statusText = "Live", status = LiveEventStatus.LIVE,
             watchOptions = names.map(::option), source = "YouTube")
-        assertEquals("DD News · free", watchLine(show("DD News")))
-        assertEquals("DD News, DD National · free", watchLine(show("DD News", "DD National")))
+        assertEquals("Free on DD News", watchLine(show("DD News")))
+        assertEquals("Free on DD News, DD National", watchLine(show("DD News", "DD National")))
         assertEquals(null, watchLine(show()))
     }
 
@@ -163,17 +163,13 @@ class LiveNowTextTest {
         assertEquals(listOf(upcoming.id), again.takeDue(upcoming.startMs!! - 4 * 60_000L).map { it.id }, "five minutes before: due, and taken out")
     }
 
-    @Test fun theStripIsInEveryModesTopBar() {
+    @Test fun theLiveChipIsInEveryModesTopBar() {
         val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").isFile }
         fun read(path: String) = File(root, path).readText()
         assertTrue("DesktopLiveNowPill()" in read("desktopApp/src/main/kotlin/com/cosmotune/desktop/CosmoDesktopChrome.kt"), "the desktop's bar, kept by every mode")
-        assertTrue("LiveNowStrip(" in read("sharedUi/src/jvmSharedMain/kotlin/com/cosmotune/ui/watch/WatchApp.kt"), "Watch's phone header")
-        assertTrue("LiveNowStrip(" in read("sharedUi/src/jvmSharedMain/kotlin/com/cosmotune/podio/ui/PodioChrome.kt"), "Podio's phone header")
-        assertTrue("LiveNowStrip(" in read("manga/src/jvmSharedMain/kotlin/com/cosmotune/manga/ui/ReadKit.kt"), "Manga's and Read's phone header")
-        assertTrue("LiveNowStrip(" in read("sharedUi/src/jvmSharedMain/kotlin/com/cosmotune/ui/home/OrbitHome.kt"), "Music's home, under the phone's bar")
-        assertTrue("LiveNowStrip(" in read("video/src/jvmSharedMain/kotlin/com/cosmotune/video/ui/home/VideoHome.kt"), "Video's home, under the phone's bar")
-        assertTrue("LocalLiveNowInPage provides" in read("app/src/main/java/com/cosmotune/video/host/PhoneModeHost.kt"), "the phone puts it under each page's bar")
-        assertTrue("TvLiveChip(" in read("tv/src/main/java/com/cosmotune/music/ui/tv/TvApp.kt"), "the TV's chips row")
+        assertTrue("LiveNowChip()" in read("sharedUi/src/jvmSharedMain/kotlin/com/cosmotune/podio/ui/PodioChrome.kt"), "Podio's phone header")
+        assertTrue("OrbitLiveChip(" in read("sharedUi/src/jvmSharedMain/kotlin/com/cosmotune/ui/live/LiveNow.kt"), "one chip for all of them")
+        assertTrue("TvLiveChip(" in read("tv/src/main/java/com/cosmotune/music/ui/tv/TvApp.kt"), "the TV's top row")
     }
 
     @Test fun nothingIsAskedWhileTheWindowIsAwayAndEveryHostOpensMatches() {
