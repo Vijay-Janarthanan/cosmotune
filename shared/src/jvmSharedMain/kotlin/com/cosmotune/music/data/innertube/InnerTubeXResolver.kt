@@ -14,7 +14,6 @@ import com.metrolist.innertubex.extraction.PoTokenResult
 import com.metrolist.innertubex.extraction.TokenProvider
 import com.metrolist.innertubex.extraction.TokenProviderCapabilities
 
-import com.metrolist.innertubex.extraction.strategy.PoTokenProviderKind
 import com.metrolist.innertubex.extraction.PlayerConfig
 import com.metrolist.innertubex.extraction.YtConfigParserImpl
 import com.metrolist.innertubex.extraction.generateClientPlaybackNonce
@@ -74,11 +73,10 @@ object InnerTubeXResolver {
 
     private var prefs: ConfigStore? = null
     private var poTokens: TokenProvider? = null
-    private var playerDir: File? = null
     private var warmup: Job? = null
 
     /**
-     * @param filesDir where the preprocessed EJS players are kept.
+     * @param filesDir the app's own folder, cleared of what older versions kept there.
      * @param poTokenProvider the platform's BotGuard minter — the phone's
      *   WebView one. Null where there is none, which leaves the clients that
      *   need a PoToken out of the catalog.
@@ -86,18 +84,19 @@ object InnerTubeXResolver {
     fun init(filesDir: File, store: ConfigStore, poTokenProvider: TokenProvider?) {
         prefs = store
         poTokens = poTokenProvider
-        playerDir = File(filesDir, "innertubex_players").apply { mkdirs() }
         scope.launch {
-            cipherService.setPreprocessedPlayerCache(::readPlayer, ::writePlayer)
+            // Which player script YouTube serves, so the first song after a start does not read a watch page to learn it. Nothing
+            // about the account is in it, and one that has gone stale is simply read again.
+            extractor.setPlayerBootstrapCache({ store.getString(BOOTSTRAP_KEY) }, { store.putString(BOOTSTRAP_KEY, it) })
             warm(WARM_DELAY_MS)
+            // Solved scripts an older version of the library kept, megabytes each; nothing reads them now.
+            runCatching { File(filesDir, "innertubex_players").deleteRecursively() }
         }
     }
 
     /**
-     * Pays the cold costs before a track needs them: the player config, the EJS
-     * solver (8.7s in QuickJS when zemer-cipher lacks the player's hash), and the
-     * BotGuard WebView behind WEB_REMIX's PoToken. Measured cold, those put an
-     * age-restricted track 15-20s from first audio when paid on the play path.
+     * Pays the cold costs before a track needs them: the player config, the
+     * player script's program, and the BotGuard WebView behind WEB_REMIX's PoToken.
      */
     private fun warm(delayMs: Long) {
         warmup?.cancel()
@@ -113,29 +112,6 @@ object InnerTubeXResolver {
                 .onFailure { TrackLog.w(TAG, "InnerTubeX warm-up failed: ${it.message}") }
                 .onSuccess { TrackLog.d(TAG, "InnerTubeX warmed in ${MonotonicClock.nowMs() - start}ms") }
         }
-    }
-
-    /**
-     * EJS preprocessed players, kept across processes. Solving a player from
-     * scratch is the 8.7s step; a preprocessed one is reused per player version,
-     * so only the first launch after YouTube rotates its player pays it.
-     */
-    private fun readPlayer(key: String): String? =
-        playerDir?.let { File(it, key) }?.takeIf { it.isFile }?.readText()
-
-    private fun writePlayer(key: String, value: String?) {
-        val dir = playerDir ?: return
-        val file = File(dir, key)
-        if (value == null) {
-            file.delete()
-            return
-        }
-        val tmp = File(dir, "$key.tmp")
-        tmp.writeText(value)
-        tmp.renameTo(file)
-        // Players rotate every few days; only the newest are worth their megabytes.
-        dir.listFiles()?.filter { !it.name.endsWith(".tmp") }?.sortedByDescending { it.lastModified() }
-            ?.drop(KEPT_PLAYERS)?.forEach { it.delete() }
     }
 
     /** The installed PoToken provider, or one that can mint nothing when there is not one. */
@@ -299,9 +275,7 @@ object InnerTubeXResolver {
         if (links.isEmpty()) return emptyList()
         // The itag carries each link's place in the batch, so the answer is matched back whatever the service leaves out or reorders.
         val formats = links.mapIndexed { index, (url, signatureCipher) ->
-            PlayerResponse.StreamingData.Format(
-                index, url, "", 0, null, null, null, null, null, null, null, null, null, null, null, null, false, signatureCipher, null,
-            )
+            PlayerResponse.StreamingData.Format(itag = index, url = url, signatureCipher = signatureCipher)
         }
         val solved = cipherService.processFormats(playerUrl, formats)
         val byPlace = arrayOfNulls<String>(links.size)
@@ -374,5 +348,5 @@ object InnerTubeXResolver {
     private const val MAX_REMEMBERED = 64
     /** Off the cold-start path; the first tap on a track is rarely sooner. */
     private const val WARM_DELAY_MS = 2_000L
-    private const val KEPT_PLAYERS = 3
+    private const val BOOTSTRAP_KEY = "player_bootstrap"
 }

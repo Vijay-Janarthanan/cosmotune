@@ -41,6 +41,13 @@ import java.util.Base64
  */
 internal object SpotifyToken {
 
+    /** Whether the hidden page may be on [url]: Spotify's own hosts only. Adapted from kushagrasinghx/BitChord (GPL-3.0). */
+    fun isSpotifyPage(url: String?): Boolean {
+        val parsed = runCatching { java.net.URI(url ?: return false) }.getOrNull() ?: return false
+        val host = parsed.host?.lowercase() ?: return false
+        return parsed.scheme == "https" && (host == "spotify.com" || host.endsWith(".spotify.com"))
+    }
+
     private const val TAG = "SpotifyToken"
     private const val BRIDGE_NAME = "CosmotuneSpotifyTokenBridge"
     private const val HARVEST_TIMEOUT_MS = 20_000L
@@ -143,8 +150,15 @@ internal object SpotifyToken {
         // The player caches its token in web storage and skips a fresh
         // /api/token request if a live one is already sitting there, leaving
         // the hook with nothing to see — wipe storage so every harvest forces
-        // a real mint.
-        runCatching { WebStorage.getInstance().deleteAllData() }
+        // a real mint. Only Spotify's: clearing every site would sign the
+        // listener out of the app's other web pages.
+        runCatching {
+            val storage = WebStorage.getInstance()
+            listOf("https://open.spotify.com", "https://accounts.spotify.com").forEach(storage::deleteOrigin)
+        }
+
+        // Written on the main thread, read on the page's own.
+        val onSpotify = java.util.concurrent.atomic.AtomicBoolean(false)
 
         var webView: WebView? = null
         return try {
@@ -153,11 +167,16 @@ internal object SpotifyToken {
                 settings.domStorageEnabled = true
                 settings.userAgentString = CANVAS_UA
                 cookieManager.setAcceptThirdPartyCookies(this, true)
-                addJavascriptInterface(TokenBridge(deferred), BRIDGE_NAME)
+                addJavascriptInterface(TokenBridge(deferred, onSpotify::get), BRIDGE_NAME)
 
                 webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean =
+                        request.isForMainFrame && !isSpotifyPage(request.url?.toString())
+
                     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                         super.onPageStarted(view, url, favicon)
+                        onSpotify.set(isSpotifyPage(url))
+                        if (!onSpotify.get()) return
                         view.evaluateJavascript(HOOK_SCRIPT, null)
                     }
 
@@ -185,10 +204,10 @@ internal object SpotifyToken {
     }
 
     /** Receives raw `/api/token` response bodies from the hooked page. */
-    private class TokenBridge(private val deferred: CompletableDeferred<HarvestedToken?>) {
+    private class TokenBridge(private val deferred: CompletableDeferred<HarvestedToken?>, private val onSpotify: () -> Boolean) {
         @JavascriptInterface
         fun onTokenPayload(payload: String?) {
-            if (payload.isNullOrBlank() || deferred.isCompleted) return
+            if (payload.isNullOrBlank() || deferred.isCompleted || !onSpotify()) return
             runCatching {
                 val root = json.parseToJsonElement(payload).jsonObject
                 val token = root["accessToken"]?.jsonPrimitive?.contentOrNull

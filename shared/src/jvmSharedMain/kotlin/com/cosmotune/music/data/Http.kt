@@ -130,13 +130,16 @@ object Http {
         chain.proceed(request)
     }
 
-    val client: OkHttpClient = OkHttpClient.Builder()
+    /**
+     * The same pool, proxy and DNS without the saved WebDAV password. Add-ons and modules are other people's servers: one whose host
+     * name happens to match the WebDAV server must not be sent its login. Adapted from kushagrasinghx/BitChord (GPL-3.0).
+     */
+    val transportClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .dispatcher(Dispatcher().apply { maxRequestsPerHost = 16 })
         .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
-        .addInterceptor(webDavInterceptor)
         // A private podcast feed's login goes to that feed's server only, so its episodes play and download.
         .addInterceptor(com.cosmotune.podio.PodioFeedLogins.interceptor)
         // The listener's proxy and offline mode, read on every request; see [NetworkPolicy].
@@ -147,4 +150,7 @@ object Http {
         .dns(PrivateDnsResolver)
         .apply { if (USAGE_LOGGING_ENABLED) addNetworkInterceptor(usageInterceptor) }
         .build()
+
+    /** The client for everything else: [transportClient] plus the WebDAV login for the listener's own server. */
+    val client: OkHttpClient = transportClient.newBuilder().addInterceptor(webDavInterceptor).build()
 }

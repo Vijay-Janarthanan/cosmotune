@@ -11,7 +11,6 @@ import com.cosmotune.music.data.recommendations.MusicBlocks
 import com.cosmotune.music.data.sources.SourceRegistry
 import com.cosmotune.music.data.sources.TrackMatcher
 import com.cosmotune.music.playback.QueueCoordinator.asQueueEntry
-import kotlinx.coroutines.CancellationException
 
 /** Most AutoPlay-suggested tracks kept queued ahead of the current one at once. */
 const val MAX_QUEUED_AUTOPLAY = 10
@@ -97,6 +96,7 @@ suspend fun youtubeSeedFor(song: Song): String? {
 private val autoplayStation = AutoplayStation(
     fetch = { song -> youtubeSeedFor(song)?.let { YtMusicRepository.radio(it, song) } ?: Result.success(emptyList()) },
     allowed = { !LocalPreferenceLearning.lessLikeThis(it) && MusicBlocks.allows(it) },
+    memory = { AutoplayMemory.shared },
 )
 
 /**

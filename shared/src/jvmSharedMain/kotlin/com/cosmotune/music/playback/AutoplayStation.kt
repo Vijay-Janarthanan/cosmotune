@@ -18,6 +18,7 @@ class AutoplayStation(
     private val fetch: suspend (Song) -> Result<List<Song>>,
     private val allowed: (Song) -> Boolean = { true },
     private val now: () -> Long = System::currentTimeMillis,
+    private val memory: () -> AutoplayMemory? = { null },
 ) {
     private class Kept(val songs: List<Song>, val atMs: Long)
     private val kept = object : LinkedHashMap<String, Kept>(8, .75f, true) {
@@ -28,6 +29,8 @@ class AutoplayStation(
     suspend fun next(queue: List<Song>, index: Int, existing: List<Song>, limit: Int): Result<List<Song>> {
         val chosen = anchor(queue, index) ?: return Result.success(emptyList())
         val playing = queue.getOrNull(index) ?: chosen
+        val remembered = memory()
+        remembered?.played(playing)
         // What AutoPlay queued last counts towards an artist's share, or one song at a time would never reach the limit.
         val recent = queue.takeLast(QueueBuilder.ARTIST_WINDOW - 1).filter { it.fromAutoplay }
         val out = mutableListOf<Song>()
@@ -37,8 +40,10 @@ class AutoplayStation(
             if (out.size >= limit) break
             val songs = station(seed).getOrElse { failure = it; null } ?: continue
             answered = true
-            out += QueueBuilder.extend(existing + out, songs.filter(allowed), limit - out.size, seed, recent + out)
+            val fitting = songs.filter(allowed)
+            out += QueueBuilder.extend(existing + out, remembered?.order(fitting) ?: fitting, limit - out.size, seed, recent + out)
         }
+        remembered?.offered(out)
         return if (answered) Result.success(out) else Result.failure(failure ?: IllegalStateException("No station"))
     }
 

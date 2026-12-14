@@ -115,6 +115,8 @@ class KotatsuSource(override val config: MangaSourceConfig, private val context:
         internal fun allowed(source: org.koitharu.kotatsu.parsers.model.ParserMangaSource): Boolean =
             source.contentType !in setOf(org.koitharu.kotatsu.parsers.model.ContentType.HENTAI,
                 org.koitharu.kotatsu.parsers.model.ContentType.IMAGE_SET, org.koitharu.kotatsu.parsers.model.ContentType.ARTIST_CG,
-                org.koitharu.kotatsu.parsers.model.ContentType.GAME_CG) && !MangaSourcePolicy.blocked(source.name, source.title)
+                org.koitharu.kotatsu.parsers.model.ContentType.GAME_CG) &&
+            // Novels come as text pages the manga reader cannot show; by name, as the older parsers did not have the type.
+            source.contentType.name != "BOOK" && !MangaSourcePolicy.blocked(source.name, source.title)
     }
 }

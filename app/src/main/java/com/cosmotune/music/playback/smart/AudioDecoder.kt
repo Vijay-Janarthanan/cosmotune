@@ -114,10 +114,28 @@ object AudioDecoder {
         abort: () -> Boolean = { false },
     ): Pair<Pcm, Double>? {
         val chunks = ArrayList<FloatArray>()
-        val decoded = decodeRaw(source, startSeconds, endSeconds, abort) { buffer, info, channels ->
+        val decoded = decodeRaw(source, startSeconds, endSeconds, abort) { buffer, info, channels, _ ->
             chunks += toMono(buffer, info, channels)
         } ?: return null
         return Pcm(flatten(chunks), decoded.first) to decoded.second
+    }
+
+    /**
+     * The song from its start to [endSeconds] as mono at [rate], brought down while it decodes: a long song at its own rate does
+     * not fit in a phone's memory. See [PiecewiseResampler].
+     */
+    fun decodeWhole(source: MediaDataSource, endSeconds: Double, rate: Double, abort: () -> Boolean = { false }): Pcm? {
+        var pieces: PiecewiseResampler? = null
+        var failed = false
+        decodeRaw(source, 0.0, endSeconds, { failed || abort() }) { buffer, info, channels, sourceRate ->
+            if (pieces == null && sourceRate > 0) {
+                pieces = PiecewiseResampler(sourceRate, rate.toInt()) { samples, from, to ->
+                    if (from == to) samples.copyOf() else TrackFeatures.resample(samples, from, to)
+                }
+            }
+            if (pieces?.add(toMono(buffer, info, channels)) != true) failed = true
+        } ?: return null
+        return pieces?.finish()?.let { Pcm(it, rate) }
     }
 
     /**
@@ -136,7 +154,7 @@ object AudioDecoder {
     ): Pair<StereoPcm, Double>? {
         val left = ArrayList<FloatArray>()
         val right = ArrayList<FloatArray>()
-        val decoded = decodeRaw(source, startSeconds, endSeconds, abort) { buffer, info, channels ->
+        val decoded = decodeRaw(source, startSeconds, endSeconds, abort) { buffer, info, channels, _ ->
             toStereo(buffer, info, channels, left, right)
         } ?: return null
         return StereoPcm(flatten(left), flatten(right), decoded.first) to decoded.second
@@ -166,7 +184,7 @@ object AudioDecoder {
         startSeconds: Double,
         endSeconds: Double,
         abort: () -> Boolean,
-        onBuffer: (ByteBuffer, MediaCodec.BufferInfo, Int) -> Unit,
+        onBuffer: (ByteBuffer, MediaCodec.BufferInfo, Int, Int) -> Unit,
     ): Pair<Double, Double>? {
         if (endSeconds <= startSeconds) return null
         val extractor = MediaExtractor()
@@ -242,7 +260,7 @@ object AudioDecoder {
                                 sawFirstSample = true
                             }
                             codec.getOutputBuffer(outputIndex)?.let { output ->
-                                onBuffer(output, bufferInfo, outputChannels)
+                                onBuffer(output, bufferInfo, outputChannels, outputRate)
                             }
                             if (bufferInfo.presentationTimeUs > endUs) outputDone = true
                         }
