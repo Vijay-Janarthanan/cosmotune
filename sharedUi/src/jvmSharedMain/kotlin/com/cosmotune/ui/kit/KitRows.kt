@@ -133,7 +133,7 @@ fun KitMediaRow(
         },
         trailingText = trailingText,
         trailing = if (onMore != null) {
-            { OrbitRoundButton(CosmoIcons.MoreVertical, moreLabel, look.ink, onMore, Modifier.padding(start = 6.dp), size = 36.dp) }
+            { OrbitRoundButton(CosmoIcons.More, moreLabel, look.dim, onMore, Modifier.padding(start = 6.dp), size = 36.dp, bare = true) }
         } else null,
     )
 }

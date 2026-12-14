@@ -96,23 +96,24 @@ fun OrbitAccountCard(
     val (fill, ink) = coverFill(pictureUrl, "account:$name")
     // A narrow card (the desktop's column beside the settings page) gives the words the room a big disc would take.
     if (compact) {
-        // The phone's settings home (the Music board's 8a): one 64 dp row in the account's colour, not a card.
+        // The settings home's account line: it stands on the page itself, so the cards under it are the page's only cards.
         Row(
-            modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(24.dp)).background(fill)
-                .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
-                .padding(horizontal = 12.dp),
+            modifier.fillMaxWidth().heightIn(min = 58.dp).clip(RoundedCornerShape(22.dp))
+                .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(Modifier.size(40.dp).clip(CircleShape).background(ink.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-                Icon(CosmoIcons.User, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
-                if (pictureUrl != null) Disc(pictureUrl, 40.dp)
+            Box(Modifier.size(46.dp).clip(CircleShape).background(fill), contentAlignment = Alignment.Center) {
+                Icon(CosmoIcons.User, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
+                if (pictureUrl != null) Disc(pictureUrl, 46.dp)
             }
             Column(Modifier.weight(1f)) {
-                Text(name, style = fonts.title, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(listOfNotNull(line?.takeIf { it.isNotBlank() }, label.takeIf { line.isNullOrBlank() }).firstOrNull().orEmpty(), style = fonts.body.copy(fontSize = 12.5.sp, fontWeight = FontWeight(600)), color = ink.copy(alpha = 0.78f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(name, style = fonts.section, color = orbitLook().ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(line?.takeIf { it.isNotBlank() } ?: label, style = fonts.label, color = orbitLook().dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (onClick != null) Icon(CosmoIcons.ChevronRight, contentDescription = null, tint = ink.copy(alpha = 0.7f), modifier = Modifier.size(20.dp))
+            if (onClick != null) Box(Modifier.heightIn(min = 36.dp).clip(CircleShape).background(orbitLook().chip).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                Text("Account", style = fonts.label, color = orbitLook().ink, maxLines = 1)
+            }
         }
         return
     }

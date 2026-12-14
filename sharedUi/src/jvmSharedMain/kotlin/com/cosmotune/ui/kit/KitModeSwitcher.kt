@@ -74,8 +74,8 @@ import com.cosmotune.ui.theme.LocalCosmoType
 import org.jetbrains.compose.resources.stringResource
 
 /*
- * The mode switcher (DESIGN_SYSTEM.md 4.2): one control, in the same place, with the same behaviour in every mode. On the phone a
- * pill top-left on every root page opens the mode sheet; on the desktop the sidebar's mode chip opens the same list as a popup menu
+ * The mode switcher (DESIGN_SYSTEM.md 4.2): one control, in the same place, with the same behaviour in every mode. On the phone the
+ * round button at the start of the dock opens the mode sheet ([KitModeButton]; the pill here is for the few pages without a dock); on the desktop the sidebar's mode chip opens the same list as a popup menu
  * ([KitModeMenu]), and Ctrl (Cmd on macOS) + 1 to 6 switches directly. Modes keep their own back stacks; the order is fixed (AppModes.switcherOrder) and the
  * unavailable ones are hidden.
  */
@@ -137,60 +137,16 @@ fun KitModePill(mode: AppMode, onClick: () -> Unit, modifier: Modifier = Modifie
 }
 
 /**
- * The mode sheet as an Orbit sheet (the song sheet's surface): the mono "Mode" label over "Switch mode", then the shown modes as
- * Orbit rows, each with its glyph, its name and its [status] line ("Playing · Golden Hour", "3 new chapters"), the [current] one
- * solid ink with the peach dot. [onManage] adds "Manage modes" at the foot.
- */
-@Composable
-fun KitModeSheet(
-    current: AppMode,
-    onSelect: (AppMode) -> Unit,
-    onDismiss: () -> Unit,
-    status: (AppMode) -> String? = { null },
-    onManage: (() -> Unit)? = null,
-) {
-    com.cosmotune.ui.orbit.OrbitPickerSheet(onDismiss = onDismiss) {
-        KitModeSheetContent(current, onSelect, onDismiss, status, onManage)
-    }
-}
-
-/** What [KitModeSheet] holds, on its own so a render can draw it without the sheet's window. */
-@Composable
-fun KitModeSheetContent(
-    current: AppMode,
-    onSelect: (AppMode) -> Unit,
-    onDismiss: () -> Unit,
-    status: (AppMode) -> String? = { null },
-    onManage: (() -> Unit)? = null,
-) {
-    com.cosmotune.ui.orbit.OrbitSheetTitle(stringResource(Res.string.cosmo_mode_switch), label = "Mode")
-    Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp).selectableGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (mode in AppModes.shown()) {
-            com.cosmotune.ui.orbit.OrbitPickRow(
-                title = modeName(mode),
-                detail = status(mode),
-                icon = modeIcon(mode),
-                selected = mode == current,
-                onClick = { onSelect(mode); onDismiss() },
-            )
-        }
-        if (onManage != null) {
-            com.cosmotune.ui.orbit.OrbitSheetAction(CosmoIcons.Settings, stringResource(Res.string.cosmo_mode_manage), onClick = { onDismiss(); onManage() })
-        }
-    }
-}
-
-/**
  * The phone's switcher in one piece: the [KitModePill] of the stored mode, which opens [KitModeSheet] and stores the mode chosen
  * (`CosmoLookSettings.setMode`, so every host switches with it). Draws nothing without the look's shell (no theme above).
  */
 @Composable
-fun KitModeSwitcher(modifier: Modifier = Modifier, collapsed: Boolean = false, status: (AppMode) -> String? = { null }, onManage: (() -> Unit)? = null) {
+fun KitModeSwitcher(modifier: Modifier = Modifier, collapsed: Boolean = false) {
     val settings = LocalCosmoShell.current?.settings ?: return
     val mode by settings.mode.collectAsState()
     var open by remember { mutableStateOf(false) }
     KitModePill(mode, onClick = { open = true }, modifier = modifier, collapsed = collapsed)
-    if (open) KitModeSheet(current = mode, onSelect = settings::setMode, onDismiss = { open = false }, status = status, onManage = onManage)
+    if (open) KitModeSheet(current = mode, onSelect = settings::setMode, onDismiss = { open = false })
 }
 
 /** The shortcut a mode's line names: "⌘1" on macOS, "Ctrl+1" elsewhere; none past the sixth (the keys stop at 6). */

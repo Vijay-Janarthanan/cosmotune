@@ -91,7 +91,7 @@ fun OrbitMenu(
                 .padding(8.dp),
         ) {
             if (header != null) {
-                Text(header.uppercase(), style = fonts.label, color = look.ink.copy(alpha = 0.7f), modifier = Modifier.padding(start = 12.dp, top = 6.dp, end = 12.dp, bottom = 8.dp))
+                Text(header.asLabel(), style = fonts.label, color = look.ink.copy(alpha = 0.7f), modifier = Modifier.padding(start = 12.dp, top = 6.dp, end = 12.dp, bottom = 8.dp))
             }
             filters?.invoke()
             items.forEach { item ->

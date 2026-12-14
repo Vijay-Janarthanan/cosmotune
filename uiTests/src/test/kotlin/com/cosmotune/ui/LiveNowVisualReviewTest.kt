@@ -1,5 +1,6 @@
 package com.cosmotune.ui
 
+import com.cosmotune.ui.theme.cosmoAmbientGround
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -166,7 +167,7 @@ class LiveNowVisualReviewTest {
             val type = rememberCosmoType()
             MaterialTheme(colorScheme = colors.palette.toColorScheme(if (dark) androidx.compose.material3.darkColorScheme() else androidx.compose.material3.lightColorScheme()), typography = type.toMaterialTypography(MaterialTheme.typography)) {
                 CompositionLocalProvider(LocalCosmoColors provides colors, LocalCosmoType provides type, LocalReducedMotion provides true) {
-                    Box(Modifier.size(size.width.dp, size.height.dp).testTag("live:review").background(Color(colors.palette.backgroundBottom))) { content() }
+                    Box(Modifier.size(size.width.dp, size.height.dp).testTag("live:review").cosmoAmbientGround()) { content() }
                 }
             }
         }

@@ -1,8 +1,7 @@
 package com.cosmotune.ui.nowplaying
 
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,201 +18,161 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.testTag
-import com.cosmotune.ui.theme.cosmoPlayerGroundEdges
-import com.cosmotune.ui.theme.cosmoAmbientGround
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.cosmotune.music.playback.recovery.PlaybackReconnectStatus
+import com.cosmotune.music.ui.theme.stableStatusBarInsets
+import com.cosmotune.ui.orbit.OrbitFonts
+import com.cosmotune.ui.orbit.OrbitLook
+import com.cosmotune.ui.shell.LocalCosmoPlayerDismiss
+import com.cosmotune.ui.shell.WindowCaptionArea
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 
-/** What the phone's picture slot holds, which decides its size. */
-internal enum class PhoneMedia {
-    /** The song's video, Whole (its own shape in the middle, its glow round it) or Fill: the screen's width, all the room. */
-    VIDEO,
-    /** The square cover (Off, or a song without a video): the screen's width, as tall as it is wide, at most the room. */
-    COVER,
-    /** The panel a chip opened (the lyrics, Up next, Related): inside the page's margins, all the room. */
-    PANEL,
-}
-
 /**
- * The phone held upright (the Now Playing board, section B): the top row (close, "FROM · source", more), then the [media] across
- * the top (the video, the square cover, or the panel a chip opened), and the song [card] with Home's [chips] anchored at the foot,
- * in the same place whatever the media is. How large the media is depends on [mediaKind] ([PhoneMedia]). The video and the cover
- * run the full width of the screen and fade into the page at the top (under the top row) and at the bottom (above the card)
- * instead of ending in a straight line. Everything keeps clear of the status bar (its stable inset, so hiding it moves nothing),
- * the navigation bar and the cutout.
+ * Now Playing on a phone held upright (the Moonlight board): the [sky] over the whole screen, the grab line that closes the page, the
+ * song's picture ([media]) in the room above, and at the foot, in the same place whatever is open, the song's title ([title], gone
+ * while a [panel] is open: the panel's own small header says it), what is switched on ([status]) and the [controls]. Everything keeps
+ * clear of the status bar (its stable inset, so hiding it moves nothing), the navigation bar and the cutout.
  */
 @Composable
 internal fun NowPlayingPhone(
     hazeState: HazeState,
-    mediaKind: PhoneMedia,
-    topRow: @Composable (Modifier) -> Unit,
+    sky: @Composable (Modifier) -> Unit,
+    grab: @Composable () -> Unit,
     media: @Composable (Modifier) -> Unit,
-    card: @Composable (Modifier) -> Unit,
-    chips: @Composable (Modifier) -> Unit,
+    panel: (@Composable (Modifier) -> Unit)?,
+    title: @Composable (Modifier) -> Unit,
+    controls: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
+    status: (@Composable (Modifier) -> Unit)? = null,
 ) {
     Box(modifier.fillMaxSize().hazeSource(hazeState)) {
-        Box(Modifier.fillMaxSize().cosmoAmbientGround(artwork = true))
-        Column(
-            Modifier.fillMaxSize()
-                .windowInsetsPadding(com.cosmotune.music.ui.theme.stableStatusBarInsets())
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-                .padding(horizontal = PHONE_SIDE),
-        ) {
-            com.cosmotune.ui.shell.WindowCaptionArea(Modifier.fillMaxWidth()) { topRow(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp)) }
-            MediaOverCard(mediaKind, Modifier.weight(1f).fillMaxWidth(), media, card, chips)
+        sky(Modifier.fillMaxSize())
+        Column(Modifier.fillMaxSize().playerInsets().padding(bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            WindowCaptionArea(Modifier.fillMaxWidth()) { grab() }
+            if (panel != null) {
+                Box(Modifier.weight(1f).widthIn(max = COLUMN_MAX).fillMaxWidth().padding(horizontal = PANEL_SIDE)) { panel(Modifier.fillMaxSize()) }
+                Spacer(Modifier.height(8.dp))
+            } else {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { media(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 6.dp)) }
+                if (status != null) status(Modifier.widthIn(max = COLUMN_MAX).fillMaxWidth().padding(top = 10.dp))
+                title(Modifier.widthIn(max = COLUMN_MAX).fillMaxWidth().padding(horizontal = PHONE_SIDE).padding(top = 14.dp, bottom = 14.dp))
+            }
+            controls(Modifier.widthIn(max = COLUMN_MAX).fillMaxWidth().padding(horizontal = PHONE_SIDE))
         }
     }
 }
 
 /**
- * The media at the top, the card and the chips anchored at the foot (the redesign's "picture at the top, controls at the bottom"):
- * the card and the chips are measured first and placed at the bottom, so they stand in the same place whatever the media is; the
- * media starts right under the top row. The video takes all the room above the card (Whole sits in the middle of it with its glow
- * round it, Fill is cut to it); the cover is a square of the screen's width at the top of the room, cut at the room's foot on a
- * short screen. Both run past the page's side margins to the screen's edges, and over them the page's ground fades in at the top
- * and the bottom ([cosmoPlayerGroundEdges]). The panel keeps the margins and fades out over its last [PANEL_FOOT_FADE].
- */
-@Composable
-private fun MediaOverCard(
-    kind: PhoneMedia,
-    modifier: Modifier,
-    media: @Composable (Modifier) -> Unit,
-    card: @Composable (Modifier) -> Unit,
-    chips: @Composable (Modifier) -> Unit,
-) {
-    val bleed = kind != PhoneMedia.PANEL
-    Layout(
-        content = {
-            // A panel (Up next, Related, the lyrics) fades out at its foot instead of ending in a hard cut over the card.
-            Box(if (bleed) Modifier else Modifier.panelFoot()) { media(Modifier.fillMaxSize()) }
-            // On a tablet held upright the card keeps a phone's measure, centred, instead of stretching its few controls across.
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) { card(Modifier.widthIn(max = CARD_MAX_WIDTH).fillMaxWidth()) }
-            Box { chips(Modifier.fillMaxWidth().padding(bottom = 18.dp)) }
-            if (bleed) Box(Modifier.testTag("nowplaying:soft-edges").cosmoPlayerGroundEdges(top = SOFT_TOP, bottom = SOFT_BOTTOM))
-        },
-        modifier = modifier,
-    ) { measurables, constraints ->
-        val width = constraints.maxWidth
-        val side = PHONE_SIDE.roundToPx()
-        val cardPlaced = measurables[1].measure(Constraints(minWidth = width, maxWidth = width, maxHeight = constraints.maxHeight))
-        val chipsPlaced = measurables[2].measure(Constraints(minWidth = width, maxWidth = width))
-        val gap = PHONE_GAP.roundToPx()
-        val chipsGap = PHONE_CHIPS_GAP.roundToPx()
-        val room = (constraints.maxHeight - cardPlaced.height - gap - chipsGap - chipsPlaced.height).coerceAtLeast(0)
-        val mediaWidth = if (bleed) width + 2 * side else width
-        val height = when (kind) {
-            PhoneMedia.COVER -> mediaWidth.coerceAtMost(room)
-            PhoneMedia.VIDEO, PhoneMedia.PANEL -> room
-        }
-        val mediaPlaced = measurables[0].measure(Constraints.fixed(mediaWidth, height))
-        val edgesPlaced = measurables.getOrNull(3)?.measure(Constraints.fixed(mediaWidth, height))
-        val cardTop = constraints.maxHeight - chipsPlaced.height - chipsGap - cardPlaced.height
-        layout(width, constraints.maxHeight) {
-            val x = if (bleed) -side else 0
-            mediaPlaced.place(x, 0)
-            edgesPlaced?.place(x, 0)
-            cardPlaced.place(0, cardTop)
-            chipsPlaced.place(0, cardTop + cardPlaced.height + chipsGap)
-        }
-    }
-}
-
-/** How far the page's ground reaches into the picture: under the top row, and above the card. */
-internal val SOFT_TOP = 28.dp
-internal val SOFT_BOTTOM = 72.dp
-
-/**
- * The phone on its side, without Cinema (Cinema is what turning the phone shows a video as; leaving it lands here): the media or
- * the open panel on the left, and on the right the top row, the card and the chips.
+ * The phone on its side, without Cinema (Cinema is what turning the phone shows a video as; leaving it lands here): the picture or the
+ * open [panel] on the left, the title and the controls on the right.
  */
 @Composable
 internal fun NowPlayingPhoneLandscape(
     hazeState: HazeState,
-    topRow: @Composable (Modifier) -> Unit,
+    sky: @Composable (Modifier) -> Unit,
+    grab: @Composable () -> Unit,
     media: @Composable (Modifier) -> Unit,
-    card: @Composable (Modifier) -> Unit,
-    chips: @Composable (Modifier) -> Unit,
+    panel: (@Composable (Modifier) -> Unit)?,
+    title: @Composable (Modifier) -> Unit,
+    controls: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
+    status: (@Composable (Modifier) -> Unit)? = null,
 ) {
     Box(modifier.fillMaxSize().hazeSource(hazeState)) {
-        Box(Modifier.fillMaxSize().cosmoAmbientGround(artwork = true))
-        Row(
-            Modifier.fillMaxSize()
-                .windowInsetsPadding(com.cosmotune.music.ui.theme.stableStatusBarInsets())
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-                .padding(horizontal = PHONE_SIDE, vertical = 10.dp),
-        ) {
-            media(Modifier.weight(1f).fillMaxHeight())
-            Spacer(Modifier.width(20.dp))
-            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                topRow(Modifier.fillMaxWidth())
-                card(Modifier.fillMaxWidth())
-                chips(Modifier.fillMaxWidth())
+        sky(Modifier.fillMaxSize())
+        Row(Modifier.fillMaxSize().playerInsets().padding(horizontal = PHONE_SIDE, vertical = 10.dp)) {
+            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) { if (panel != null) panel(Modifier.fillMaxSize()) else media(Modifier.fillMaxSize()) }
+            Spacer(Modifier.width(24.dp))
+            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
+                grab()
+                if (status != null) status(Modifier.fillMaxWidth().padding(bottom = 8.dp))
+                if (panel == null) title(Modifier.fillMaxWidth().padding(bottom = 10.dp))
+                controls(Modifier.fillMaxWidth())
             }
         }
     }
 }
 
+@Composable
+private fun Modifier.playerInsets(): Modifier = windowInsetsPadding(stableStatusBarInsets())
+    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+
 /**
- * The phone's chips, centred under the card: the panels, then [status], what is switched on (the sleep timer's pill, repeat,
- * shuffle and the rest) as solid chips. Wider than the phone, the row scrolls sideways.
+ * The short line at the top of the page: a pull down on the page closes it, and so does a tap here. While a dropped connection is being
+ * waited out the line says so.
  */
 @Composable
-internal fun PhoneChips(
-    panel: NowPlayingPanel,
-    onPanel: (NowPlayingPanel) -> Unit,
-    fonts: com.cosmotune.ui.orbit.OrbitFonts,
-    look: com.cosmotune.ui.orbit.OrbitLook,
-    modifier: Modifier,
-    status: @Composable () -> Unit = {},
-) {
-    Box(modifier, contentAlignment = Alignment.Center) {
-        androidx.compose.foundation.layout.Row(
-            Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = PHONE_SIDE),
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+internal fun NowPlayingGrab(fonts: OrbitFonts, look: OrbitLook) {
+    val dismiss = LocalCosmoPlayerDismiss.current
+    val waiting by PlaybackReconnectStatus.reconnecting.collectAsState()
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = dismiss).semantics(mergeDescendants = true) { contentDescription = "Close the player" }
+                .width(160.dp).height(44.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
         ) {
-            PanelChips(panel, onPanel, fonts, look, closable = true, icons = false)
-            status()
+            Box(Modifier.size(38.dp, 5.dp).background(look.ink.copy(alpha = 0.5f), CircleShape))
+            if (waiting != null) Text(PlaybackReconnectStatus.LABEL, style = fonts.label, color = look.dim, maxLines = 1)
         }
     }
 }
 
-private val PHONE_SIDE = 14.dp
-private val PHONE_GAP = 18.dp
-private val PHONE_CHIPS_GAP = 14.dp
+/** What is switched on (the sleep timer, repeat, Automix and the rest), centred; wider than the phone it scrolls sideways. */
+@Composable
+internal fun PhoneStatus(modifier: Modifier, status: @Composable () -> Unit) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = PHONE_SIDE),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+        ) { status() }
+    }
+}
 
-/** The widest the phone layout's card grows (a tablet held upright). */
-private val CARD_MAX_WIDTH = 600.dp
+private val PHONE_SIDE = 28.dp
+/** A panel's words stand [PANEL_INSET] further in: its rows' light reaches that far past them. */
+private val PANEL_SIDE = 12.dp
+internal val PANEL_INSET = 8.dp
 
-/** How tall the fade at a panel's foot is, over the gap to the card. */
-private val PANEL_FOOT_FADE = 24.dp
+/** The widest the words and the controls grow on a tablet held upright. */
+private val COLUMN_MAX = 560.dp
 
-/** Fades the last [PANEL_FOOT_FADE] of the content out, over an offscreen copy of it. */
-private fun Modifier.panelFoot(): Modifier = this
-    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+/** Fades the first [top] and the last [foot] of a panel out, over an offscreen copy of it, so a list never ends in a hard cut. */
+internal fun Modifier.panelFade(top: Dp = 0.dp, foot: Dp = 28.dp): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
-        val fade = PANEL_FOOT_FADE.toPx().coerceAtMost(size.height / 2f)
-        drawRect(
-            androidx.compose.ui.graphics.Brush.verticalGradient(
-                listOf(androidx.compose.ui.graphics.Color.Black, androidx.compose.ui.graphics.Color.Transparent),
-                startY = size.height - fade, endY = size.height,
-            ),
-            topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - fade),
-            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
-        )
+        val low = foot.toPx().coerceAtMost(size.height / 2f)
+        val high = top.toPx().coerceAtMost(size.height / 2f)
+        drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - low, endY = size.height),
+            topLeft = Offset(0f, size.height - low), blendMode = BlendMode.DstIn)
+        if (high > 0f) drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = high), size = Size(size.width, high), blendMode = BlendMode.DstIn)
     }

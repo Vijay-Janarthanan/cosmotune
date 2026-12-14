@@ -207,11 +207,19 @@ fun OrbitChipRow(side: Dp, modifier: Modifier = Modifier, content: @Composable R
  */
 @Composable
 fun OrbitPageHeading(title: String, label: String, fonts: OrbitFonts, look: OrbitLook, modifier: Modifier = Modifier, maxLines: Int = 1, trailing: (@Composable RowScope.() -> Unit)? = null) {
+    val mode = LocalOrbitHeadActions.current
+    // A floating top bar's buttons stand at the end of this very line (Music, Video): the line stops clear of them.
+    val shell = com.cosmotune.ui.theme.LocalCosmoShell.current
+    val room = with(androidx.compose.ui.platform.LocalDensity.current) { (shell?.headRoomPx ?: 0).toDp() }
     Column(modifier.fillMaxWidth()) {
-        if (label.isNotEmpty() || trailing != null) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (label.isNotEmpty() || trailing != null || mode != null) {
+            Row(
+                Modifier.fillMaxWidth().padding(end = if (room > 0.dp) room + 6.dp else 0.dp).heightIn(min = 40.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 OrbitLabel(label, fonts, look.dim, Modifier.weight(1f))
                 if (trailing != null) trailing()
+                if (mode != null) mode()
             }
             Spacer(Modifier.height(2.dp))
         }
@@ -226,10 +234,16 @@ fun OrbitPageHeading(title: String, label: String, fonts: OrbitFonts, look: Orbi
     }
 }
 
-/** The mono, tracked, upper-case label ("TOP RESULT · ARTIST"). */
+/**
+ * What the mode puts at the end of its root pages' heading (the live chip, the profile, the account), after the page's own buttons;
+ * null where the host has a bar of its own for them, and on every page opened over a tab.
+ */
+val LocalOrbitHeadActions = androidx.compose.runtime.staticCompositionLocalOf<(@Composable RowScope.() -> Unit)?> { null }
+
+/** The quiet line over a title or a group ("Top result · Artist"), as it is written: no capitals, no tracking. */
 @Composable
 fun OrbitLabel(text: String, fonts: OrbitFonts, color: Color, modifier: Modifier = Modifier) {
-    Text(text.uppercase(), style = fonts.label, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
+    Text(text.asLabel(), style = fonts.label, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
 }
 
 // ---- rows ----------------------------------------------------------------------------------------------------------------------
@@ -269,7 +283,7 @@ internal fun OrbitSongRowFor(
             modifier = m.fillMaxWidth(), now = now, playing = playing, number = number,
             onLongClick = onLongClick.takeUnless { pending || missing },
             enabled = !missing,
-            titleContent = { ExplicitSongTitle(song, style = fonts.title, color = if (now) look.accent else look.ink) },
+            titleContent = { ExplicitSongTitle(song, style = fonts.title, color = look.ink) },
             // With a trailing of its own (one button), a downloaded song's mark leads the second line instead of ending the row.
             subtitleLeading = if (quality != null || (downloadedTint != null && trailing != null)) {
                 {

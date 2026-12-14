@@ -80,7 +80,7 @@ internal fun OrbitPersonDisc(
     ) {
         Box(Modifier.padding(6.dp)) { face() }
         Text(name, style = fonts.title.copy(fontSize = 13.sp), color = look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp).widthIn(max = 96.dp), textAlign = TextAlign.Center)
-        Text(status.uppercase(), style = fonts.label, color = if (talking) orbitTalking(look) else look.dim, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+        Text(status.asLabel(), style = fonts.label, color = if (talking) orbitTalking(look) else look.dim, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
     }
 }
 

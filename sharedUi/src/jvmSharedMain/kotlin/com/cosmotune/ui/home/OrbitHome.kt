@@ -231,31 +231,44 @@ fun OrbitHome(
             val side = if (wide) 28.dp else 16.dp
 
             val pick = pickUp(shelves, elsewhere, currentSong?.videoId).takeIf { com.cosmotune.settings.CosmoLookSettings.HOME_PICK_UP !in hiddenHome }
+            val styles = remember(shelves) { planStyles(shelves) }
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
-                item(key = "orbit:live") { com.cosmotune.ui.live.LiveNowStrip(Modifier.padding(horizontal = side).padding(top = 10.dp)) }
                 item(key = "orbit:greeting") {
                     OrbitGreeting(fonts, look, Modifier.padding(start = side + 4.dp, end = side, top = 6.dp), onSurprise = rememberSurprise(shelves, onItemClick))
                 }
 
                 // The top card never repeats the song the mini player already shows: another device's song while this one plays
                 // nothing, else where to pick up (the first album or playlist of a "listen again" shelf), else where to start.
+                // Wide, the first shelf of covers stands beside the mix, so the page is not one disc in an empty row.
+                val beside = if (wide && pick != null) styles.indexOfFirst { it == ShelfStyle.COVERS } else -1
                 if (pick != null) item(key = "orbit:hero") {
-                    PickUpCard(pick, elsewhere, onItemClick, onItemLongPress, onPlayShelf, Modifier.padding(horizontal = side).padding(top = 16.dp).fillMaxWidth())
+                    val mix: @Composable (Modifier) -> Unit = { PickUpMix(pick, elsewhere, shelves, isPlaying, onItemClick, onItemLongPress, onPlayShelf, fonts, look, it) }
+                    if (beside < 0) mix(Modifier.fillMaxWidth())
+                    else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        mix(Modifier.width(400.dp))
+                        Column(Modifier.weight(1f)) {
+                            val shelf = shelves[beside]
+                            OrbitSectionHeader(localizeShelfTitle(shelf.title), localizeShelfSubtitle(shelf.subtitle), fonts, look, Modifier.padding(horizontal = 4.dp).padding(bottom = OrbitSpace.md))
+                            OrbitRecordRow(shelf.items, fonts, look, 0.dp, { onItemClick(it, shelf.title) }, onItemLongPress, size = 176.dp)
+                        }
+                    }
                 }
 
-                if ((quickLinks.isNotEmpty() || moods.isNotEmpty()) && com.cosmotune.settings.CosmoLookSettings.HOME_CHIPS !in hiddenHome) {
-                    item(key = "orbit:chips") { OrbitChips(quickLinks, moods, browse, fonts, look, side) }
-                }
-                if (libraryLinks.isNotEmpty() && com.cosmotune.settings.CosmoLookSettings.HOME_CHIPS !in hiddenHome) {
-                    item(key = "orbit:library-links") { OrbitChips(libraryLinks, emptyList(), null, fonts, look, side) }
-                }
-                if (moodMixes.isNotEmpty() && com.cosmotune.settings.CosmoLookSettings.HOME_CHIPS !in hiddenHome) {
-                    item(key = "orbit:mood-mixes") {
-                        val shelf = HomeShelf("Mood mixes", moodMixes)
-                        Column {
-                            OrbitSectionHeader(shelf.title, "", fonts, look, Modifier.padding(horizontal = side + 4.dp)
-                                .padding(top = OrbitSpace.section, bottom = OrbitSpace.sectionToContent))
-                            OrbitCardRow(shelf, fonts, side, { onItemClick(it, shelf.title) }, onItemLongPress)
+                fun LazyListScope.chips() {
+                    if ((quickLinks.isNotEmpty() || moods.isNotEmpty()) && com.cosmotune.settings.CosmoLookSettings.HOME_CHIPS !in hiddenHome) {
+                        item(key = "orbit:chips") { OrbitChips(quickLinks, moods, browse, fonts, look, side) }
+                    }
+                    if (libraryLinks.isNotEmpty() && com.cosmotune.settings.CosmoLookSettings.HOME_CHIPS !in hiddenHome) {
+                        item(key = "orbit:library-links") { OrbitChips(libraryLinks, emptyList(), null, fonts, look, side) }
+                    }
+                    if (moodMixes.isNotEmpty() && com.cosmotune.settings.CosmoLookSettings.HOME_CHIPS !in hiddenHome) {
+                        item(key = "orbit:mood-mixes") {
+                            val shelf = HomeShelf("Mood mixes", moodMixes)
+                            Column {
+                                OrbitSectionHeader(shelf.title, "", fonts, look, Modifier.padding(horizontal = side + 4.dp)
+                                    .padding(top = OrbitSpace.section, bottom = OrbitSpace.sectionToContent))
+                                OrbitRecordRow(shelf.items, fonts, look, side, { onItemClick(it, shelf.title) }, onItemLongPress)
+                            }
                         }
                     }
                 }
@@ -276,7 +289,6 @@ fun OrbitHome(
                 }
                 controls()
 
-                val styles = planStyles(shelves)
                 // The room, as one line, after the first shelf (Quick picks), where it no longer pushes the picks down.
                 val roomAfter = shelves.indexOfFirst { it.items.isNotEmpty() }
                 fun LazyListScope.signIn() {
@@ -284,11 +296,11 @@ fun OrbitHome(
                         SignInBanner(onSignIn = onSignIn, modifier = Modifier.padding(horizontal = side - 16.dp).padding(top = 18.dp))
                     }
                 }
-                if (roomAfter < 0) signIn()
+                if (roomAfter < 0) { chips(); signIn() }
                 if (room != null && roomAfter < 0) item(key = "orbit:room") { OrbitRoomLine(room, fonts, Modifier.padding(horizontal = side).padding(top = OrbitSpace.section).fillMaxWidth()) }
                 shelves.forEachIndexed { index, shelf ->
                     if (shelf.items.isEmpty()) return@forEachIndexed
-                    item(key = "orbit:shelf:" + shelf.title + index) {
+                    if (index != beside) item(key = "orbit:shelf:" + shelf.title + index) {
                         val open: (ShelfItem) -> Unit = { item ->
                             // Quick Play: one tap plays its nine and the songs queued behind them, from the one tapped.
                             val queue = com.cosmotune.music.data.recommendations.HomeMixes.quickPlayQueue()
@@ -308,16 +320,14 @@ fun OrbitHome(
                                 ShelfStyle.SONGS -> Unit
                                 ShelfStyle.ARTISTS -> OrbitArtistRow(shelf.items, fonts, look, side, open)
                                 ShelfStyle.RANKED -> OrbitRanked(shelf, wide, fonts, look, open, onItemLongPress, Modifier.padding(horizontal = side))
-                                ShelfStyle.FEATURE -> OrbitFeature(shelf, wide, fonts, look, side, open, onItemLongPress)
-                                ShelfStyle.DISCS -> OrbitDiscRow(shelf, fonts, look, side, open, onItemLongPress)
-                                ShelfStyle.CARDS -> OrbitCardRow(shelf, fonts, side, open, onItemLongPress)
+                                ShelfStyle.COVERS -> OrbitRecordRow(shelf.items, fonts, look, side, open, onItemLongPress)
                             }
                         }
                     }
                     if (room != null && index == roomAfter) item(key = "orbit:room") {
                         OrbitRoomLine(room, fonts, Modifier.padding(horizontal = side).padding(top = OrbitSpace.section).fillMaxWidth())
                     }
-                    if (index == roomAfter) signIn()
+                    if (index == roomAfter) { chips(); signIn() }
                 }
                 if (loadingMore) feedMoreSkeleton()
                 item(key = "orbit:end") { Spacer(Modifier.height(32.dp)) }
@@ -357,9 +367,10 @@ private fun OrbitGreeting(fonts: OrbitFonts, look: OrbitLook, modifier: Modifier
         in 17..21 -> "Good evening"
         else -> "Late night"
     }
-    val line = remember(now) { now.format(DateTimeFormatter.ofPattern("EEE d MMM · HH:mm", Locale.ENGLISH)) }
+    val line = remember(now) { now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.ENGLISH)) }
     OrbitPageHeading(part, line, fonts, look, modifier) {
         if (onSurprise != null) OrbitRoundButton(CosmoIcons.Shuffle, "Surprise me", look.ink, onSurprise, Modifier.testTag("music:home:surprise"), onInk = look.ground, touch = 48.dp)
+        com.cosmotune.ui.live.LiveNowChip()
     }
 }
 
@@ -418,30 +429,32 @@ private fun kindOf(item: ShelfItem): String = when {
 }
 
 /**
- * The pick-up card: the compact header in its pick-up size ([OrbitHeaderSize.PICK_UP], 160 dp, no actions), in the item's own colour.
- * For another device's song the mono line says where it plays and how far it got; Play (or a tap) carries on with it, a hold puts it
- * aside. For a mix a tap plays the whole of it from the card's song; for another item a tap opens (or plays) it and a hold opens its menu.
+ * What to play, as Home's mix ([OrbitMix]): the item's cover in the middle of its orbits with the page's other music circling it. For
+ * another device's song the line says where it plays and how far it got; Play (or a tap) carries on with it, a hold puts it aside.
+ * For a mix a tap plays the whole of it from the card's song; for another item a tap opens (or plays) it and a hold opens its menu.
  */
 @Composable
-private fun PickUpCard(pick: PickUp, elsewhere: ElsewhereOffer?, onItemClick: (ShelfItem, String) -> Unit, onItemLongPress: ((ShelfItem) -> Unit)?, onPlayMix: ((List<Song>, Int) -> Unit)?, modifier: Modifier) {
+private fun PickUpMix(pick: PickUp, elsewhere: ElsewhereOffer?, shelves: List<HomeShelf>, turning: Boolean, onItemClick: (ShelfItem, String) -> Unit,
+    onItemLongPress: ((ShelfItem) -> Unit)?, onPlayMix: ((List<Song>, Int) -> Unit)?, fonts: OrbitFonts, look: OrbitLook, modifier: Modifier) {
+    val centre = elsewhere?.song?.thumbnailUrl ?: pick.item?.thumbnailUrl
+    val satellites = remember(shelves, centre, onItemClick) {
+        shelves.flatMap { shelf -> shelf.items.map { it to shelf.title } }.filter { (item, _) -> item.thumbnailUrl != null && item.thumbnailUrl != centre }
+            .distinctBy { it.first.thumbnailUrl }.take(5).map { (item, from) -> Satellite(item.title, requireNotNull(item.thumbnailUrl)) { onItemClick(item, from) } }
+    }
     if (elsewhere != null) {
         val song = elsewhere.song
         val next = if (elsewhere.upNext > 0) " · ${elsewhere.upNext} up next" else ""
         val time = if (elsewhere.durationMs > 0) " · ${clock(elsewhere.positionMs)} / ${clock(elsewhere.durationMs)}" else ""
-        OrbitPageHeader(
-            cover = song.thumbnailUrl, label = "On ${elsewhere.where}$time$next", title = song.title, subtitle = song.artist,
-            playing = false, onPlay = elsewhere.onContinue, modifier = modifier.testTag("music:home:hero"), size = OrbitHeaderSize.PICK_UP,
-            onClick = elsewhere.onContinue, onLongClick = elsewhere.onPutAside,
-        )
+        OrbitMix(song.thumbnailUrl, song.videoId, song.title, "${song.artist}\nOn ${elsewhere.where}$time$next", satellites, turning, elsewhere.onContinue, elsewhere.onContinue,
+            fonts, look, modifier.testTag("music:home:hero"), onLongPress = elsewhere.onPutAside,
+            progress = { if (elsewhere.durationMs > 0) elsewhere.positionMs.toFloat() / elsewhere.durationMs else null })
         return
     }
     val item = pick.item ?: return
     val open = { if (pick.mix.size > 1 && onPlayMix != null) onPlayMix(pick.mix, 0) else onItemClick(item, pick.shelfTitle) }
-    OrbitPageHeader(
-        cover = item.thumbnailUrl, label = pick.label, title = item.title, subtitle = localizeCardSubtitle(item.subtitle).ifBlank { null },
-        playing = false, onPlay = open, modifier = modifier.testTag("music:home:hero"), size = OrbitHeaderSize.PICK_UP,
-        onClick = open, onLongClick = onItemLongPress?.let { held -> { held(item) } },
-    )
+    val line = listOf(localizeCardSubtitle(item.subtitle), pick.label).filter { it.isNotBlank() }.joinToString("\n")
+    OrbitMix(item.thumbnailUrl, item.title, item.title, line, satellites, turning, open, open, fonts, look, modifier.testTag("music:home:hero"),
+        onLongPress = onItemLongPress?.let { held -> { held(item) } })
 }
 
 // ---- chips: the quick links, then the moods -------------------------------------------------------------------------------------
@@ -505,7 +518,7 @@ private fun OrbitQuickPicks(
                             OrbitSongRow(
                                 item.title, item.subtitle, item.thumbnailUrl, fonts, look, onClick = { onClick(item) }, modifier = Modifier.fillMaxWidth(),
                                 now = isPlaying(item), playing = playing, onLongClick = onLongPress?.let { { it(item) } },
-                                trailing = { if (onLongPress != null) OrbitRoundButton(CosmoIcons.MoreVertical, "More", look.dim, { onLongPress(item) }, size = 40.dp, onInk = look.ground) },
+                                trailing = { if (onLongPress != null) OrbitRoundButton(CosmoIcons.More, "More", look.dim, { onLongPress(item) }, bare = true, size = 40.dp, onInk = look.ground) },
                             )
                         }
                     }
@@ -546,85 +559,22 @@ private fun OrbitArtistRow(items: List<ShelfItem>, fonts: OrbitFonts, look: Orbi
 
 // ---- which layout a shelf gets --------------------------------------------------------------------------------------------------
 
-private enum class ShelfStyle { SONGS, ARTISTS, RANKED, FEATURE, DISCS, CARDS }
+private enum class ShelfStyle { SONGS, ARTISTS, RANKED, COVERS }
 
 private val RANKED_WORDS = Regex("\\b(top|charts?|trending|hot|viral)\\b", RegexOption.IGNORE_CASE)
 
 /**
- * One layout per kind of shelf, so the page does not repeat itself: songs as rows, artists as portraits, a chart as a ranked list,
- * and the other albums and playlists taking turns as a featured card, a row of records and a row of colour cards.
+ * One layout per kind of shelf: songs as short rows, artists as portraits, a chart as a ranked list, and every album and playlist as
+ * a small square cover. The mix on top is the page's one big thing, so no shelf has a big card of its own.
  */
-private fun planStyles(shelves: List<HomeShelf>): List<ShelfStyle> {
-    var turn = 0
-    return shelves.map { s ->
-        when {
-            s.items.isNotEmpty() && s.items.all { it.browseId?.startsWith("UC") == true } -> ShelfStyle.ARTISTS
-            s.items.isNotEmpty() && s.items.all { it.videoId != null } -> ShelfStyle.SONGS
-            RANKED_WORDS.containsMatchIn(s.title) -> ShelfStyle.RANKED
-            else -> when (turn++ % 3) {
-                0 -> if (s.items.size >= 3) ShelfStyle.FEATURE else ShelfStyle.DISCS
-                1 -> ShelfStyle.DISCS
-                else -> ShelfStyle.CARDS
-            }
-        }
+private fun planStyles(shelves: List<HomeShelf>): List<ShelfStyle> = shelves.map { s ->
+    when {
+        s.items.isNotEmpty() && s.items.all { it.browseId?.startsWith("UC") == true } -> ShelfStyle.ARTISTS
+        s.items.isNotEmpty() && s.items.all { it.videoId != null } -> ShelfStyle.SONGS
+        RANKED_WORDS.containsMatchIn(s.title) -> ShelfStyle.RANKED
+        else -> ShelfStyle.COVERS
     }
 }
-
-/** Playlists: tall cards filled with their cover's colour (the kit's [OrbitColourCardRow]). */
-@Composable
-private fun OrbitCardRow(shelf: HomeShelf, fonts: OrbitFonts, side: Dp, onClick: (ShelfItem) -> Unit, onLongPress: ((ShelfItem) -> Unit)?) =
-    OrbitColourCardRow(shelf.items, fonts, side, onClick, onLongPress)
-
-private val FeatureBite = BiteShape(corner = 30.dp, bite = 34.dp, inset = 40.dp)
-
-/** The first item large, in its cover's colour, with the bite holding its play button; the rest follow as small records. */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun OrbitFeature(shelf: HomeShelf, wide: Boolean, fonts: OrbitFonts, look: OrbitLook, side: Dp, onClick: (ShelfItem) -> Unit, onLongPress: ((ShelfItem) -> Unit)?) {
-    val first = shelf.items.first()
-    val (fill, ink) = coverFill(first.thumbnailUrl, first.title)
-    Column {
-        Box(Modifier.padding(horizontal = side).fillMaxWidth().height(if (wide) 236.dp else 214.dp)) {
-            Box(
-                Modifier.fillMaxSize().clip(FeatureBite).background(fill)
-                    .combinedClickable(onClick = { onClick(first) }, onLongClick = onLongPress?.let { { it(first) } }),
-            ) {
-                Disc(first.thumbnailUrl, if (wide) 196.dp else 170.dp, Modifier.align(Alignment.CenterEnd).offset(x = if (wide) (-104).dp else 46.dp))
-                Column(Modifier.align(Alignment.CenterStart).padding(start = 22.dp, end = if (wide) 330.dp else 150.dp)) {
-                    Text("FEATURED", style = fonts.label, color = ink.copy(alpha = 0.72f))
-                    // The featured album's title art, in the plain title's room (three lines of 24 sp).
-                    AlbumTitleArt(
-                        TitleArtAlbum(first.title, first.thumbnailUrl, artist = first.subtitle), ink = ink, ground = fill,
-                        modifier = Modifier.padding(top = 10.dp).fillMaxWidth(), place = TitleArt.Place.FEATURE,
-                        maxSize = 32.sp, minSize = 18.sp, maxLines = 3, maxHeight = 78.dp,
-                    )
-                    if (first.subtitle.isNotBlank()) Text(first.subtitle, style = fonts.body, color = ink.copy(alpha = 0.8f), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-                }
-            }
-            Box(
-                Modifier.align(Alignment.BottomEnd).padding(13.dp).size(54.dp).clip(CircleShape)
-                    .background(if (look.dark) PEACH else Color(0xFF1D1416)).clickable { onClick(first) },
-                contentAlignment = Alignment.Center,
-            ) { Icon(CosmoIcons.Play, contentDescription = "Play", tint = if (look.dark) Color(0xFF2A100A) else PEACH, modifier = Modifier.size(22.dp)) }
-        }
-        val rest = shelf.items.drop(1)
-        if (rest.isNotEmpty()) {
-            LazyRow(Modifier.padding(top = 16.dp), contentPadding = PaddingValues(horizontal = side + 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                itemsIndexed(rest, key = { i, it -> (it.browseId ?: it.videoId ?: it.title) + i }) { _, item ->
-                    Column(Modifier.width(112.dp).combinedClickable(onClick = { onClick(item) }, onLongClick = onLongPress?.let { { it(item) } })) {
-                        Disc(item.thumbnailUrl, 112.dp)
-                        Text(item.title, style = fonts.body.copy(fontWeight = FontWeight(700)), color = look.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** Albums as records: the cover as a disc with the play moon on its edge (the kit's [OrbitRecordRow]). */
-@Composable
-private fun OrbitDiscRow(shelf: HomeShelf, fonts: OrbitFonts, look: OrbitLook, side: Dp, onClick: (ShelfItem) -> Unit, onLongPress: ((ShelfItem) -> Unit)?) =
-    OrbitRecordRow(shelf.items, fonts, look, side, onClick, onLongPress)
 
 /** A chart: big narrow numbers, the first in peach, five at first (ten in two columns when wide), the rest behind "Show all". */
 @OptIn(ExperimentalFoundationApi::class)

@@ -49,6 +49,7 @@ import com.cosmotune.video.graph.VideoGraph
 import com.cosmotune.video.graph.rememberVideoGraph
 import com.cosmotune.video.nav.VideoRoute
 import com.cosmotune.video.resources.Res
+import com.cosmotune.video.resources.video_home_heading
 import com.cosmotune.video.resources.video_local_open
 import com.cosmotune.video.resources.video_profile_name
 import com.cosmotune.video.resources.video_profile_subtitle
@@ -173,7 +174,10 @@ private fun VideoPhoneShell(windowWidth: Dp, host: VideoHostLinks, modifier: Mod
         },
     ) {
         Box(Modifier.fillMaxSize().hazeSource(hazeState).nestedScroll(tracker.connection)) {
-            VideoNavHost(navigator, contentPadding, wide = pageWidth.value >= VideoMetrics.WIDE_MIN_DP)
+            // A root page's name is the bar's large heading, so the page does not say it again.
+            androidx.compose.runtime.CompositionLocalProvider(com.cosmotune.video.ui.blocks.LocalVideoBarHeading provides !navigator.canPop) {
+                VideoNavHost(navigator, contentPadding, wide = pageWidth.value >= VideoMetrics.WIDE_MIN_DP)
+            }
         }
         if (!fullScreen && !onWatch) {
             VideoBar(
@@ -236,7 +240,8 @@ internal fun VideoBar(
         // The box above is the bar's backdrop on Video's flat ground; the shared bar's own ground would not match it.
         androidx.compose.runtime.CompositionLocalProvider(com.cosmotune.ui.chrome.LocalCosmoTopBarGround provides false) {
         CosmoTopBar(
-            title = routeTitle(route),
+            title = if (onBack == null && route == VideoRoute.Home) stringResource(Res.string.video_home_heading) else routeTitle(route),
+            heading = true,
             scrolled = scrolled(),
             height = height,
             onBack = onBack,
@@ -244,7 +249,7 @@ internal fun VideoBar(
                 // Search is the round button beside the tabs (and at the head of the rail), as in every mode.
                 val openFile = stringResource(Res.string.video_local_open)
                 KitRootActions(
-                    pageAction = { if (onBack == null) KitIconButton(CosmoIcons.Video, openFile, onOpenFile) },
+                    pageAction = { if (route == VideoRoute.Home) com.cosmotune.ui.live.LiveNowChip(); if (onBack == null) KitIconButton(CosmoIcons.Video, openFile, onOpenFile) },
                     account = {
                         CosmoProfileButton(
                             avatarUrl = signedIn?.avatarUrl,

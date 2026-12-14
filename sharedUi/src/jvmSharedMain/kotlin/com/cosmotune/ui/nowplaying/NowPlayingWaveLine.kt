@@ -1,5 +1,9 @@
 package com.cosmotune.ui.nowplaying
 
+import androidx.compose.runtime.key
+import com.cosmotune.ui.components.lineInput
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -34,6 +38,7 @@ import com.cosmotune.music.data.audio.WaveShape
 import com.cosmotune.settings.Extras
 import com.cosmotune.ui.orbit.OrbitFonts
 import com.cosmotune.ui.orbit.OrbitProgressLine
+import com.cosmotune.ui.orbit.drawSeekMoon
 import com.cosmotune.media.comments.TimedComment
 import com.cosmotune.media.comments.TimedComments
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +54,12 @@ import kotlinx.coroutines.withContext
  */
 @Composable
 internal fun SongSeekLine(t: NowPlayingTransport, ink: Color, fonts: OrbitFonts, modifier: Modifier = Modifier) {
+    // A line of its own for each song: a drag held while the song changes ends with it.
+    key(t.song.videoId) { SeekLineOf(t, ink, fonts, modifier) }
+}
+
+@Composable
+private fun SeekLineOf(t: NowPlayingTransport, ink: Color, fonts: OrbitFonts, modifier: Modifier) {
     val on by Extras.settings.waveformSeek.collectAsState()
     if (!on) {
         OrbitProgressLine(t::progress, ink, modifier, onSeek = t::seek)
@@ -107,19 +118,8 @@ internal fun SongSeekLine(t: NowPlayingTransport, ink: Color, fonts: OrbitFonts,
 @Composable
 private fun WaveLine(t: NowPlayingTransport, ink: Color, bars: FloatArray?, comments: List<TimedComment>) {
     var drag by remember { mutableStateOf<Float?>(null) }
-    val input = Modifier
-        .pointerInput(Unit) { detectTapGestures { t.seek((it.x / size.width).coerceIn(0f, 1f)) } }
-        .pointerInput(Unit) {
-            detectDragGestures(
-                onDragStart = { drag = (it.x / size.width).coerceIn(0f, 1f) },
-                onDragEnd = { drag?.let(t::seek); drag = null },
-                onDragCancel = { drag = null },
-            ) { change, _ ->
-                change.consume()
-                drag = (change.position.x / size.width).coerceIn(0f, 1f)
-            }
-        }
-    Canvas(Modifier.fillMaxWidth().height(30.dp).testTag("nowplaying:card:waveform").then(input)) {
+    Canvas(Modifier.fillMaxWidth().height(30.dp).testTag("nowplaying:card:waveform").pointerHoverIcon(PointerIcon.Hand)
+        .lineInput(onMove = { drag = it }, onEnd = { at -> drag = null; if (at != null) t.seek(at) })) {
         val p = (drag ?: t.progress()).coerceIn(0f, 1f)
         val moon = 6.dp.toPx()
         val mid = size.height / 2
@@ -143,8 +143,7 @@ private fun WaveLine(t: NowPlayingTransport, ink: Color, bars: FloatArray?, comm
             drawCircle(ink.copy(alpha = if (at <= p) 1f else 0.55f), 2.5.dp.toPx(), Offset(size.width * at, mid))
         }
         // The moon at the playhead, as on the plain line, so the waveform still reads as a seek line.
-        drawCircle(ink.copy(alpha = 0.18f), moon + 4.dp.toPx(), Offset(size.width * p, mid))
-        drawCircle(ink, moon, Offset(size.width * p, mid))
+        drawSeekMoon(Offset(size.width * p, mid), moon, ink)
     }
 }
 

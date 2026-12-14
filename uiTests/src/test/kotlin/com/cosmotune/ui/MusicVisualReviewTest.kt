@@ -1,5 +1,7 @@
 package com.cosmotune.ui
 
+import com.cosmotune.theme.layered
+import com.cosmotune.ui.theme.cosmoAmbientGround
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -86,7 +88,7 @@ class MusicVisualReviewTest {
             val type = rememberCosmoType()
             MaterialTheme(colorScheme = colors.palette.toColorScheme(if (dark) androidx.compose.material3.darkColorScheme() else androidx.compose.material3.lightColorScheme()), typography = type.toMaterialTypography(MaterialTheme.typography)) {
                 CompositionLocalProvider(LocalCosmoColors provides colors, LocalCosmoType provides type, LocalReducedMotion provides true) {
-                    Box(Modifier.size(width, height).testTag("music:review").background(Color(colors.palette.backgroundBottom))) { content() }
+                    Box(Modifier.size(width, height).testTag("music:review").cosmoAmbientGround()) { content() }
                 }
             }
         }
@@ -107,9 +109,15 @@ class MusicVisualReviewTest {
     @Test fun musicScreensAtPhoneWidth() = hosts {
         val art = listOf(cover("a", 142, 68, 58), cover("b", 44, 96, 120), cover("c", 90, 120, 60), cover("d", 110, 70, 130))
         for ((name, palette, dark) in listOf(
-            Triple("dark", OneTestPalette.dark(), true),
+            Triple("dark", OneTestPalette.dark(), true), Triple("light", OneTestPalette.light(), false), Triple("cover", OneTestPalette.cover(), true),
+            Triple("wide", OneTestPalette.cover(), true),
         )) {
-            page(palette, dark) {
+            if (name == "wide") page(palette, dark, 1100.dp, 760.dp) { HomeFixture(art) } else page(palette, dark) { HomeFixture(art) }
+            capture("home-$name")
+        }
+    }
+
+    @Composable private fun HomeFixture(art: List<String>) {
                 OrbitHome(
                     state = UiState.Success(listOf(
                         HomeShelf("Recents", items("Recent", 6, art)),
@@ -120,10 +128,8 @@ class MusicVisualReviewTest {
                     onItemClick = { _, _ -> }, onRetry = {}, refreshing = false, onRefresh = {}, pullState = rememberPullToRefreshState(),
                     contentPadding = PaddingValues(top = 56.dp),
                     quickLinks = listOf(HomeQuickLink("Liked songs", CosmoIcons.Heart) {}, HomeQuickLink("Downloads", CosmoIcons.Download) {}),
+                    currentSong = Song("vPick1", "Pick 2 with a title long enough to wrap", "Fixture artist", art[1]), isPlaying = true,
                 )
-            }
-            capture("home-$name")
-        }
     }
 
     /** The top card offering another device's song (the phone's, on the desktop), dark and light, at phone and desktop width. */
@@ -145,7 +151,7 @@ class MusicVisualReviewTest {
                     }
                 }
                 // The pick-up card's one mono line: where it plays, how far it got and what comes after it.
-                compose.onNode(hasTestTag("music:home:hero") and hasAnyDescendant(hasText("ON YOUR PHONE · 2:13 / 4:45 · 24 UP NEXT")), useUnmergedTree = true).assertExists()
+                compose.onNode(hasTestTag("music:home:hero") and hasAnyDescendant(hasText("On your phone · 2:13 / 4:45 · 24 up next", substring = true)), useUnmergedTree = true).assertExists()
                 compose.onNodeWithText("Fixture phone song", useUnmergedTree = true).assertExists()
                 capture("home-elsewhere-$width-$name")
             }
@@ -195,10 +201,15 @@ class MusicVisualReviewTest {
             }
             capture("search-$name")
             page(palette, dark) {
+                CompositionLocalProvider(com.cosmotune.ui.search.LocalExploreShelves provides com.cosmotune.ui.search.ExploreShelves(
+                    listOf(HomeShelf("India charts · Top songs", List(9) { i -> Song("vChart$i", "Chart song ${i + 1}", "Fixture artist", art[i % 4]).let { ShelfItem(it.title, it.artist, it.thumbnailUrl, it.videoId, null, it) } }, sourceId = "discovery:charts:IN")),
+                    null, false, { _, _, _ -> }, { _, _ -> },
+                )) {
                 CosmoBrowsePage(
                     state = UiState.Success(moods), listState = rememberLazyListState(), onCategoryClick = {}, onRetry = {}, refreshing = false,
                     onRefresh = {}, pullState = rememberPullToRefreshState(), contentPadding = PaddingValues(top = 24.dp),
                 )
+                }
             }
             capture("explore-$name")
             page(palette, dark) {
@@ -272,5 +283,8 @@ class MusicVisualReviewTest {
 /** The chrome's One palette, as the theme installs it. */
 private object OneTestPalette {
     fun dark() = CosmoPaletteState(com.cosmotune.theme.OnePalette.of(true, false), true)
+    /** A warm cover's palette, as the app wears it while that song plays. */
+    fun cover() = CosmoPaletteState(com.cosmotune.theme.CoverPalette.fromPixels(IntArray(64 * 64) { if (it % 64 < 40) 0xFFB5552F.toInt() else 0xFF2C4468.toInt() }, 64, 64, dark = true,
+        spec = com.cosmotune.theme.CoverPaletteSpec().layered()), true)
     fun light() = CosmoPaletteState(com.cosmotune.theme.OnePalette.of(false, false), false)
 }

@@ -161,7 +161,7 @@ internal fun OrbitToastPill(
 /** The mono overline over a dialog's question ("DELETE DOWNLOAD"). */
 @Composable
 internal fun OrbitOverline(text: String, fonts: OrbitFonts, look: OrbitLook, modifier: Modifier = Modifier) {
-    Text(text.uppercase(), style = fonts.label, color = look.dim, modifier = modifier, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(text.asLabel(), style = fonts.label, color = look.dim, modifier = modifier, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 /** The grabber of a sheet. */

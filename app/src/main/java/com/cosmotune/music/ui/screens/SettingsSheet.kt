@@ -457,29 +457,18 @@ fun SettingsScreen(
 
     val hubEntries = settingsCategoryEntries(
         summaries = mapOf(
-            SettingsCategory.ACCOUNT to (
-                account?.email?.takeIf { it.isNotBlank() }
-                    ?: stringResource(if (signedIn) R.string.signed_in else R.string.not_signed_in)
-                ),
-            SettingsCategory.PLAYBACK to "${stringResource(R.string.wifi)}: ${wifiQuality.localizedLabel()} · " +
-                "${stringResource(R.string.mobile_data)}: ${cellularQuality.localizedLabel()}",
-            SettingsCategory.SOURCES to stringResource(R.string.settings_sources_summary),
-            SettingsCategory.DOWNLOADS to "${downloadQuality.localizedLabel()} · $cacheLimitLabel",
-            SettingsCategory.LYRICS to listOfNotNull(
-                stringResource(R.string.synced_lyrics).takeIf { syncedLyrics },
-                stringResource(R.string.animated_cover_art).takeIf { animatedCanvas },
-                "OpenCanvas".takeIf { animatedCanvas && openCanvasEnabled },
-            ).joinToString(" · "),
-            SettingsCategory.APPEARANCE to theme.localizedLabel(),
+            SettingsCategory.PLAYBACK to (if (metered == true) cellularQuality else wifiQuality).localizedLabel(),
+            SettingsCategory.DOWNLOADS to downloadQuality.localizedLabel(),
+            SettingsCategory.LYRICS to stringResource(if (syncedLyrics) R.string.synced_lyrics else R.string.off),
             SettingsCategory.INTEGRATIONS to party.code?.let { stringResource(R.string.listen_together_in_party, it) },
-            SettingsCategory.PRIVACY to (exportStatus ?: importStatus),
-            SettingsCategory.ABOUT to "Cosmotune $version",
+            SettingsCategory.ABOUT to version,
         ),
     )
 
     val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
     Column(modifier.fillMaxWidth().fillMaxHeight().padding(top = contentPadding.calculateTopPadding())) {
-        com.cosmotune.ui.settings.SettingsModeTabs(selectedCategory, onSelect = {
+        // The home lists every page itself; on a page the chips go from one mode's page to the next.
+        if (!onHub) com.cosmotune.ui.settings.SettingsModeTabs(selectedCategory, onSelect = {
             selectedCategory = it
             searchQuery = ""
         })
@@ -499,6 +488,12 @@ fun SettingsScreen(
                     entries = hubEntries,
                     onOpen = { selectedCategory = it },
                     current = thisMode,
+                    quick = phoneQuick((if (metered == true) cellularQuality else wifiQuality), onEqualizer) { selectedCategory = SettingsCategory.PLAYBACK },
+                    playing = com.cosmotune.ui.settings.rememberPlayingRows(
+                        automix = smartFade, onAutomix = AppSettings::setSmartFadeEnabled, blendSeconds = crossfade,
+                        loudness = loudnessNormalization, onLoudness = AppSettings::setLoudnessNormalization,
+                        onOpen = { selectedCategory = SettingsCategory.PLAYBACK },
+                    ),
                     // Who is signed in comes first, as a card of its own. It opens the Account page, which holds the account and its
                     // services and cloud sync (turn on, sign in with Google): the hub shows no Account tile while this card stands in for
                     // it, so opening the services page straight away left cloud sync with no way in.
@@ -2839,3 +2834,24 @@ private const val STATUS_BAR_LYRICS = "Lyrics in the status bar"
 private const val FLOATING_LYRICS = "Floating lyrics"
 private const val FLOATING_LYRICS_LINE = "The line being sung in a small bar over other apps; drag it where you like. Android asks you to allow display over other apps."
 private const val STATUS_BAR_LYRICS_LINE = "The line being sung, shown in the status bar on Meizu phones, or on others with a status bar lyrics module"
+
+/** What the settings home's quick cards show on the phone: the quality of the connection in use, and the equaliser as it is set. */
+@Composable
+private fun phoneQuick(quality: com.cosmotune.music.data.settings.AudioQuality, onEqualizer: () -> Unit, onSound: () -> Unit): com.cosmotune.ui.settings.SettingsQuick {
+    val enabled by AppSettings.equalizerEnabled.collectAsStateWithLifecycle()
+    val mode by AppSettings.equalizerMode.collectAsStateWithLifecycle()
+    val bands by AppSettings.equalizerBands.collectAsStateWithLifecycle()
+    val preset by AppSettings.equalizerPreset.collectAsStateWithLifecycle()
+    val toneX by AppSettings.equalizerToneX.collectAsStateWithLifecycle()
+    val toneY by AppSettings.equalizerToneY.collectAsStateWithLifecycle()
+    val focused by AppSettings.equalizerFocused.collectAsStateWithLifecycle()
+    val manual = mode == com.cosmotune.music.data.settings.EqualizerMode.MANUAL
+    return com.cosmotune.ui.settings.SettingsQuick(
+        quality = quality.localizedLabel(),
+        qualityStep = (quality.ordinal + 1f) / com.cosmotune.music.data.settings.AudioQuality.entries.size,
+        onSound = onSound,
+        equaliser = if (!enabled) stringResource(R.string.off) else if (manual) preset.localizedLabel() else mode.localizedLabel(),
+        curve = com.cosmotune.ui.settings.quickCurve(enabled, manual, bands, toneX, toneY, focused),
+        onEqualiser = onEqualizer,
+    )
+}

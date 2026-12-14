@@ -105,9 +105,10 @@ class CosmoShellState internal constructor(val settings: CosmoLookSettings, dark
 
     /**
      * The cover's palette, for the zones of DESIGN_SYSTEM.md 2.3 only (Now Playing and the detail headers): it follows the cover of
-     * what is playing ([FollowCover], [followCover]). Everything else draws with [colors].
+     * what is playing ([FollowCover], [followCover]). Always the dark one: the player's page is deep in both themes.
+     * Everything else draws with [colors].
      */
-    val coverPalette = CosmoPaletteState(CosmoBrandPalettes.of(dark), dark)
+    val coverPalette = CosmoPaletteState(CosmoBrandPalettes.of(true), true)
     val coverColors = CosmoColors(coverPalette)
 
     /** The cover of the song that is playing, and of the one after it: set by [FollowCover], read by the palette follower. */
@@ -133,6 +134,12 @@ class CosmoShellState internal constructor(val settings: CosmoLookSettings, dark
      * `rememberDockClearance` so their last row clears the dock.
      */
     var dockHeightPx by mutableIntStateOf(0)
+
+    /**
+     * How wide the buttons at the end of a root page's floating top bar are (the account, the page's own), in pixels, set by the bar
+     * while it is at rest on a root page and 0 otherwise. The page's heading stands on the same line and stops clear of them.
+     */
+    var headRoomPx by mutableIntStateOf(0)
 
     /** The mini capsule's rectangle in root coordinates: where the player grows from and shrinks back to. Null while it is not on screen. */
     var capsuleBounds by mutableStateOf<Rect?>(null)

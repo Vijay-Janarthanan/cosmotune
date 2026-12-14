@@ -116,6 +116,6 @@ fun VideoResultCard(
                 Text(snippet, style = fonts.body.copy(fontSize = 12.5.sp), color = look.dim, maxLines = RESULT_SNIPPET_LINES, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp))
             }
         }
-        OrbitRoundButton(CosmoIcons.MoreVertical, more, look.ink, onMore, size = 40.dp)
+        OrbitRoundButton(CosmoIcons.More, more, look.dim, onMore, bare = true, size = 40.dp)
     }
 }

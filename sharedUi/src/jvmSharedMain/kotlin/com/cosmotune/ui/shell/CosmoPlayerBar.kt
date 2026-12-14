@@ -1,5 +1,6 @@
 package com.cosmotune.ui.shell
 
+import androidx.compose.runtime.key
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -215,13 +216,14 @@ fun CosmoPlayerBar(
                             Spacer(Modifier.weight(1f))
                             Tools(live, plan, bar, lyricsOn, queueOn, onLyrics, onQueue, onOutput, volumeLabel)
                         }
-                        OrbitProgressLine(
+                        // A line of its own for each song: a drag held while the song changes ends with it.
+                        key(song.videoId) { OrbitProgressLine(
                             progress = { scrub.shown(playhead.positionMs(), durationMs) },
                             ink = ink,
                             modifier = Modifier.graphicsLayer { alpha = if (controlsLocked) LOCKED_ALPHA else 1f },
                             onSeek = { fraction -> if (controlsLocked) onBlockedControl() else { scrub.drag(fraction); scrub.release(onSeekFraction) } },
                             moon = 5.dp,
-                        )
+                        ) }
                     }
                     // Too narrow for the middle column: the tools alone; the orbit round the disc is the progress.
                     else -> Tools(live, plan, bar, lyricsOn, queueOn, onLyrics, onQueue, onOutput, volumeLabel)

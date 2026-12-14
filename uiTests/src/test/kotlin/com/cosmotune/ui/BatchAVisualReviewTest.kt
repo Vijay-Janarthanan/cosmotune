@@ -1,5 +1,6 @@
 package com.cosmotune.ui
 
+import com.cosmotune.ui.theme.cosmoAmbientGround
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -134,7 +135,7 @@ class BatchAVisualReviewTest {
             val type = rememberCosmoType()
             MaterialTheme(colorScheme = colors.palette.toColorScheme(if (dark) androidx.compose.material3.darkColorScheme() else androidx.compose.material3.lightColorScheme()), typography = type.toMaterialTypography(MaterialTheme.typography)) {
                 CompositionLocalProvider(LocalCosmoColors provides colors, LocalCosmoType provides type, LocalReducedMotion provides true) {
-                    Box(Modifier.size(size.width.dp, size.height.dp).testTag("batch-a:review").background(Color(colors.palette.backgroundBottom))) { content() }
+                    Box(Modifier.size(size.width.dp, size.height.dp).testTag("batch-a:review").cosmoAmbientGround()) { content() }
                 }
             }
         }
@@ -234,6 +235,36 @@ class BatchAVisualReviewTest {
     }
 
     @Composable
+    private fun SettingsHome(art: String) {
+        val control = remember {
+            object : com.cosmotune.ui.sleep.SleepTimerControl {
+                override val minutes = MutableStateFlow<Int?>(null)
+                override val afterTrack = MutableStateFlow(false)
+                override fun remainingMs(): Long? = null
+                override fun start(minutes: Int) = Unit
+                override fun startAfterTrack() = Unit
+                override fun extend() = Unit
+                override fun cancel() = Unit
+            }
+        }
+        com.cosmotune.ui.sleep.SleepTimerUi.control = control
+        val theme = object : com.cosmotune.ui.theme.ThemeChoiceHost {
+            @Composable override fun collect() = com.cosmotune.ui.theme.ThemeChoice.DARK
+            override fun choose(choice: com.cosmotune.ui.theme.ThemeChoice) = Unit
+        }
+        val values = mapOf(SettingsCategory.PLAYBACK to "Headphones", SettingsCategory.LYRICS to "Synced lyrics", SettingsCategory.DOWNLOADS to "High", SettingsCategory.SOURCES to "14 on", SettingsCategory.ABOUT to "1.0.43")
+        CompositionLocalProvider(com.cosmotune.ui.theme.LocalThemeChoice provides theme) {
+            SettingsHub(
+                SettingsCategory.pages.map { page -> entries.firstOrNull { it.category == page } ?: SettingsCategoryEntry(page, page.name.lowercase().replaceFirstChar { it.uppercase() }, "", page.icon) }
+                    .map { it.copy(value = values[it.category]) },
+                onOpen = {}, accountCard = { AccountCard(true, art) }, current = SettingsCategory.PODIO,
+                quick = com.cosmotune.ui.settings.SettingsQuick("Lossless", 1f, {}, "Bass boost", listOf(6f, 4f, 1.5f, 0f, 0f, 0f, 0f), {}),
+                playing = com.cosmotune.ui.settings.rememberPlayingRows(false, {}, 6, true, {}, {}),
+            )
+        }
+    }
+
+    @Composable
     private fun LookPage() {
         var follow by remember { mutableStateOf(true) }
         var animated by remember { mutableStateOf(true) }
@@ -261,13 +292,13 @@ class BatchAVisualReviewTest {
                     Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 24.dp)) {
                         SettingsHubTitle("Settings")
                         SettingsSearchPill("", {}, "Search settings", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp))
-                        SettingsHub(entries, onOpen = {}, accountCard = { AccountCard(true, art) })
+                        SettingsHome(art)
                     }
                 } else {
                     Column(Modifier.padding(top = 20.dp)) {
                         SettingsHubTitle("Settings")
                         Row {
-                            SettingsCategoryRail(entries, SettingsCategory.APPEARANCE, {}, Modifier.width(520.dp).padding(start = 16.dp), columns = 2, accountCard = { AccountCard(false, art) })
+                            SettingsCategoryRail(entries, SettingsCategory.APPEARANCE, {}, Modifier.width(300.dp).padding(start = 16.dp), accountCard = { AccountCard(true, art) })
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
                                 SettingsPageHeader("Look and colours", onBack = null, subtitle = "Theme, cover colours, motion")
@@ -280,6 +311,14 @@ class BatchAVisualReviewTest {
             capture("settings-$tag")
         }
         for (dark in listOf(true, false)) {
+            page(dark, wide) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 20.dp)) { SettingsHubTitle("Settings"); SettingsHome(art) }
+            }
+            capture("settings-home-wide-${if (dark) "dark" else "light"}")
+            page(dark, Size("long", 420, 1500)) {
+                Column(Modifier.padding(top = 24.dp)) { SettingsHubTitle("Settings"); SettingsHome(art) }
+            }
+            capture("settings-home-long-${if (dark) "dark" else "light"}")
             page(dark, phone) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 24.dp)) {
                     SettingsPageHeader("Look and colours", onBack = {}, subtitle = "Theme, cover colours, motion")

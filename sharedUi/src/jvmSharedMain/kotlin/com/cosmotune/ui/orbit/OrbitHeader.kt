@@ -74,8 +74,8 @@ enum class OrbitHeaderSize(
     /** Home's "pick up where you left off": the page header without its actions, 160 dp. */
     PICK_UP(160.dp, 120.dp, 26.sp, 28.sp, 32.dp, 56.dp, 7.dp, 13.dp),
 
-    /** Search's top result: an 80 dp disc and a 22 sp title, 120 dp, a 48 dp Play. */
-    RESULT(120.dp, 80.dp, 22.sp, 25.sp, 28.dp, 48.dp, 6.dp, 12.dp);
+    /** Search's top result: an 84 dp disc and a 20 sp title, 132 dp (two lines of title and the line under it), a 48 dp Play. */
+    RESULT(132.dp, 84.dp, 20.sp, 23.sp, 28.dp, 48.dp, 6.dp, 12.dp);
 
     /** The card's outline: its corners and the bite round Play. */
     internal val shape: BiteShape get() = BiteShape(corner, play / 2 + ring, playInset + play / 2)
@@ -122,7 +122,7 @@ fun OrbitPageHeader(
         ) {
             if (backdrop != null) Box(Modifier.matchParentSize()) { backdrop(colors) }
             Column(Modifier.fillMaxSize().padding(HEADER_PADDING)) {
-                Row(Modifier.fillMaxWidth().height(size.disc), verticalAlignment = Alignment.CenterVertically) {
+                Row(if (size == OrbitHeaderSize.RESULT) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(size.disc), verticalAlignment = Alignment.CenterVertically) {
                     if (lead != null) lead(colors) else Disc(cover, size.disc)
                     Spacer(Modifier.width(16.dp))
                     // Clear of the bite where the card has no actions row under the words (the pick-up card), and of the corner button.
@@ -135,7 +135,7 @@ fun OrbitPageHeader(
                     }
                     Column(Modifier.weight(1f).padding(end = end)) {
                         if (label.isNotBlank()) {
-                            Text(label.uppercase(), style = fonts.label, color = ink.copy(alpha = 0.74f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(label, style = fonts.label, color = ink.copy(alpha = 0.74f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Spacer(Modifier.height(if (size == OrbitHeaderSize.RESULT) 4.dp else 8.dp))
                         }
                         if (titleContent != null) titleContent(colors)
@@ -327,8 +327,8 @@ fun OrbitHeaderSkeleton(modifier: Modifier = Modifier, size: OrbitHeaderSize = O
 fun OrbitRowSkeleton(index: Int, modifier: Modifier = Modifier, numbered: Boolean = false) {
     val disc = orbitRowDisc()
     Row(modifier.fillMaxWidth().height(orbitRowHeight()), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(disc + OrbitRowMetrics.ORBIT_ROOM_DP.dp), contentAlignment = Alignment.Center) {
-            if (numbered) CosmoShimmer(Modifier.size(18.dp, 12.dp), RoundedCornerShape(4.dp)) else CosmoShimmer(Modifier.size(disc), CircleShape)
+        Box(Modifier.size(disc), contentAlignment = Alignment.Center) {
+            if (numbered) CosmoShimmer(Modifier.size(18.dp, 12.dp), RoundedCornerShape(4.dp)) else CosmoShimmer(Modifier.size(disc), RoundedCornerShape(OrbitRowMetrics.COVER_RADIUS_DP.dp))
         }
         Spacer(Modifier.width(OrbitRowMetrics.GAP_DP.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -353,7 +353,7 @@ fun OrbitRecordGridSkeleton(columns: Int, cell: Dp, modifier: Modifier = Modifie
             Row(horizontalArrangement = Arrangement.spacedBy(ORBIT_GRID_GAP)) {
                 repeat(columns) { i ->
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CosmoShimmer(Modifier.size(cell), CircleShape)
+                        CosmoShimmer(Modifier.size(cell), RoundedCornerShape(coverCorner(cell)))
                         CosmoShimmer(Modifier.size(cell * SKELETON_TITLES[i % SKELETON_TITLES.size], 12.dp), RoundedCornerShape(4.dp))
                     }
                 }

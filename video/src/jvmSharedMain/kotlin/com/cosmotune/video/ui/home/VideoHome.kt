@@ -1,5 +1,6 @@
 package com.cosmotune.video.ui.home
 
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -430,7 +431,6 @@ private fun HomeFeedPhone(
     val margin = VideoMetrics.MARGIN_DP.dp
     // The list starts under the bar rather than scrolling beneath it: a sticky header pins to the top of the list, and it must pin below the bar.
     LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(top = contentPadding.calculateTopPadding()), contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding())) {
-        item(key = "live", contentType = "live") { com.cosmotune.ui.live.LiveNowStrip(Modifier.padding(horizontal = margin).padding(top = 8.dp)) }
         item(key = "title", contentType = "title") { VideoPageHeading(stringResource(Res.string.video_home_heading), stringResource(Res.string.video_home_label)) }
         stickyHeader(key = "chips", contentType = "chips") { chips(Modifier.videoSolidGround().padding(vertical = 6.dp)) }
         item(key = "source-status", contentType = "status") { status() }
@@ -470,12 +470,13 @@ private fun HomeFeedPhone(
             }
         }
     }
-    LaunchedEffect(listState, onLoadMore) {
+    val loadMore by rememberUpdatedState(onLoadMore)
+    LaunchedEffect(listState) {
         snapshotFlow {
             val layout = listState.layoutInfo
             (layout.visibleItemsInfo.lastOrNull()?.index ?: -1) to layout.totalItemsCount
         }.collect { (lastVisible, total) ->
-            if (total > 0 && lastVisible >= total - LOAD_AHEAD_CARDS) onLoadMore()
+            if (total > 0 && lastVisible >= total - LOAD_AHEAD_CARDS) loadMore()
         }
     }
 }
@@ -546,12 +547,13 @@ private fun HomeFeedWide(
             }
         }
     }
-    LaunchedEffect(gridState, onLoadMore, columns) {
+    val loadMore by rememberUpdatedState(onLoadMore)
+    LaunchedEffect(gridState, columns) {
         snapshotFlow {
             val layout = gridState.layoutInfo
             (layout.visibleItemsInfo.lastOrNull()?.index ?: -1) to layout.totalItemsCount
         }.collect { (lastVisible, total) ->
-            if (total > 0 && lastVisible >= total - columns * 2) onLoadMore()
+            if (total > 0 && lastVisible >= total - columns * 2) loadMore()
         }
     }
 }

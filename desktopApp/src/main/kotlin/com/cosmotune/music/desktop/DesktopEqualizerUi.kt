@@ -759,7 +759,7 @@ private fun formatFrequency(hz: Float): String = when {
     else -> String.format(Locale.ROOT, "%.1fk", hz / 1_000f)
 }
 
-private fun presetLabel(preset: EqualizerPreset): String = when (preset) {
+internal fun presetLabel(preset: EqualizerPreset): String = when (preset) {
     EqualizerPreset.FLAT -> DesktopStrings["eq_preset_flat", "Flat"]
     EqualizerPreset.ACOUSTIC -> DesktopStrings["eq_preset_acoustic", "Acoustic"]
     EqualizerPreset.BASS_BOOST -> DesktopStrings["eq_preset_bass_boost", "Bass boost"]
@@ -789,3 +789,24 @@ private const val ZERO_DETENT_DB = 0.6f
 
 /** Same, for the balance trim's own centre. */
 private const val BALANCE_DETENT = 0.04f
+
+/** What the settings home's quick cards show on the desktop: the stream quality, and the equaliser as it is set. */
+@androidx.compose.runtime.Composable
+internal fun desktopQuick(quality: DesktopAudioQuality, onEqualizer: () -> Unit, onSound: () -> Unit): com.cosmotune.ui.settings.SettingsQuick {
+    val enabled by DesktopEqualizerSettings.enabled.collectAsState()
+    val mode by DesktopEqualizerSettings.mode.collectAsState()
+    val bands by DesktopEqualizerSettings.bands.collectAsState()
+    val preset by DesktopEqualizerSettings.preset.collectAsState()
+    val toneX by DesktopEqualizerSettings.toneX.collectAsState()
+    val toneY by DesktopEqualizerSettings.toneY.collectAsState()
+    val focused by DesktopEqualizerSettings.focused.collectAsState()
+    val manual = mode == DesktopEqualizerMode.MANUAL
+    return com.cosmotune.ui.settings.SettingsQuick(
+        quality = quality.label,
+        qualityStep = (quality.ordinal + 1f) / DesktopAudioQuality.entries.size,
+        onSound = onSound,
+        equaliser = if (!enabled) DesktopStrings["off", "Off"] else if (manual) presetLabel(preset) else DesktopStrings["equalizer_dynamic", "Tone"],
+        curve = com.cosmotune.ui.settings.quickCurve(enabled, manual, bands, toneX, toneY, focused),
+        onEqualiser = onEqualizer,
+    )
+}

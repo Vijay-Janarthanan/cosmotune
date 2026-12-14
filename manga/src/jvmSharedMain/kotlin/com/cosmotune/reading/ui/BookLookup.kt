@@ -1,5 +1,6 @@
 package com.cosmotune.reading.ui
 
+import com.cosmotune.ui.orbit.asLabel
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -104,13 +105,13 @@ internal fun LookupSheet(repository: ReadingRepository, words: String, bookLangu
             }
             article?.let { found -> item {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-                    Text("WIKIPEDIA · " + found.title.uppercase(), style = orbitFonts().label, color = look.dim)
+                    Text("WIKIPEDIA · " + found.title.asLabel(), style = orbitFonts().label, color = look.dim)
                     Text(found.extract, style = ReadType.body(), color = look.ink, modifier = Modifier.padding(top = 4.dp))
                 }
             } }
             translation?.let { text -> item {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-                    Text(("${languageName(bookLanguage.ifBlank { "en" })} to ${languageName(target)} · MyMemory").uppercase(), style = orbitFonts().label, color = look.dim)
+                    Text(("${languageName(bookLanguage.ifBlank { "en" })} to ${languageName(target)} · MyMemory").asLabel(), style = orbitFonts().label, color = look.dim)
                     Text(text, style = ReadType.body(), color = look.ink, modifier = Modifier.padding(top = 4.dp))
                 }
             } }

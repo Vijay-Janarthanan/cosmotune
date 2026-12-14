@@ -76,7 +76,7 @@ import kotlin.math.abs
 
 /*
  * The pieces the album, playlist and artist pages of both hosts are built from (Canvas repo, design/cosmotune/pages-orbit): the
- * page's one colour card, with the cover as a big disc and Play in its bite; the song row of a list; the section heading. Public,
+ * page's round buttons and chips; the song row of a list; the section heading. Public,
  * because the desktop host draws its pages from them too.
  */
 
@@ -99,98 +99,6 @@ fun OrbitPageButton(icon: ImageVector, label: String, onClick: () -> Unit, modif
 @Composable
 fun OrbitCardChip(text: String, colors: OrbitCardColors, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, solid: Boolean = false) =
     WatchCardChip(text, colors.ink, orbitFonts(), onClick, modifier, icon = icon, solid = solid, onSolid = colors.fill, iconGap = 6.dp)
-
-/**
- * An album's or a playlist's card: the compact page header ([OrbitPageHeader], 220 dp) in the cover's own colour, the cover as a
- * 120 dp disc beside the mono [label] ("ALBUM · 2026 · 12 SONGS"), the [title], who made it ([credit]; a tap is [onCredit]) and one row
- * of round [buttons]; Play stands in the bite. When [motion] is given the album's animated cover loops silently inside the disc, under
- * the same rules as the player's. With [titleArt] (an album, a single or an EP; not a playlist) the title is the album's title art over
- * the card's colour, in the plain title's two lines, breathing while the album plays.
- *
- * [tall] is the tablet's left pane (the Music board's 9): the card as tall as its pane wants, a 176 dp disc in its top-end corner and
- * the words under it at 34 sp, with [below] (the quality the catalogue reports) under the credit.
- *
- * [onCover] makes the disc a button (one of the person's own playlists: it opens the cover picker); [coverLabel] is what it says.
- */
-@Composable
-fun OrbitReleaseCard(
-    cover: String?,
-    label: String,
-    title: String,
-    credit: String?,
-    onCredit: (() -> Unit)?,
-    playing: Boolean,
-    onPlay: (() -> Unit)?,
-    modifier: Modifier = Modifier,
-    motion: CanvasArtwork? = null,
-    titleArt: TitleArtAlbum? = null,
-    tall: Boolean = false,
-    below: @Composable ColumnScope.(OrbitCardColors) -> Unit = {},
-    onCover: (() -> Unit)? = null,
-    coverLabel: String = "Change cover",
-    buttons: @Composable RowScope.(OrbitCardColors) -> Unit,
-) {
-    val (fill, ink) = coverFill(cover, title)
-    val discButton = if (onCover != null) {
-        Modifier.clip(CircleShape).clickable(onClickLabel = coverLabel, role = androidx.compose.ui.semantics.Role.Button, onClick = onCover)
-            .semantics { contentDescription = coverLabel }
-    } else Modifier
-    val colors = OrbitCardColors(fill, ink)
-    val allowed = motion != null && rememberMotionAllowed()
-    if (!tall) {
-        OrbitPageHeader(
-            cover = cover, label = label, title = title, subtitle = credit, playing = playing, onPlay = onPlay, modifier = modifier,
-            colors = colors, onSubtitle = onCredit,
-            lead = { OrbitMotionDisc(cover, OrbitHeaderSize.PAGE.disc, motion, allowed, discButton.testTag("orbit:card:cover")) },
-            titleContent = titleArt?.let { art ->
-                { c ->
-                    AlbumTitleArt(
-                        art, ink = c.ink, ground = c.fill, modifier = Modifier.fillMaxWidth(), place = TitleArt.Place.HERO, playing = playing,
-                        maxSize = 30.sp, minSize = 20.sp, maxLines = 2, maxHeight = 62.dp, heading = true,
-                    )
-                }
-            },
-            buttons = buttons,
-        )
-        return
-    }
-    val fonts = orbitFonts()
-    val look = orbitLook()
-    OrbitBiteCard(fill, modifier, shape = TALL_BITE, biteInset = 14.dp, bite = {
-        if (onPlay != null) OrbitPlayButton(playing, onPlay, look, Modifier.testTag("orbit:card:play"), size = 60.dp)
-    }) {
-        Column(Modifier.fillMaxWidth().padding(24.dp)) {
-            OrbitMotionDisc(cover, 176.dp, motion, allowed, Modifier.align(Alignment.End).then(discButton).testTag("orbit:card:cover"))
-            Spacer(Modifier.height(22.dp))
-            Text(label.uppercase(), style = fonts.label, color = ink.copy(alpha = 0.74f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (titleArt != null) {
-                AlbumTitleArt(
-                    titleArt, ink = ink, ground = fill, modifier = Modifier.padding(top = 8.dp).fillMaxWidth(), place = TitleArt.Place.HERO,
-                    playing = playing, maxSize = 34.sp, minSize = 22.sp, maxLines = 3, maxHeight = 110.dp, heading = true,
-                )
-            } else {
-                OrbitFitTitle(
-                    title, style = fonts.heroTitle.copy(fontSize = 34.sp, lineHeight = 36.sp), color = ink, maxLines = 3,
-                    modifier = Modifier.padding(top = 8.dp).semantics { heading() },
-                )
-            }
-            if (!credit.isNullOrBlank()) {
-                Text(
-                    credit, style = fonts.body.copy(fontSize = 15.sp, fontWeight = FontWeight(600)), color = ink.copy(alpha = 0.85f), maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(10.dp))
-                        .then(if (onCredit != null) Modifier.clickable(onClick = onCredit) else Modifier).padding(vertical = 6.dp),
-                )
-            }
-            below(colors)
-            Row(Modifier.padding(top = 22.dp, end = 80.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                buttons(colors)
-            }
-        }
-    }
-}
-
-/** The tall card's corners and the bite round its 60 dp Play (6 dp of ground round it, 14 dp in). */
-private val TALL_BITE = BiteShape(corner = 34.dp, bite = 36.dp, inset = 44.dp)
 
 /** A section of a page: the title in wide type, its strap line, and [action] at its end ("Show all"). */
 @Composable
@@ -290,7 +198,7 @@ internal fun OrbitSwipeToQueue(onSwipe: () -> Unit, look: OrbitLook, fonts: Orbi
                     Row(Modifier.align(side).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(CosmoIcons.Queue, contentDescription = null, tint = look.ink, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(label.uppercase(), style = fonts.label, color = look.ink)
+                        Text(label.asLabel(), style = fonts.label, color = look.ink)
                     }
                 }
             }
@@ -343,7 +251,7 @@ fun OrbitAboutCard(text: String?, stats: List<Pair<String, String>>, modifier: M
                 stats.forEach { (value, what) ->
                     Column {
                         Text(value, style = fonts.number.copy(fontSize = 24.sp, lineHeight = 26.sp), color = look.ink, maxLines = 1)
-                        Text(what.uppercase(), style = fonts.label, color = look.dim, maxLines = 1, modifier = Modifier.padding(top = 4.dp).widthIn(max = 140.dp))
+                        Text(what.asLabel(), style = fonts.label, color = look.dim, maxLines = 1, modifier = Modifier.padding(top = 4.dp).widthIn(max = 140.dp))
                     }
                 }
             }

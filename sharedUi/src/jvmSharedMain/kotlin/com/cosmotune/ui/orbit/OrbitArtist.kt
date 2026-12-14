@@ -1,5 +1,14 @@
 package com.cosmotune.ui.orbit
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import com.cosmotune.music.ui.player.CanvasArtworkPlayer
+import com.cosmotune.music.ui.player.CanvasContentMode
+import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -65,8 +74,8 @@ import com.cosmotune.ui.pages.rememberMotionAllowed
 import com.cosmotune.ui.theme.LocalReducedMotion
 
 /*
- * The artist page in Orbit (the Music board's 5), one piece for both hosts: the compact page header in the artist's own colours with
- * the moving portrait in its round portrait inside the dashed orbit, then the top songs as flat rows (with About beside them on a wide
+ * The artist page (the Moonlight board's "Artist"), one piece for both hosts: their picture, moving when Apple has it, across the top of
+ * the page with the name and Play at its foot, then the top songs as numbered rows (with About beside them on a wide
  * window), music videos, live performances, albums, singles and EPs, featured on, fans also like, and the signature, all at the one
  * section rhythm.
  */
@@ -146,26 +155,29 @@ fun OrbitArtistPage(
     val art = visuals.art
     // The artist's own colours: Apple's for the picture when it has them, else the photo's.
     val photoFill = coverFill(photo, name)
-    val colors = art?.let { vivid(it.background) }?.let { OrbitCardColors(it.fill, it.ink) } ?: OrbitCardColors(photoFill.first, photoFill.second)
+    val fill = art?.let { vivid(it.background) }?.fill ?: photoFill.first
     val shelves = remember(sections) { artistShelves(sections) }
     val blurb = description?.takeIf { it.isNotBlank() }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
+        val maxWidth = maxWidth
         val wide = maxWidth >= 840.dp
         val side = margin ?: orbitPageSide(maxWidth)
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = contentPadding.calculateTopPadding() + 8.dp, bottom = contentPadding.calculateBottomPadding() + 32.dp),
+            // The picture runs up under the window's own bar.
+            contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 32.dp),
         ) {
             item(key = "artist:card", contentType = "card") {
-                ArtistCard(
+                ArtistHero(
                     name = name, photo = photo, clip = art?.videoUrl?.let { CanvasArtwork(it) }, hero = art?.heroUrl, listeners = listeners,
-                    colors = colors, following = following, onToggleFollow = onToggleFollow,
+                    fill = fill, following = following, onToggleFollow = onToggleFollow,
                     albums = shelves.firstOrNull { it.first == ArtistShelfKind.RECORDS }?.second?.items?.size ?: 0,
                     onRadio = onRadio.takeIf { songs.isNotEmpty() }, onShuffle = onShuffle.takeIf { songs.isNotEmpty() }, menu = menu,
                     playing = playing, onPlay = onPlay.takeIf { songs.isNotEmpty() }, fonts = fonts, look = look,
-                    modifier = Modifier.padding(horizontal = side).fillMaxWidth().testTag("music:artist:card"),
+                    height = contentPadding.calculateTopPadding() + if (wide) 340.dp else (maxWidth * 0.82f).coerceAtMost(380.dp), side = side,
+                    modifier = Modifier.fillMaxWidth().testTag("music:artist:card"),
                     identity = artistIdentity ?: name,
                 )
             }
@@ -196,7 +208,7 @@ fun OrbitArtistPage(
                     val showAll = onShowAll?.takeIf { shelf.items.size > SHELF_PREVIEW }?.let { { it(shelf) } }
                     OrbitPageSection(
                         localizeShelfTitle(shelf.title), Modifier.padding(start = side + 4.dp, end = side).padding(top = OrbitSpace.section, bottom = OrbitSpace.sectionToContent),
-                        subtitle = localizeShelfSubtitle(shelf.subtitle), action = "Show all".takeIf { showAll != null }, onAction = showAll,
+                        subtitle = localizeShelfSubtitle(shelf.subtitle), action = "See all".takeIf { showAll != null }, onAction = showAll,
                     )
                     when (kind) {
                         ArtistShelfKind.VIDEOS -> OrbitVideoRow(shelf.items, false, fonts, look, side, open, onItemLongPress, if (wide) 300.dp else 260.dp)
@@ -256,16 +268,16 @@ private fun TopSongs(
     Column(modifier) {
         OrbitPageSection(
             "Top songs", Modifier.padding(start = 4.dp, top = OrbitSpace.section, bottom = OrbitSpace.sectionToContent),
-            action = (if (all) "Show less" else "Show all").takeIf { songs.size > TOP_SHOWN }, onAction = { all = !all },
+            action = (if (all) "Show less" else "See all").takeIf { songs.size > TOP_SHOWN }, onAction = { all = !all },
         )
         shown.forEachIndexed { index, song ->
             val now = isCurrentRow(song)
             val row: @Composable (Modifier) -> Unit = { m ->
-                OrbitSongRow(
-                    title = song.title, subtitle = topSongLine(song), cover = song.thumbnailUrl, fonts = fonts, look = look,
-                    onClick = { onClick(index) }, modifier = m.fillMaxWidth(), now = now, playing = now && isPlaying, onLongClick = { onLongClick(song) },
+                OrbitRankedRow(
+                    rank = index + 1, title = song.title, subtitle = topSongLine(song), cover = song.thumbnailUrl, fonts = fonts, look = look,
+                    onClick = { onClick(index) }, modifier = m, now = now, playing = now && isPlaying, onLongClick = { onLongClick(song) },
                     trailing = {
-                        if (onMore != null) OrbitRoundButton(CosmoIcons.MoreVertical, "More", look.dim, { onMore(song) }, size = 40.dp, touch = 48.dp)
+                        if (onMore != null) OrbitRoundButton(CosmoIcons.More, "More", look.dim, { onMore(song) }, size = 40.dp, touch = 48.dp, bare = true)
                         else song.durationText?.let { Text(it, style = fonts.label, color = look.dim, modifier = Modifier.padding(start = 10.dp)) }
                     },
                 )
@@ -277,49 +289,58 @@ private fun TopSongs(
 }
 
 /**
- * The artist card: the compact page header ([OrbitPageHeader]) in the artist's colour, the round portrait (the moving portrait
- * looping silently in it when Apple has one and the motion rules allow, the photo otherwise) at 104 dp inside the dashed 120 dp
- * orbit, "ARTIST · 2.4M MONTHLY LISTENERS", the name, whether it is followed and how many albums, and one row of round actions:
- * Shuffle, Radio, Follow (solid while following) and More; Play in the bite.
+ * The head of an artist's page: their picture across the whole page, fading into its ground (the moving portrait looping silently in
+ * it when Apple has one and the motion rules allow), the name with its accent stop and the listeners at its foot with Play beside
+ * them, and one row under it: Follow, Shuffle, Radio and More. [top] is the room the window's own bar takes over the picture.
  */
 @Composable
-private fun ArtistCard(
-    name: String, photo: String?, clip: CanvasArtwork?, hero: String?, listeners: String?, colors: OrbitCardColors,
+private fun ArtistHero(
+    name: String, photo: String?, clip: CanvasArtwork?, hero: String?, listeners: String?, fill: Color,
     following: Boolean?, onToggleFollow: (() -> Unit)?, onRadio: (() -> Unit)?, onShuffle: (() -> Unit)?, menu: List<OrbitMenuAction>,
-    playing: Boolean, onPlay: (() -> Unit)?, fonts: OrbitFonts, look: OrbitLook, modifier: Modifier,
-    identity: String, albums: Int,
+    playing: Boolean, onPlay: (() -> Unit)?, fonts: OrbitFonts, look: OrbitLook, height: Dp, side: Dp, modifier: Modifier, identity: String, albums: Int,
 ) {
     val allowed = clip != null && rememberMotionAllowed()
-    val subtitle = listOfNotNull(
-        when (following) { true -> "Following"; false -> "Not followed"; null -> null },
-        albums.takeIf { it > 0 }?.let { if (it == 1) "1 album" else "$it albums" },
-    ).joinToString(" · ")
-    OrbitPageHeader(
-        cover = photo, label = listOfNotNull("Artist", listeners).joinToString(" · "), title = name, subtitle = subtitle.ifBlank { null },
-        playing = playing, onPlay = onPlay, modifier = modifier, colors = colors,
-        lead = { c ->
-            Box(Modifier.size(OrbitHeaderSize.PAGE.disc), contentAlignment = Alignment.Center) {
-                OrbitMotionDisc(photo, 104.dp, clip, allowed, overStill = hero, identity = identity)
-                Canvas(Modifier.fillMaxSize()) {
-                    val r = this.size.minDimension / 2 - 1.dp.toPx()
-                    drawCircle(c.ink.copy(alpha = 0.6f), r, style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))))
+    val line = listOfNotNull(listeners, albums.takeIf { it > 0 }?.let { if (it == 1) "1 album" else "$it albums" }).joinToString(" · ")
+    Column(modifier) {
+        Box(Modifier.fillMaxWidth().height(height)) {
+            Box(
+                Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+                    drawContent()
+                    drawRect(Brush.verticalGradient(0.44f to Color.Black, 0.78f to Color.Black.copy(alpha = 0.34f), 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+                }.background(Brush.verticalGradient(listOf(fill, fill.copy(alpha = 0.4f)))),
+            ) {
+                com.cosmotune.ui.pages.RetainedArtistImage(photo, identity, Modifier.fillMaxSize(), Alignment.TopCenter)
+                hero?.takeIf { it.isNotBlank() && it != photo }?.let { com.cosmotune.ui.pages.RetainedArtistImage(it, "$identity:hero", Modifier.fillMaxSize(), Alignment.TopCenter) }
+                if (clip != null && allowed) {
+                    var rendered by remember(clip) { mutableStateOf(false) }
+                    CanvasArtworkPlayer(
+                        clip, isPlaying = true, modifier = Modifier.fillMaxSize(), contentMode = CanvasContentMode.CROP,
+                        onRenderedChanged = { rendered = it }, presentationAlpha = { if (rendered) 1f else 0f },
+                    )
                 }
             }
-        },
-    ) { c ->
-        if (onShuffle != null) OrbitHeaderButton(CosmoIcons.Shuffle, "Shuffle", c, onShuffle, Modifier.testTag("music:artist:shuffle"))
-        if (onRadio != null) OrbitHeaderButton(CosmoIcons.Radio, "Radio", c, onRadio, Modifier.testTag("music:artist:radio"))
-        if (following != null && onToggleFollow != null) {
-            OrbitHeaderButton(
-                if (following) CosmoIcons.Check else CosmoIcons.Plus, if (following) "Following" else "Follow", c, onToggleFollow,
-                Modifier.testTag("music:artist:follow"), on = following,
-            )
+            Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = side + 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    OrbitStopTitle(name, fonts, look, Modifier.semantics { heading() })
+                    if (line.isNotBlank()) Text(line, style = fonts.body, color = look.ink.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                }
+                if (onPlay != null) OrbitPlayButton(playing, onPlay, look, Modifier.testTag("orbit:card:play"), size = 56.dp)
+            }
         }
-        if (menu.isNotEmpty()) {
-            Box {
-                var open by remember { mutableStateOf(false) }
-                OrbitHeaderButton(CosmoIcons.MoreVertical, "More", c, { open = true }, Modifier.testTag("music:artist:more"))
-                OrbitMenu(open = open, onDismiss = { open = false }, items = menu.map { OrbitMenuItem(it.label, icon = it.icon, onClick = it.onClick) }, fonts = fonts, look = look)
+        val colors = OrbitCardColors(look.ground, look.ink)
+        Row(Modifier.padding(horizontal = side + 4.dp).padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (following != null && onToggleFollow != null) OrbitPillButton(
+                if (following) "Following" else "Follow", onToggleFollow, fonts, look, Modifier.testTag("music:artist:follow"),
+                icon = if (following) CosmoIcons.Check else CosmoIcons.Plus,
+            )
+            if (onShuffle != null) OrbitHeaderButton(CosmoIcons.Shuffle, "Shuffle", colors, onShuffle, Modifier.testTag("music:artist:shuffle"))
+            if (onRadio != null) OrbitHeaderButton(CosmoIcons.Radio, "Radio", colors, onRadio, Modifier.testTag("music:artist:radio"))
+            if (menu.isNotEmpty()) {
+                Box {
+                    var open by remember { mutableStateOf(false) }
+                    OrbitHeaderButton(CosmoIcons.MoreVertical, "More", colors, { open = true }, Modifier.testTag("music:artist:more"))
+                    OrbitMenu(open = open, onDismiss = { open = false }, items = menu.map { OrbitMenuItem(it.label, icon = it.icon, onClick = it.onClick) }, fonts = fonts, look = look)
+                }
             }
         }
     }

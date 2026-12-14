@@ -1,5 +1,6 @@
 package com.cosmotune.ui
 
+import com.cosmotune.ui.theme.cosmoAmbientGround
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -92,7 +93,7 @@ class ReplayOrbitVisualReviewTest {
             val type = rememberCosmoType()
             MaterialTheme {
                 CompositionLocalProvider(LocalCosmoColors provides colors, LocalCosmoType provides type, LocalReducedMotion provides true) {
-                    Box(Modifier.size(width, height).testTag("replay:review").background(Color(colors.palette.backgroundTop))) { content() }
+                    Box(Modifier.size(width, height).testTag("replay:review").cosmoAmbientGround()) { content() }
                 }
             }
         }
@@ -131,9 +132,14 @@ class ReplayOrbitVisualReviewTest {
     private fun ReplayPage(art: Art, side: Dp, first: Int) {
         LazyColumn(Modifier.fillMaxSize(), state = rememberLazyListState(first), contentPadding = PaddingValues(bottom = 24.dp)) {
             item("heading") { OrbitReplayHeading("Replay", "2026", listOf("This week", "This month", "This year", "All time"), 2, {}, side) }
-            item("hero") {
+            item("hero") { androidx.compose.foundation.layout.Column {
+                com.cosmotune.ui.replay.OrbitReplayMoons(
+                    (1..14).associate { "2026-12-%02d".format(it) to (if (it == 8) 0L else 1_200_000L * ((it * 5) % 9 + 1)) },
+                    listOf(OrbitReplayStat("hours", "31"), OrbitReplayStat("songs", "284"), OrbitReplayStat("artists", "119")), side,
+                    today = java.time.LocalDate.of(2026, 12, 14),
+                )
                 OrbitReplayHero("Minutes listened", "12,480", null, "1,284 plays · 2026", art.songs[0], "Play your Replay", {}, {}, side)
-            }
+            } }
             item("cards") {
                 OrbitReplayTiles(
                     listOf(

@@ -1,5 +1,6 @@
 package com.cosmotune.ui.room
 
+import com.cosmotune.ui.orbit.asLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -138,7 +139,7 @@ internal fun RoomPeoplePage(state: RoomUiState, room: RoomState, actions: RoomAc
 /** A mono label over a group ("3 OF 5 PEOPLE"). */
 @Composable
 private fun Label(text: String, fonts: OrbitFonts, look: OrbitLook) {
-    Text(text.uppercase(), style = fonts.label, color = look.dim, modifier = Modifier.padding(start = 6.dp, top = 4.dp, bottom = 4.dp).semantics { heading() })
+    Text(text.asLabel(), style = fonts.label, color = look.dim, modifier = Modifier.padding(start = 6.dp, top = 4.dp, bottom = 4.dp).semantics { heading() })
 }
 
 /** The code to share, in the wide face, with copy and share, and the line that says who may join. */

@@ -20,12 +20,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.cosmotune.CosmoBrand
 import com.cosmotune.design.TypeScale
 import com.cosmotune.ui.components.CosmoIcons
@@ -46,8 +48,8 @@ import org.jetbrains.compose.resources.stringResource
  * [height], the phone's `topBarHeight()` with the status bar in it, so every page's top padding stays right. Under the status
  * bar a 48 dp row with 4 dp above it, 16 dp at the sides and 8 dp between its parts:
  *
- * - [onBack] given: a 40 dp Orbit round back button; without it, the logo mark, 28 x 18 dp, in the brand
- *   colour of the theme ([brandMarkColor]);
+ * - [onBack] given: a 40 dp Orbit round back button; without it nothing (modes are switched from the dock), and the page's own
+ *   heading stands on this line, clear of the [actions];
  * - the [title], one line, in `textPrimary`, with [trailingTitle] after it in `textSecondary`. It is invisible at rest and
  *   fades in (the effects spring) once the page has [scrolled] past its own big heading, or when there is a trailing title.
  *   With an [accessory] the accessory is the bar's content and the title is not drawn: the page's field says what the page is;
@@ -70,6 +72,8 @@ fun CosmoTopBar(
     refreshing: Boolean = false,
     pullFraction: () -> Float = { 0f },
     accessory: (@Composable () -> Unit)? = null,
+    /** On a root page the bar itself carries the page's large heading, always shown, for a page whose list starts under the bar. */
+    heading: Boolean = false,
     actions: @Composable () -> Unit = {},
 ) {
     val palette = LocalCosmoColors.current.palette
@@ -77,7 +81,8 @@ fun CosmoTopBar(
     val collapsedHeader = com.cosmotune.ui.orbit.LocalOrbitHeaderSlot.current?.header?.takeIf { onBack != null }
     val type = LocalCosmoType.current
     val reduced = LocalReducedMotion.current
-    val titleShown = scrolled || trailingTitle != null
+    val large = heading && onBack == null
+    val titleShown = scrolled || trailingTitle != null || large
     val titleAlpha = animateFloatAsState(
         targetValue = if (titleShown) 1f else 0f,
         animationSpec = CosmoMotion.effects(reduced),
@@ -90,6 +95,16 @@ fun CosmoTopBar(
         animationSpec = CosmoMotion.effects(reduced),
         label = "topBarGroundAlpha",
     )
+    // A root page's heading stands on the bar's own line, so it is told how much of the line these buttons take.
+    val width = androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val shell = com.cosmotune.ui.theme.LocalCosmoShell.current
+    val root = onBack == null && accessory == null && !heading
+    if (shell != null) {
+        androidx.compose.runtime.LaunchedEffect(shell, root) {
+            androidx.compose.runtime.snapshotFlow { if (root) width.intValue else 0 }.collect { shell.headRoomPx = it }
+        }
+        androidx.compose.runtime.DisposableEffect(shell) { onDispose { shell.headRoomPx = 0 } }
+    }
     Column(modifier.fillMaxWidth()) {
         Row(
             Modifier
@@ -114,9 +129,6 @@ fun CosmoTopBar(
                     onInk = Color(palette.backgroundTop),
                     touch = 48.dp,
                 )
-            } else {
-                // A root page leads with the mode switcher (DESIGN_SYSTEM.md 4.2): the same pill in every mode, glyph only once scrolled.
-                com.cosmotune.ui.kit.KitModeSwitcher(collapsed = scrolled)
             }
             if (accessory != null) {
                 // The page's own control takes the rest of the row, with the bar's gap before the actions.
@@ -134,7 +146,17 @@ fun CosmoTopBar(
                     horizontalArrangement = Arrangement.spacedBy(TopBarMetrics.GAP),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
+                    if (large) {
+                        val look = com.cosmotune.ui.orbit.orbitLook()
+                        Text(
+                            androidx.compose.ui.text.buildAnnotatedString {
+                                append(title)
+                                pushStyle(androidx.compose.ui.text.SpanStyle(color = look.accent)); append("."); pop()
+                            },
+                            style = com.cosmotune.ui.orbit.orbitFonts().greeting.copy(fontSize = 28.sp, lineHeight = 32.sp), color = look.ink,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).padding(start = 4.dp),
+                        )
+                    } else Text(
                         text = title,
                         style = type.forText(type.title(TypeScale.TITLE_S), title),
                         color = Color(palette.textPrimary),
@@ -156,7 +178,10 @@ fun CosmoTopBar(
             }
             // The page's actions are the old screens' own Material icon buttons: under the glass style the bridge's IconButton draws each
             // as a glass circle, like the back button at the other end.
-            Row(horizontalArrangement = Arrangement.spacedBy(TopBarMetrics.ACTIONS_GAP), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.onSizeChanged { width.intValue = it.width },
+                horizontalArrangement = Arrangement.spacedBy(TopBarMetrics.ACTIONS_GAP), verticalAlignment = Alignment.CenterVertically,
+            ) {
                 CompositionLocalProvider(LocalCosmoActionStyle provides CosmoActionStyle.GLASS) { actions() }
             }
         }

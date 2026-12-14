@@ -1,5 +1,6 @@
 package com.cosmotune.ui.nowplaying
 
+import androidx.compose.runtime.rememberUpdatedState
 import com.cosmotune.listening.VideoTimings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -132,53 +133,41 @@ private fun VideoGlow(still: ImageBitmap?, coverUrl: String?, reveal: State<Floa
  * The video's own gestures: a double tap ([onDoubleTap]) and a two-finger pinch ([onPinch]: spread for Fill, pinch for Whole).
  * A single finger's drag is left alone for the page under it.
  */
+@Composable
 private fun Modifier.videoGestures(onDoubleTap: (() -> Unit)?, onPinch: ((VideoView) -> Unit)?): Modifier {
     var m: Modifier = this
-    if (onDoubleTap != null) m = m.pointerInput(onDoubleTap) { detectTapGestures(onDoubleTap = { onDoubleTap() }) }
+    val doubled by rememberUpdatedState(onDoubleTap)
+    if (onDoubleTap != null) m = m.pointerInput(Unit) { detectTapGestures(onDoubleTap = { doubled?.invoke() }) }
     if (onPinch != null) m = m.pinchToFill { fill -> onPinch(if (fill) VideoView.FILL else VideoView.WHOLE) }
     return m
 }
 
 /**
- * The song's square cover where the video would be (Off, or a song without a video; the Now Playing board, B2, V9 and D2). On the
- * phone ([centred] false) the cover is a square of the box's width at its top, cut at the box's foot when the box is shorter;
- * the page's ground fades over its edges (see [NowPlayingPhone]). In a wide window ([centred]) the cover sits centred at its own
- * size over a blurred copy of itself that fills the box. With [loop] (the cover's animated loop) the loop plays over the cover,
- * cut to it. [onPlaced] gets the cover's rectangle in root coordinates (where the player's open and close morph lands).
+ * The song's square cover (Off, or a song without a video), as large as fits the box and centred in it. While the song is paused it
+ * steps back, smaller, and a thin ring of light stays lit round it. With [loop] (the cover's animated loop) the loop plays over the
+ * cover, cut to it. [onPlaced] gets the cover's rectangle in root coordinates (where the player's open and close morph lands).
  */
 @Composable
 internal fun NowPlayingCover(
     coverUrl: String?,
+    isPlaying: Boolean,
     modifier: Modifier = Modifier,
-    centred: Boolean = false,
     onPlaced: ((Rect) -> Unit)? = null,
     loop: (@Composable (Modifier) -> Unit)? = null,
 ) {
-    val placed = if (onPlaced != null) Modifier.onGloballyPositioned { onPlaced(it.boundsInRoot()) } else Modifier
-    if (!centred) {
-        Box(modifier.clipToBounds().testTag("nowplaying:cover")) {
-            Box(Modifier.fillMaxWidth().aspectRatio(1f).align(Alignment.TopCenter).then(placed)) {
-                AsyncImage(coverUrl?.artworkAt(COVER_PX), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-                loop?.invoke(Modifier.matchParentSize())
-            }
-        }
-        return
-    }
-    val colors = LocalCosmoColors.current
-    BoxWithConstraints(modifier.clipToBounds().testTag("nowplaying:cover"), contentAlignment = Alignment.Center) {
-        // The blurred copy where the platform blurs; under it (and alone elsewhere) the cover's glow colour.
-        Box(Modifier.matchParentSize().drawBehind {
-            val glow = colors.live(CoverField.GLOW)
-            drawRect(Brush.radialGradient(listOf(glow.copy(alpha = glow.alpha * 0.8f), glow.copy(alpha = 0f)), center, size.maxDimension * 0.6f))
-        })
-        if (renderEffectBlurSupported && coverUrl != null) {
-            AsyncImage(coverUrl.artworkAt(160), null, Modifier.matchParentSize().graphicsLayer { alpha = 0.7f }.blur(44.dp, BlurredEdgeTreatment.Unbounded), contentScale = ContentScale.Crop)
-        }
-        val side = (minOf(maxWidth, maxHeight) - 48.dp).coerceIn(0.dp, COVER_MAX)
+    val reduced = com.cosmotune.ui.theme.LocalReducedMotion.current
+    val back = androidx.compose.animation.core.animateFloatAsState(
+        if (isPlaying) 0f else 1f, if (reduced) androidx.compose.animation.core.snap() else androidx.compose.animation.core.spring(dampingRatio = 0.62f, stiffness = 170f), label = "cover-back",
+    )
+    BoxWithConstraints(modifier.testTag("nowplaying:cover"), contentAlignment = Alignment.Center) {
+        val side = minOf(maxWidth, maxHeight, COVER_MAX)
         if (side > 0.dp) Box(
-            Modifier.size(side).then(placed)
-                .shadow(28.dp, RoundedCornerShape(16.dp), clip = false, ambientColor = Color.Black.copy(alpha = 0.3f), spotColor = Color.Black.copy(alpha = 0.35f))
-                .clip(RoundedCornerShape(16.dp)),
+            Modifier.size(side)
+                .graphicsLayer { val k = 1f - 0.2f * back.value; scaleX = k; scaleY = k }
+                .then(if (onPlaced != null) Modifier.onGloballyPositioned { onPlaced(it.boundsInRoot()) } else Modifier)
+                .drawBehind { ring(back.value.coerceIn(0f, 1f), COVER_RADIUS.toPx()) }
+                .shadow(26.dp, RoundedCornerShape(COVER_RADIUS), clip = false, ambientColor = Color.Black.copy(alpha = 0.4f), spotColor = Color.Black.copy(alpha = 0.45f))
+                .clip(RoundedCornerShape(COVER_RADIUS)),
         ) {
             AsyncImage(coverUrl?.artworkAt(COVER_PX), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
             loop?.invoke(Modifier.matchParentSize())
@@ -186,9 +175,27 @@ internal fun NowPlayingCover(
     }
 }
 
-/** The cover's request size, and the largest a centred cover is drawn. */
+/** The light left round a paused cover: a thin warm line 5 dp out, and its glow fading away from it. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.ring(lit: Float, corner: Float) {
+    if (lit <= 0f) return
+    val out = 5.dp.toPx()
+    fun line(spread: Float, width: Float, colour: Color) {
+        val o = out + spread
+        drawRoundRect(
+            colour, androidx.compose.ui.geometry.Offset(-o, -o), androidx.compose.ui.geometry.Size(size.width + o * 2, size.height + o * 2),
+            androidx.compose.ui.geometry.CornerRadius(corner + o), style = androidx.compose.ui.graphics.drawscope.Stroke(width),
+        )
+    }
+    val step = 3.dp.toPx()
+    for (i in 1..14) { val k = 1f - i / 15f; line(i * step, step * 1.15f, com.cosmotune.ui.orbit.PEACH.copy(alpha = 0.34f * k * k * lit)) }
+    line(0f, 3.dp.toPx(), com.cosmotune.ui.orbit.PEACH.copy(alpha = 0.55f * lit))
+    line(0f, 1.6.dp.toPx(), Color(0xFFFFF3DF).copy(alpha = 0.9f * lit))
+}
+
+/** The cover's request size, the largest it is drawn, and its corner (the morph's too: `CosmoRadii.coverNowPlaying`). */
 private const val COVER_PX = 1200
-private val COVER_MAX = 440.dp
+private val COVER_MAX = 560.dp
+internal val COVER_RADIUS = com.cosmotune.ui.theme.CosmoRadii.coverNowPlaying
 
 /**
  * The cover's animated loop (a short clip that does not follow the song), cut to fill the box it is given, which the cover

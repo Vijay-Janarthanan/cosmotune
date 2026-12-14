@@ -72,7 +72,6 @@ internal fun CosmoDesktopArtistPage(
         Modifier.fillMaxSize().padding(
             start = contentPadding.calculateStartPadding(direction),
             end = contentPadding.calculateEndPadding(direction),
-            top = contentPadding.calculateTopPadding(),
         ),
     ) {
         if (state is UiState.Error) {
@@ -96,7 +95,8 @@ internal fun CosmoDesktopArtistPage(
             currentSong = nowPlaying,
             isPlaying = isPlaying,
             listState = rememberLazyListState(),
-            contentPadding = PaddingValues(top = 16.dp, bottom = contentPadding.calculateBottomPadding()),
+            // The picture runs up under the window's own bar.
+            contentPadding = PaddingValues(top = contentPadding.calculateTopPadding(), bottom = contentPadding.calculateBottomPadding()),
             // Follow stands on the card as on the phone; a guest's Follow asks them to sign in first.
             following = subscription?.subscribed ?: false.takeIf { artist != null && onFollowSignIn != null },
             onToggleFollow = subscription?.let { s -> onToggleSubscription?.let { toggle -> { toggle(s) } } } ?: onFollowSignIn?.takeIf { artist != null },

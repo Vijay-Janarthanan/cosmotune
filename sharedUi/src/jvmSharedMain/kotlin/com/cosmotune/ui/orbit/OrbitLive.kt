@@ -1,5 +1,6 @@
 package com.cosmotune.ui.orbit
 
+import androidx.compose.ui.platform.testTag
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -135,7 +136,7 @@ fun OrbitSpotlightStrip(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (line?.inPlay == true) SpotlightLiveDot(look)
-        Text((line?.label ?: "Spotlight").uppercase(), style = fonts.label.copy(fontSize = 10.5.sp), color = accent, maxLines = 1)
+        Text((line?.label ?: "Spotlight").asLabel(), style = fonts.label.copy(fontSize = 10.5.sp), color = accent, maxLines = 1)
         Text(line?.text ?: "News and scores", style = fonts.chip.copy(fontSize = 13.sp, fontWeight = FontWeight(600)), color = look.ink, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = stretch))
         if (more > 0) {
@@ -143,6 +144,27 @@ fun OrbitSpotlightStrip(
                 Text("+$more", style = fonts.label.copy(fontSize = 11.sp, letterSpacing = 0.5.sp), color = accent, maxLines = 1)
             }
         }
+    }
+}
+
+/**
+ * A heading's live chip: 36 dp, "3 live" with the red dot while [live] matches are on, else "News". A screen reader hears the whole
+ * headline ([item]), as the desktop's strip says it.
+ */
+@Composable
+fun OrbitLiveChip(live: Int, item: LiveEvent?, more: Int, nowMs: Long, fonts: OrbitFonts, look: OrbitLook, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val interaction = remember { MutableInteractionSource() }
+    Row(
+        modifier.height(36.dp).cosmoFocusRing(interaction, 18.dp).clip(CircleShape).background(look.chip)
+            .clickable(interactionSource = interaction, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = stripDescription(item, more, nowMs) }
+            .testTag("live:chip")
+            .padding(start = 11.dp, end = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        if (live > 0) Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFFFF4A3D)))
+        Text(if (live > 0) "$live live" else "News", style = fonts.chip.copy(fontSize = 13.5.sp), color = look.ink, maxLines = 1)
     }
 }
 
@@ -340,7 +362,7 @@ fun SpotlightComingRow(event: LiveEvent, nowMs: Long, reminded: Boolean, onRemin
                 val day = event.startMs?.let { com.cosmotune.ui.live.dayText(it).split(' ') }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(day?.getOrNull(1) ?: "?", style = fonts.number.copy(fontSize = 18.sp, lineHeight = 18.sp), color = look.ink)
-                    Text((day?.getOrNull(2) ?: "").uppercase(), style = fonts.label.copy(fontSize = 9.sp), color = look.dim)
+                    Text((day?.getOrNull(2) ?: "").asLabel(), style = fonts.label.copy(fontSize = 9.sp), color = look.dim)
                 }
             }
         }

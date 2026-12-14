@@ -51,7 +51,7 @@ object CosmoRadii {
     /** A bottom sheet or dialog is detached: this far in from the screen edge. */
     val sheetInset = 8.dp
 
-    val coverNowPlaying = 28.dp
+    val coverNowPlaying = 14.dp
     val coverMini = 14.dp
     val coverChip = 9.dp
     val coverRow = 12.dp

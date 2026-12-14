@@ -76,6 +76,7 @@ import com.cosmotune.ui.components.CosmoLoadingBlob
 import com.cosmotune.ui.orbit.OrbitCardButton
 import com.cosmotune.ui.orbit.OrbitPageButton
 import com.cosmotune.ui.orbit.OrbitReleaseCard
+import com.cosmotune.ui.orbit.orbitCardSlice
 import com.cosmotune.ui.orbit.OrbitTrackRow
 import com.cosmotune.ui.theme.LocalCosmoColors
 import com.cosmotune.ui.theme.LocalCosmoType
@@ -177,6 +178,7 @@ internal fun CosmoDesktopCollectionPage(
     // A row names its album only where rows name one: an album's rows are all on it, and a playlist whose feed names none of them
     // would say nothing. Decided on every row loaded, not on the filtered ones, so the line does not change while typing.
     val showAlbum = remember(songs, isAlbum) { CollectionColumns.showsAlbum(isAlbum, songs.map { it.albumName }) }
+    val tracksFill = com.cosmotune.ui.orbit.trackCardFill(com.cosmotune.ui.orbit.coverFill(picked ?: automatic, collection.title).first, com.cosmotune.ui.orbit.orbitLook())
     val bottom = contentPadding.calculateBottomPadding()
     val direction = LocalLayoutDirection.current
     Box(
@@ -276,7 +278,8 @@ internal fun CosmoDesktopCollectionPage(
             }
             itemsIndexed(shownSongs, key = { _, entry -> MusicSongList.occurrence(entry) }) { position, entry ->
                 val song = entry.value
-                CollectionTrackRow(
+                // An album's tracks stand on one card in the cover's colour, as on the phone.
+                Box(if (isAlbum) Modifier.orbitCardSlice(tracksFill, position == 0, position == shownSongs.lastIndex) else Modifier) { CollectionTrackRow(
                     song = song,
                     cover = if (picked != null && (song.thumbnailUrl.isNullOrBlank() || song.thumbnailUrl == collection.thumbnailUrl)) picked
                         else song.thumbnailUrl ?: collection.thumbnailUrl,
@@ -300,7 +303,7 @@ internal fun CosmoDesktopCollectionPage(
                     reserveRemove = onRemoveFromPlaylist != null,
                     // An album's rows carry their track numbers in place of its cover again.
                     number = if (isAlbum) entry.index + 1 else null,
-                )
+                ) }
             }
             if (collection.continuation != null || collection.paginationError != null) {
                 item(key = "collection-more") {
@@ -402,21 +405,18 @@ private fun CollectionCard(
         playing = playing,
         onPlay = onPlay.takeIf { songs.isNotEmpty() },
         motion = motion,
-        titleArt = if (collection.type == BrowseType.ALBUM) {
-            com.cosmotune.ui.orbit.TitleArtAlbum(collection.title, collection.thumbnailUrl ?: songs.firstOrNull()?.thumbnailUrl, artist = credit)
-        } else {
-            null
-        },
         modifier = Modifier.fillMaxWidth(),
         onCover = onChangeCover,
         coverLabel = com.cosmotune.ui.covers.PlaylistCoverWords.CHANGE,
+        lead = { colors ->
+            com.cosmotune.music.desktop.DesktopSourceLibraryButton(collection)
+            if (songs.isNotEmpty()) {
+                OrbitCardButton(CosmoIcons.Download, DesktopStrings["download_all", "Download all"], colors, onDownloadAll)
+            }
+        },
     ) { colors ->
         if (songs.isNotEmpty()) {
             OrbitCardButton(CosmoIcons.Shuffle, DesktopStrings["shuffle", "Shuffle"], colors, onShuffle)
-        }
-        com.cosmotune.music.desktop.DesktopSourceLibraryButton(collection)
-        if (songs.isNotEmpty()) {
-            OrbitCardButton(CosmoIcons.Download, DesktopStrings["download_all", "Download all"], colors, onDownloadAll)
         }
         if (onShare != null || onRename != null || onReorder != null || onDelete != null || onChangeCover != null || onAddToPlaylists != null || onSaveToYouTubeMusic != null || keepInSync != null) {
             Box {

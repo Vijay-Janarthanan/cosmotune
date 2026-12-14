@@ -1,5 +1,6 @@
 package com.cosmotune.ui
 
+import com.cosmotune.ui.theme.cosmoAmbientGround
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -98,16 +99,26 @@ class OrbitBatchA2ReviewTest {
         "light" to CosmoPaletteState(com.cosmotune.theme.OnePalette.of(false, false), false),
     )
 
-    private fun page(palette: CosmoPaletteState, width: Dp, height: Dp, content: @Composable () -> Unit) {
+    private fun page(palette: CosmoPaletteState, width: Dp, height: Dp, shell: com.cosmotune.ui.theme.CosmoShellState? = null, content: @Composable () -> Unit) {
         compose.setContent {
             val colors = remember { CosmoColors::class.java.getConstructor(CosmoPaletteState::class.java).newInstance(palette) }
             val type = rememberCosmoType()
             MaterialTheme {
-                CompositionLocalProvider(LocalCosmoColors provides colors, LocalCosmoType provides type, LocalReducedMotion provides true) {
-                    Box(Modifier.size(width, height).testTag("a2:review").background(Color(colors.palette.backgroundTop))) { content() }
+                CompositionLocalProvider(LocalCosmoColors provides colors, LocalCosmoType provides type, LocalReducedMotion provides true, com.cosmotune.ui.theme.LocalCosmoShell provides shell) {
+                    Box(Modifier.size(width, height).testTag("a2:review").cosmoAmbientGround()) { content() }
                 }
             }
         }
+    }
+
+    /** The look's shell, so the dock shows its mode button. */
+    private fun shell(name: String): com.cosmotune.ui.theme.CosmoShellState {
+        val store = object : com.cosmotune.settings.KeyValueStore {
+            override fun getBoolean(key: String, default: Boolean) = default
+            override fun putBoolean(key: String, value: Boolean) = Unit
+        }
+        return com.cosmotune.ui.theme.CosmoShellState::class.java.getDeclaredConstructor(com.cosmotune.settings.CosmoLookSettings::class.java, Boolean::class.java)
+            .newInstance(com.cosmotune.settings.CosmoLookSettings(store), "dark" in name)
     }
 
     private fun capture(name: String, popup: Boolean = false) {
@@ -213,8 +224,12 @@ class OrbitBatchA2ReviewTest {
                     Column(Modifier.fillMaxWidth().padding(top = 40.dp).background(com.cosmotune.ui.orbit.orbitSheetGround(look)).padding(10.dp)) {
                         com.cosmotune.ui.kit.KitModeSheetContent(
                             current = com.cosmotune.design.AppMode.MUSIC, onSelect = {}, onDismiss = {},
-                            status = { if (it == com.cosmotune.design.AppMode.MUSIC) "Playing · Golden Hour" else if (it == com.cosmotune.design.AppMode.MANGA) "3 new chapters" else null },
-                            onManage = {},
+                            glances = mapOf(
+                                com.cosmotune.design.AppMode.MUSIC to com.cosmotune.ui.kit.ModeGlance("Golden Hour", cover("m-$name", 40, 90, 150)),
+                                com.cosmotune.design.AppMode.WATCH to com.cosmotune.ui.kit.ModeGlance("22 min left", cover("w-$name", 90, 110, 160), com.cosmotune.ui.kit.ModeArt.POSTER, 0.55f),
+                                com.cosmotune.design.AppMode.VIDEO to com.cosmotune.ui.kit.ModeGlance("A night walk", cover("v-$name", 190, 120, 60), com.cosmotune.ui.kit.ModeArt.WIDE),
+                                com.cosmotune.design.AppMode.MANGA to com.cosmotune.ui.kit.ModeGlance("Chapter 41", cover("g-$name", 200, 90, 80), com.cosmotune.ui.kit.ModeArt.POSTER, 0.68f),
+                            ),
                         )
                     }
                 }
@@ -246,12 +261,12 @@ class OrbitBatchA2ReviewTest {
         val song = Song("v1", "Golden Hour", "Mira and the Coast", art, durationText = "4:05")
         val tabs = listOf(
             CosmoTab("Home", CosmoIcons.Home, CosmoIcons.HomeFill),
-            CosmoTab("Search", CosmoIcons.Search, CosmoIcons.Search),
+            CosmoTab("Explore", CosmoIcons.Explore, CosmoIcons.ExploreFill),
             CosmoTab("Library", CosmoIcons.Library, CosmoIcons.Library),
-            CosmoTab("Room", CosmoIcons.Together, CosmoIcons.Together),
+            CosmoTab("Releases", CosmoIcons.Bell, CosmoIcons.BellFill, count = 3),
         )
         for ((name, palette) in palettes) {
-            page(palette, 390.dp, 844.dp) {
+            page(palette, 390.dp, 844.dp, shell = shell(name)) {
                 Box(Modifier.fillMaxSize()) {
                     Column(Modifier.padding(20.dp).padding(top = 40.dp)) {
                         androidx.compose.material3.Text("Good evening.", color = Color(LocalCosmoColors.current.palette.textPrimary))
@@ -260,7 +275,7 @@ class OrbitBatchA2ReviewTest {
                         tabs = tabs, selectedIndex = 0, onTabSelected = {}, song = song, isPlaying = true, isLoading = false,
                         position = PlaybackPosition().apply { report(112_000) }, durationMs = 245_000, onPlayPause = {}, onNext = {}, onExpand = {},
                         controlsLocked = false, onBlockedControl = {}, hazeState = null, onHeightChanged = {},
-                        modifier = Modifier.align(Alignment.BottomCenter),
+                        modifier = Modifier.align(Alignment.BottomCenter), search = com.cosmotune.ui.shell.CosmoNavSearch("Search", false) {},
                         notices = { CosmoToast("Added to Evening drive", actionLabel = "Undo", actionIcon = CosmoIcons.Previous, onAction = {}) },
                     )
                 }

@@ -1,5 +1,6 @@
 package com.cosmotune.ui
 
+import com.cosmotune.ui.theme.cosmoAmbientGround
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -145,7 +146,7 @@ class KitbaseVisualReviewTest {
             val type = rememberCosmoType()
             MaterialTheme(colorScheme = colors.palette.toColorScheme(if (dark) androidx.compose.material3.darkColorScheme() else androidx.compose.material3.lightColorScheme()), typography = type.toMaterialTypography(MaterialTheme.typography)) {
                 CompositionLocalProvider(LocalCosmoColors provides colors, LocalCosmoType provides type, LocalReducedMotion provides true) {
-                    Box(Modifier.size(width.dp, height.dp).testTag("kitbase:review").background(Color(colors.palette.backgroundTop))) { content() }
+                    Box(Modifier.size(width.dp, height.dp).testTag("kitbase:review").cosmoAmbientGround()) { content() }
                 }
             }
         }

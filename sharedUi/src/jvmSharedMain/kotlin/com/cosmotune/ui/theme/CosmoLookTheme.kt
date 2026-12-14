@@ -157,7 +157,7 @@ private fun PaletteFollower(shell: CosmoShellState, dark: Boolean, reduced: Bool
     var showedMissing by remember { mutableStateOf(false) }
     LaunchedEffect(coverColours, dark, amoled, brand, url, intensity) {
         // No address yet: give it time, unless the palette on screen is the other theme's, which cannot wait.
-        if (coverColours && url == null && shell.coverPalette.targetDark == dark) delay(COVER_GRACE_MS)
+        if (coverColours && url == null && shell.palette.targetDark == dark) delay(COVER_GRACE_MS)
         val missing = !coverColours || url == null
         val fresh = if (missing) null else CoverPaletteLoader.load(context, url!!, dark, amoled = amoled, intensity = intensity)
         val sameAlbum = album != null && album == lastAlbum
@@ -165,7 +165,7 @@ private fun PaletteFollower(shell: CosmoShellState, dark: Boolean, reduced: Bool
         // After the stand-in (the setting turned on again, say) the cover is shown whatever it is close to: the system accent
         // standing in for a blue cover was kept, and the whole app stayed neutral with "Colours follow the cover" on.
         val next = if (fresh != null && (shownIntensity != intensity || showedMissing)) fresh
-        else PaletteChoice.next(shell.coverPalette.target, shell.coverPalette.targetDark == dark, fresh, missing, brand, sameAlbum)
+        else PaletteChoice.next(shell.palette.target, shell.palette.targetDark == dark, fresh, missing, brand, sameAlbum)
         if (fresh != null) shownIntensity = intensity
         // The first cover after launch snaps; after that every change fades. Both flags are set before the fade, which a
         // restart of this effect may cut short.
@@ -178,8 +178,15 @@ private fun PaletteFollower(shell: CosmoShellState, dark: Boolean, reduced: Bool
         // The whole app follows the cover too while "Colours follow the cover" is on and something has a cover; with nothing
         // playing, or the setting off, the chrome is the theme's neutral One palette. Both fade together.
         val chrome = if (missing) com.cosmotune.theme.OnePalette.of(dark, amoled) else next
+        // The player's page is the dark one in both themes: in the light theme it has its own palette of the same cover.
+        val player = when {
+            next == null -> null
+            dark -> next
+            missing -> CosmoBrandPalettes.of(true, false, if (coverColours) null else systemSeed)
+            else -> CoverPaletteLoader.load(context, url!!, true, intensity = intensity)
+        }
         coroutineScope {
-            launch { if (next != null) shell.coverPalette.show(next, dark, reducedNow, animate) else shell.coverPalette.finishFade(reducedNow, animate) }
+            launch { if (player != null) shell.coverPalette.show(player, true, reducedNow, animate) else shell.coverPalette.finishFade(reducedNow, animate) }
             launch { if (chrome != null) shell.palette.show(chrome, dark, reducedNow, animate) else shell.palette.finishFade(reducedNow, animate) }
         }
     }
@@ -190,6 +197,10 @@ private fun PaletteFollower(shell: CosmoShellState, dark: Boolean, reduced: Bool
     val nextUrl = shell.nextCoverUrl
     LaunchedEffect(coverColours, dark, amoled, nextUrl, intensity) {
         // Warms the cache, so the next fade starts with the audio, not after the cover loads.
-        if (coverColours && nextUrl != null) CoverPaletteLoader.load(context, nextUrl, dark, amoled = amoled, intensity = intensity)
+        if (coverColours && nextUrl != null) {
+            CoverPaletteLoader.load(context, nextUrl, dark, amoled = amoled, intensity = intensity)
+            if (!dark) CoverPaletteLoader.load(context, nextUrl, true, intensity = intensity)
+            PlayerMeshes.load(context, nextUrl)
+        }
     }
 }

@@ -57,8 +57,8 @@ import com.cosmotune.ui.components.CosmoIcons
 // ---- rows -----------------------------------------------------------------------------------------------------------------------
 
 /**
- * A row of a ranking (a chart, an artist's top songs): the flat [OrbitSongRow] at the list's row height, the place as a 28 sp narrow
- * number in its [leading] (the first in peach) and the row's disc. The playing row ([now]) has its title in peach and the orbit round its disc.
+ * A row of a ranking (a chart, an artist's top songs): the flat [OrbitSongRow] at the list's row height, the place as a 25 sp narrow
+ * number in its [leading] (the first in the accent) and the row's cover.
  * A null [onClick] with no [onLongClick] leaves the row inert (a Replay story's runners-up, where a tap turns the page).
  */
 @Composable
@@ -81,11 +81,12 @@ internal fun OrbitRankedRow(
 ) {
     OrbitSongRow(
         title, subtitle, cover, fonts, look, onClick, modifier.fillMaxWidth(), now = now, playing = playing, onLongClick = onLongClick,
-        icon = icon, gap = 6.dp, trailingText = trailingText, trailing = trailing,
+        icon = icon, gap = 10.dp, trailingText = trailingText, trailing = trailing,
         leading = {
             Text(
-                "$rank", style = fonts.number.copy(fontSize = 28.sp, lineHeight = 28.sp), color = if (rank == 1) look.accent else look.ink.copy(alpha = 0.3f),
-                modifier = Modifier.padding(start = 2.dp).width(36.dp),
+                "$rank", style = fonts.number.copy(fontSize = if (rank < 100) 25.sp else 19.sp, lineHeight = 28.sp), color = if (rank == 1) look.accent else look.dim,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1,
+                modifier = Modifier.padding(end = 6.dp).width(30.dp),
             )
         },
     )
@@ -111,8 +112,8 @@ fun OrbitShelfRow(side: Dp, gap: Dp, content: androidx.compose.foundation.lazy.L
 internal fun shelfItemKey(item: ShelfItem, index: Int): String = (item.browseId ?: item.videoId ?: item.title) + "#" + index
 
 /**
- * An album or playlist as a record, the only one: the cover as a disc [size] wide, play as a moon on its edge ([onPlay]; null for
- * none; the moon is 38 dp on discs under 130 dp), the title and a line under it. A tap opens it, a hold or a right click opens its menu.
+ * An album or playlist as a small cover, the only one: the square cover [size] wide with play cut into its corner ([onPlay]; null for
+ * none), the title and a line under it. A tap opens it, a hold or a right click opens its menu.
  */
 @Composable
 internal fun OrbitRecord(
@@ -128,11 +129,7 @@ internal fun OrbitRecord(
     size: Dp = ORBIT_RAIL_RECORD,
 ) {
     Column(modifier.width(size).longPressMenuClickable(onClick = onClick, onLongClick = onLongClick).contextClick(onLongClick)) {
-        Box(Modifier.size(size)) {
-            Disc(cover, size)
-            // Play is a small moon on the disc's edge, so the cover itself stays clear.
-            if (onPlay != null) DiscPlayMoon(look, onPlay, size = if (size < 130.dp) 38.dp else 44.dp)
-        }
+        OrbitCover(cover, size, look, onPlay = onPlay)
         // A grid's small record (under 130 dp) keeps its title to one line, 8 dp under the disc; a rail's gets two lines.
         val small = size < 130.dp
         Text(title, style = fonts.title, color = look.ink, maxLines = if (small) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = if (small) 8.dp else 12.dp))
@@ -140,8 +137,8 @@ internal fun OrbitRecord(
     }
 }
 
-/** The record of a sideways rail: 140 dp (a grid's are narrower, [orbitRecordGrid]). */
-internal val ORBIT_RAIL_RECORD = 140.dp
+/** The record of a sideways rail: 150 dp (a grid's are narrower, [orbitRecordGrid]). */
+internal val ORBIT_RAIL_RECORD = 150.dp
 
 /** Albums as a row of records (Home's disc row). */
 @Composable
@@ -155,7 +152,7 @@ internal fun OrbitRecordRow(
     onPlay: (ShelfItem) -> Unit = onClick,
     size: Dp = ORBIT_RAIL_RECORD,
 ) {
-    OrbitShelfRow(side, 12.dp) {
+    OrbitShelfRow(side, 14.dp) {
         itemsIndexed(items, key = { i, it -> shelfItemKey(it, i) }) { _, item ->
             OrbitRecord(item.title, item.subtitle, item.thumbnailUrl, fonts, look, onClick = { onClick(item) }, onPlay = { onPlay(item) },
                 onLongClick = onLongClick?.let { { it(item) } }, size = size)

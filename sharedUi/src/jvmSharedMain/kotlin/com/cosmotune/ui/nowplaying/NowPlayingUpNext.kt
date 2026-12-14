@@ -59,12 +59,14 @@ internal fun NowPlayingUpNext(
             onRemove = onRemove,
             onMove = onMove,
             onClear = onClear,
-            onToggleAutoplay = onToggleAutoplay,
+            // Without a head of its own the page has the button (the phone's three over the list).
+            onToggleAutoplay = onToggleAutoplay.takeIf { header },
             modifier = Modifier.fillMaxSize(),
             onDragActiveChange = onDragActiveChange,
             playingFrom = queue.getOrNull(queueIndex + 1)?.playbackSource?.takeIf { it.isNotBlank() },
             onRestore = onRestore,
             header = header,
+            showNow = header,
         )
         OrbitUndoHost(LocalOrbitUndo.current, Modifier.align(Alignment.BottomCenter).padding(horizontal = 8.dp).testTag("nowplaying:upnext:undo"))
     }

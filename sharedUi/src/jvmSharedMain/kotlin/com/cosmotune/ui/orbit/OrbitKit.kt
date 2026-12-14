@@ -145,7 +145,8 @@ class OrbitFonts(val wide: FontFamily, val narrow: FontFamily, val text: FontFam
     val heroTitle = TextStyle(fontFamily = wide, fontWeight = FontWeight(800), fontSize = 26.sp, lineHeight = 27.sp, letterSpacing = (-0.4).sp)
     val section = TextStyle(fontFamily = wide, fontWeight = FontWeight(800), fontSize = 21.sp, lineHeight = 24.sp, letterSpacing = (-0.3).sp)
     val number = TextStyle(fontFamily = narrow, fontWeight = FontWeight(900), fontSize = 58.sp, lineHeight = 52.sp)
-    val label = TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 10.5.sp, letterSpacing = 1.3.sp)
+    /** The small line over a title, a duration, a count: the text face with figures that keep their width. */
+    val label = TextStyle(fontFamily = text, fontWeight = FontWeight(600), fontSize = 12.5.sp, lineHeight = 16.sp, fontFeatureSettings = "tnum")
     val title = TextStyle(fontFamily = text, fontWeight = FontWeight(700), fontSize = 15.sp, lineHeight = 19.sp)
     val body = TextStyle(fontFamily = text, fontWeight = FontWeight(500), fontSize = 13.5.sp, lineHeight = 18.sp)
     val chip = TextStyle(fontFamily = text, fontWeight = FontWeight(700), fontSize = 14.sp)
@@ -183,13 +184,18 @@ fun orbitLook(colors: com.cosmotune.ui.theme.CosmoColors): OrbitLook {
 /** One deep colour from a cover and the ink that reads on it; always the dark palette, so the card is deep in both themes. */
 class CoverTint(val fill: Color, val ink: Color)
 
+/** The tint of [url]'s cover, null until it is known. [settle] waits that long first: a list flung past never loads what it passes. */
 @Composable
-fun rememberCoverTint(url: String?): CoverTint? {
+fun rememberCoverTint(url: String?, settle: Long = 0L): CoverTint? {
     val context = LocalPlatformContext.current
     // Collected, not read once: turning "Colours follow the cover" off (or on) recolours the cards that are already showing.
     val follow = LocalCosmoShell.current?.settings?.coverColours?.collectAsState()?.value != false
-    val tint by produceState<CoverTint?>(null, url, follow) {
-        value = if (!follow || url == null) null else CoverPaletteLoader.load(context, url, dark = true)?.let(::coverCardTint)
+    val known = remember(url, follow) { if (!follow || url == null) null else CoverPaletteLoader.known(url)?.let(::coverCardTint) }
+    val tint by produceState(known, url, follow) {
+        value = known
+        if (!follow || url == null || known != null) return@produceState
+        if (settle > 0L) kotlinx.coroutines.delay(settle)
+        value = CoverPaletteLoader.load(context, url, dark = true)?.let(::coverCardTint)
     }
     return tint
 }
@@ -332,7 +338,7 @@ fun OrbitChip(
 /** A count beside a tab's or a chip's name: the mono face at 11.5 sp ("20", "1.2K" for more than 9 999). */
 @Composable
 fun OrbitCount(count: Int, fonts: OrbitFonts, color: Color, modifier: Modifier = Modifier) {
-    Text(orbitCountText(count), style = fonts.label.copy(fontSize = 11.5.sp, letterSpacing = 0.4.sp), color = color, maxLines = 1, modifier = modifier)
+    Text(orbitCountText(count), style = fonts.label, color = color, maxLines = 1, modifier = modifier)
 }
 
 /** A count as a tab or a chip shows it: as it is up to 9 999, then in thousands ("12K"). */
@@ -382,3 +388,5 @@ fun OrbitSectionHeader(title: String, subtitle: String, fonts: OrbitFonts, look:
     }
 }
 
+/** [this] as a small label says it: as written, its first letter a capital. Labels are words, never all capitals. */
+fun String.asLabel(): String = replaceFirstChar { it.uppercase() }

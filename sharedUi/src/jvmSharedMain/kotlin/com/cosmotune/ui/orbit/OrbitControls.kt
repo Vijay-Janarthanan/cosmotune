@@ -1,5 +1,14 @@
 package com.cosmotune.ui.orbit
 
+import com.cosmotune.ui.components.lineReach
+import com.cosmotune.ui.components.lineInput
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -109,7 +119,13 @@ fun OrbitRoundButton(
     touch: Dp = 0.dp,
     shortcut: String? = null,
     toggled: Boolean? = null,
+    /** No circle round the icon while it is off: for a row's "more", and where the buttons share one pill. */
+    bare: Boolean = false,
+    /** The icon's own size; 0 is its usual share of [size]. */
+    glyph: Dp = 0.dp,
 ) {
+    val rest = if (bare) Color.Transparent else ink.copy(alpha = 0.12f)
+    val drawn = if (glyph > 0.dp) glyph else size * 0.45f
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val tooltip = rememberOrbitTooltipState()
     val toggle = if (toggled != null) Modifier.semantics { role = androidx.compose.ui.semantics.Role.Checkbox; toggleableState = ToggleableState(toggled) } else Modifier
@@ -130,17 +146,17 @@ fun OrbitRoundButton(
         ) {
             Box(
                 Modifier.size(size).cosmoFocusRing(interaction, size / 2).clip(CircleShape)
-                    .background(if (on) ink else ink.copy(alpha = 0.12f))
+                    .background(if (on) ink else rest)
                     .indication(interaction, androidx.compose.foundation.LocalIndication.current),
                 contentAlignment = Alignment.Center,
-            ) { Icon(icon, contentDescription = label, tint = if (on) onInk else ink, modifier = Modifier.size(size * 0.45f)) }
+            ) { Icon(icon, contentDescription = label, tint = if (on) onInk else ink, modifier = Modifier.size(drawn)) }
             OrbitTooltipPill(tooltip, label, shortcut)
         }
         return
     }
     Box(
         modifier.alpha(if (enabled) 1f else 0.45f).size(size).cosmoFocusRing(interaction, size / 2).clip(CircleShape)
-            .background(if (on) ink else ink.copy(alpha = 0.12f))
+            .background(if (on) ink else rest)
             .orbitTooltip(tooltip)
             .clickable(
                 interactionSource = interaction,
@@ -153,15 +169,23 @@ fun OrbitRoundButton(
             .then(toggle),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = label, tint = if (on) onInk else ink, modifier = Modifier.size(size * 0.45f))
+        Icon(icon, contentDescription = label, tint = if (on) onInk else ink, modifier = Modifier.size(drawn))
         OrbitTooltipPill(tooltip, label, shortcut)
     }
 }
 
+/** The handle of every seek line: a half moon, lit on the side still to come, with a soft halo to take it by. */
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSeekMoon(at: Offset, radius: Float, ink: Color) {
+    drawCircle(ink.copy(alpha = 0.18f), radius + 4.dp.toPx(), at)
+    drawCircle(if (ink.luminance() > 0.5f) Color(0xFF2A2023) else Color(0xFFF4EEE8), radius, at)
+    drawPath(moonPath(at, radius, 0.5f), ink)
+    drawCircle(ink, radius, at, style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx()))
+}
+
 /**
  * The seek line with its moon: [progress] (0..1, read in draw) of the line in [ink], the rest faint, the moon at the current point.
- * Tapping or dragging calls [onSeek] with the fraction (on letting go; with [live] all the way through the drag, for a level such
- * as the volume); null makes it a read-only line.
+ * A press anywhere on it shows that place and a drag follows ([lineInput]); [onSeek] is called with the fraction on letting go
+ * (with [live] all the way through the drag, for a level such as the volume); null makes it a read-only line.
  */
 @Composable
 fun OrbitProgressLine(progress: () -> Float, ink: Color, modifier: Modifier = Modifier, onSeek: ((Float) -> Unit)? = null, moon: Dp = 6.dp, live: Boolean = false,
@@ -171,29 +195,27 @@ fun OrbitProgressLine(progress: () -> Float, ink: Color, modifier: Modifier = Mo
     preview: (@Composable (Float) -> Unit)? = null) {
     var drag by remember { mutableStateOf<Float?>(null) }
     if (onScrub != null) LaunchedEffect(drag) { onScrub(drag) }
-    val input = if (onSeek == null) Modifier else Modifier
-        .pointerInput(onSeek) { detectTapGestures { onSeek((it.x / size.width).coerceIn(0f, 1f)) } }
-        .pointerInput(onSeek) {
-            detectDragGestures(
-                onDragStart = { drag = (it.x / size.width).coerceIn(0f, 1f) },
-                onDragEnd = { drag?.let(onSeek); drag = null },
-                onDragCancel = { drag = null },
-            ) { change, _ ->
-                change.consume()
-                drag = (change.position.x / size.width).coerceIn(0f, 1f)
-                if (live) drag?.let(onSeek)
-            }
-        }
+    val hover = remember { MutableInteractionSource() }
+    val hot by hover.collectIsHoveredAsState()
+    val grow by animateFloatAsState(if (hot || drag != null) 1f else 0f, tween(120), label = "line-grow")
     Box(modifier.fillMaxWidth()) {
-        Canvas(Modifier.fillMaxWidth().height(moon * 2 + 8.dp).then(input)) {
+        Canvas(Modifier.fillMaxWidth().height(moon * 2 + 8.dp)) {
             val p = (drag ?: progress()).coerceIn(0f, 1f)
             val y = size.height / 2
-            val w = 4.dp.toPx()
+            // Under the mouse or a finger the line thickens and the moon fills its halo: it can be taken here.
+            val w = (4.dp + 2.dp * grow).toPx()
             drawLine(ink.copy(alpha = 0.22f), Offset(0f, y), Offset(size.width, y), w, StrokeCap.Round)
             if (p > 0f) drawLine(ink, Offset(0f, y), Offset(size.width * p, y), w, StrokeCap.Round)
-            drawCircle(ink.copy(alpha = 0.18f), moon.toPx() + 4.dp.toPx(), Offset(size.width * p, y))
-            drawCircle(ink, moon.toPx(), Offset(size.width * p, y))
+            drawSeekMoon(Offset(size.width * p, y), moon.toPx() + 1.5.dp.toPx() * grow, ink)
         }
+        // What is pressed: the line and some room round it, over what is drawn.
+        if (onSeek != null) Box(
+            Modifier.matchParentSize().lineReach(side = LINE_SIDE).hoverable(hover).pointerHoverIcon(PointerIcon.Hand).lineInput(
+                onMove = { drag = it; if (live) onSeek(it) },
+                onEnd = { at -> drag = null; if (at != null) onSeek(at) },
+                side = LINE_SIDE,
+            ),
+        )
         val at = drag
         if (preview != null && at != null) Box(Modifier.layout { measurable, constraints ->
             val placeable = measurable.measure(androidx.compose.ui.unit.Constraints())
@@ -204,6 +226,9 @@ fun OrbitProgressLine(progress: () -> Float, ink: Color, modifier: Modifier = Mo
         }) { preview(at) }
     }
 }
+
+/** How far past its ends a seek line can still be taken, so the very start and end are easy to hit. */
+private val LINE_SIDE = 8.dp
 
 /** Play as a small moon on the bottom-end edge of a disc, ringed in the page's ground so the cover stays clear. Use inside the disc's box. */
 @Composable

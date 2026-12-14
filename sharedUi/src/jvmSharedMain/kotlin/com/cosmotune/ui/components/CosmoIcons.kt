@@ -68,6 +68,8 @@ object CosmoIcons {
     }
     val Repeat by icon("repeat") { REPEAT.forEach { stroke(it) } }
     val RepeatOne by icon("repeat-one") { REPEAT.forEach { stroke(it) }; stroke("M11.2 10.6 12.4 10v4.4") }
+    /** A loop without an end: keep playing similar songs. */
+    val Endless by icon("endless") { stroke("M12 12c-2-2.7-3.6-4-5.6-4a4 4 0 0 0 0 8c2 0 3.600-1.300 5.600-4s3.600-4 5.600-4a4 4 0 0 1 0 8c-2 0-3.600-1.300-5.600-4z") }
     val Heart by icon("heart") { stroke(HEART) }
     val HeartFill by icon("heart-fill") { fill(HEART) }
     val More by icon("more") { circle(5.5f, 12f, .9f, true); circle(12f, 12f, .9f, true); circle(18.5f, 12f, .9f, true) }

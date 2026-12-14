@@ -127,6 +127,7 @@ class DesktopThemeWalkthroughPreviewTest {
                 "rememberRemoteArtworkUrl" -> (args?.getOrNull(0) as? Song)?.thumbnailUrl
                 "getParty" -> MutableStateFlow(PartyUi())
                 "getSyncedLyrics" -> MutableStateFlow(true)
+                "getLastPlayerScreen" -> MutableStateFlow(com.cosmotune.music.data.settings.LastPlayerScreen.valueOf(lastScreen))
                 "getLevel" -> MutableStateFlow(0.6f)
                 else -> NOT_SET
             }
@@ -199,9 +200,7 @@ class DesktopThemeWalkthroughPreviewTest {
     }
 
     @OptIn(ExperimentalComposeUiApi::class)
-    private fun render(name: String, dark: Boolean, content: @Composable () -> Unit) = runBlocking(Dispatchers.Swing) {
-        val width = 1440
-        val height = 900
+    private fun render(name: String, dark: Boolean, width: Int = 1440, height: Int = 900, content: @Composable () -> Unit) = runBlocking(Dispatchers.Swing) {
         val palette = CosmoPaletteState(com.cosmotune.theme.OnePalette.of(dark, false), dark)
         val scene = ImageComposeScene(width, height, Density(1f), coroutineContext = Dispatchers.Swing) {
             val colors = remember { CosmoColors::class.java.getConstructor(CosmoPaletteState::class.java).newInstance(palette) }
@@ -411,23 +410,58 @@ class DesktopThemeWalkthroughPreviewTest {
         }
     }
 
-    @Test fun nowPlaying() = hosts {
-        for (dark in themes) {
-            render("now-playing", dark) {
-                Box(Modifier.fillMaxSize()) {
-                    com.cosmotune.ui.nowplaying.CosmoNowPlaying(
-                        song = song, isPlaying = true, isLoading = false, position = PlaybackPosition().apply { report(84_000L); advancing = false },
-                        durationMs = 245_000L, audioVersionSwitching = false, qualityUpgraded = false, queue = queue, queueIndex = 0,
-                        hasPrevious = false, hasNext = true, repeatMode = 0, shuffleEnabled = false, autoplayEnabled = true, signedIn = true,
-                        accountName = "Vijay", likeStatus = com.cosmotune.music.data.model.LikeStatus.LIKE, onToggleLike = {}, onPlayPause = {},
-                        onNext = {}, onPrevious = {}, onBlockedControl = {}, onSeek = {}, onSeekFraction = {}, onToggleShuffle = {}, onCycleRepeat = {},
-                        onToggleAutoplay = {}, onJumpTo = {}, onRemoveFromQueue = {}, onMoveInQueue = { _, _ -> }, onClearQueue = {}, onOpenMenu = {},
-                        onOpenAlbum = {}, onOpenArtist = { _, _ -> }, onOpenPlaybackSource = {}, onListenTogether = {}, lyrics = null, lyricsSource = null,
-                        lyricsProviderStates = emptyMap(), onSelectLyricsProvider = {}, lyricsUnavailable = true, lyricsOffsetOpen = false,
-                        onDismissLyricsOffset = {}, windowWidth = 1440.dp, windowHeight = 900.dp,
-                    )
-                }
-            }
+    /** A cover of several colours (a dusk over water), so the page that takes its colours from it has some to take. */
+    private val dusk by lazy {
+        val image = BufferedImage(600, 600, BufferedImage.TYPE_INT_RGB)
+        image.createGraphics().apply {
+            paint = java.awt.GradientPaint(0f, 0f, java.awt.Color(24, 48, 96), 0f, 330f, java.awt.Color(236, 148, 104)); fillRect(0, 0, 600, 330)
+            color = java.awt.Color(58, 84, 128); fillRect(0, 330, 600, 90)
+            color = java.awt.Color(196, 204, 216); fillRect(0, 420, 600, 180)
+            color = java.awt.Color(255, 224, 178); fillOval(380, 270, 70, 70)
+            dispose()
+        }
+        File(out, "covers/dusk.png").apply { parentFile.mkdirs(); ImageIO.write(image, "png", this) }.path
+    }
+
+    private val lines = listOf("The tide goes out like a held breath", "You left the porch light on for me", "and the whole street looked like home",
+        "So turn the radio low, stay", "till the harbour learns our names", "Nobody sleeps on a night like this")
+        .mapIndexed { i, words -> com.cosmotune.music.data.lyrics.LyricLine(60_000L + i * 12_000L, words) }
+
+    @Composable
+    private fun Player(width: Int, height: Int, playing: Boolean = true) {
+        val shown = song.copy(thumbnailUrl = dusk)
+        Box(Modifier.fillMaxSize()) {
+            com.cosmotune.ui.nowplaying.CosmoNowPlaying(
+                song = shown, isPlaying = playing, isLoading = false, position = PlaybackPosition().apply { report(84_000L); advancing = false },
+                durationMs = 245_000L, audioVersionSwitching = false, qualityUpgraded = false, queue = listOf(shown) + queue.drop(1), queueIndex = 0,
+                hasPrevious = true, hasNext = true, repeatMode = 0, shuffleEnabled = false, autoplayEnabled = true, signedIn = true,
+                accountName = "Vijay", likeStatus = com.cosmotune.music.data.model.LikeStatus.LIKE, onToggleLike = {}, onPlayPause = {},
+                onNext = {}, onPrevious = {}, onBlockedControl = {}, onSeek = {}, onSeekFraction = {}, onToggleShuffle = {}, onCycleRepeat = {},
+                onToggleAutoplay = {}, onJumpTo = {}, onRemoveFromQueue = {}, onMoveInQueue = { _, _ -> }, onClearQueue = {}, onOpenMenu = {},
+                onOpenAlbum = {}, onOpenArtist = { _, _ -> }, onOpenPlaybackSource = {}, onListenTogether = {}, lyrics = lines, lyricsSource = null,
+                lyricsProviderStates = emptyMap(), onSelectLyricsProvider = {}, lyricsUnavailable = false, lyricsOffsetOpen = false,
+                onDismissLyricsOffset = {}, windowWidth = width.dp, windowHeight = height.dp,
+            )
         }
     }
+
+    @Test fun nowPlaying() = hosts {
+        for (dark in themes) render("now-playing", dark) { Player(1440, 900) }
+        render("now-playing-low", true, 1000, 640) { Player(1000, 640, playing = false) }
+    }
+
+    @Test fun nowPlayingOnAPhone() {
+        for ((name, screen) in listOf("cover" to "MAIN", "lyrics" to "LYRICS", "queue" to "QUEUE")) {
+            lastScreen = screen
+            hosts { for (dark in themes) render("np-phone-$name", dark, 390, 844) { Player(390, 844) } }
+        }
+        lastScreen = "MAIN"
+        hosts {
+            render("np-phone-paused", true, 390, 844) { Player(390, 844, playing = false) }
+            render("np-phone-small", true, 360, 640) { Player(360, 640) }
+            render("np-phone-side", true, 844, 390) { Player(844, 390) }
+        }
+    }
+
+    private var lastScreen = "MAIN"
 }

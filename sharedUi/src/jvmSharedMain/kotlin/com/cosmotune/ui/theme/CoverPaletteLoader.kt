@@ -19,18 +19,21 @@ import kotlinx.coroutines.withContext
 
 /**
  * The palette of a cover, once per cover: decoded at 64 px by Coil (through the same cache the rows use), read back as
- * pixels, and run through the engine on [Dispatchers.Default]. An LRU of 64 palettes, per theme and per intensity (Settings >
+ * pixels, and run through the engine on [Dispatchers.Default]. An LRU of 320 palettes (a long list's rows wear their covers' colours too), per theme and per intensity (Settings >
  * Appearance), keyed by the picture's URL (the picture at a URL does not change), so a track heard again, or fetched ahead as the
  * next one, costs nothing.
  */
 internal object CoverPaletteLoader {
     private const val DECODE_PX = 64
-    private const val CACHE_ENTRIES = 64
+    private const val CACHE_ENTRIES = 320
 
     // Reached from the main thread only (the follower's effects and the load below), so no lock.
     private val cache = object : LinkedHashMap<String, CoverColors>(0, 0.75f, true) {
         override fun removeEldestEntry(eldest: Map.Entry<String, CoverColors>) = size > CACHE_ENTRIES
     }
+
+    /** The dark palette of [url] when it is already known, so a row that scrolls back wears its colour from its first frame. */
+    fun known(url: String): CoverColors? = cache["d:1.0:$url"]
 
     /**
      * The palette of the cover at [url], or null when the picture could not be loaded. [intensity] is the setting's multiplier

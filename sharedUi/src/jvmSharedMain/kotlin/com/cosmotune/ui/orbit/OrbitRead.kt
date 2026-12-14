@@ -135,7 +135,7 @@ fun OrbitCoverTitleCard(
             if (onContinue != null) OrbitPlayButton(false, onContinue, look, Modifier.testTag("orbit:card:continue"))
         }) {
             val words: @Composable ColumnScope.() -> Unit = {
-                Text(label.uppercase(), style = fonts.label, color = ink.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(label.asLabel(), style = fonts.label, color = ink.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     title, style = if (wide) fonts.greeting.copy(fontSize = 30.sp, lineHeight = 32.sp) else fonts.heroTitle.copy(fontSize = 22.sp, lineHeight = 24.sp),
                     color = ink, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp).semantics { heading() },
@@ -190,7 +190,7 @@ fun OrbitReaderCard(
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(fill).padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (leading != null) { leading(); Spacer(Modifier.width(10.dp)) }
-            Text(label.uppercase(), style = fonts.label, color = ink.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(label.asLabel(), style = fonts.label, color = ink.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         }
         OrbitProgressLine(progress, ink, Modifier.padding(top = 8.dp), onSeek = onSeek, moon = 5.dp, onScrub = onScrub)
         Row(Modifier.padding(top = 6.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, content = buttons)

@@ -134,7 +134,8 @@ fun WatchApp(
             top != null -> ({ WatchBackHeader(when { top is WatchRoute.Playlists -> if (top.id == null) "" else "Watch playlists"; top is WatchRoute.Torrent -> "Torrent"; top is WatchRoute.Calendar || top is WatchRoute.History -> ""; top is WatchRoute.Page && top.summary.type == TitleType.SERIES -> "Series"; else -> "Film" }, fonts, look) })
             // Downloads, Plugins and Settings are reached from the profile menu on the phone: they come back with a back button.
             showNavigation && tab in WATCH_MENU_PAGES -> ({ WatchBackHeader("", fonts, look) })
-            showNavigation -> ({ WatchPhoneHeader(fonts, look) })
+            // A tab's own heading carries the live chip, the profile and the account; Search has no heading, so they stand over its field.
+            showNavigation -> ({ if (tab == WatchTab.SEARCH) WatchPhoneHeader(fonts, look) else Spacer(Modifier.height(2.dp)) })
             else -> null
         }
         // The small player: a film or an episode closed while it plays goes on in the capsule at the foot of every page.
@@ -163,7 +164,9 @@ fun WatchApp(
             filterChips = filterChips,
         )
         val pages: @Composable () -> Unit = {
-            androidx.compose.runtime.CompositionLocalProvider(LocalWatchKeepsPlaying provides keepsPlaying) {
+            val headActions: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? =
+                if (showNavigation && top == null && tab !in WATCH_MENU_PAGES) ({ WatchHeadActions(fonts, look) }) else null
+            androidx.compose.runtime.CompositionLocalProvider(LocalWatchKeepsPlaying provides keepsPlaying, com.cosmotune.ui.orbit.LocalOrbitHeadActions provides headActions) {
             when (top) {
                 is WatchRoute.Playlists -> WatchPlaylistsPage(top.id, actions, fonts, look, frame)
                 is WatchRoute.Play -> WatchPlayerPage(top, actions, fonts, look, frame)
@@ -359,21 +362,20 @@ private fun watchNavTabs(): List<com.cosmotune.ui.shell.CosmoTab> = remember {
 /** The pages the profile menu opens on the phone (they are not tabs there). */
 internal val WATCH_MENU_PAGES = setOf(WatchTab.PLUGINS, WatchTab.SETTINGS)
 
-/**
- * The phone's head of every tab: the mode pill, the Watch profile button (its menu holds Plugins and Settings) and the
- * account button when the host gives one, then the Live pill. The tabs themselves are the bottom bar's (or the rail's).
- */
+/** What ends a tab's heading on the phone: the live chip, the Watch profile (its menu holds Plugins and Settings) and the account. */
+@Composable
+private fun WatchHeadActions(fonts: OrbitFonts, look: OrbitLook) {
+    com.cosmotune.ui.live.LiveNowChip()
+    WatchProfileButton(fonts, look)
+    LocalModeProfileAction.current?.invoke()
+}
+
+/** Search's head on the phone, which has no heading of its own to carry them: [WatchHeadActions] on one line. */
 @Composable
 private fun WatchPhoneHeader(fonts: OrbitFonts, look: OrbitLook) {
-    Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            KitModeSwitcher()
-            Spacer(Modifier.weight(1f))
-            WatchProfileButton(fonts, look)
-            LocalModeProfileAction.current?.invoke()
-        }
-        // The Live pill under the top bar, when something followed is live (the phone's; nothing elsewhere).
-        com.cosmotune.ui.live.LiveNowStrip(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp))
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Spacer(Modifier.weight(1f))
+        WatchHeadActions(fonts, look)
     }
 }
 

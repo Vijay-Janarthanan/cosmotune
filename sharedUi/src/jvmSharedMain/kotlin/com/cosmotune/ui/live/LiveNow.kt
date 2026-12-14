@@ -308,12 +308,12 @@ private object LivePanelPosition : PopupPositionProvider {
 }
 
 /**
- * The phone's strip, under a page's own top bar ([LocalLiveNowInPage]): the whole width, "+n" at the far end; a tap opens the
- * Spotlight as a sheet. Draws nothing on the desktop and the TV, while it is off, or while there is nothing to show.
+ * The phone's live chip, at the end of a page's heading ([LocalLiveNowInPage]): "3 live" with a red dot while matches are on, else
+ * "News"; a tap opens the Spotlight as a sheet. Draws nothing on the desktop and the TV, while it is off, or while there is nothing to show.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LiveNowStrip(modifier: Modifier = Modifier) {
+fun LiveNowChip(modifier: Modifier = Modifier) {
     if (!LocalLiveNowInPage.current) return
     val host = LocalLiveNow.current ?: return
     val on by host.settings.pillOn.collectAsState()
@@ -326,7 +326,7 @@ fun LiveNowStrip(modifier: Modifier = Modifier) {
     val fonts = orbitFonts()
     val look = orbitLook()
     var open by rememberSaveable { mutableStateOf(false) }
-    OrbitSpotlightStrip(top, lists.moreThan(top), now, fonts, look, onClick = { open = true }, modifier = modifier.fillMaxWidth(), stretch = true, height = 40.dp)
+    com.cosmotune.ui.orbit.OrbitLiveChip(lists.live().size, top, lists.moreThan(top), now, fonts, look, onClick = { open = true }, modifier = modifier)
     if (open) {
         com.cosmotune.ui.sheets.SurfaceSheetSwitch(onDismissRequest = { open = false }) {
             LiveNowPanel(host, events, fonts, look, modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp), onPlayed = { open = false })

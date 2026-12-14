@@ -145,17 +145,29 @@ fun ReplayScreen(
                 // the card itself opens the story at the minutes.
                 item("hero") {
                     val minutes = cards.first { it.page == ReplayStoryPage.MINUTES }
-                    OrbitReplayHero(
-                        label = minutes.label,
-                        value = minutes.value,
-                        unit = null,
-                        detail = minutes.detail,
-                        cover = minutes.artworkUrl,
-                        playLabel = stringResource(R.string.play_your_replay),
-                        onPlay = { onOpenStory(ReplayStoryPage.INTRO) },
-                        onClick = { onOpenStory(ReplayStoryPage.MINUTES) },
-                        side = side,
-                    )
+                    androidx.compose.foundation.layout.Column {
+                        // A week has too few days to be a month of moons.
+                        if (state.period != ReplayPeriod.THIS_WEEK) com.cosmotune.ui.replay.OrbitReplayMoons(
+                            summary.dailyMs,
+                            listOf(
+                                OrbitReplayStat("hours", grouped((summary.dailyMs.values.sum() / 3_600_000L))),
+                                OrbitReplayStat("songs", grouped(summary.distinctSongs.toLong())),
+                                OrbitReplayStat("artists", grouped(summary.distinctArtists.toLong())),
+                            ),
+                            side, Modifier.padding(bottom = 28.dp),
+                        )
+                        OrbitReplayHero(
+                            label = minutes.label,
+                            value = minutes.value,
+                            unit = null,
+                            detail = minutes.detail,
+                            cover = minutes.artworkUrl,
+                            playLabel = stringResource(R.string.play_your_replay),
+                            onPlay = { onOpenStory(ReplayStoryPage.INTRO) },
+                            onClick = { onOpenStory(ReplayStoryPage.MINUTES) },
+                            side = side,
+                        )
+                    }
                 }
                 item("cards") {
                     val tiles = cards.filter { it.page != ReplayStoryPage.MINUTES }

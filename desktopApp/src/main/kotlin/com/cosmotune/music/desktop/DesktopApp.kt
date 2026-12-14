@@ -341,7 +341,6 @@ private const val ARTIST_SONGS_PER_COLUMN = 4
 /** The library shelf the account's own playlists arrive on, and the one edits are spliced into. */
 private const val PLAYLISTS_SHELF = "Playlists"
 private const val STATS_MAX_DELTA_MS = 15_000L
-private const val SCROBBLE_THRESHOLD_MS = 180_000L
 
 /** Used for tracking restart of the current song when previous button is pressed. */
 private const val BACK_RESTARTS_AFTER_MS = 10_000L
@@ -624,7 +623,7 @@ fun CosmotuneDesktopApp() {
     var replayPeriod by remember { mutableStateOf(DesktopReplayPeriod.ALL_TIME) }
     val replayHolder = remember { DesktopAccounts.active()?.name.orEmpty() }
     var replaySummary by remember { mutableStateOf(DesktopListeningStats.summary()) }
-    var statsCountedSongs by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val playCount = remember { DesktopPlayCount() }
     var playlistTarget by remember { mutableStateOf<Song?>(null) }
     // An album or playlist going into a playlist whole (its page's More, "Add to playlists"), with its songs.
     var playlistRelease by remember { mutableStateOf<DesktopCollection?>(null) }
@@ -2474,8 +2473,7 @@ fun CosmotuneDesktopApp() {
     LaunchedEffect(keepAwake) { DesktopKeepAwake.hold(keepAwake) }
     // The account's own history on YouTube Music, which is what the home feed is built out of.
     DisposableEffect(playback.song?.videoId) {
-        val previous = playbackEngine.state.value.positionMs / 1_000
-        onDispose { DesktopPlaybackTracker.onTrackChanged(previous) }
+        onDispose { DesktopPlaybackTracker.onTrackChanged() }
     }
     LaunchedEffect(playback.song?.videoId, playback.isPlaying) {
         val songId = playback.song?.videoId ?: return@LaunchedEffect
@@ -2493,7 +2491,6 @@ fun CosmotuneDesktopApp() {
         val songId = playback.song?.videoId ?: return@LaunchedEffect
         if (!playback.isPlaying) return@LaunchedEffect
         var previousPosition = playback.positionMs
-        var countedAsPlay = songId in statsCountedSongs
         if (com.cosmotune.podio.PodioPlaybackPolicy.isPodio(songId)) return@LaunchedEffect
         while (currentCoroutineContext().isActive) {
             delay(STATS_SAMPLE_MS)
@@ -2501,15 +2498,10 @@ fun CosmotuneDesktopApp() {
             if (!snapshot.isPlaying || snapshot.song?.videoId != songId) break
             val position = snapshot.positionMs
             val delta = (position - previousPosition).takeIf { it in 1L..STATS_MAX_DELTA_MS } ?: 0L
-            if (delta > 0L) {
-                val threshold = snapshot.durationMs.takeIf { it > 0L }?.let { minOf(it / 2L, SCROBBLE_THRESHOLD_MS) }
-                    ?: SCROBBLE_THRESHOLD_MS
-                val reachedThreshold = !countedAsPlay && position >= threshold
-                DesktopListeningStats.record(snapshot.song, delta, reachedThreshold)
-                if (reachedThreshold) {
-                    countedAsPlay = true
-                    statsCountedSongs = statsCountedSongs + songId
-                }
+            // Asked at every look, so a song starting over is seen too.
+            val played = playCount.heard(songId, position, snapshot.durationMs)
+            if (delta > 0L || played) {
+                DesktopListeningStats.record(snapshot.song, delta, played)
                 statsRevision++
             }
             previousPosition = position
@@ -5529,7 +5521,18 @@ fun CosmotuneDesktopApp() {
                                 onBack = { makingRadio = false },
                                 onStart = { songs, name -> makingRadio = false; playSongs(songs, 0, DesktopQueueSource(name, PlaybackSourceType.EXPLORE)) },
                                 contentPadding = sharedPagePadding,
-                            ) else androidx.compose.runtime.CompositionLocalProvider(com.cosmotune.ui.browse.LocalExploreRadio provides radioRows) {
+                            ) else androidx.compose.runtime.CompositionLocalProvider(
+                                com.cosmotune.ui.browse.LocalExploreRadio provides radioRows,
+                                // The charts and languages the app's own discovery has found for Home.
+                                com.cosmotune.ui.search.LocalExploreShelves provides remember(homeState, playback.song, playback.isPlaying) {
+                                    com.cosmotune.ui.search.ExploreShelves(
+                                        (homeState as? UiState.Success)?.data.orEmpty(), playback.song, playback.isPlaying,
+                                        onPlay = { songs, index, from -> playSongs(songs, index, DesktopQueueSource(from, PlaybackSourceType.EXPLORE)) },
+                                        onOpen = { item, from -> openShelfItem(item, from) },
+                                        onLongPress = { item -> if (item.videoId != null) openMenu(item.toSong()) else if (item.browseId != null) libraryActionTarget = item },
+                                    )
+                                },
+                            ) {
                                 com.cosmotune.ui.search.ExploreSwitch(
                                     state = exploreState,
                                     listState = exploreListState,
@@ -6318,9 +6321,6 @@ private val DesktopSettingsHubWidth = 1180.dp
 private val DesktopSettingsTwoPaneMin = 760.dp
 private val DesktopSettingsRailWidth = 300.dp
 
-/** From this width the settings home beside the page is the board's two columns of tiles. */
-private val DesktopSettingsWideRailMin = 1080.dp
-private val DesktopSettingsWideRailWidth = 520.dp
 
 /** The section the search pass is running, so a row registers on its page. */
 private val LocalDesktopSettingsSection = compositionLocalOf<DesktopSettingsSection?> { null }
@@ -6453,15 +6453,12 @@ private fun DesktopSettingsScreen(
     val hubEntries = com.cosmotune.ui.settings.settingsCategoryEntries(
         categories = pages,
         summaries = mapOf(
-            com.cosmotune.ui.settings.SettingsCategory.PLAYBACK to "${audioQuality.label} · ${DesktopAudioDevices.label()}",
-            com.cosmotune.ui.settings.SettingsCategory.SOURCES to sourceConfigs.filter { it.enabled }.joinToString(", ") { it.displayName },
+            com.cosmotune.ui.settings.SettingsCategory.PLAYBACK to DesktopAudioDevices.label(),
+            com.cosmotune.ui.settings.SettingsCategory.SOURCES to "${sourceConfigs.count { it.enabled }} on",
             com.cosmotune.ui.settings.SettingsCategory.DOWNLOADS to downloadQuality.lowercase().replaceFirstChar { it.titlecase() },
-            com.cosmotune.ui.settings.SettingsCategory.LYRICS to listOfNotNull(
-                syncedLyricsTitle.takeIf { syncedLyrics },
-                animatedCanvasTitle.takeIf { animatedCanvas },
-            ).joinToString(" · "),
+            com.cosmotune.ui.settings.SettingsCategory.LYRICS to (if (syncedLyrics) syncedLyricsTitle else DesktopStrings["off", "Off"]),
             com.cosmotune.ui.settings.SettingsCategory.APPEARANCE to DesktopStrings.languageLabel(),
-            com.cosmotune.ui.settings.SettingsCategory.ABOUT to "Cosmotune $settingsVersion",
+            com.cosmotune.ui.settings.SettingsCategory.ABOUT to settingsVersion,
         ),
     )
     // A picked search result: its page opens, the list goes to its section, and its row lights up once the page is drawn.
@@ -7602,7 +7599,6 @@ private fun DesktopSettingsScreen(
     DesktopSettingsPageFrame(maxWidth = DesktopSettingsHubWidth) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val twoPane = maxWidth >= DesktopSettingsTwoPaneMin
-            val wideRail = maxWidth >= DesktopSettingsWideRailMin
             // The account card (board 2): who is signed in, where the library sync stands; it opens the account switcher.
             val cloudStatusNow by DesktopCloud.status.collectAsState()
             val cloudOnNow by DesktopCloud.enabled.collectAsState()
@@ -7625,7 +7621,8 @@ private fun DesktopSettingsScreen(
                     compact = compactCard,
                 )
             }
-            val current = if (selectedCategory == com.cosmotune.ui.settings.SettingsCategory.ALL && twoPane) pages.first() else selectedCategory
+            val current = selectedCategory
+            val onHome = current == com.cosmotune.ui.settings.SettingsCategory.ALL
             Column(Modifier.fillMaxSize()) {
                 Row(
                     Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 12.dp),
@@ -7640,18 +7637,17 @@ private fun DesktopSettingsScreen(
                         modifier = Modifier.padding(start = 24.dp, end = 16.dp).width(340.dp),
                     )
                 }
-                if (!twoPane) com.cosmotune.ui.settings.SettingsModeTabs(selectedCategory, openCategory)
+                if (!twoPane && !onHome) com.cosmotune.ui.settings.SettingsModeTabs(selectedCategory, openCategory)
                 Row(Modifier.weight(1f).fillMaxWidth()) {
-                    if (twoPane) {
-                        // The board's left column: the account card, then the categories as tiles, two columns when there is room.
+                    if (twoPane && !onHome) {
+                        // The pages beside the open one; the home itself has the whole width.
                         com.cosmotune.ui.settings.SettingsCategoryRail(
                             entries = hubEntries,
                             selected = current.takeIf { !searching },
                             onSelect = openCategory,
-                            columns = if (wideRail) 2 else 1,
-                            accountCard = { settingsAccountCard(!wideRail) },
+                            accountCard = { settingsAccountCard(true) },
                             modifier = Modifier
-                                .width(if (wideRail) DesktopSettingsWideRailWidth else DesktopSettingsRailWidth)
+                                .width(DesktopSettingsRailWidth)
                                 .fillMaxHeight()
                                 .verticalScroll(rememberScrollState())
                                 .padding(top = 8.dp, bottom = 28.dp + LocalDesktopBottomInset.current),
@@ -7704,7 +7700,11 @@ private fun DesktopSettingsScreen(
                                 ) {
                                     val shellSettings = com.cosmotune.ui.theme.LocalCosmoShell.current?.settings
                                     val shellMode = shellSettings?.mode?.collectAsState()?.value
-                                    com.cosmotune.ui.settings.SettingsHub(entries = hubEntries, onOpen = openCategory, accountCard = { settingsAccountCard(false) },
+                                    com.cosmotune.ui.settings.SettingsHub(entries = hubEntries, onOpen = openCategory, accountCard = { settingsAccountCard(true) },
+                                        quick = desktopQuick(audioQuality, onOpenEqualizer) { openCategory(com.cosmotune.ui.settings.SettingsCategory.PLAYBACK) },
+                                        playing = com.cosmotune.ui.settings.rememberPlayingRows(automix, onAutomixChange, crossfadeSeconds, loudnessNormalization, onLoudnessNormalizationChange) {
+                                            openCategory(com.cosmotune.ui.settings.SettingsCategory.PLAYBACK)
+                                        },
                                         current = com.cosmotune.ui.settings.settingsCategoryOf(shellMode))
                                 }
                             }
@@ -7720,7 +7720,7 @@ private fun DesktopSettingsScreen(
                                     item(key = "header") {
                                         com.cosmotune.ui.settings.SettingsPageHeader(
                                             title = current.title(),
-                                            onBack = if (twoPane) null else ({ onCategoryChange(com.cosmotune.ui.settings.SettingsCategory.ALL) }),
+                                            onBack = { onCategoryChange(com.cosmotune.ui.settings.SettingsCategory.ALL) },
                                             subtitle = current.blurb(),
                                             modifier = Modifier.padding(bottom = 6.dp),
                                         )

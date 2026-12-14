@@ -1,5 +1,6 @@
 package com.cosmotune.ui
 
+import com.cosmotune.ui.theme.cosmoAmbientGround
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -125,7 +126,7 @@ class SleepTimerVisualReviewTest {
             val type = rememberCosmoType()
             MaterialTheme {
                 CompositionLocalProvider(LocalCosmoColors provides colors, LocalCosmoType provides type, LocalReducedMotion provides true) {
-                    Box(Modifier.size(width, height).testTag("sleep:review").background(Color(colors.palette.backgroundTop))) { content() }
+                    Box(Modifier.size(width, height).testTag("sleep:review").cosmoAmbientGround()) { content() }
                 }
             }
         }

@@ -32,42 +32,36 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cosmotune.design.CapsuleGeometry
-import com.cosmotune.design.ShellMetrics
 import com.cosmotune.ui.components.cosmoFocusRing
 
 /*
- * The phone's dock in Orbit (board batch-a, section 4): the small player is the desktop bar's colour card made phone-sized, play
- * standing in a round bite out of its right end ([EndBiteShape], as [OrbitBarMetrics]), and under it the tab bar, Home's chips on
- * a quiet rounded bar: every tab has a label, and solid ink marks the chosen tab.
+ * The phone's dock (the Moonlight board's "Dock"): the small player, one pill in a touch of the cover's colour that fades towards its
+ * end, over a row of three pieces: the round mode button, the tabs in one pill (the chosen one on the accent) and the round Search.
  */
 
 /**
- * The small player in dp: the shell's 64 dp capsule height (the pages' clearance is worked out from it), corners of 30, a 48 dp disc
- * in a 56 dp orbit 4 dp in, a 36 dp round next button, and a 28 dp bite 34 dp in from the end with the 46 dp play button in it (5 dp
- * of clear ring round the button).
+ * The small player in dp: a 58 dp pill, a 38 dp disc in a 46 dp orbit 6 dp in, a 36 dp round next button, and the 42 dp play button
+ * 8 dp in from the end.
  */
 internal object OrbitMiniMetrics {
-    const val HEIGHT_DP = ShellMetrics.CAPSULE_HEIGHT_DP
-    const val RADIUS_DP = 30f
-    const val PAD_START_DP = 4f
-    const val RING_DP = 56f
-    const val DISC_DP = 48f
-    const val GAP_DP = 10f
+    const val HEIGHT_DP = 58f
+    const val RADIUS_DP = HEIGHT_DP / 2f
+    const val PAD_START_DP = 6f
+    const val RING_DP = 46f
+    const val DISC_DP = 38f
+    const val GAP_DP = 11f
     const val BUTTON_DP = 36f
-    const val BITE_DP = 28f
-    const val BITE_INSET_DP = 34f
-    const val PLAY_DP = 46f
+    const val PLAY_DP = 42f
+    const val PLAY_GAP_DP = 6f
+    const val END_DP = 8f
     /** The touch target of the small player's buttons and play: 48 dp round the drawn circles. */
     const val TOUCH_DP = 48f
 
-    /** What the row keeps clear at its end: the bite and 6 dp before it. */
-    const val END_PAD_DP = BITE_INSET_DP + BITE_DP + 6f
-
-    val shape = EndBiteShape(RADIUS_DP.dp, BITE_DP.dp, BITE_INSET_DP.dp)
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(RADIUS_DP.dp)
 
     /**
-     * What the small player looks like to the player that grows out of it: its corners, the disc 8 dp in and centred in the height,
-     * round, and the words from the end of the orbit's gap to the next button, its gap and the bite.
+     * What the small player looks like to the player that grows out of it: its corners, the disc centred in its orbit, round, and the
+     * words from the end of the orbit's gap to the next button.
      */
     val geometry = CapsuleGeometry(
         cornerRadiusDp = RADIUS_DP,
@@ -76,15 +70,15 @@ internal object OrbitMiniMetrics {
         coverSizeDp = DISC_DP,
         coverRadiusDp = DISC_DP / 2f,
         textStartDp = PAD_START_DP + RING_DP + GAP_DP,
-        textEndDp = END_PAD_DP + BUTTON_DP + 8f,
+        textEndDp = END_DP + PLAY_DP + PLAY_GAP_DP + BUTTON_DP + 8f,
     )
 }
 
-/** The tab bar in dp: 60 high, round ends, 6 dp inside; a tab is a 48 dp chip. */
+/** The tab bar in dp: 62 high, round ends, 5 dp inside; a tab fills the rest. The round buttons beside it are as tall. */
 internal object OrbitDockMetrics {
-    const val BAR_DP = 60f
-    const val PAD_DP = 6f
-    const val TAB_DP = 48f
+    const val BAR_DP = 62f
+    const val PAD_DP = 5f
+    const val TAB_DP = 52f
     const val GAP_DP = 8f
 }
 
@@ -107,13 +101,13 @@ internal fun OrbitDockTab(
     interaction: MutableInteractionSource,
     count: Int? = null,
 ) {
-    val fill by animateColorAsState(if (selected) look.ink else Color.Transparent, tween(180), label = "tab-fill")
-    val ink by animateColorAsState(if (selected) look.ground else look.dim, tween(180), label = "tab-ink")
+    val fill by animateColorAsState(if (selected) orbitActionFill(look) else Color.Transparent, tween(180), label = "tab-fill")
+    val ink by animateColorAsState(if (selected) orbitActionInk(look) else look.ink.copy(alpha = 0.86f), tween(180), label = "tab-ink")
     // Hover or keyboard focus names the tab with its count ("Releases, 3 new"), which the short label under the icon leaves out.
     val tooltip = rememberOrbitTooltipState()
     Column(
         modifier
-            .heightIn(min = OrbitDockMetrics.BAR_DP.dp)
+            .heightIn(min = OrbitDockMetrics.TAB_DP.dp)
             .widthIn(min = OrbitDockMetrics.TAB_DP.dp)
             .cosmoFocusRing(interaction, (OrbitDockMetrics.TAB_DP / 2).dp, floating = true)
             .clip(CircleShape)
@@ -121,7 +115,7 @@ internal fun OrbitDockTab(
             .orbitTooltip(tooltip, enabled = count != null && count > 0)
             .selectable(selected = selected, interactionSource = interaction, indication = null, role = Role.Tab, onClick = onClick)
             .semantics { contentDescription = orbitTabName(label, count) }
-            .padding(horizontal = 4.dp, vertical = 6.dp),
+            .padding(horizontal = 3.dp, vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
@@ -129,8 +123,8 @@ internal fun OrbitDockTab(
             Icon(if (selected) selectedIcon else icon, contentDescription = null, tint = ink, modifier = Modifier.size(22.dp))
             if (count != null && count > 0) OrbitBadge(count, look, Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp).clearAndSetSemantics {}, ring = orbitDockFill(look))
         }
-        Text(label, modifier = Modifier.clearAndSetSemantics {}, style = fonts.chip.copy(fontSize = 11.sp, lineHeight = 13.sp),
-            color = ink, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis)
+        Text(label, modifier = Modifier.clearAndSetSemantics {}, style = fonts.chip.copy(fontSize = 10.5.sp, lineHeight = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight(650)),
+            color = ink, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis)
         OrbitTooltipPill(tooltip, orbitTabName(label, count))
     }
 }

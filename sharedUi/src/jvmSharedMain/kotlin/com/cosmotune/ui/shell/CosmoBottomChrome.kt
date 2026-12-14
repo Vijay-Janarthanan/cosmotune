@@ -1,5 +1,8 @@
 package com.cosmotune.ui.shell
 
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -125,10 +128,11 @@ data class CosmoTab(val label: String, val icon: ImageVector, val selectedIcon: 
  * [ShellMetrics.bottomOffsetDp] above the bottom (16 dp above a gesture bar, 8 dp above a taller three-button bar), the small
  * player (when a song is loaded) and under it the tab bar. Notices stand above both.
  *
- * The small player is the desktop bar's colour card made phone-sized: filled with the playing cover's deep colour ([coverFill]),
- * the disc in its orbit, the title over the artist, next, and play in the round bite out of its right end ([OrbitMiniMetrics]).
- * The tab bar is Home's chips on a quiet rounded bar ([orbitDockFill], solid, so nothing that scrolls under it shows through): the
- * chosen tab a solid ink chip with its name, the others their icon alone. Flat (rule 4): [hazeState] is kept for the callers.
+ * The small player is one pill in a touch of the playing cover's colour that fades towards its end ([coverFill]): the disc in its
+ * orbit, the title over the artist, next and play ([OrbitMiniMetrics]). Under it stand the round mode button
+ * ([com.cosmotune.ui.kit.KitModeButton]), the tabs in one pill, each its icon over its name and the chosen one on the accent, and
+ * the round Search. All are solid ([orbitDockFill]), so nothing that scrolls under them shows through, and the page fades into its
+ * own ground behind the dock. [hazeState] is kept for the callers.
  *
  * [onHeightChanged] gets the column's height in pixels including that bottom offset, for upstream's `FloatingBarsTapGuard`; the same
  * height is published on the shell ([com.cosmotune.ui.theme.CosmoShellState.dockHeightPx]) for the pages that pad for it
@@ -187,22 +191,28 @@ fun CosmoBottomChrome(
     // The same call tree either way: only the value of the local changes.
     CompositionLocalProvider(LocalCosmoColors provides (if (dark) darkDock else LocalCosmoColors.current)) {
     val look = orbitLook()
+    val ground = Color(LocalCosmoColors.current.palette.backgroundBottom)
     Column(
         modifier
             // Before the padding, so the height reported is the whole of what the chrome takes from the bottom.
             .onSizeChanged { onHeightChanged(it.height); shell?.dockHeightPx = it.height }
+            // The page fades into its own ground behind the dock, from window edge to window edge however wide the dock is.
+            .then(if (showTabs) Modifier.drawBehind {
+                val rise = 36.dp.toPx()
+                drawRect(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(0f to ground.copy(alpha = 0f), 0.45f to ground.copy(alpha = 0.82f), 1f to ground, startY = -rise, endY = size.height),
+                    topLeft = androidx.compose.ui.geometry.Offset(-size.width, -rise), size = androidx.compose.ui.geometry.Size(size.width * 3, size.height + rise),
+                )
+            } else Modifier)
+            // The dock grows by the small player's height on the move spring (a fade with reduced motion). It clips to its bounds, so it
+            // stands outside the padding: the pieces' shadows need that room.
+            .animateContentSize(moveSpec)
             .padding(horizontal = DOCK_SIDE_INSET)
-            .padding(bottom = ShellMetrics.bottomOffsetDp(navInsetDp).dp)
-            // The dock grows by the small player's height on the move spring (a fade with reduced motion).
-            .animateContentSize(moveSpec),
+            .padding(bottom = ShellMetrics.bottomOffsetDp(navInsetDp).dp),
     ) {
         com.cosmotune.ui.orbit.OrbitUndoHost(com.cosmotune.ui.orbit.LocalOrbitUndo.current)
         notices()
-        // The small player and the tabs stand on one rounded slab of the page's ground: the gap between them and the small player's
-        // bite show that ground, never the page scrolling under the dock.
-        val ground = Color(LocalCosmoColors.current.palette.backgroundBottom)
-        val backed = showTabs && (song != null || miniPlayer != null)
-        Column(if (backed) Modifier.fillMaxWidth().background(ground, DOCK_SHAPE) else Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth()) {
             // How tall the small player over the tabs is: a tab's tooltip rises over it rather than sitting on its edge.
             var miniHeightPx by remember { mutableIntStateOf(0) }
             if (song != null) {
@@ -211,17 +221,17 @@ fun CosmoBottomChrome(
                 }
                 if (showTabs) Spacer(Modifier.height(DOCK_GAP))
             } else if (miniPlayer != null) {
-                Box(Modifier.fillMaxWidth().clip(DOCK_SHAPE).background(orbitDockFill(look)).onSizeChanged { miniHeightPx = it.height }) { miniPlayer() }
+                Box(Modifier.fillMaxWidth().clip(DOCK_SHAPE).background(orbitDockFill(look)).border(0.7.dp, dockRim(look), DOCK_SHAPE).onSizeChanged { miniHeightPx = it.height }) { miniPlayer() }
                 if (showTabs) Spacer(Modifier.height(DOCK_GAP))
             }
             val clearance = if ((song != null || miniPlayer != null) && miniHeightPx > 0) with(density) { miniHeightPx.toDp() } + DOCK_GAP else 0.dp
             if (showTabs) CompositionLocalProvider(com.cosmotune.ui.orbit.LocalOrbitTooltipClearance provides clearance) {
-                if (search == null) FloatingTabBar(tabs, selectedIndex, onTabSelected)
-                else Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DOCK_GAP)) {
+                    val round = Modifier.shadow(12.dp, androidx.compose.foundation.shape.CircleShape, clip = false).border(0.7.dp, dockRim(look), androidx.compose.foundation.shape.CircleShape)
+                    com.cosmotune.ui.kit.KitModeButton(OrbitDockMetrics.BAR_DP.dp, orbitDockFill(look), round)
                     // While Search is open no tab is lit: the round button beside them is.
-                    FloatingTabBar(tabs, if (search.selected) -1 else selectedIndex, onTabSelected, Modifier.weight(1f))
-                    Spacer(Modifier.width(DOCK_GAP))
-                    DockSearchButton(search)
+                    FloatingTabBar(tabs, if (search?.selected == true) -1 else selectedIndex, onTabSelected, Modifier.weight(1f))
+                    if (search != null) DockSearchButton(search, round)
                 }
             }
         }
@@ -255,15 +265,16 @@ private fun FloatingTabBar(tabs: List<CosmoTab>, selectedIndex: Int, onTabSelect
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
-            // The board's 60 dp bar, taller only when large text needs room for the names.
+            // The board's 62 dp bar, taller only when large text needs room for the names.
             .heightIn(min = OrbitDockMetrics.BAR_DP.dp)
             .shadow(16.dp, DOCK_SHAPE, clip = false)
             .clip(DOCK_SHAPE)
             .background(orbitDockFill(look))
-            .padding(horizontal = OrbitDockMetrics.PAD_DP.dp)
+            .border(0.7.dp, dockRim(look), DOCK_SHAPE)
+            .padding(OrbitDockMetrics.PAD_DP.dp)
             .selectableGroup(),
     ) {
-        val minWidth = (62 * fontScale).dp
+        val minWidth = (50 * fontScale).dp
         val tabWidth = (maxWidth / tabs.size.coerceAtLeast(1)).coerceAtLeast(minWidth)
         Row(Modifier.horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) {
             tabs.forEachIndexed { index, tab ->
@@ -305,9 +316,12 @@ private fun TabPill(tab: CosmoTab, selected: Boolean, onClick: () -> Unit, fonts
 private fun moveSizeSpec(reduced: Boolean): FiniteAnimationSpec<IntSize> =
     if (reduced) tween(Springs.REDUCED_MS) else spring(Springs.MOVE.dampingRatio, Springs.MOVE.stiffness)
 
-/** The bar's round ends and the small player's corners (board: 30). */
-private val DOCK_SHAPE = RoundedCornerShape(OrbitMiniMetrics.RADIUS_DP.dp)
-private val DOCK_SIDE_INSET = 12.dp
+/** The tab bar's round ends. */
+private val DOCK_SHAPE = RoundedCornerShape((OrbitDockMetrics.BAR_DP / 2).dp)
+
+/** The light line round every piece of the dock. */
+private fun dockRim(look: OrbitLook): Color = look.ink.copy(alpha = if (look.dark) 0.14f else 0.1f)
+private val DOCK_SIDE_INSET = 14.dp
 /** Between the small player and the tab bar. */
 private val DOCK_GAP = 8.dp
 private const val TAB_PRESS_SCALE = 0.94f
@@ -315,10 +329,10 @@ private const val TAB_PRESS_SCALE = 0.94f
 // ---- The small player ----
 
 /**
- * The small player in Orbit: the top of the dock, [OrbitMiniMetrics.HEIGHT_DP] high, cut by [OrbitMiniMetrics.shape] and filled with
- * the cover's deep colour; the disc in its orbit (the played part and a moon at the current second, read while drawing), the title
- * over the artist (with the measured quality pill when the stream is notable: Atmos, Hi-Res, lossless, high bitrate), next, and
- * [OrbitPlayButton] standing in the bite (a moon circles it there while the song loads).
+ * The small player: the top of the dock, a pill [OrbitMiniMetrics.HEIGHT_DP] high in the cover's colour, strongest at its start; the
+ * disc in its orbit (the played part and a moon at the current second, read while drawing), the title over the artist (with the
+ * measured quality pill when the stream is notable: Atmos, Hi-Res, lossless, high bitrate), next, and [OrbitPlayButton] at the end (a
+ * moon circles it while the song loads).
  *
  * A tap, an upward drag of 48 dp or an upward fling faster than 1000 px/s opens the player, which grows out of this card: the card
  * reports where it is ([com.cosmotune.ui.theme.CosmoShellState.capsuleBounds]) and what it is ([OrbitMiniMetrics.geometry]), and goes
@@ -355,7 +369,13 @@ private fun MiniCapsule(
     val previous = stringResource(Res.string.widget_previous)
     val type = LocalCosmoType.current
     val look = orbitLook()
-    val (fill, ink) = coverFill(coverUrl, song.videoId)
+    val (fill, _) = coverFill(coverUrl, song.videoId)
+    val ink = look.ink
+    val base = orbitDockFill(look)
+    val wash = androidx.compose.ui.graphics.Brush.horizontalGradient(
+        if (look.dark) listOf(fill.copy(alpha = 0.78f).compositeOver(base), fill.copy(alpha = 0.30f).compositeOver(base))
+        else listOf(paleOf(fill, 0.34f), paleOf(fill, 0.10f)),
+    )
 
     // What the morph copies: the words and the picture, and how this card is built (its corners, where the disc and the words sit,
     // their styles). Published as a value, so an unchanged song writes nothing.
@@ -393,8 +413,10 @@ private fun MiniCapsule(
         Box(
             Modifier
                 .matchParentSize()
+                .shadow(16.dp, OrbitMiniMetrics.shape, clip = false)
                 .clip(OrbitMiniMetrics.shape)
-                .background(fill)
+                .background(wash)
+                .border(0.7.dp, dockRim(look), OrbitMiniMetrics.shape)
                 .semantics {
                     if (skipPrevious != null) customActions = listOf(CustomAccessibilityAction(previous) { skipPrevious(); true })
                 }
@@ -424,7 +446,7 @@ private fun MiniCapsule(
                 ),
         ) {
             Row(
-                Modifier.fillMaxSize().padding(start = OrbitMiniMetrics.PAD_START_DP.dp, end = OrbitMiniMetrics.END_PAD_DP.dp),
+                Modifier.fillMaxSize().padding(start = OrbitMiniMetrics.PAD_START_DP.dp, end = OrbitMiniMetrics.END_DP.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.size(OrbitMiniMetrics.RING_DP.dp), contentAlignment = Alignment.Center) {
@@ -464,17 +486,31 @@ private fun MiniCapsule(
                     Spacer(Modifier.width(6.dp))
                     OrbitMiniButton(CosmoIcons.Close, stringResource(Res.string.cosmo_close), ink, onClick = onClose)
                 }
+                Spacer(Modifier.width(OrbitMiniMetrics.PLAY_GAP_DP.dp))
+                Box(Modifier.size(OrbitMiniMetrics.PLAY_DP.dp), contentAlignment = Alignment.Center) {
+                    if (isLoading) OrbitRing(OrbitMiniMetrics.PLAY_DP.dp, look.accent, progress = null, spinning = true, stroke = 1.5.dp, moon = 3.dp)
+                    OrbitPlayButton(
+                        isPlaying, onPlayPause, look,
+                        size = (if (isLoading) OrbitMiniMetrics.PLAY_DP - 10f else OrbitMiniMetrics.PLAY_DP).dp, touch = OrbitMiniMetrics.TOUCH_DP.dp,
+                    )
+                }
             }
         }
-        Box(
-            Modifier.align(Alignment.CenterEnd).padding(end = (OrbitMiniMetrics.BITE_INSET_DP - OrbitMiniMetrics.BITE_DP).dp)
-                .size((OrbitMiniMetrics.BITE_DP * 2).dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (isLoading) OrbitRing((OrbitMiniMetrics.BITE_DP * 2).dp, look.accent, progress = null, spinning = true, stroke = 1.5.dp, moon = 3.dp)
-            OrbitPlayButton(isPlaying, onPlayPause, look, size = OrbitMiniMetrics.PLAY_DP.dp, touch = OrbitMiniMetrics.TOUCH_DP.dp)
-        }
     }
+}
+
+/** [color]'s hue as a pale, clean tint for the light theme (a deep colour laid thinly over white turns to mud); greys stay grey. */
+internal fun paleOf(color: Color, strength: Float): Color {
+    val max = maxOf(color.red, color.green, color.blue)
+    val min = minOf(color.red, color.green, color.blue)
+    val span = max - min
+    if (span < 0.04f) return Color.hsv(0f, 0f, 1f - strength * 0.3f)
+    val hue = when (max) {
+        color.red -> 60f * (((color.green - color.blue) / span).mod(6f))
+        color.green -> 60f * ((color.blue - color.red) / span + 2f)
+        else -> 60f * ((color.red - color.green) / span + 4f)
+    }
+    return Color.hsv(hue.mod(360f), (strength * (span / max).coerceIn(0.4f, 1f)).coerceIn(0f, 1f), 0.98f)
 }
 
 /** The test tag of the dock's small player. */
@@ -488,7 +524,7 @@ internal fun capsuleTitleStyle(family: FontFamily) =
 internal fun capsuleArtistStyle(family: FontFamily) =
     TextStyle(fontFamily = family, fontSize = 12.5.sp, lineHeight = 16.sp)
 
-/** The small player's disc: 48 dp. */
+/** The small player's disc. */
 internal val COVER_SIZE = OrbitMiniMetrics.DISC_DP.dp
 
 private const val EXPAND_DRAG_DP = 48

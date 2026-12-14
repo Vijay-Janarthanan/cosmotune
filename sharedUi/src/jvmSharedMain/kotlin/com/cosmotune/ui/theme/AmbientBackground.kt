@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.BlendMode
@@ -42,48 +43,90 @@ fun DrawScope.drawEllipseGlow(stops: Array<Pair<Float, Color>>, cx: Float, cy: F
 
 /**
  * The ground of every screen (docs/design/REVAMP_DIRECTION.md: neutral chrome, colour from content): the near-neutral vertical
- * gradient `backgroundTop` (0), `backgroundMid` (0.46), `backgroundBottom` (0.82), with no glow and no grain, so lists and pages
- * stay calm and the artwork and thumbnails bring the colour.
+ * gradient `backgroundTop` (0), `backgroundMid` (0.46), `backgroundBottom` (0.82) under Moonlight's [Sky]: the cover's light from the
+ * top corners, the orbit lines and a few stars.
  *
- * With [artwork] (the player) it is the cover's colour at the top fading to the ground by 65 % of the height (DESIGN_SYSTEM.md 2.3). The colours are
+ * Now Playing has its own ([PlayerSky]). The colours are
  * the ones on screen this frame: they are read inside the cache block, so a fade rebuilds the cache (a brush or two a frame) and
  * recomposes nothing.
  */
 @Composable
-fun Modifier.cosmoAmbientGround(artwork: Boolean = false): Modifier {
+fun Modifier.cosmoAmbientGround(): Modifier {
     val colors = LocalCosmoColors.current
     // While the app follows a cover (the palette is a cover's, not the neutral One palette), every page wears that cover's colour
     // as a wash from the top, fading into the ground; it comes and goes with the palette instead of snapping.
     val wash by animateFloatAsState(if (colors.palette.isFallback) 0f else 1f, tween(600), label = "wash")
     return drawWithCache {
         // Live colours are read here, so the cache is rebuilt only while a fade runs.
-        val brushes = groundBrushes(colors, wash, artwork, size.height)
-        onDrawBehind { brushes.forEach { drawRect(it) } }
+        val brushes = groundBrushes(colors, size.height)
+        val sky = Sky(colors, wash, size, density)
+        onDrawBehind {
+            brushes.forEach { drawRect(it) }
+            clipRect { with(sky) { paint() } }
+        }
     }
 }
 
+/** The ground's linear gradient for a page [height] tall; the cover's wash is the [Sky]'s. */
+private fun groundBrushes(colors: CosmoColors, height: Float): List<Brush> = listOf(Brush.verticalGradient(
+    0f to colors.live(CoverField.BACKGROUND_TOP), 0.46f to colors.live(CoverField.BACKGROUND_MID),
+    0.82f to colors.live(CoverField.BACKGROUND_BOTTOM), endY = height,
+))
+
 /**
- * The ground's brushes for a page [height] tall: the linear gradient, then the cover's wash while there is one ([wash] its share);
- * the player's [artwork] fade alone with [artwork].
- *
- * Both are the one colour of [coverWash]: the song card's fill made into a ground, so the card and the page are one family.
+ * Moonlight's sky over a page's linear ground: the cover's light falling in from the top-end corner and a second, quieter light from
+ * the top-start one, a thin veil of the cover's colour over the whole page, then the orbit lines, their moon and a few stars (stars
+ * in the dark theme only). It is drawn in the page's own coordinates ([page]), so a bar that paints the same sky over its band lines
+ * up with it to the pixel. Every light is [coverWash], the one colour all the page's text reads on, or the ground itself.
  */
-private fun groundBrushes(colors: CosmoColors, wash: Float, artwork: Boolean, height: Float): List<Brush> {
-    val tint = coverWash(colors, wash)
-    if (artwork) {
-        val bottom = colors.live(CoverField.BACKGROUND_BOTTOM)
-        return listOf(Brush.verticalGradient(0f to tint, 0.65f to bottom, endY = height))
+private class Sky(colors: CosmoColors, wash: Float, private val page: Size, density: Float) {
+    private val dark = colors.dark
+    private val tint = coverWash(colors, wash)
+    private val ink = colors.live(CoverField.TEXT_PRIMARY)
+    private val moon = if (dark) com.cosmotune.ui.orbit.PEACH else com.cosmotune.ui.orbit.PEACH_INK
+    private val dp = density
+    private val reach = minOf(page.height * SKY_REACH, 620f * dp)
+    private val veil = tint.copy(alpha = if (dark) 0.22f else 0.30f)
+    private val end = Brush.radialGradient(0f to tint, 0.42f to tint.copy(alpha = 0.72f), 1f to tint.copy(alpha = 0f),
+        center = Offset(page.width, 0f), radius = maxOf(page.width * 0.95f, reach * 0.9f))
+    private val start = Brush.radialGradient(0f to tint.copy(alpha = 0.62f), 1f to tint.copy(alpha = 0f),
+        center = Offset.Zero, radius = maxOf(page.width * 0.6f, reach * 0.55f))
+    private val foot = Brush.radialGradient(0f to tint.copy(alpha = if (dark) 0.55f else 0.4f), 1f to tint.copy(alpha = 0f),
+        center = Offset(page.width * 0.5f, page.height * 1.04f), radius = maxOf(page.width * 0.7f, reach * 0.4f))
+    private val centre = Offset(page.width * 0.94f, 46f * dp)
+
+    fun DrawScope.paint() {
+        drawRect(veil, size = page)
+        drawRect(end, size = page)
+        drawRect(start, size = page)
+        drawRect(foot, size = page)
+        val line = ink.copy(alpha = if (dark) 0.085f else 0.075f)
+        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(1f * dp.coerceAtLeast(1f))
+        for (radius in SKY_ORBITS) drawCircle(line, radius * dp, centre, style = stroke)
+        val turn = Math.toRadians(SKY_MOON_DEGREES)
+        val far = SKY_ORBITS[1] * dp
+        val at = Offset(centre.x + (far * Math.cos(turn)).toFloat(), centre.y + (far * Math.sin(turn)).toFloat())
+        if (at.x > 0f) drawCircle(moon, 3.5f * dp, at)
+        if (dark) for (star in SKY_STARS) drawCircle(ink.copy(alpha = star[2]), star[3] * dp, Offset(page.width * star[0], reach * star[1]))
     }
-    val linear = Brush.verticalGradient(
-        0f to colors.live(CoverField.BACKGROUND_TOP), 0.46f to colors.live(CoverField.BACKGROUND_MID),
-        0.82f to colors.live(CoverField.BACKGROUND_BOTTOM), endY = height,
-    )
-    if (wash <= 0f) return listOf(linear)
-    val cover = Brush.verticalGradient(
-        0f to tint.copy(alpha = wash), 0.35f to tint.copy(alpha = 0.55f * wash), 0.8f to tint.copy(alpha = 0f), endY = height,
-    )
-    return listOf(linear, cover)
 }
+
+/** The window the sky is drawn on; a part of it that does not know its window's size (a preview) takes its own width. */
+private fun skyPage(window: androidx.compose.ui.unit.IntSize, part: Size): Size =
+    Size(if (window.width > 0) window.width.toFloat() else part.width, if (window.height > 0) window.height.toFloat() else part.height * 8f)
+
+/** How far down a page the stars reach (a share of its height, at most 620 dp). */
+private const val SKY_REACH = 0.62f
+/** The orbits' radii round the top-end corner, in dp. */
+private val SKY_ORBITS = floatArrayOf(118f, 196f, 292f, 410f)
+private const val SKY_MOON_DEGREES = 172.0
+/** The stars: across, down (shares), how bright, radius in dp. Few and fixed, so nothing twinkles behind the words. */
+private val SKY_STARS = arrayOf(
+    floatArrayOf(0.07f, 0.10f, 0.40f, 0.8f), floatArrayOf(0.17f, 0.31f, 0.28f, 0.7f), floatArrayOf(0.33f, 0.05f, 0.36f, 0.9f),
+    floatArrayOf(0.46f, 0.22f, 0.30f, 0.8f), floatArrayOf(0.58f, 0.47f, 0.22f, 0.7f), floatArrayOf(0.71f, 0.12f, 0.38f, 1.0f),
+    floatArrayOf(0.83f, 0.36f, 0.30f, 0.8f), floatArrayOf(0.93f, 0.62f, 0.22f, 0.8f), floatArrayOf(0.25f, 0.68f, 0.20f, 0.7f),
+    floatArrayOf(0.64f, 0.80f, 0.18f, 0.7f),
+)
 
 /**
  * The cover's wash this frame: the song card's fill ([coverCardTint] of the live seed: what `coverFill` paints the card with) made
@@ -112,9 +155,12 @@ internal fun coverWash(colors: CosmoColors, wash: Float): Color {
 fun Modifier.cosmoTopGround(shown: () -> Float, fade: Dp = 14.dp): Modifier {
     val colors = LocalCosmoColors.current
     val wash by animateFloatAsState(if (colors.palette.isFallback) 0f else 1f, tween(600), label = "topWash")
-    val pageHeight = LocalWindowInfo.current.containerSize.height.toFloat()
-    return drawWithCache {
-        val brushes = groundBrushes(colors, wash, artwork = false, height = if (pageHeight > 0f) pageHeight else size.height * 8f)
+    val page = LocalWindowInfo.current.containerSize
+    val placedAt = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(Offset.Zero) }
+    return onGloballyPositioned { placedAt.value = it.positionInWindow() }.drawWithCache {
+        val whole = skyPage(page, size)
+        val brushes = groundBrushes(colors, whole.height)
+        val sky = Sky(colors, wash, whole, density)
         val fadePx = fade.toPx()
         val mask = Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = size.height, endY = size.height + fadePx)
         val band = Size(size.width, size.height + fadePx)
@@ -123,40 +169,13 @@ fun Modifier.cosmoTopGround(shown: () -> Float, fade: Dp = 14.dp): Modifier {
             if (alpha <= 0f) return@onDrawBehind
             drawIntoCanvas { canvas ->
                 canvas.saveLayer(Rect(Offset.Zero, band), Paint().apply { this.alpha = alpha })
-                brushes.forEach { drawRect(it, size = band) }
+                val at = placedAt.value
+                clipRect(right = band.width, bottom = band.height) {
+                    brushes.forEach { drawRect(it, size = band) }
+                    withTransform({ translate(left = -at.x, top = -at.y) }) { with(sky) { paint() } }
+                }
                 // Below the bar the ground fades out: the mask keeps the bar's own height whole.
                 drawRect(mask, topLeft = Offset(0f, size.height), size = Size(size.width, fadePx), blendMode = BlendMode.DstIn)
-                canvas.restore()
-            }
-        }
-    }
-}
-
-/**
- * The player's ground ([cosmoAmbientGround] with `artwork`, exactly as it is painted on the whole window) over the top [top] and
- * the bottom [bottom] of this box, fading from the ground at the edge to clear inside, so the picture under it (the song's video,
- * its glow, the cover) melts into the page instead of ending in a straight line. Drawn over the picture by a box of its own, so
- * nothing of the picture's (a video's surface) is put in a layer. Read in draw: where the box is in the window, the live colours.
- */
-@Composable
-fun Modifier.cosmoPlayerGroundEdges(top: Dp, bottom: Dp): Modifier {
-    val colors = LocalCosmoColors.current
-    val wash by animateFloatAsState(if (colors.palette.isFallback) 0f else 1f, tween(600), label = "edgeWash")
-    val pageHeight = LocalWindowInfo.current.containerSize.height.toFloat()
-    val placedAt = androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    return onGloballyPositioned { placedAt.floatValue = it.positionInWindow().y }.drawWithCache {
-        val brushes = groundBrushes(colors, wash, artwork = true, height = if (pageHeight > 0f) pageHeight else size.height * 2f)
-        val h = size.height.coerceAtLeast(1f)
-        val t = (top.toPx() / h).coerceIn(0f, 0.5f)
-        val b = (bottom.toPx() / h).coerceIn(0f, 0.5f)
-        val mask = Brush.verticalGradient(0f to Color.Black, t to Color.Transparent, (1f - b) to Color.Transparent, 1f to Color.Black)
-        onDrawBehind {
-            val y = placedAt.floatValue
-            drawIntoCanvas { canvas ->
-                canvas.saveLayer(Rect(Offset.Zero, size), Paint())
-                // The page's brushes are in the window's coordinates: this box shows the stretch of them it stands over.
-                withTransform({ translate(top = -y) }) { brushes.forEach { drawRect(it, topLeft = Offset(0f, y), size = size) } }
-                drawRect(mask, blendMode = BlendMode.DstIn)
                 canvas.restore()
             }
         }
@@ -172,13 +191,20 @@ fun Modifier.cosmoPlayerGroundEdges(top: Dp, bottom: Dp): Modifier {
 fun Modifier.cosmoGroundUnder(): Modifier {
     val colors = LocalCosmoColors.current
     val wash by animateFloatAsState(if (colors.palette.isFallback) 0f else 1f, tween(600), label = "rowWash")
-    val pageHeight = LocalWindowInfo.current.containerSize.height.toFloat()
-    val placedAt = androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    return onGloballyPositioned { placedAt.floatValue = it.positionInWindow().y }.drawWithCache {
-        val brushes = groundBrushes(colors, wash, artwork = false, height = if (pageHeight > 0f) pageHeight else size.height * 8f)
+    val page = LocalWindowInfo.current.containerSize
+    val placedAt = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(Offset.Zero) }
+    return onGloballyPositioned { placedAt.value = it.positionInWindow() }.drawWithCache {
+        val whole = skyPage(page, size)
+        val brushes = groundBrushes(colors, whole.height)
+        val sky = Sky(colors, wash, whole, density)
         onDrawBehind {
-            val y = placedAt.floatValue
-            withTransform({ translate(top = -y) }) { brushes.forEach { drawRect(it, topLeft = Offset(0f, y), size = size) } }
+            val at = placedAt.value
+            clipRect {
+                withTransform({ translate(left = -at.x, top = -at.y) }) {
+                    brushes.forEach { drawRect(it, topLeft = at, size = size) }
+                    with(sky) { paint() }
+                }
+            }
         }
     }
 }

@@ -119,7 +119,7 @@ fun WatchProgressLine(fraction: Float, look: OrbitLook, modifier: Modifier = Mod
 @Composable
 fun WatchBadge(text: String, fonts: OrbitFonts, ink: Color, modifier: Modifier = Modifier) {
     Text(
-        text.uppercase(), style = fonts.label.copy(fontSize = 10.sp, letterSpacing = 0.8.sp, fontWeight = FontWeight.Bold), color = ink, maxLines = 1,
+        text.asLabel(), style = fonts.label.copy(fontSize = 10.sp, letterSpacing = 0.8.sp, fontWeight = FontWeight.Bold), color = ink, maxLines = 1,
         modifier = modifier.clip(RoundedCornerShape(10.dp)).background(ink.copy(alpha = 0.10f)).padding(horizontal = 8.dp, vertical = 3.dp),
     )
 }
@@ -290,7 +290,7 @@ fun WatchCard(
             }
             if (menu.isNotEmpty()) Box(Modifier.padding(top = 4.dp)) {
                 var open by remember { mutableStateOf(false) }
-                OrbitRoundButton(CosmoIcons.More, "More for $title", look.dim, { open = true }, size = 32.dp)
+                OrbitRoundButton(CosmoIcons.More, "More for $title", look.dim, { open = true }, size = 32.dp, bare = true)
                 OrbitMenu(open, { open = false }, menu, fonts, look, header = title)
             }
         }

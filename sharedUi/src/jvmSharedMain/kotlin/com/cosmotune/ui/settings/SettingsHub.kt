@@ -138,6 +138,8 @@ data class SettingsCategoryEntry(
     val icon: ImageVector,
     /** What the category holds, whatever its current values: the search finds the category by these words too. */
     val blurb: String = summary,
+    /** What the category is set to now, short enough for the end of its row; null when the screen gives none. */
+    val value: String? = null,
 )
 
 /** The category's icon on the settings home, in the rail and beside its search results. */
@@ -261,6 +263,7 @@ fun settingsCategoryEntries(
         summary = summaries[category]?.takeIf { it.isNotBlank() } ?: category.blurb(),
         icon = category.icon,
         blurb = category.blurb(),
+        value = summaries[category]?.takeIf { it.isNotBlank() },
     )
 }
 
@@ -280,12 +283,13 @@ const val CATEGORY_ID_PREFIX = "category:"
 /** The modes' own pages, which the settings home lists first as "Modes" (board frame 15). */
 val SETTINGS_MODE_PAGES = listOf(SettingsCategory.VIDEO, SettingsCategory.WATCH, SettingsCategory.PODIO, SettingsCategory.READ, SettingsCategory.MANGA)
 
-/** The order of the settings home's tiles: the account, the modes, then what you listen to, what is yours, and the rest. */
-private val HUB_ORDER = listOf(SettingsCategory.ACCOUNT) + SETTINGS_MODE_PAGES + listOf(
-    SettingsCategory.PLAYBACK, SettingsCategory.SOURCES, SettingsCategory.DOWNLOADS, SettingsCategory.LYRICS,
-    SettingsCategory.APPEARANCE, SettingsCategory.LISTENING,
-    SettingsCategory.INTEGRATIONS, SettingsCategory.PRIVACY, SettingsCategory.ABOUT,
-)
+/** The settings home's groups under the quick cards: what you hear, what is yours, the modes, and the app itself. */
+private val GROUP_PLAYING = listOf(SettingsCategory.PLAYBACK, SettingsCategory.LYRICS)
+private val GROUP_YOURS = listOf(SettingsCategory.DOWNLOADS, SettingsCategory.SOURCES, SettingsCategory.LISTENING, SettingsCategory.PRIVACY)
+private val GROUP_APP = listOf(SettingsCategory.APPEARANCE, SettingsCategory.INTEGRATIONS, SettingsCategory.ABOUT)
+
+/** Every category in the order the groups list them, for the list beside an open page. */
+private val HUB_ORDER = listOf(SettingsCategory.ACCOUNT) + GROUP_PLAYING + GROUP_YOURS + SETTINGS_MODE_PAGES + GROUP_APP
 
 /** The settings page of the mode Settings was opened from (Podio's page from Podio), or null for Music. */
 fun settingsCategoryOf(mode: com.cosmotune.design.AppMode?): SettingsCategory? = when (mode) {
@@ -374,10 +378,10 @@ fun SettingsAccountCard(
 }
 
 /**
- * The settings home: [accountCard] first when there is one (it stands in for the Account category), then the modes' own pages under
- * "Modes", the one Settings was opened from ([current]) tagged "This mode", then the rest under "General"; one flat row per category
- * (the redesign's settings rows): its colour tile with the category's icon, its name and its current value on one line, and a chevron.
- * Picking one calls [onOpen] with its category.
+ * The settings home (Moonlight): the account line ([accountCard]; it stands in for the Account category), the four [quick] cards, then
+ * one-line rows in groups: "Playing" (the host's own switches and values, [playing], before the pages of playback and lyrics), "Your
+ * things", "Modes" (the one Settings was opened from, [current], says "This mode") and "App". A row shows what it is set to at its
+ * end. From [WIDE_HUB] the groups stand in columns.
  */
 @Composable
 fun SettingsHub(
@@ -386,55 +390,65 @@ fun SettingsHub(
     modifier: Modifier = Modifier,
     accountCard: (@Composable () -> Unit)? = null,
     current: SettingsCategory? = null,
+    quick: SettingsQuick? = null,
+    playing: List<SettingsQuickRow> = emptyList(),
 ) {
     val shown = hubOrder(entries).filter { accountCard == null || it.category != SettingsCategory.ACCOUNT }
-    val (modes, general) = shown.partition { it.category in SETTINGS_MODE_PAGES }
     val fonts = orbitFonts()
     val look = orbitLook()
-    Column(modifier.fillMaxWidth().padding(horizontal = HUB_SIDE)) {
-        if (accountCard != null) {
-            accountCard()
-            Spacer(Modifier.height(12.dp))
+    fun rows(of: List<SettingsCategoryEntry>): List<@Composable () -> Unit> = of.map { entry ->
+        {
+            SettingsLine(
+                entry.icon, settingsCategoryTint(entry.category), entry.title, fonts, look,
+                Modifier.testTag("settings:hub:" + entry.category.name)
+                    .then(if (entry.category == current) Modifier.testTag("settings:this-mode") else Modifier)
+                    .semantics { if (entry.value == null) contentDescription = "${entry.title}, ${entry.blurb}" },
+                value = entry.value, badge = if (entry.category == current) SettingsText.THIS_MODE.text() else null,
+                onClick = { onOpen(entry.category) },
+            )
         }
-        if (modes.isNotEmpty()) {
-            OrbitLabel(SettingsText.GROUP_MODES.text(), fonts, look.dim, Modifier.padding(start = 6.dp, bottom = 8.dp).testTag("settings:hub:modes"))
-            SettingsRows(modes, selected = null, onOpen = onOpen, tag = "settings:hub:", current = current)
-            OrbitLabel(SettingsText.GROUP_GENERAL.text(), fonts, look.dim, Modifier.padding(start = 6.dp, top = 22.dp, bottom = 8.dp).testTag("settings:hub:general"))
-        }
-        SettingsRows(general, selected = null, onOpen = onOpen, tag = "settings:hub:")
     }
-}
-
-/** [entries] in the home's order, then any the order does not name. */
-private fun hubOrder(entries: List<SettingsCategoryEntry>): List<SettingsCategoryEntry> =
-    HUB_ORDER.mapNotNull { category -> entries.firstOrNull { it.category == category } } + entries.filter { it.category !in HUB_ORDER }
-
-@Composable
-private fun SettingsRows(entries: List<SettingsCategoryEntry>, selected: SettingsCategory?, onOpen: (SettingsCategory) -> Unit, tag: String,
-    current: SettingsCategory? = null) {
-    val fonts = orbitFonts()
-    val look = orbitLook()
-    Column(Modifier.fillMaxWidth()) {
-        entries.forEach { entry ->
-            androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth()) {
-                OrbitSettingsRow(
-                    icon = entry.icon,
-                    fill = settingsCategoryTint(entry.category),
-                    title = entry.title,
-                    summary = entry.summary,
-                    fonts = fonts,
-                    look = look,
-                    onClick = { onOpen(entry.category) },
-                    modifier = Modifier.testTag(tag + entry.category.name),
-                    selected = selected?.let { it == entry.category },
-                )
-                // The page of the mode Settings was opened from says so, before the row's chevron.
-                if (entry.category == current) com.cosmotune.ui.orbit.WatchBadge(SettingsText.THIS_MODE.text(), fonts, look.accent,
-                    Modifier.align(androidx.compose.ui.Alignment.CenterEnd).padding(end = 44.dp).testTag("settings:this-mode"))
+    fun inGroup(group: List<SettingsCategory>) = shown.filter { it.category in group }
+    val own: List<@Composable () -> Unit> = playing.map { row ->
+        { SettingsLine(row.icon, row.tint, row.title, fonts, look, value = row.value, checked = row.checked, onChange = row.onChange, onClick = row.onClick) }
+    }
+    val named = GROUP_PLAYING + GROUP_YOURS + SETTINGS_MODE_PAGES + GROUP_APP
+    // An account with no card of its own, and any page the groups do not name, still have a row.
+    val groups = listOf(
+        "Account" to rows(shown.filter { it.category == SettingsCategory.ACCOUNT }),
+        "Playing" to own + rows(inGroup(GROUP_PLAYING)),
+        "Your things" to rows(inGroup(GROUP_YOURS)),
+        SettingsText.GROUP_MODES.text() to rows(inGroup(SETTINGS_MODE_PAGES)),
+        "App" to rows(inGroup(GROUP_APP) + shown.filter { it.category != SettingsCategory.ACCOUNT && it.category !in named }),
+    ).filter { it.second.isNotEmpty() }
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth().padding(horizontal = HUB_SIDE)) {
+        val wideCards = maxWidth >= 720.dp
+        val columns = if (maxWidth >= WIDE_HUB) 3 else if (maxWidth >= 620.dp) 2 else 1
+        Column(Modifier.fillMaxWidth()) {
+            if (accountCard != null) {
+                accountCard()
+                Spacer(Modifier.height(12.dp))
+            }
+            if (quick != null) SettingsQuickCards(quick, fonts, look, wide = wideCards)
+            if (columns == 1) groups.forEach { (title, rows) -> SettingsGroupCard(title, fonts, look, Modifier.padding(top = 20.dp), rows) }
+            else androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)) {
+                // Each group goes under the shortest column so far, so the columns end near each other.
+                val piles = List(columns) { mutableListOf<Pair<String, List<@Composable () -> Unit>>>() }
+                groups.forEach { group -> piles.minBy { pile -> pile.sumOf { it.second.size + 1 } }.add(group) }
+                piles.forEach { pile ->
+                    Column(Modifier.weight(1f)) { pile.forEach { (title, rows) -> SettingsGroupCard(title, fonts, look, Modifier.padding(top = 20.dp), rows) } }
+                }
             }
         }
     }
 }
+
+/** From this width the settings home's groups stand in three columns. */
+private val WIDE_HUB = 900.dp
+
+/** [entries] in the home's order, then any the order does not name. */
+private fun hubOrder(entries: List<SettingsCategoryEntry>): List<SettingsCategoryEntry> =
+    HUB_ORDER.mapNotNull { category -> entries.firstOrNull { it.category == category } } + entries.filter { it.category !in HUB_ORDER }
 
 /**
  * The search results: [results] best first, each a row of the settings home's look (its category's colour tile, its title, and where
@@ -515,9 +529,8 @@ fun SettingsPageHeader(
 }
 
 /**
- * The desktop's settings home beside the page (board 2, the left column): [accountCard] when there is one, then a row per entry, the
- * [selected] one solid ink (null selects none, while the search is open). Each row is a tab of the list, so a screen reader says which
- * one is open. [columns] is kept for the callers: the rows are one column.
+ * The list of pages beside an open one on the desktop: [accountCard] when there is one, then a row per entry, the [selected] one in the
+ * accent (null selects none, while the search is open). Each row is a tab of the list, so a screen reader says which one is open.
  */
 @Composable
 fun SettingsCategoryRail(
@@ -525,7 +538,6 @@ fun SettingsCategoryRail(
     selected: SettingsCategory?,
     onSelect: (SettingsCategory) -> Unit,
     modifier: Modifier = Modifier,
-    columns: Int = 1,
     accountCard: (@Composable () -> Unit)? = null,
 ) {
     // The account card stands in for the Account tile, except while the Account page is the one open beside it.
@@ -535,7 +547,14 @@ fun SettingsCategoryRail(
             accountCard()
             Spacer(Modifier.height(12.dp))
         }
-        SettingsRows(shown, selected = selected ?: SettingsCategory.ALL, onOpen = onSelect, tag = "settings:rail:")
+        val fonts = orbitFonts()
+        val look = orbitLook()
+        SettingsGroupCard("", fonts, look, rows = shown.map { entry ->
+            {
+                SettingsLine(entry.icon, settingsCategoryTint(entry.category), entry.title, fonts, look, Modifier.testTag("settings:rail:" + entry.category.name),
+                    selected = entry.category == selected, onClick = { onSelect(entry.category) })
+            }
+        })
     }
 }
 

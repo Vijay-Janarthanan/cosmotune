@@ -74,25 +74,22 @@ internal class PodioEnv(
 internal val LocalPodioModeSwitcher = staticCompositionLocalOf { false }
 
 /**
- * A section's head (board frame 1, "Podcasts."): on the phone one row of the mode pill, the page's round buttons ([actions]) and the
- * account, then the mono [label] over the 30 sp [title] with its peach full stop ([OrbitPageHeading]). Where the rail or the sidebar
- * holds the mode and the account, the buttons stand at the end of the label's row instead.
+ * A section's head: the quiet [label] with the page's round buttons ([actions]) at its end, over the 30 sp [title] with its accent full
+ * stop ([OrbitPageHeading]). On the phone the live chip and the account close the same line.
  */
 @Composable internal fun PodioHead(title: String, label: String, fonts: OrbitFonts, look: OrbitLook, side: Dp, onMusic: (() -> Unit)?,
     modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}) {
     val phone = LocalPodioModeSwitcher.current
     Column(modifier.fillMaxWidth()) {
         if (phone) {
-            Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(start = side, end = side, top = 10.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                KitModeSwitcher()
-                Spacer(Modifier.weight(1f))
-                actions()
-                val account = LocalModeProfileAction.current
-                if (account != null) account() else if (onMusic != null) PodioTextAction("Music", look, fonts, onMusic)
+            OrbitPageHeading(title, label, fonts, look, Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(start = side + 4.dp, end = side, top = 8.dp).testTag("podio:head")) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    actions()
+                    com.cosmotune.ui.live.LiveNowChip()
+                    val account = LocalModeProfileAction.current
+                    if (account != null) account() else if (onMusic != null) PodioTextAction("Music", look, fonts, onMusic)
+                }
             }
-            com.cosmotune.ui.live.LiveNowStrip(Modifier.padding(horizontal = side).padding(top = 12.dp))
-            OrbitPageHeading(title, label, fonts, look, Modifier.padding(start = side + 4.dp, end = side, top = 14.dp).testTag("podio:head"))
         } else {
             OrbitPageHeading(title, label, fonts, look, Modifier.padding(start = side + 4.dp, end = side, top = 30.dp).testTag("podio:head")) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = actions)

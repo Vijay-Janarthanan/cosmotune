@@ -79,7 +79,7 @@ internal fun RecordAudioDetails(mediaId: String, fonts: OrbitFonts, ink: Color, 
         modifier = Modifier.heightIn(min = 32.dp).clip(CircleShape)
             .clickable(role = Role.Button, onClickLabel = "Audio details", onClick = onClick)
             .semantics { contentDescription = badge.spoken }
-            .wrapContentHeight().border(1.dp, ink.copy(alpha = 0.3f), CircleShape).padding(horizontal = 9.dp, vertical = 3.dp),
+            .wrapContentHeight().padding(horizontal = 10.dp),
     )
 }
 

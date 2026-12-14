@@ -117,6 +117,8 @@ fun OrbitQueueList(
      * plays from, how many songs and how long stay as one line.
      */
     title: Boolean = true,
+    /** False where the page's own head already shows the playing song (the phone's Now Playing): the list starts with what comes next. */
+    showNow: Boolean = true,
 ) {
     val fonts = orbitFonts()
     val look = orbitLook()
@@ -182,7 +184,7 @@ fun OrbitQueueList(
                             QueueRow(track, fonts, look, onClick = { onJumpTo(track.timelineIndex) }.takeUnless { controlsLocked }, modifier = placed())
                         }
                     }
-                    if (nowPlaying != null) {
+                    if (nowPlaying != null && showNow) {
                         item(key = "h:now") { GroupHead("Now playing", fonts, look, placed()) }
                         item(key = nowPlaying.key) {
                             QueueRow(nowPlaying, fonts, look, onClick = null, now = true, playing = isPlaying, progress = progress?.let { p -> { p() } }, modifier = placed())
@@ -411,7 +413,7 @@ private fun QueueRow(
 @Composable
 private fun GroupHead(title: String, fonts: OrbitFonts, look: OrbitLook, modifier: Modifier = Modifier, action: @Composable () -> Unit = {}) {
     Row(modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title.uppercase(), style = fonts.label, color = look.dim, maxLines = 1, modifier = Modifier.weight(1f))
+        Text(title.asLabel(), style = fonts.label, color = look.dim, maxLines = 1, modifier = Modifier.weight(1f))
         action()
     }
 }
@@ -422,8 +424,8 @@ private fun GroupAction(title: String, fonts: OrbitFonts, look: OrbitLook, enabl
 }
 
 /** A queue row's height and the air between two rows. */
-private val QUEUE_ROW_HEIGHT = 64.dp
-private val QUEUE_ROW_GAP = 8.dp
+private val QUEUE_ROW_HEIGHT = OrbitRowMetrics.COMFORTABLE_DP.dp
+private val QUEUE_ROW_GAP = 3.dp
 
 /** What a swipe uncovers: the danger red, softened (no bright salmon), under a white glyph and word. */
 private fun swipeDanger(look: OrbitLook): Color = if (look.dark) Color(0xFFA9403A) else Color(0xFFC0443B)

@@ -103,17 +103,28 @@ internal fun DesktopReplayPage(
         val cards = summary.heroCards()
         item("hero") {
             val minutes = cards.first()
-            OrbitReplayHero(
-                label = minutes.label,
-                value = minutes.value,
-                unit = null,
-                detail = minutes.detail,
-                cover = minutes.artworkUrl,
-                playLabel = "Play your top song",
-                onPlay = { summary.songs.firstOrNull()?.let { onPlaySong(it.song) } },
-                onClick = { detail = minutes },
-                side = GUTTER,
-            )
+            androidx.compose.foundation.layout.Column {
+                com.cosmotune.ui.replay.OrbitReplayMoons(
+                    summary.dailyMs,
+                    listOf(
+                        OrbitReplayStat("hours", grouped((summary.dailyMs.values.sum() / 3_600_000L))),
+                        OrbitReplayStat("songs", grouped(summary.distinctSongs.toLong())),
+                        OrbitReplayStat("artists", grouped(summary.distinctArtists.toLong())),
+                    ),
+                    GUTTER, Modifier.padding(bottom = 28.dp),
+                )
+                OrbitReplayHero(
+                    label = minutes.label,
+                    value = minutes.value,
+                    unit = null,
+                    detail = minutes.detail,
+                    cover = minutes.artworkUrl,
+                    playLabel = "Play your top song",
+                    onPlay = { summary.songs.firstOrNull()?.let { onPlaySong(it.song) } },
+                    onClick = { detail = minutes },
+                    side = GUTTER,
+                )
+            }
         }
         item("cards") {
             val tiles = cards.filter { it.kind != DesktopReplayDetail.MINUTES }

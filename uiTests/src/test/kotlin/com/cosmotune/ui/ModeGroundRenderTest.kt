@@ -74,8 +74,7 @@ class ModeGroundRenderTest {
             val type = rememberCosmoType()
             MaterialTheme(colorScheme = colors.palette.toColorScheme(if (dark) androidx.compose.material3.darkColorScheme() else androidx.compose.material3.lightColorScheme()),
                 typography = type.toMaterialTypography(MaterialTheme.typography)) {
-                CompositionLocalProvider(LocalCosmoColors provides colors, LocalCosmoType provides type, LocalReducedMotion provides true,
-                    com.cosmotune.manga.ui.LocalReadModeSwitcher provides { com.cosmotune.ui.kit.KitModePill(com.cosmotune.design.AppMode.READ, onClick = {}) }) {
+                CompositionLocalProvider(LocalCosmoColors provides colors, LocalCosmoType provides type, LocalReducedMotion provides true) {
                     ink = orbitLook().ink
                     // The phone's window: android:windowBackground is black in every theme.
                     Box(Modifier.size(width.dp, height.dp).testTag("phone:window").background(Color.Black)) {

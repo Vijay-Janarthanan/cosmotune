@@ -176,7 +176,7 @@ fun OrbitNavChip(icon: ImageVector, label: String, selected: Boolean, onClick: (
 @Composable
 fun OrbitNavSectionLabel(text: String, modifier: Modifier = Modifier) {
     val look = orbitLook()
-    Text(text.uppercase(), style = orbitFonts().label, color = look.dim, maxLines = 1, modifier = modifier)
+    Text(text.asLabel(), style = orbitFonts().label, color = look.dim, maxLines = 1, modifier = modifier)
 }
 
 /**

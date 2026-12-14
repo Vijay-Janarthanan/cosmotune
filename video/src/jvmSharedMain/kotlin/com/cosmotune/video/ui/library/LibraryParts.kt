@@ -127,7 +127,7 @@ internal fun LibraryList(
  */
 @Suppress("UNUSED_PARAMETER")
 @Composable
-internal fun LibraryHeader(title: String, wide: Boolean, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}) {
+internal fun LibraryHeader(title: String, wide: Boolean, modifier: Modifier = Modifier, actions: (@Composable RowScope.() -> Unit)? = null) {
     VideoPageHeading(title, stringResource(Res.string.video_library_label), modifier, actions)
 }
 

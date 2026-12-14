@@ -93,9 +93,6 @@ import com.cosmotune.ui.theme.LocalCosmoColors
  * thin wrapper that hands the mode's words to a kit piece; nothing is drawn twice.
  */
 
-/** The mode pill at the start of a phone page's head; a host or a test may put something else there, or null for nothing. */
-val LocalReadModeSwitcher = staticCompositionLocalOf<(@Composable () -> Unit)?> { { KitModeSwitcher() } }
-
 /** The Orbit type steps as the Manga and Read pages name them. */
 internal object ReadType {
     @Composable fun display() = orbitFonts().greeting
@@ -127,7 +124,7 @@ internal val ReadPosterMin = 100.dp
  * A mode's frame. With [showNavigation] (the phone, the tablet, a narrow desktop window) the mode's tabs stand in the shared
  * navigation ([com.cosmotune.ui.shell.CosmoNavShell]: the bottom bar under 600 dp, the rail from 600 dp) with Music's small player
  * ([com.cosmotune.ui.shell.LocalCosmoMusicMini]) above the bar or along the foot beside the rail, and a root page ([showHead])
- * starts with the mode pill and the account button. Without it (the desktop's sidebar carries the tabs) the page alone. [counts]
+ * ends its heading with the live chip and the account button. Without it (the desktop's sidebar carries the tabs) the page alone. [counts]
  * puts a count on a tab (Manga's Updates). [search] is the mode's round Search button beside the bar's tabs and at the head of the
  * rail (while it is lit no tab is). The page gets the room it keeps free at its bottom (the dock or the navigation bar, and a gutter).
  */
@@ -186,20 +183,15 @@ internal fun ReadModeFrame(
             // The status bar is kept clear on every page, not only the tabs' (a series, a catalogue and a search have no tab head to
             // carry it), so no page's head is drawn under the clock.
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
-                if (showHead) {
-                    Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = ReadMargin), verticalAlignment = Alignment.CenterVertically) {
-                            LocalReadModeSwitcher.current?.invoke()
-                            Spacer(Modifier.weight(1f))
-                            if (showAccount) ReadAccountAction(onMusic)
-                        }
-                        com.cosmotune.ui.live.LiveNowStrip(Modifier.padding(horizontal = ReadMargin).padding(top = 12.dp))
-                    }
-                }
                 // The page ends above the dock (its gap to the window's edge included), with the gutter.
                 val dock = with(density) { dockPx.toDp() }
                 val bottom = maxOf(dock, WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()) + 24.dp
-                Box(Modifier.weight(1f).fillMaxWidth()) { content(PaddingValues(bottom = bottom)) }
+                // A root page's heading ends with the live chip and the account.
+                val headActions: (@Composable RowScope.() -> Unit)? =
+                    if (showHead) ({ com.cosmotune.ui.live.LiveNowChip(); if (showAccount) ReadAccountAction(onMusic) }) else null
+                androidx.compose.runtime.CompositionLocalProvider(com.cosmotune.ui.orbit.LocalOrbitHeadActions provides headActions) {
+                    Box(Modifier.weight(1f).fillMaxWidth()) { content(PaddingValues(bottom = bottom)) }
+                }
             }
         }
     }

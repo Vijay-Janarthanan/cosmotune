@@ -147,7 +147,8 @@ class CosmoMusicMini(
 val LocalCosmoMusicMini = androidx.compose.runtime.compositionLocalOf<CosmoMusicMini?> { null }
 
 /**
- * The side rail (the Music board's 9): 88 dp, on the page's ground with a hairline at its end. From the top: [header] (the mark), the
+ * The side rail (the Music board's 9): 88 dp, on the page's ground with a hairline at its end. From the top: [header] (the mode button
+ * when there is none), the
  * round [search] button, the [tabs] (each a 56 x 32 dp pill round its icon, solid ink when chosen, the name under it, a count as a
  * peach badge), and at the foot [footer]. It scrolls when the window is too short for it. Each item has the tab role in one group,
  * and a screen reader hears a tab's count with its name.
@@ -177,7 +178,9 @@ fun CosmoNavRail(
                 .padding(top = if (short) 8.dp else 14.dp, bottom = if (short) 8.dp else 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            header?.let { it(); Spacer(Modifier.height(if (short) 8.dp else 14.dp)) }
+            // The rail leads with the mode button, as the dock does, unless the host puts its own head there.
+            if (header != null) header() else com.cosmotune.ui.kit.KitModeButton(44.dp, look.chip)
+            Spacer(Modifier.height(if (short) 8.dp else 14.dp))
             if (search != null) {
                 CosmoSearchButton(search, size = 44.dp, look = look, fill = look.chip)
                 Spacer(Modifier.height(if (short) 8.dp else 18.dp))

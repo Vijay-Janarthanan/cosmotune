@@ -1,5 +1,13 @@
 package com.cosmotune.ui.library
 
+import com.cosmotune.ui.components.CoverImage
+import com.cosmotune.ui.orbit.nowRowFill
+import com.cosmotune.ui.orbit.OrbitViewToggle
+import com.cosmotune.ui.orbit.BiteShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Color
 import com.cosmotune.ui.orbit.OrbitSpace
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -122,11 +130,10 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 /*
- * The Library page in Orbit (the Music board's 3): the heading "Library." with a mono count, four 64 dp shortcut tiles (Liked songs
- * in their cover's colour with a small Play, Downloads, History, and the first pinned playlist), chips with counts that choose what
- * is shown (Playlists, Albums, Artists, Songs, Downloaded), one control row (find in the library, the order, records or rows), and
- * under them the chosen chip's page: playlists and albums as three columns of records with the play moon on their edge, artists as
- * portraits, songs as flat rows. LibrarySwitch calls it.
+ * The Library page (Moonlight): the heading "Library." with its count, one big card for the liked songs, the quick places (small doors
+ * to playlists, albums, artists, songs, downloads and the history, each wearing the first cover inside it), and under them the
+ * chosen place: its name with the grid or list button, find and order, then three columns of covers or short rows. LibrarySwitch
+ * calls it.
  */
 
 /** The chips of the page, in the board's order. Playlists, Albums, Artists and Downloaded are the feed's [LibrarySegment]s. */
@@ -203,7 +210,6 @@ fun CosmoLibrary(
     val library = (shown as? UiState.Success)?.data
     val playlists = remember(library) { library?.let { LibrarySegments.shelfFor(LibrarySegment.PLAYLISTS, it.shelves) }?.items.orEmpty() }
     val liked = remember(playlists, pinned) { LibrarySegments.playlistLayout(playlists, pinned).liked }
-    val pinnedPlaylist = remember(playlists, pinned, liked) { playlists.firstOrNull { it.browseId != null && it.browseId in pinned && it != liked } }
     // Find in the library: what the chosen chip shows, narrowed by title (and by artist for songs). Cleared with the chip.
     var query by rememberSaveable(segmentIndex) { mutableStateOf("") }
     // Playlist folders: this device's own, kept in the extras settings; the one opened, and the dialog over them.
@@ -251,26 +257,12 @@ fun CosmoLibrary(
                     } ?: 0
                     LibraryHeading(count, onNewPlaylist, page)
                 }
-                item(key = "lead") {
-                    ShortcutTiles(
-                        liked = liked.takeIf { signedIn },
-                        likedSongs = if (signedIn) library?.likedSongs.orEmpty() else emptyList(),
-                        likedComplete = library?.likedContinuation == null,
-                        downloadedCount = downloadedCount,
-                        pinned = pinnedPlaylist.takeIf { signedIn },
-                        page = page,
-                        onOpen = onShelfItemClick,
-                        onHold = onShelfItemLongPress,
-                        onPlay = onSongClick,
-                        onDownloaded = { segmentIndex = LibraryChip.DOWNLOADED.ordinal },
-                        onHistory = onHistory,
-                        taggedCount = tagged.size,
-                        onTagged = { tagPages = true },
-                    )
+                if (signedIn && (liked != null || library?.likedSongs?.isNotEmpty() == true)) item(key = "lead") {
+                    LikedCard(liked, library?.likedSongs.orEmpty(), complete = library?.likedContinuation == null, page = page, onOpen = onShelfItemClick, onHold = onShelfItemLongPress, onPlay = onSongClick)
                 }
                 item(key = "segments") {
                     val counts = library?.let { libraryCounts(it, pinned, liked) }.orEmpty() + (LibraryChip.DOWNLOADED to downloadedCount)
-                    LibraryChips(chip = chip, onChip = { segmentIndex = it.ordinal }, counts = counts, page = page)
+                    QuickPlaces(chip, { segmentIndex = it.ordinal }, counts, library, deviceItems, page, onHistory, tagged.size) { tagPages = true }
                 }
                 item(key = "controls") {
                     LibraryControls(
@@ -365,125 +357,150 @@ private fun LibraryHeading(count: Int, onNewPlaylist: () -> Unit, page: LibraryL
 }
 
 /**
- * The shortcut tiles (the Music board's 3): two columns of 64 dp tiles. Liked songs in its cover's colour, with the count and a small
- * peach Play that plays them from the top ([onPlay]; without it, or before they are read, it opens the playlist); Downloads with its
- * count, which opens the Downloaded chip; History ([onHistory]); and the first [pinned] playlist. Signed out, Downloads and History.
+ * The page's one big card (Moonlight): how many songs are liked, in the colour of the newest one, its covers fanned out as discs, and
+ * play in the bite of its corner. Play plays them from the top ([onPlay]; without it, or before they are read, it opens the playlist).
  */
 @Composable
-private fun ShortcutTiles(
-    liked: ShelfItem?,
-    likedSongs: List<Song>,
-    likedComplete: Boolean,
-    downloadedCount: Int,
-    pinned: ShelfItem?,
-    page: LibraryLook,
-    onOpen: (ShelfItem) -> Unit,
-    onHold: (ShelfItem) -> Unit,
-    onPlay: ((List<Song>, Int) -> Unit)?,
-    onDownloaded: () -> Unit,
-    onHistory: (() -> Unit)?,
-    taggedCount: Int = 0,
-    onTagged: (() -> Unit)? = null,
-) {
-    val tiles = mutableListOf<@Composable (Modifier) -> Unit>()
-    if (liked != null || likedSongs.isNotEmpty()) tiles += { m ->
-        val (fill, ink) = coverFill(liked?.thumbnailUrl ?: likedSongs.firstOrNull()?.thumbnailUrl, "liked")
-        val play: () -> Unit = { if (onPlay != null && likedSongs.isNotEmpty()) onPlay(likedSongs, 0) else liked?.let(onOpen) }
-        val open: () -> Unit = { if (liked != null) onOpen(liked) else play() }
-        val count = if (likedComplete && likedSongs.isNotEmpty()) songsText(likedSongs.size) else "Liked songs"
-        val hold: (() -> Unit)? = liked?.let { { onHold(it) } }
-        ShortcutTile("Liked", count, page, m, fill = fill, ink = ink, onClick = open, onLongClick = hold,
-            lead = { TileIcon(CosmoIcons.HeartFill, ink, ink.copy(alpha = 0.16f)) },
-            trailing = { OrbitPlayButton(playing = false, onClick = play, look = page.look, size = 32.dp, touch = 48.dp) },
-        )
+private fun LikedCard(liked: ShelfItem?, songs: List<Song>, complete: Boolean, page: LibraryLook, onOpen: (ShelfItem) -> Unit, onHold: (ShelfItem) -> Unit, onPlay: ((List<Song>, Int) -> Unit)?) {
+    val covers = remember(songs, liked) { (songs.mapNotNull { it.thumbnailUrl } + listOfNotNull(liked?.thumbnailUrl)).distinct().take(3) }
+    val (fill, ink) = coverFill(covers.firstOrNull(), "liked")
+    val (second, _) = coverFill(covers.getOrNull(1), "liked:second")
+    val play: () -> Unit = { if (onPlay != null && songs.isNotEmpty()) onPlay(songs, 0) else liked?.let(onOpen) }
+    val open: () -> Unit = { if (liked != null) onOpen(liked) else play() }
+    val hold: (() -> Unit)? = liked?.let { { onHold(it) } }
+    Box(Modifier.padding(horizontal = page.side).padding(top = 16.dp).fillMaxWidth().height(116.dp).testTag("music:library:liked")) {
+        Box(
+            Modifier.fillMaxSize().clip(LIKED_BITE).background(Brush.linearGradient(listOf(fill, second)))
+                .longPressMenuClickable(onClick = open, onLongClick = hold).contextClick(hold),
+        ) {
+            Row(Modifier.align(Alignment.CenterEnd).padding(end = 62.dp), horizontalArrangement = Arrangement.spacedBy((-50).dp)) {
+                covers.asReversed().forEach { Disc(it, 84.dp, Modifier.border(2.5.dp, Color.Black.copy(alpha = 0.22f), CircleShape)) }
+            }
+            Column(Modifier.align(Alignment.BottomStart).padding(start = 18.dp, bottom = 16.dp)) {
+                if (complete && songs.isNotEmpty()) Text("%,d".format(songs.size), style = page.fonts.greeting, color = ink, maxLines = 1)
+                Text("Liked songs", style = page.fonts.title, color = ink, maxLines = 1)
+            }
+        }
+        OrbitPlayButton(playing = false, onClick = play, look = page.look, modifier = Modifier.align(Alignment.BottomEnd).padding(2.dp), size = 52.dp)
     }
-    tiles += { m ->
-        ShortcutTile("Downloads", if (downloadedCount == 0) "Nothing yet" else songsText(downloadedCount), page, m, onClick = onDownloaded,
-            lead = { TileIcon(CosmoIcons.Download, page.look.ink, page.look.chip) }, testTag = "music:library:downloads")
+}
+
+/** The bite the Liked card's 52 dp play stands in. */
+private val LIKED_BITE = BiteShape(corner = 26.dp, bite = 33.dp, inset = 28.dp)
+
+/**
+ * The quick places: small doors to each part of the library, each wearing the first cover inside it, its name and how many it holds.
+ * The one that shows below is ringed in the accent. History and Moods and tags open pages of their own.
+ */
+@Composable
+private fun QuickPlaces(
+    chip: LibraryChip,
+    onChip: (LibraryChip) -> Unit,
+    counts: Map<LibraryChip, Int>,
+    library: LibraryPage?,
+    deviceItems: List<ShelfItem>,
+    page: LibraryLook,
+    onHistory: (() -> Unit)?,
+    taggedCount: Int,
+    onTagged: () -> Unit,
+) {
+    fun cover(segment: LibrarySegment) = library?.let { LibrarySegments.shelfFor(segment, it.shelves)?.items?.firstNotNullOfOrNull { item -> item.thumbnailUrl } }
+    val tiles = mutableListOf<@Composable (Modifier) -> Unit>()
+    LibraryChip.entries.forEach { entry ->
+        val art = remember(library, deviceItems, entry) {
+            when (entry) {
+                LibraryChip.SONGS -> library?.librarySongs?.ifEmpty { library.likedSongs }?.firstNotNullOfOrNull { it.thumbnailUrl }
+                LibraryChip.DOWNLOADED -> deviceItems.firstNotNullOfOrNull { it.thumbnailUrl }
+                else -> entry.segment?.let(::cover)
+            }
+        }
+        val count = counts[entry] ?: 0
+        val line = when {
+            count > 0 -> if (entry == LibraryChip.DOWNLOADED) songsText(count) else "%,d".format(count)
+            entry == LibraryChip.DOWNLOADED -> "Nothing yet"
+            else -> "None yet"
+        }
+        tiles += { m ->
+            QuickPlace(entry.label, line, entry.fill, page, m.testTag("music:library:place:${entry.name.lowercase()}"), selected = entry == chip, onClick = { onChip(entry) }) {
+                if (art != null) CoverImage(art, 44.dp, if (entry == LibraryChip.ARTISTS) 22.dp else 12.dp, shadow = false) else PlaceIcon(entry.icon, page)
+            }
+        }
     }
     if (onHistory != null) tiles += { m ->
-        ShortcutTile("History", "What you played", page, m, onClick = onHistory, lead = { TileIcon(CosmoIcons.Clock, page.look.ink, page.look.chip) }, testTag = "music:library:history")
+        QuickPlace("History", "What you played", Color(0xFF3B3470), page, m.testTag("music:library:history"), onClick = onHistory) { PlaceIcon(CosmoIcons.Clock, page) }
     }
-    if (taggedCount > 0 && onTagged != null) tiles += { m ->
-        ShortcutTile("Moods and tags", songsText(taggedCount), page, m, onClick = onTagged,
-            lead = { TileIcon(Icons.Rounded.Star, page.look.ink, page.look.chip) }, testTag = "music:library:tags")
-    }
-    if (pinned != null) tiles += { m ->
-        ShortcutTile(pinned.title, listOf("Pinned", localizeCardSubtitle(pinned.subtitle)).filter { it.isNotBlank() }.joinToString(" · "), page, m,
-            onClick = { onOpen(pinned) }, onLongClick = { onHold(pinned) }, lead = { Disc(pinned.thumbnailUrl, 44.dp) })
+    if (taggedCount > 0) tiles += { m ->
+        QuickPlace("Moods and tags", songsText(taggedCount), Color(0xFF6A4B14), page, m.testTag("music:library:tags"), onClick = onTagged) { PlaceIcon(Icons.Rounded.Star, page) }
     }
     val columns = if (page.wide) 4 else 2
-    Column(Modifier.padding(horizontal = page.side).padding(top = 16.dp).testTag("music:library:tiles"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        tiles.chunked(columns).forEach { pair ->
+    Column(Modifier.padding(horizontal = page.side).padding(top = 8.dp).testTag("music:library:places").selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        tiles.chunked(columns).forEach { line ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                pair.forEach { tile -> tile(Modifier.weight(1f)) }
-                repeat(columns - pair.size) { Spacer(Modifier.weight(1f)) }
+                // A last row that is not full shares its width, so no hole is left at its end.
+                line.forEach { tile -> tile(Modifier.weight(1f)) }
             }
         }
     }
 }
 
+/** A place's own colour, the same in both themes' hue: deep on dark, pale on light. */
+private val LibraryChip.fill: Color get() = when (this) {
+    LibraryChip.PLAYLISTS -> Color(0xFF1E5D58); LibraryChip.ALBUMS -> Color(0xFF2B4F86); LibraryChip.ARTISTS -> Color(0xFF6B4423)
+    LibraryChip.SONGS -> Color(0xFF7A2E4B); LibraryChip.DOWNLOADED -> Color(0xFF1F6142)
+}
+private val LibraryChip.icon: ImageVector get() = when (this) {
+    LibraryChip.PLAYLISTS -> CosmoIcons.List; LibraryChip.ALBUMS -> CosmoIcons.Library; LibraryChip.ARTISTS -> CosmoIcons.User
+    LibraryChip.SONGS -> CosmoIcons.Waveform; LibraryChip.DOWNLOADED -> CosmoIcons.Download
+}
+
 private fun songsText(count: Int): String = if (count == 1) "1 song" else "$count songs"
 
-/** One 64 dp shortcut tile: [lead] (a 44 dp round icon or a disc), the [title] over its [line], and [trailing]; quiet ink, or [fill]. */
+/** One 56 dp quick place: [lead] (a 44 dp cover or icon), the [title] over its [line], on its own [tint]. [selected] null is a plain door, not a tab. */
 @Composable
-private fun ShortcutTile(
-    title: String,
-    line: String,
-    page: LibraryLook,
-    modifier: Modifier,
-    onClick: () -> Unit,
-    onLongClick: (() -> Unit)? = null,
-    fill: Color = page.look.chip,
-    ink: Color = page.look.ink,
-    testTag: String? = null,
-    lead: @Composable () -> Unit,
-    trailing: (@Composable () -> Unit)? = null,
-) {
+private fun QuickPlace(title: String, line: String, tint: Color, page: LibraryLook, modifier: Modifier, selected: Boolean? = null, onClick: () -> Unit, lead: @Composable () -> Unit) {
+    val look = page.look
+    val shape = RoundedCornerShape(17.dp)
     Row(
-        modifier.height(64.dp).clip(RoundedCornerShape(22.dp)).background(fill)
-            .longPressMenuClickable(onClick = onClick, onLongClick = onLongClick).contextClick(onLongClick)
-            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
-            .padding(horizontal = 10.dp),
+        modifier.height(56.dp).clip(shape).background(nowRowFill(tint, look).copy(alpha = if (look.dark) 0.78f else 1f))
+            .then(if (selected == true) Modifier.border(1.5.dp, look.accent, shape) else Modifier)
+            .then(if (selected != null) Modifier.selectable(selected, role = Role.Tab, onClick = onClick) else Modifier.clickable(role = Role.Button, onClick = onClick))
+            .padding(start = 6.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(11.dp),
     ) {
         lead()
         Column(Modifier.weight(1f)) {
-            Text(title, style = page.fonts.title.copy(fontSize = 14.5.sp), color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(line, style = page.fonts.body.copy(fontSize = 12.sp, fontWeight = FontWeight(600)), color = if (fill == page.look.chip) page.look.dim else ink.copy(alpha = 0.74f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, style = page.fonts.title, color = look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(line, style = page.fonts.label, color = look.ink.copy(alpha = 0.76f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        trailing?.invoke()
     }
 }
 
 @Composable
-private fun TileIcon(icon: ImageVector, ink: Color, ground: Color) {
-    Box(Modifier.size(44.dp).clip(CircleShape).background(ground), contentAlignment = Alignment.Center) {
-        Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
-    }
-}
-
-/** The chips that choose what is shown, each with its count. */
-@Composable
-private fun LibraryChips(chip: LibraryChip, onChip: (LibraryChip) -> Unit, counts: Map<LibraryChip, Int>, page: LibraryLook) {
-    OrbitChipRow(page.side, Modifier.padding(top = 20.dp).testTag("music:library:chips")) {
-        LibraryChip.entries.forEach { entry ->
-            OrbitSelectChip(entry.label, selected = entry == chip, fonts = page.fonts, look = page.look, onClick = { onChip(entry) }, haptic = entry != chip, count = counts[entry])
-        }
+private fun PlaceIcon(icon: ImageVector, page: LibraryLook) {
+    Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(page.look.ink.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = page.look.ink, modifier = Modifier.size(20.dp))
     }
 }
 
 /**
- * The one control row under the chips: find in what the chip shows (a 40 dp field), the order as a chip with its menu, and the
- * records-or-rows switch (two segments). Downloaded has the field alone; Songs has no records to switch to.
+ * The chosen part's head: its name with the grid or list button at its end, and under it find in what it shows (a 40 dp field) and the
+ * order as a chip with its menu. Downloaded has the field alone; Songs has no grid to switch to.
  */
 @Composable
 private fun LibraryControls(chip: LibraryChip, query: String, onQuery: (String) -> Unit, sort: LibrarySort, grid: Boolean, onGrid: (Boolean) -> Unit, page: LibraryLook) {
     var sortOpen by remember { mutableStateOf(false) }
     val look = page.look
+    Column {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = page.side).padding(top = 10.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth().padding(start = page.side + 4.dp, end = page.side).padding(top = OrbitSpace.section, bottom = OrbitSpace.sectionToContent).heightIn(min = 40.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OrbitSectionHeader(chip.label, "", page.fonts, look, Modifier.weight(1f))
+        if (chip != LibraryChip.DOWNLOADED && chip != LibraryChip.SONGS) OrbitViewToggle(grid, onGrid, look, Modifier.testTag("music:library:view"))
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = page.side).padding(bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -520,19 +537,8 @@ private fun LibraryControls(chip: LibraryChip, query: String, onQuery: (String) 
                     width = 240.dp,
                 )
             }
-            if (chip != LibraryChip.SONGS) {
-                Row(Modifier.height(40.dp).clip(CircleShape).background(look.chip).padding(3.dp).testTag("music:library:view"), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    for ((records, icon, label) in listOf(Triple(true, CosmoIcons.Grid, Res.string.cosmo_view_grid), Triple(false, CosmoIcons.List, Res.string.cosmo_view_list))) {
-                        val on = grid == records
-                        Box(
-                            Modifier.size(34.dp).clip(CircleShape).background(if (on) look.ink else Color.Transparent)
-                                .selectable(selected = on, role = Role.Tab, onClick = { onGrid(records) }),
-                            contentAlignment = Alignment.Center,
-                        ) { Icon(icon, contentDescription = stringResource(label), tint = if (on) look.ground else look.dim, modifier = Modifier.size(18.dp)) }
-                    }
-                }
-            }
         }
+    }
     }
 }
 
@@ -701,7 +707,7 @@ private fun LazyListScope.artistsSegment(artists: HomeShelf?, onClick: (ShelfIte
         return
     }
     if (page.grid) recordGrid("artist", items, onClick, onLongPress, page, portraits = true)
-    else itemRows("artist", items, onClick, onLongPress, page)
+    else itemRows("artist", items, onClick, onLongPress, page, round = true)
 }
 
 /**
@@ -752,7 +758,7 @@ private fun LazyListScope.songsSegment(
 }
 
 /** Items as Home's rows: the disc, the title, and the line under it. A hold opens the menu. */
-private fun LazyListScope.itemRows(prefix: String, items: List<ShelfItem>, onClick: (ShelfItem) -> Unit, onLongPress: (ShelfItem) -> Unit, page: LibraryLook) {
+private fun LazyListScope.itemRows(prefix: String, items: List<ShelfItem>, onClick: (ShelfItem) -> Unit, onLongPress: (ShelfItem) -> Unit, page: LibraryLook, round: Boolean = false) {
     itemsIndexed(items, key = { index, item -> "$prefix:" + shelfKey(item, index) }) { _, item ->
         OrbitSongRow(
             title = item.title,
@@ -763,6 +769,7 @@ private fun LazyListScope.itemRows(prefix: String, items: List<ShelfItem>, onCli
             onClick = { onClick(item) },
             modifier = Modifier.padding(horizontal = page.side).fillMaxWidth(),
             onLongClick = { onLongPress(item) },
+            round = round,
         )
     }
 }

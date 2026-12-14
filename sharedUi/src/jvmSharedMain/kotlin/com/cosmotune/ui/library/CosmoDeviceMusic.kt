@@ -189,7 +189,7 @@ fun CosmoDeviceMusic(
                     trailing = if (onDeleteSelected != null && !selecting) {
                         {
                             song.durationText?.let { Text(it, style = fonts.label, color = look.dim, modifier = Modifier.padding(start = 10.dp)) }
-                            OrbitRoundButton(CosmoIcons.MoreVertical, "More", look.ink, onClick = { onSongLongPress(song) }, size = 36.dp, modifier = Modifier.padding(start = 6.dp))
+                            OrbitRoundButton(CosmoIcons.More, "More", look.dim, bare = true, onClick = { onSongLongPress(song) }, size = 36.dp, modifier = Modifier.padding(start = 6.dp))
                         }
                     } else null,
                 )

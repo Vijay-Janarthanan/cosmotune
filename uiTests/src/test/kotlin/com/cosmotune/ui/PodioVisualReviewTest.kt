@@ -1,5 +1,6 @@
 package com.cosmotune.ui
 
+import com.cosmotune.ui.theme.cosmoAmbientGround
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -164,7 +165,7 @@ class PodioVisualReviewTest {
             val type = rememberCosmoType()
             MaterialTheme(colorScheme = colors.palette.toColorScheme(if (dark) androidx.compose.material3.darkColorScheme() else androidx.compose.material3.lightColorScheme()), typography = type.toMaterialTypography(MaterialTheme.typography)) {
                 CompositionLocalProvider(LocalCosmoColors provides colors, LocalCosmoType provides type, LocalReducedMotion provides true) {
-                    Box(Modifier.size(size.width.dp, size.height.dp).testTag("podio:review").background(Color(colors.palette.backgroundBottom))) {
+                    Box(Modifier.size(size.width.dp, size.height.dp).testTag("podio:review").cosmoAmbientGround()) {
                         PodioApp(file, playback, { _, _ -> }, {}, {}, {}, onMusic = {}, directory = catalogue, showNavigation = size.phone,
                             downloadedEpisodes = downloaded, onDownloadEpisode = {}, onSleepTimer = {}, onSleepAfterEpisode = {})
                     }

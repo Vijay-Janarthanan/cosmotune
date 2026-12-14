@@ -1,5 +1,6 @@
 package com.cosmotune.reading.ui
 
+import com.cosmotune.ui.orbit.asLabel
 import com.cosmotune.manga.ui.ReadSlider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -305,7 +306,7 @@ fun BookReader(repository: ReadingRepository, document: ReadingDocument, onBack:
                 val opening by produceState("", target.href) { value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { readingOpeningWords(target.file) } }
                 Column(Modifier.fillMaxWidth().clip(ReadShape.md).background(fill).padding(horizontal = 18.dp, vertical = 14.dp).testTag("books:scrub-preview"),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Chapter ${scrubbed + 1} of ${epub.spine.size}".uppercase(), style = orbitFonts().label, color = ink.copy(alpha = 0.75f))
+                    Text("Chapter ${scrubbed + 1} of ${epub.spine.size}".asLabel(), style = orbitFonts().label, color = ink.copy(alpha = 0.75f))
                     Text(target.title.ifBlank { epub.navigation.flatNavigation().firstOrNull { it.href.substringBefore('#') == target.href }?.title ?: "Untitled chapter" },
                         style = ReadType.rowTitle(), color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (opening.isNotBlank()) Text(opening, style = ReadType.body(), color = ink.copy(alpha = 0.8f), maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -319,7 +320,7 @@ fun BookReader(repository: ReadingRepository, document: ReadingDocument, onBack:
                     verticalAlignment = Alignment.CenterVertically) {
                     val chapterTitle = if (epub != null) epub.spine.getOrNull(section)?.title?.takeIf { it.isNotBlank() } ?: "Chapter ${section + 1} of ${epub.spine.size}" else "Page ${locator.page + 1}"
                     val line = ReadingProgressMath.footer(preferences.footer, chapterTitle, overall, chapterEnd, state.paces[book.id], now, battery = battery)
-                    if (line.isNotBlank() || readingCenterTap) Text(line.ifBlank { bookReaderLabel(epub, section, locator) }.uppercase(), style = orbitFonts().label,
+                    if (line.isNotBlank() || readingCenterTap) Text(line.ifBlank { bookReaderLabel(epub, section, locator) }.asLabel(), style = orbitFonts().label,
                         color = look.dim.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).testTag("books:page-line"))
                     if (!readingCenterTap) OrbitReaderButton(CosmoIcons.MoreVertical, "Show reading tools", ink, fill, { tools = true }, Modifier.background(fill, CircleShape).testTag("books:show-tools"))
                 }

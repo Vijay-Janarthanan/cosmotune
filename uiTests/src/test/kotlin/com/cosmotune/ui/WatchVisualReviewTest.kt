@@ -1,5 +1,6 @@
 package com.cosmotune.ui
 
+import com.cosmotune.ui.theme.cosmoAmbientGround
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -137,7 +138,7 @@ class WatchVisualReviewTest {
             MaterialTheme(colorScheme = colors.palette.toColorScheme(if (dark) androidx.compose.material3.darkColorScheme() else androidx.compose.material3.lightColorScheme()), typography = type.toMaterialTypography(MaterialTheme.typography)) {
                 CompositionLocalProvider(LocalCosmoColors provides colors, LocalCosmoType provides type, LocalReducedMotion provides true,
                     LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
-                    Box(Modifier.size(size.width.dp, size.height.dp).testTag("watch:review").background(Color(colors.palette.backgroundBottom))) {
+                    Box(Modifier.size(size.width.dp, size.height.dp).testTag("watch:review").cosmoAmbientGround()) {
                         ProvideWatch(repository = repository, playback = playback, clock = { evening }) {
                             WatchApp(showNavigation = size.width < 600)
                         }

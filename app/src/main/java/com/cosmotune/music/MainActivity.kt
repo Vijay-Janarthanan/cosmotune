@@ -2270,6 +2270,9 @@ private fun CosmotuneApp(
             else -> 140.dp
         },
     )
+    // A root tab's page (Home, Explore, Releases, Library) starts on the bar's own line: its quiet first line and the bar's buttons
+    // share it, so there is no empty band over the heading.
+    val rootPadding = PaddingValues(top = topBarContentPadding() - 62.dp, bottom = listPadding.calculateBottomPadding())
 
     // What colour the page currently under the bars is. The fades either end
     // of the screen are flat colour wherever their blur has least to say, so
@@ -3431,7 +3434,7 @@ private fun CosmotuneApp(
                             refreshing = MainViewModel.Feed.HOME in refreshing,
                             onRefresh = { viewModel.refresh(MainViewModel.Feed.HOME) },
                             pullState = homePull,
-                            contentPadding = listPadding,
+                            contentPadding = rootPadding,
                             onLoadMore = viewModel::loadMoreHome,
                             loadingMore = homeLoadingMore,
                             recentlyPlayedLoading = homeRecentlyPlayedLoading,
@@ -3486,7 +3489,18 @@ private fun CosmotuneApp(
                                 onBack = { makingRadio = false },
                                 onStart = { songs, name -> makingRadio = false; playFrom(songs, 0, QueueSource(name, PlaybackSourceType.EXPLORE)) },
                                 contentPadding = listPadding,
-                            ) else androidx.compose.runtime.CompositionLocalProvider(com.cosmotune.ui.browse.LocalExploreRadio provides radioRows) {
+                            ) else androidx.compose.runtime.CompositionLocalProvider(
+                                com.cosmotune.ui.browse.LocalExploreRadio provides radioRows,
+                                // The charts and languages the app's own discovery has found for Home.
+                                com.cosmotune.ui.search.LocalExploreShelves provides remember(homeState, player.song, player.isPlaying) {
+                                    com.cosmotune.ui.search.ExploreShelves(
+                                        (homeState as? UiState.Success)?.data.orEmpty(), player.song, player.isPlaying,
+                                        onPlay = { songs, index, from -> playFrom(songs, index, QueueSource(from, PlaybackSourceType.EXPLORE)) },
+                                        onOpen = { item, _ -> item.browseId?.let { viewModel.openDetail(browseId = it, title = item.title, subtitle = item.subtitle, thumbnailUrl = item.thumbnailUrl) } },
+                                        onLongPress = onShelfLongPress,
+                                    )
+                                },
+                            ) {
                                 com.cosmotune.ui.search.ExploreSwitch(
                                     state = exploreState,
                                     listState = exploreListState,
@@ -3495,14 +3509,14 @@ private fun CosmotuneApp(
                                     refreshing = MainViewModel.Feed.EXPLORE in refreshing,
                                     onRefresh = { radioReloads++; viewModel.refresh(MainViewModel.Feed.EXPLORE) },
                                     pullState = explorePull,
-                                    contentPadding = listPadding,
+                                    contentPadding = rootPadding,
                                 )
                             }
                         }
                         TAB_RELEASES -> com.cosmotune.ui.listening.CosmoReleasesPage(
                             file = java.io.File(context.filesDir, "cosmotune-listening.json"),
                             listState = releasesListState,
-                            contentPadding = listPadding,
+                            contentPadding = rootPadding,
                             onOpenRelease = { id, title -> viewModel.openDetail(id, title) },
                             onManage = {
                                 listeningToolsOpenOn = com.cosmotune.ui.listening.ListeningTab.RELEASES
@@ -3782,7 +3796,7 @@ private fun CosmotuneApp(
                             refreshing = MainViewModel.Feed.LIBRARY in refreshing,
                             onRefresh = { viewModel.refresh(MainViewModel.Feed.LIBRARY) },
                             pullState = libraryPull,
-                            contentPadding = listPadding,
+                            contentPadding = rootPadding,
                             links = libraryLinks(),
                             deviceItems = libraryDeviceItems(downloadedReleases) + localPlaylistItems,
                             // Orbit's Songs chip and the Liked card's Play.

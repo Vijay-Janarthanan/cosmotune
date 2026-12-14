@@ -95,21 +95,22 @@ import com.cosmotune.ui.nowplaying.catalogueQualityBadge
 import com.cosmotune.ui.orbit.OrbitAboutCard
 import com.cosmotune.ui.orbit.OrbitPageSection
 import com.cosmotune.ui.orbit.OrbitReleaseCard
+import com.cosmotune.ui.orbit.OrbitRowTime
+import com.cosmotune.ui.orbit.orbitCardSlice
 import com.cosmotune.ui.orbit.OrbitPageButton
 import com.cosmotune.ui.orbit.OrbitTrackRow
-import com.cosmotune.ui.orbit.TitleArtAlbum
 import com.cosmotune.ui.orbit.orbitPageSide
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * An album, a single, an EP or a playlist in Orbit (the Music board's 4a to 4d and 9): the compact page header in the cover's own
- * colour (the cover as a 120 dp disc, the album's animated cover looping silently in it when [albumCanvas] is given), what the page is
- * with its year and count in a mono line, the title, who made it (a tap opens them), and round buttons for Shuffle, Save, Download
- * (its ring how much is saved) and More, with Play in the bite. Once it scrolls away the heading collapses into the top bar with
+ * An album, a single, an EP or a playlist (the Moonlight board's "Album"): the square cover with the record sliding out of it while it
+ * plays (the album's animated cover looping silently in its place when [albumCanvas] is given), the title, who made it (a tap opens
+ * them), what the page is with its year and count, and Play between Save, Download (its ring how much is saved), Shuffle and More.
+ * Once it scrolls away the heading collapses into the top bar with
  * Shuffle and Play ([PublishCollapsedHeader]). A playlist has "Keep downloaded" under it. Then one slim line: the count and length,
  * find in the list and the order (with "Downloaded only" and "Select"), and the songs as flat rows: an album's with their track
- * numbers (peach bars on the playing one), a playlist's with their covers. What YouTube suggests rounds a playlist out; an album ends
+ * numbers on one card in the cover's colour, a playlist's with their covers. What YouTube suggests rounds a playlist out; an album ends
  * with About. From 840 dp the page is two panes: the tall card (and About) on the left, the songs on the right.
  *
  * [songs] is the canonical source order; local sorting and filtering keep each occurrence's identity (an album may repeat a track).
@@ -243,7 +244,7 @@ fun CosmoReleasePage(
     if (canKeep && keep) KeepDownloadedEffect(page.browseId, songs, downloadedIds, onDownloadAll)
     val savedCount = remember(songs, downloadedIds) { songs.count { it.videoId in downloadedIds } }
 
-    val card: @Composable (Boolean, Modifier) -> Unit = { tall, m ->
+    val card: @Composable (Modifier) -> Unit = { m ->
         OrbitReleaseCard(
             cover = cover,
             label = metaLine.ifBlank { typeWord.orEmpty() },
@@ -253,33 +254,34 @@ fun CosmoReleasePage(
             playing = showsPause,
             onPlay = play.takeIf { songs.isNotEmpty() },
             motion = albumCanvas,
-            // Title art for a release; a playlist keeps its plain title (it has no album's look to wear).
-            titleArt = if (page.type == BrowseType.PLAYLIST) null else TitleArtAlbum(page.title, page.thumbnailUrl, artist = credit),
             modifier = m.testTag("music:release:card"),
-            tall = tall,
-            below = { if (quality != null) QualityPill(quality, modifier = Modifier.padding(top = 8.dp)) },
+            below = quality?.let { { QualityPill(it, modifier = Modifier.padding(top = 8.dp)) } },
             onCover = onChangeCover,
+            lead = { colors ->
+                if (library != null) {
+                    OrbitHeaderButton(
+                        if (library.saved) CosmoIcons.HeartFill else CosmoIcons.Heart,
+                        stringResource(if (library.saved) Res.string.cosmo_saved else Res.string.cosmo_save),
+                        colors, { onToggleLibrary?.invoke() }, on = library.saved,
+                    )
+                }
+                if (onDownloadAll != null && songs.isNotEmpty()) {
+                    OrbitHeaderButton(
+                        if (savedCount == songs.size && !local) CosmoIcons.Downloaded else CosmoIcons.Download, "Download", colors, { onDownloadAll(queue) },
+                        Modifier.testTag("music:release:download"),
+                        progress = if (local || savedCount == 0) null else savedCount.toFloat() / songs.size,
+                    )
+                }
+            },
         ) { colors ->
             if (shuffle != null) OrbitHeaderButton(CosmoIcons.Shuffle, shuffleLabel, colors, shuffle, Modifier.testTag("music:release:shuffle"))
-            if (library != null) {
-                OrbitHeaderButton(
-                    if (library.saved) CosmoIcons.HeartFill else CosmoIcons.Heart,
-                    stringResource(if (library.saved) Res.string.cosmo_saved else Res.string.cosmo_save),
-                    colors, { onToggleLibrary?.invoke() }, on = library.saved,
-                )
-            }
-            if (onDownloadAll != null && songs.isNotEmpty()) {
-                OrbitHeaderButton(
-                    if (savedCount == songs.size && !local) CosmoIcons.Downloaded else CosmoIcons.Download, "Download", colors, { onDownloadAll(queue) },
-                    Modifier.testTag("music:release:download"),
-                    progress = if (local || savedCount == 0) null else savedCount.toFloat() / songs.size,
-                )
-            }
             if (onMore != null) {
                 OrbitHeaderButton(CosmoIcons.MoreVertical, moreLabel, colors, { onMore(queue) }, Modifier.testTag("music:release:more"))
             }
         }
     }
+    // An album's tracks stand on one card in the cover's colour; a playlist's are the list's own rows, each lit by its cover.
+    val tracksFill = com.cosmotune.ui.orbit.trackCardFill(com.cosmotune.ui.orbit.coverFill(cover, page.title).first, orbitLook())
 
     val list: LazyListScope.(Dp) -> Unit = { side ->
         if (canKeep) item(key = "keep", contentType = "keep") {
@@ -363,7 +365,9 @@ fun CosmoReleasePage(
                         cover = if (picked != null && (song.thumbnailUrl.isNullOrBlank() || song.thumbnailUrl == page.thumbnailUrl)) picked else remote ?: cover,
                         number = if (album) entry.index + 1 else null,
                         // The length joins the second line: the row's one trailing button is More.
-                        subtitle = listOfNotNull(song.artist.takeIf { it.isNotBlank() }, song.durationText).joinToString(" · "),
+                        // An album's says the artist only where it isn't the album's own, and keeps its length at the row's end.
+                        subtitle = if (album) song.artist.takeIf { !it.equals(credit, ignoreCase = true) }.orEmpty()
+                        else listOfNotNull(song.artist.takeIf { it.isNotBlank() }, song.durationText).joinToString(" · "),
                         onClick = { if (selecting) toggle(entry) else onSongClick(queue, position) },
                         onLongClick = {
                             if (selecting) toggle(entry)
@@ -372,13 +376,17 @@ fun CosmoReleasePage(
                         },
                         onSwipe = if (selecting) null else { { onSongSwipe(song) } },
                         selected = if (selecting) MusicSongList.occurrence(entry) in selection else null,
-                        modifier = Modifier.padding(horizontal = side).fillMaxWidth().testTag("music:release:row:${MusicSongList.occurrence(entry)}"),
+                        modifier = Modifier.padding(horizontal = side).then(if (album) Modifier.orbitCardSlice(tracksFill, position == 0, position == matches.lastIndex) else Modifier)
+                            .fillMaxWidth().testTag("music:release:row:${MusicSongList.occurrence(entry)}"),
                         now = isCurrent,
                         playing = isCurrent && isPlaying,
                         downloadedTint = downloadedTint?.takeIf { song.videoId in downloadedIds },
                         // The quality the catalogue offers only where it is not the page's own.
                         showQuality = song.catalogueQualityBadge() != quality,
-                        trailing = if (selecting) ({ }) else ({ RowMore(onSongLongPress, song) }),
+                        trailing = {
+                            if (album) OrbitRowTime(song.durationText, orbitFonts(), orbitLook())
+                            if (!selecting) RowMore(onSongLongPress, song)
+                        },
                     )
                 }
             }
@@ -432,7 +440,7 @@ fun CosmoReleasePage(
                     Modifier.width(PANE_WIDTH).fillMaxHeight().verticalScroll(rememberScrollState())
                         .padding(start = side, top = top + PageMetrics.COVER_TOP_DP.dp, bottom = bottom + 24.dp),
                 ) {
-                    card(true, Modifier.fillMaxWidth())
+                    card(Modifier.fillMaxWidth())
                     about(Modifier.fillMaxWidth())
                 }
                 LazyColumn(
@@ -447,7 +455,7 @@ fun CosmoReleasePage(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(top = top + PageMetrics.COVER_TOP_DP.dp, bottom = bottom + 24.dp),
             ) {
-                item(key = "card", contentType = "card") { card(false, Modifier.padding(horizontal = side).fillMaxWidth()) }
+                item(key = "card", contentType = "card") { card(Modifier.padding(horizontal = side).fillMaxWidth()) }
                 list(side)
                 if (description != null) item(key = "about", contentType = "about") { about(Modifier.padding(horizontal = side)) }
             }
@@ -475,7 +483,7 @@ private val PANE_WIDTH = 360.dp
 @Composable
 private fun RowMore(onMore: (Song) -> Unit, song: Song) {
     val look = orbitLook()
-    OrbitRoundButton(CosmoIcons.MoreVertical, "More", look.dim, { onMore(song) }, size = 40.dp, onInk = look.ground)
+    OrbitRoundButton(CosmoIcons.More, "More", look.dim, { onMore(song) }, size = 40.dp, touch = 48.dp, bare = true)
 }
 
 /**

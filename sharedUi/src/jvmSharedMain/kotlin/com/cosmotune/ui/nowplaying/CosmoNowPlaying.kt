@@ -2,20 +2,21 @@ package com.cosmotune.ui.nowplaying
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -23,6 +24,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -35,19 +37,19 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.cosmotune.design.LyricsMetrics
 import com.cosmotune.design.NowPlayingLayout
 import com.cosmotune.design.TypeScale
 import com.cosmotune.design.VideoView
 import com.cosmotune.lyrics.styles.LyricSurface
 import com.cosmotune.music.data.canvas.CanvasArtwork
 import com.cosmotune.music.data.lyrics.LyricLine
+import com.cosmotune.music.data.lyrics.LyricsBlocks
 import com.cosmotune.music.data.lyrics.LyricsSource
+import com.cosmotune.music.data.lyrics.OwnLyrics
 import com.cosmotune.music.data.model.LikeStatus
 import com.cosmotune.music.data.model.PlaybackSourceType
 import com.cosmotune.music.data.model.Song
@@ -69,45 +71,44 @@ import com.cosmotune.music.ui.player.AudioPipelineDialog
 import com.cosmotune.music.ui.player.CanvasSyncSource
 import com.cosmotune.music.ui.player.KeepScreenOn
 import com.cosmotune.music.ui.player.ListenTogetherMembersSheet
+import com.cosmotune.music.ui.player.LyricsEditorSheet
 import com.cosmotune.music.ui.player.LyricsOffsetSheet
 import com.cosmotune.music.ui.player.LyricsProviderSheet
-import com.cosmotune.music.ui.player.LyricsEditorSheet
 import com.cosmotune.music.ui.player.LyricsSearchSheet
-import com.cosmotune.music.ui.player.livePlayheadMs
-import com.cosmotune.music.ui.player.rememberOwnLyrics
-import com.cosmotune.music.data.lyrics.LyricsBlocks
-import com.cosmotune.music.data.lyrics.OwnLyrics
 import com.cosmotune.music.ui.player.NEXT_CANVAS_PREFETCH_DELAY_MS
 import com.cosmotune.music.ui.player.PlayerBackHandler
 import com.cosmotune.music.ui.player.PlayerPlatform
 import com.cosmotune.music.ui.player.PlayerSettings
 import com.cosmotune.music.ui.player.RepeatModes
 import com.cosmotune.music.ui.player.adjustedLyricsSeekTarget
+import com.cosmotune.music.ui.player.livePlayheadMs
 import com.cosmotune.music.ui.player.rememberCanvasArtwork
 import com.cosmotune.music.ui.player.rememberCanvasBlockedByMobileData
 import com.cosmotune.music.ui.player.rememberControlsLocked
 import com.cosmotune.music.ui.player.rememberLyricPlayhead
 import com.cosmotune.music.ui.player.rememberLyricsTranslation
 import com.cosmotune.music.ui.player.rememberOutputPicker
+import com.cosmotune.music.ui.player.rememberOwnLyrics
 import com.cosmotune.music.ui.player.rememberPlayerScrub
 import com.cosmotune.music.ui.player.rememberRemoteArtworkUrl
 import com.cosmotune.music.ui.theme.StatusBarIcons
 import com.cosmotune.ui.components.CosmoIcons
 import com.cosmotune.ui.modes.LocalModeLinks
-import com.cosmotune.ui.pip.PipOwner
-import com.cosmotune.ui.pip.rememberPip
 import com.cosmotune.ui.modes.musicVideoLink
 import com.cosmotune.ui.orbit.OrbitMenu
-import com.cosmotune.ui.sleep.SleepTimerMenu
-import com.cosmotune.ui.sleep.SleepTimerUi
-import com.cosmotune.ui.sleep.rememberSleepTimer
 import com.cosmotune.ui.orbit.OrbitMenuItem
 import com.cosmotune.ui.orbit.orbitFonts
 import com.cosmotune.ui.orbit.orbitLook
+import com.cosmotune.ui.pip.PipOwner
+import com.cosmotune.ui.pip.rememberPip
+import com.cosmotune.ui.sleep.SleepTimerMenu
+import com.cosmotune.ui.sleep.SleepTimerUi
+import com.cosmotune.ui.sleep.rememberSleepTimer
 import com.cosmotune.ui.theme.CosmoMotion
 import com.cosmotune.ui.theme.LocalCosmoColors
 import com.cosmotune.ui.theme.LocalCosmoShell
 import com.cosmotune.ui.theme.LocalReducedMotion
+import com.cosmotune.ui.theme.PlayerSky
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -335,9 +336,6 @@ fun CosmoNowPlaying(
                 videoTimingItems(canvas?.videoId?.takeIf { musicVideo }, videoTimings, com.cosmotune.settings.Extras.settings::nudgeVideoTiming),
         )
     }
-    val screenButton: CardButton? = if (!musicVideo) null else CardButton(
-        VIDEO_VIEW_ICON, "How the video is shown", { videoMenuOpen = true }, on = videoMenuOpen, menu = videoMenu, movable = true,
-    )
     val inlineLyrics by com.cosmotune.settings.Extras.settings.inlineLyrics.collectAsStateWithLifecycle()
     var playerOptionsOpen by remember { mutableStateOf(false) }
     if (playerOptionsOpen) PlayerOptions(song.videoId, PlayerPlatform.host.bluetoothReconnectSupported, { playerOptionsOpen = false })
@@ -400,11 +398,20 @@ fun CosmoNowPlaying(
     if (commentsOpen && commentsSheet != null) commentsSheet(song.videoId) { commentsOpen = false }
     var repeatTimesOpen by remember { mutableStateOf(false) }
     val repeatHold by com.cosmotune.music.playback.RepeatTimes.hold.collectAsState()
-    val sleepMenu: @Composable () -> Unit = {
-        SleepTimerMenu(sleepMenuOpen, { sleepMenuOpen = false }, orbitType, orbitInk)
+    val repeatMenu: @Composable () -> Unit = {
         RepeatTimesMenu(repeatTimesOpen, { repeatTimesOpen = false }, song.videoId, orbitType, orbitInk)
     }
-    // The rarer actions, in the top row's "more" (the phone adds shuffle and repeat, which its card has no room for).
+    val sourceLabel = nowPlayingSource(song, playedBy)
+    val openOrigin: () -> Unit = {
+        // The caption's way back, as the old one's: the party for a song someone else queued, Up next for a queue-built
+        // session, and otherwise the album or playlist the session was started from.
+        when {
+            playedBy != null -> onListenTogether()
+            song.playbackSourceType == PlaybackSourceType.QUEUE -> panels.openQueue()
+            else -> onOpenPlaybackSource()
+        }
+    }
+    // The rarer actions, in "more" (the phone adds shuffle and repeat, which its card has no room for).
     val moreItems: (Boolean) -> List<OrbitMenuItem> = { phone ->
         buildList {
             // Choosing the song's video by hand (board E1), first: which video is in use, and the sheet of the ones found.
@@ -418,6 +425,9 @@ fun CosmoNowPlaying(
                 add(OrbitMenuItem("Sleep timer", sleepTimer?.line() ?: "Pause after a while", CosmoIcons.Timer, selected = sleepTimer != null) { sleepMenuOpen = true })
             }
             add(repeatTimesItem(repeatHold) { repeatTimesOpen = true })
+            // Where the music comes from (the wide page's top row says it), and what goes with the song: they have no button of their own.
+            add(OrbitMenuItem("Related", "More from the artist, the album and songs like it", CosmoIcons.Explore, selected = panels.relatedOpen) { panels.panel = NowPlayingPanel.RELATED })
+            if (phone) add(OrbitMenuItem("Go to where it's from", sourceLabel, CosmoIcons.ArrowLeft, onClick = openOrigin))
             if (phone) {
                 add(OrbitMenuItem(if (shuffleEnabled) "Shuffle is on" else "Shuffle", null, CosmoIcons.Shuffle, selected = shuffleEnabled, keepOpen = true, onClick = onToggleShuffle))
                 add(OrbitMenuItem(repeatLabel(repeatMode), null, if (repeatMode == RepeatModes.ONE) CosmoIcons.RepeatOne else CosmoIcons.Repeat, selected = repeatMode != RepeatModes.OFF, keepOpen = true, onClick = onCycleRepeat))
@@ -437,19 +447,9 @@ fun CosmoNowPlaying(
             }
         }
     }
-    val sourceLabel = nowPlayingSource(song, playedBy)
 
     // ---- what the pages are made of --------------------------------------------------------------------------------------
     val playerHaze = remember { HazeState() }
-    val openOrigin: () -> Unit = {
-        // The caption's way back, as the old one's: the party for a song someone else queued, Up next for a queue-built
-        // session, and otherwise the album or playlist the session was started from.
-        when {
-            playedBy != null -> onListenTogether()
-            song.playbackSourceType == PlaybackSourceType.QUEUE -> panels.openQueue()
-            else -> onOpenPlaybackSource()
-        }
-    }
     val coverPlaced: (Rect) -> Unit = { shell?.playerCoverBounds = it }
     val lyricStageSong = remember(song.title, song.artist, song.albumName, remoteArt) { LyricStageSong(song.title, song.artist, song.albumName, remoteArt) }
     val lyricsPanel: @Composable (Modifier, LyricsStyle, Dp) -> Unit = { m, style, topPadding ->
@@ -479,21 +479,21 @@ fun CosmoNowPlaying(
             onJumpTo = onJumpTo, onToggleAutoplay = onToggleAutoplay, fonts = orbitType, look = orbitInk, modifier = m, header = header,
         )
     }
-    // The video or the cover in the box given (the cover square at the top on the phone, centred over its blurred copy in a wide
-    // window). The page's video is not mounted while Cinema shows its own.
-    val pageMedia: @Composable (Modifier, Dp, Boolean) -> Unit = { m, radius, phone ->
+    // The video or the cover in the box given, the cover as a square in its middle. The page's video is not mounted while Cinema shows
+    // its own.
+    val pageMedia: @Composable (Modifier, Boolean) -> Unit = { m, pinch ->
         // Nothing on top of media (Orbit rule 9): the mobile-data note stands under the frame, the frame taking the rest.
-        androidx.compose.foundation.layout.Column(m) {
+        Column(m) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             NowPlayingCover(
-                remoteArt, Modifier.fillMaxSize().then(if (musicVideo) Modifier.fadedBy(reveal) else Modifier), centred = !phone, onPlaced = coverPlaced,
-                loop = if (wantLoop && canvas != null) { lm -> NowPlayingCoverLoop(canvas, isPlaying, reveal, onRenderedChanged = { rendered = it }, modifier = lm) } else null,
+                remoteArt, isPlaying || isLoading || musicVideo && wantVideo, Modifier.fillMaxSize().then(if (musicVideo) Modifier.fadedBy(reveal) else Modifier), onPlaced = coverPlaced,
+                loop = if (wantLoop && canvas != null) { lm -> NowPlayingCoverLoop(canvas, isPlaying, reveal, onRenderedChanged = { rendered = it }, modifier = lm) } else null
             )
             if (wantVideo && !cinemaShown && canvas != null) {
                 NowPlayingVideo(
                     canvas = canvas, isPlaying = isPlaying, view = keptView, aspect = videoAspect, onAspect = { videoAspect = it },
-                    reveal = reveal, onRenderedChanged = { rendered = it }, coverUrl = remoteArt, radius = radius,
-                    modifier = Modifier.fillMaxSize(), onDoubleTap = { cinema = true }, onPinch = if (phone) setView else null,
+                    reveal = reveal, onRenderedChanged = { rendered = it }, coverUrl = remoteArt, radius = COVER_RADIUS, glow = false,
+                    modifier = Modifier.fillMaxSize(), onDoubleTap = { cinema = true }, onPinch = if (pinch) setView else null,
                     onFramePlaced = { coverPlaced(it); pipBinding.bounds(it) },
                 )
             }
@@ -503,11 +503,6 @@ fun CosmoNowPlaying(
     }
     // The measured quality in the card's time row, for the video and the cover alike: a tap opens the audio details.
     val cardQuality: @Composable (androidx.compose.ui.graphics.Color) -> Unit = { ink -> RecordAudioDetails(song.videoId, orbitType, ink) { sheets.details = true } }
-    val lyricLineOf: (Boolean) -> (@Composable (androidx.compose.ui.graphics.Color) -> Unit)? = { lyricsShown ->
-        lyricLines?.takeIf { lines -> !lyricsShown && lines.any { it.timeMs > 0L && !it.isGap } }?.let { lines ->
-            { ink -> CurrentLyricLine(lines, lyricsPlayhead, orbitType, ink) { panels.panel = NowPlayingPanel.LYRICS } }
-        }
-    }
     val likeButton = CardButton(if (transport.liked) CosmoIcons.HeartFill else CosmoIcons.Heart, if (transport.liked) "Remove from liked" else "Like", onToggleLike, on = transport.liked)
     // As the old transport: back restarts the song once it is a few seconds in, so it works on the first song too; in a party
     // whose host holds the controls both stay enabled and say so (onBlockedControl) instead of acting.
@@ -515,113 +510,120 @@ fun CosmoNowPlaying(
     val previousButton = CardButton(CosmoIcons.Previous, "Previous", transport.onPrevious, enabled = controlsLocked || hasPrevious || pastRestartPoint)
     val nextButton = CardButton(CosmoIcons.Next, "Next", transport.onNext, enabled = controlsLocked || hasNext)
 
-    // The wide page (board sections 1 and 3): the top row with the chips, the video or the record over the song card on the
-    // left, the chosen panel on the right. The chips are the panel; one always shows.
+    val panelOpen = panels.panel != NowPlayingPanel.NONE
+    val shuffleButton = CardButton(CosmoIcons.Shuffle, if (shuffleEnabled) "Shuffle on" else "Shuffle off", onToggleShuffle, on = shuffleEnabled)
+    val repeatButton = CardButton(if (repeatMode == RepeatModes.ONE) CosmoIcons.RepeatOne else CosmoIcons.Repeat, repeatLabel(repeatMode), onCycleRepeat, on = repeatMode != RepeatModes.OFF)
+    // The pill of icons (the Moonlight board). On the phone an open panel's button closes it again; in a wide window one is always open.
+    val footButtons: (Boolean) -> List<CardButton> = { phone ->
+        val shown = if (phone) panels.panel else panels.widePanel
+        fun open(which: NowPlayingPanel) { panels.panel = if (phone && shown == which) NowPlayingPanel.NONE else which }
+        listOfNotNull(
+            CardButton(CosmoIcons.Lyrics, "Lyrics", { open(NowPlayingPanel.LYRICS) }, on = shown == NowPlayingPanel.LYRICS),
+            // With a video: how it is shown; from a panel, back to it. Without one, why there is none.
+            CardButton(
+                CosmoIcons.Video, if (musicVideo) "How the video is shown" else "Why no music video?",
+                { if (!musicVideo) videoHelp = true else if (phone && panelOpen) panels.panel = NowPlayingPanel.NONE else videoMenuOpen = true },
+                on = videoMenuOpen || (phone && !panelOpen && wantVideo), menu = videoMenu,
+            ),
+            CardButton(CosmoIcons.Devices, "Play on another device", openAudioOutput, on = sheets.output),
+            if (SleepTimerUi.control == null) null else CardButton(
+                CosmoIcons.Timer, "Sleep timer", { sleepMenuOpen = true }, on = sleepMenuOpen || sleepTimer != null,
+                menu = { SleepTimerMenu(sleepMenuOpen, { sleepMenuOpen = false }, orbitType, orbitInk) },
+            ),
+            CardButton(CosmoIcons.Queue, "Up next", { open(NowPlayingPanel.UP_NEXT) }, on = shown == NowPlayingPanel.UP_NEXT),
+        )
+    }
     val inlinePreview: @Composable (Modifier) -> Unit = { m ->
         CosmoLyricsView(lyricLines.orEmpty(), lyricsTranslation.subLines, song.videoId, lyricsPlayhead, isPlaying && position.advancing,
             seekToLyric, LyricsStyle(TypeScale.BODY, 1f, 0.9f), modifier = m, topPadding = 8.dp)
     }
+    val skyCover = remoteArt.takeIf { shell?.settings?.coverColours?.collectAsStateWithLifecycle()?.value != false }
+    val sky: @Composable (Modifier, Float, Float) -> Unit = { m, x, y -> PlayerSky(skyCover, isPlaying || isLoading, transport::progress, x, y, m) }
+    val songTitle: @Composable (Modifier, Boolean) -> Unit = { m, phone ->
+        NowPlayingTitle(transport, orbitType, orbitInk, likeButton, { MoreButton(moreItems(phone), orbitType, orbitInk, overlay = repeatMenu) }, m)
+    }
+
+    // The wide page: the song on the left, the open panel on the right over the pill of icons. One panel is always open.
     val widePage: @Composable BoxScope.() -> Unit = {
+        val preview = inlineLyrics && panels.widePanel != NowPlayingPanel.LYRICS && windowHeight >= 620.dp && !lyricLines.isNullOrEmpty()
         NowPlayingWide(
             hazeState = playerHaze,
-            topRow = { m ->
-                NowPlayingTopRow(
-                    source = sourceLabel, onOpenOrigin = openOrigin, panel = panels.widePanel, onPanel = { panels.panel = it },
-                    more = moreItems(false), fonts = orbitType, look = orbitInk, modifier = m, chips = false,
-                    status = { statusChips(true) }, moreOverlay = sleepMenu,
-                )
-            },
-            // Lyrics, Up next (with its count) and Related as the right column's tabs (board D).
-            tabs = { m -> PanelChips(panels.widePanel, { panels.panel = it }, orbitType, orbitInk, closable = false, modifier = m, upNextCount = (queue.size - queueIndex - 1).takeIf { it > 0 }) },
-            media = { m -> pageMedia(m, 0.dp, false) },
-            card = { m, wideCard ->
+            sky = { m -> sky(m, 0.24f, 0.40f) },
+            topRow = { m -> NowPlayingTopRow(sourceLabel, openOrigin, orbitType, orbitInk, m) { statusChips(true) } },
+            aspect = if (!wantVideo) 1f else if (keptView == VideoView.FILL) null else videoAspect.takeIf { it > 0f } ?: VideoView.DEFAULT_ASPECT,
+            media = { m -> pageMedia(m, false) },
+            title = { m -> songTitle(m, false) },
+            controls = { m ->
                 Column(m) {
-                NowPlayingSongCard(
-                    transport, orbitType, orbitInk, modifier = Modifier.fillMaxWidth(), wide = wideCard, format = true, volume = true,
-                    quality = cardQuality, lyricLine = lyricLineOf(panels.widePanel == NowPlayingPanel.LYRICS),
-                    buttons = listOfNotNull(
-                        CardButton(CosmoIcons.Shuffle, if (shuffleEnabled) "Shuffle on" else "Shuffle off", onToggleShuffle, on = shuffleEnabled, movable = true),
-                        CardButton(if (repeatMode == RepeatModes.ONE) CosmoIcons.RepeatOne else CosmoIcons.Repeat, repeatLabel(repeatMode), onCycleRepeat, on = repeatMode != RepeatModes.OFF, movable = true),
-                        previousButton, nextButton, likeButton, screenButton,
-                    ),
-                )
-                if (inlineLyrics && panels.widePanel != NowPlayingPanel.LYRICS && windowHeight >= 620.dp && !lyricLines.isNullOrEmpty()) inlinePreview(Modifier.fillMaxWidth().height(128.dp))
+                    NowPlayingSeek(transport, orbitType, orbitInk, cardQuality)
+                    NowPlayingButtons(transport, orbitInk, previousButton, nextButton, play = 60.dp, start = shuffleButton, end = repeatButton)
                 }
             },
+            moreHeight = if (preview) 112.dp else 0.dp, more = inlinePreview,
             panel = { m ->
                 NowPlayingPanelSwitch(
                     panels.widePanel, modifier = m,
                     lyrics = { lm -> lyricsPanel(lm, WIDE_LYRICS_STYLE, WIDE_LYRICS_TOP_PADDING) },
-                    upNext = { um -> upNextPanel(um, true) },
-                    related = { rm -> relatedPanel(rm, true) },
+                    upNext = { um -> upNextPanel(um.panelFade().padding(horizontal = PANEL_INSET), true) },
+                    related = { rm -> relatedPanel(rm.panelFade().padding(horizontal = PANEL_INSET), true) },
                 )
+            },
+            foot = { m ->
+                Row(m, horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OrbitVolume(orbitInk.ink)
+                    NowPlayingFoot(footButtons(false), orbitInk, spread = false)
+                }
             },
             // F (or a double click on the video) enters Cinema.
             modifier = Modifier.cinemaKey(enabled = musicVideo && !videoHidden) { cinema = true },
         )
     }
 
-    // The phone (board section 5): upright, the media across the top (or the panel a chip opened), the card under it, the
-    // chips at the foot; on its side, the media or the panel beside the card.
-    val phonePanel: @Composable (Modifier) -> Unit = { m ->
-        NowPlayingPanelSwitch(
-            panels.panel, modifier = m,
-            lyrics = { lm -> lyricsPanel(lm, if (landscape) LyricsStyle.Landscape else LyricsStyle.Portrait, PHONE_LYRICS_TOP_PADDING) },
-            upNext = { um -> upNextPanel(um, false) },
-            related = { rm -> relatedPanel(rm, false) },
-        )
-    }
-    val panelOpen = panels.panel != NowPlayingPanel.NONE
-    // The phone's top row (board B): close, the source, and the screen button on every frame (it says so when there is no video).
-    val phoneTop: @Composable (Modifier) -> Unit = { m ->
-        NowPlayingTopRow(
-            source = sourceLabel, onOpenOrigin = openOrigin, panel = panels.panel, onPanel = { panels.panel = it },
-            more = moreItems(true), fonts = orbitType, look = orbitInk, modifier = m, chips = false,
-            screen = {
-                Box(Modifier.testTag("nowplaying:screen")) {
-                    com.cosmotune.ui.orbit.OrbitRoundButton(
-                        VIDEO_VIEW_ICON, if (musicVideo) "How the video is shown" else "No video for this song", orbitInk.ink,
-                        { videoMenuOpen = true }, on = videoMenuOpen, onInk = orbitInk.ground, enabled = musicVideo,
-                    )
-                    videoMenu()
-                }
-            },
-        )
-    }
-    // The phone's card (board B): More beside Like, play in the middle of back and next.
-    val phoneCard: @Composable (Modifier) -> Unit = { m ->
+    // The phone: upright, the picture (or the panel an icon opened, under the song's small header) over the controls; on its side, beside
+    // them.
+    val phonePanel: (@Composable (Modifier) -> Unit)? = if (!panelOpen) null else { m ->
         Column(m) {
-        NowPlayingPhoneCard(
-            transport, orbitType, orbitInk, like = likeButton, previous = previousButton, next = nextButton,
-            more = { ink, fill -> MoreButton(moreItems(true), orbitType, orbitInk, ink, fill, sleepMenu) },
-            modifier = Modifier.fillMaxWidth(), lyricLine = lyricLineOf(panelOpen), quality = cardQuality,
-        )
-        if (inlineLyrics && !panelOpen && !landscape && windowHeight >= 620.dp && !lyricLines.isNullOrEmpty()) inlinePreview(Modifier.fillMaxWidth().height(128.dp))
+            NowPlayingHead(
+                transport, orbitType, orbitInk, likeButton, { panels.panel = NowPlayingPanel.NONE },
+                { MoreButton(moreItems(true), orbitType, orbitInk, overlay = repeatMenu) }, Modifier.fillMaxWidth().padding(start = PANEL_INSET, end = PANEL_INSET, bottom = 12.dp),
+            )
+            NowPlayingPanelSwitch(
+                panels.panel, modifier = Modifier.weight(1f).fillMaxWidth(),
+                lyrics = { lm -> lyricsPanel(lm.padding(horizontal = PANEL_INSET), if (landscape) LyricsStyle.Landscape else LyricsStyle.Portrait, PHONE_LYRICS_TOP_PADDING) },
+                upNext = { um ->
+                    Column(um) {
+                        NowPlayingModes(
+                            listOf(shuffleButton, repeatButton, CardButton(CosmoIcons.Endless, "Keep playing similar songs", onToggleAutoplay, on = autoplayEnabled, enabled = !controlsLocked)),
+                            orbitInk, Modifier.padding(start = PANEL_INSET, end = PANEL_INSET, bottom = 6.dp),
+                        )
+                        upNextPanel(Modifier.weight(1f).fillMaxWidth().panelFade().padding(horizontal = PANEL_INSET), false)
+                    }
+                },
+                related = { rm -> relatedPanel(rm.panelFade().padding(horizontal = PANEL_INSET), false) },
+            )
         }
     }
-    val phoneChips: @Composable (Modifier) -> Unit = { m -> PhoneChips(panels.panel, { panels.panel = it }, orbitType, orbitInk, m, status = { statusChips(false) }) }
+    val phoneControls: @Composable (Modifier) -> Unit = { m ->
+        Column(m) {
+            NowPlayingSeek(transport, orbitType, orbitInk, cardQuality)
+            NowPlayingButtons(transport, orbitInk, previousButton, nextButton, Modifier.padding(horizontal = 14.dp))
+            if (inlineLyrics && !panelOpen && !landscape && windowHeight >= 620.dp && !lyricLines.isNullOrEmpty()) inlinePreview(Modifier.fillMaxWidth().height(112.dp))
+            NowPlayingFoot(footButtons(true), orbitInk, Modifier.fillMaxWidth().padding(top = 12.dp))
+        }
+    }
+    val phoneStatus: (@Composable (Modifier) -> Unit)? =
+        if (activeChips(active, false, {}, {}, {}, {}, {}).isEmpty() && sleepTimer == null && repeatHold == null && bestPart == null) null
+        else { m -> PhoneStatus(m) { statusChips(false) } }
     val phonePage: @Composable BoxScope.() -> Unit = {
         NowPlayingPhone(
-            hazeState = playerHaze,
-            mediaKind = when {
-                panelOpen -> PhoneMedia.PANEL
-                wantVideo -> PhoneMedia.VIDEO
-                else -> PhoneMedia.COVER
-            },
-            topRow = phoneTop,
-            // The video and the cover run edge to edge across the top (no rounding at the screen's sides).
-            media = { m -> if (panelOpen) phonePanel(m) else pageMedia(m, 0.dp, true) },
-            card = phoneCard,
-            chips = phoneChips,
+            hazeState = playerHaze, sky = { m -> sky(m, 0.5f, 0.33f) }, grab = { NowPlayingGrab(orbitType, orbitInk) },
+            media = { m -> pageMedia(m, true) }, panel = phonePanel, title = { m -> songTitle(m, true) }, controls = phoneControls, status = phoneStatus,
         )
     }
     val phoneLandscapePage: @Composable BoxScope.() -> Unit = {
         NowPlayingPhoneLandscape(
-            hazeState = playerHaze,
-            topRow = phoneTop,
-            media = { m -> if (panelOpen) phonePanel(m) else pageMedia(m, 26.dp, false) },
-            card = phoneCard,
-            chips = phoneChips,
+            hazeState = playerHaze, sky = { m -> sky(m, 0.25f, 0.5f) }, grab = { NowPlayingGrab(orbitType, orbitInk) },
+            media = { m -> pageMedia(m, false) }, panel = phonePanel, title = { m -> songTitle(m, true) }, controls = phoneControls, status = phoneStatus,
         )
     }
 
@@ -693,7 +695,7 @@ private val PHONE_LYRICS_TOP_PADDING = 8.dp
  * The wide page's lyrics (board section 3): title-m, the line being sung a little larger and in wide Archivo (the lyrics board's
  * Orbit Read), the others in the text face, the sung ones smaller.
  */
-private val WIDE_LYRICS_STYLE = LyricsStyle(TypeScale.TITLE_M, 1.12f, 0.9f)
+private val WIDE_LYRICS_STYLE = LyricsStyle(TypeScale.TITLE_L, 1.16f, 0.9f)
 
 /** The wide column starts at the top of the media, so the list needs only a little air at its top. */
 private val WIDE_LYRICS_TOP_PADDING = 8.dp
@@ -915,32 +917,3 @@ private fun Modifier.cinemaKey(enabled: Boolean, onCinema: () -> Unit): Modifier
  */
 internal fun nowPlayingVideoKeepsScreenOn(videoShowing: Boolean, isPlaying: Boolean, isLoading: Boolean): Boolean =
     videoShowing && (isPlaying || isLoading)
-
-/**
- * The one line being sung, for the phone's song card (the full lyrics are the Lyrics tab, which a tap opens). Before the first
- * line and in the gaps between lines it keeps the last sung line; it changes with a short cross-fade. Its clock is read in an
- * effect a few times a second, never in composition, so the card does not recompose with the playhead.
- */
-@Composable
-private fun CurrentLyricLine(
-    lines: List<LyricLine>,
-    playhead: com.cosmotune.music.ui.player.LyricPlayhead,
-    fonts: com.cosmotune.ui.orbit.OrbitFonts,
-    ink: androidx.compose.ui.graphics.Color,
-    onOpen: () -> Unit,
-) {
-    val timed = remember(lines) { lines.filter { !it.isGap }.sortedBy { it.timeMs } }
-    val current by androidx.compose.runtime.produceState(timed.firstOrNull()?.text.orEmpty(), timed, playhead) {
-        while (true) {
-            val at = playhead.positionMs
-            value = (timed.lastOrNull { it.timeMs <= at } ?: timed.firstOrNull())?.text.orEmpty()
-            delay(150)
-        }
-    }
-    androidx.compose.animation.Crossfade(current, label = "lyric line") { text ->
-        androidx.compose.material3.Text(
-            text, style = fonts.title, color = ink, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Open the lyrics", onClick = onOpen),
-        )
-    }
-}

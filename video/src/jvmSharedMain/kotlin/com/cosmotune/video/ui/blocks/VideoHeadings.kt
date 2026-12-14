@@ -1,5 +1,6 @@
 package com.cosmotune.video.ui.blocks
 
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -21,12 +22,23 @@ import com.cosmotune.ui.theme.CosmoSpacing
  * wide face and the peach full stop ("FOR YOU" over "Video."), and a section is the wide section title with its "Show all".
  */
 
+/** Whether the top bar carries the page's large name (a root page on the phone), so [VideoPageHeading] leaves it out. */
+val LocalVideoBarHeading = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /**
  * A page's heading: [OrbitPageHeading] with [label] over [title], in the page's 16 dp margin; [actions] stand at its end (the
  * round buttons of a page: sort, add).
  */
 @Composable
 fun VideoPageHeading(title: String, label: String, modifier: Modifier = Modifier, actions: (@Composable RowScope.() -> Unit)? = null) {
+    if (LocalVideoBarHeading.current) {
+        // The bar already carries the name: what is left here is the page's own buttons.
+        if (actions != null) Row(
+            modifier.fillMaxWidth().padding(horizontal = CosmoSpacing.margin).padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, androidx.compose.ui.Alignment.End), verticalAlignment = Alignment.CenterVertically, content = actions,
+        )
+        return
+    }
     OrbitPageHeading(
         title = title,
         label = label,

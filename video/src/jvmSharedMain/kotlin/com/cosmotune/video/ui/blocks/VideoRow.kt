@@ -74,7 +74,7 @@ fun VideoRow(
         modifier = with(hover) { modifier.track() },
         trailing = trailing ?: {
             val look = orbitLook()
-            OrbitRoundButton(CosmoIcons.MoreVertical, more, look.ink, onMore, size = 40.dp, modifier = Modifier.padding(start = 8.dp))
+            OrbitRoundButton(CosmoIcons.More, more, look.dim, onMore, bare = true, size = 40.dp, modifier = Modifier.padding(start = 8.dp))
         },
     )
 }

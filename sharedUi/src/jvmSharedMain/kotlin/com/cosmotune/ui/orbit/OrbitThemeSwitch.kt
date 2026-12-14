@@ -149,7 +149,7 @@ fun OrbitThemeRow(modifier: Modifier = Modifier, labelStart: Dp = 0.dp, end: Dp 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            stringResource(Res.string.cosmo_theme).uppercase(), style = fonts.label, color = look.dim, maxLines = 1,
+            stringResource(Res.string.cosmo_theme).asLabel(), style = fonts.label, color = look.dim, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
         )
         Spacer(Modifier.width(LABEL_GAP))
