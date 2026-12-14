@@ -64,7 +64,7 @@ internal fun heardFraction(env: PodioEnv, id: String, durationMs: Long): Float =
 internal enum class EpisodeSwipe { PLAY_NEXT, SEEN, NONE }
 
 @Composable internal fun EpisodeItemRow(m: PodioModel, env: PodioEnv, entry: InboxEpisode, withShow: Boolean, fonts: OrbitFonts, look: OrbitLook,
-    modifier: Modifier = Modifier, fresh: Boolean = false, swipe: EpisodeSwipe = EpisodeSwipe.PLAY_NEXT) {
+    modifier: Modifier = Modifier, fresh: Boolean = false, swipe: EpisodeSwipe = EpisodeSwipe.PLAY_NEXT, playEnd: Boolean = false) {
     val item = entry.item()
     val now = env.playback.id == item.id
     PodioSwipe(modifier.testTag("podio:episode:${entry.episode.id}"),
@@ -74,7 +74,7 @@ internal enum class EpisodeSwipe { PLAY_NEXT, SEEN, NONE }
             now = now, playing = now && env.playback.playing, progress = if (now) ({ env.playedFraction() }) else null,
             download = m.downloadMark(item, env.downloaded, env.downloadsRunning),
             onPlay = { if (now) env.onToggle() else m.playEpisode(entry) }, onDownload = { m.host.onDownloadEpisode?.invoke(item) }, onMore = { m.episodeSheet = entry },
-            fonts = fonts, look = look, fresh = fresh, onToggle = env.onToggle)
+            fonts = fonts, look = look, fresh = fresh, onToggle = env.onToggle, playEnd = playEnd)
     }
 }
 
@@ -103,9 +103,9 @@ internal fun newEpisodes(m: PodioModel, env: PodioEnv): List<InboxEpisode> = m.i
 // ---- Podcasts ----------------------------------------------------------------------------------------------------------------
 
 /**
- * The podcasts home (board frame 1): the heading with Search and Add by address; the episode you are in the middle of as the one
- * colour card; New episodes with their count and All ›; your shows as small discs; then Discover with its own chips (genres,
- * region, language) over the chart as ranked rows (two columns when wide, ten and Show all).
+ * Podio's home: the episodes you are in the middle of as colour cards side by side, your stations as round logos, the new episodes
+ * as slim rows with Play, your shows, then Discover with its own chips (genres, region, language) over the chart as ranked rows
+ * (two columns when wide, ten and Show all).
  */
 @Composable internal fun PodcastsPage(m: PodioModel, env: PodioEnv) {
     val fonts = orbitFonts()
@@ -114,6 +114,7 @@ internal fun newEpisodes(m: PodioModel, env: PodioEnv): List<InboxEpisode> = m.i
     var allChart by remember { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxSize().testTag("podio:podcasts")) {
         val wide = maxWidth >= 840.dp
+        val pageWidth = maxWidth
         val side = orbitPageSide(maxWidth)
         val started = splitStarted(m.inbox, env).first
         val fresh = newEpisodes(m, env)
@@ -122,24 +123,38 @@ internal fun newEpisodes(m: PodioModel, env: PodioEnv): List<InboxEpisode> = m.i
             fresh.size.takeIf { it > 0 }?.let { if (it == 1) "1 new episode" else "$it new episodes" }.orEmpty()).ifBlank { m.showsTitle.ifBlank { "Top charts" } }
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = env.bottom + 16.dp)) {
             item(key = "head") {
-                PodioHead("Podcasts", label, fonts, look, side, env.onMusic) {
+                PodioHead("Podio", label, fonts, look, side, env.onMusic) {
                     OrbitPageButton(CosmoIcons.Plus, "Add by RSS address", { m.addFeed = true })
                 }
             }
-            started.firstOrNull()?.let { entry -> item(key = "continue") { ContinueCard(m, env, entry, Modifier.padding(horizontal = side).padding(top = 20.dp)) } }
+            if (started.isNotEmpty()) item(key = "continue") {
+                val going = started.take(8)
+                // One card fills the page; more of them stand side by side with the next one showing.
+                if (going.size == 1) ContinueCard(m, env, going.single(), Modifier.padding(horizontal = side).padding(top = 16.dp).widthIn(max = 520.dp).fillMaxWidth())
+                else Box(Modifier.padding(top = 16.dp)) { OrbitShelfRow(side, 12.dp) {
+                    items(going, key = { "go-" + it.episode.id }) { ContinueCard(m, env, it, Modifier.width(if (wide) 380.dp else pageWidth - side * 2 - 34.dp)) }
+                } }
+            }
+            val stations = (env.saved.stations + env.saved.recentStations).distinctBy { it.id }.take(14)
+            if (stations.isNotEmpty()) item(key = "stations") {
+                Column {
+                    OrbitPageSection("Stations for you", Modifier.padding(horizontal = side + 4.dp).padding(top = 24.dp, bottom = 10.dp), action = "Show all", onAction = { env.chooseSection(PodioSection.RADIO) })
+                    OrbitShelfRow(side, 6.dp) { items(stations, key = { "st-" + it.id }) { StationTile(it, env, m, fonts, look, if (wide) 100.dp else 92.dp) } }
+                }
+            }
             if (fresh.isNotEmpty()) {
                 item(key = "new-title") {
                     OrbitPageSection("New episodes", Modifier.padding(horizontal = side + 4.dp).padding(top = 24.dp, bottom = 10.dp),
-                        subtitle = fresh.size.toString(), action = "All ›", onAction = { env.chooseSection(PodioSection.FOLLOWING) })
+                        action = "Show all", onAction = { env.chooseSection(PodioSection.FOLLOWING) })
                 }
                 items(fresh.take(if (wide) 4 else 3), key = { "n-" + it.episode.id }) {
-                    EpisodeItemRow(m, env, it, withShow = true, fonts, look, Modifier.padding(horizontal = side), fresh = true)
+                    EpisodeItemRow(m, env, it, withShow = true, fonts, look, Modifier.padding(horizontal = side), fresh = true, playEnd = true)
                 }
             }
             if (env.saved.shows.isNotEmpty()) item(key = "yours") {
                 Column {
                     OrbitPageSection("Your shows", Modifier.padding(horizontal = side + 4.dp).padding(top = 24.dp, bottom = 12.dp),
-                        subtitle = "${env.saved.shows.size} followed", action = "All ›", onAction = { env.chooseSection(PodioSection.FOLLOWING) })
+                        action = "Show all", onAction = { env.chooseSection(PodioSection.FOLLOWING) })
                     OrbitShelfRow(side + 4.dp, 16.dp) { items(env.saved.shows, key = { "show-" + it.id }) { show ->
                         ShowRecord(show, m, fonts, look, if (wide) 112.dp else 88.dp, count = fresh.count { it.show.id == show.id }, subtitle = "")
                     } }
@@ -181,31 +196,33 @@ internal fun newEpisodes(m: PodioModel, env: PodioEnv): List<InboxEpisode> = m.i
                     if (m.shows.size > 10) item(key = "chart-all") { OrbitShowAll(allChart, m.shows.size, fonts, look, { allChart = !allChart }, Modifier.padding(horizontal = side)) }
                 }
             }
-            item(key = "credit") { PodioCredit("Discovery: Apple Podcasts, fyyd and YouTube Music · Audio: publisher feeds or public YouTube episodes", fonts, look, side) }
+            item(key = "credit") { PodioCredit("Discovery: Apple Podcasts, fyyd and YouTube Music. Audio: publisher feeds or public YouTube episodes.", fonts, look, side) }
         }
     }
 }
 
 /**
- * The episode you were in the middle of, as the home's one colour card: the shared pick-up header ([OrbitPageHeader] at
- * [OrbitHeaderSize.PICK_UP], 160 dp) with the cover's disc and how far you are round it, the show, and play (pause while it plays) in
- * the bite.
+ * An episode you were in the middle of, as the home's colour card: the shared pick-up header ([OrbitPageHeader] at
+ * [OrbitHeaderSize.PICK_UP]) with the show over the title, how much is left beside its moon, and play (pause while it plays) in the bite.
  */
 @Composable private fun ContinueCard(m: PodioModel, env: PodioEnv, entry: InboxEpisode, modifier: Modifier) {
     val item = entry.item()
-    val art = item.artwork.takeIf(String::isNotBlank)
     val now = env.playback.id == item.id
-    val left = PodioFormat.remaining(env.saved.progress[item.id] ?: 0, entry.episode.durationSeconds * 1000)
+    val length = entry.episode.durationSeconds * 1000
+    val left = PodioFormat.remaining(env.saved.progress[item.id] ?: 0, length)
+    val fonts = orbitFonts()
+    val look = orbitLook()
     val size = OrbitHeaderSize.PICK_UP
     OrbitPageHeader(
-        cover = art, label = PodioFormat.episodeMeta("Continue", left), title = entry.episode.title,
-        subtitle = entry.show.title.ifBlank { entry.episode.show }, playing = now && env.playback.playing,
+        cover = item.artwork.takeIf(String::isNotBlank), label = entry.show.title.ifBlank { entry.episode.show }, title = entry.episode.title,
+        subtitle = null, playing = now && env.playback.playing,
         onPlay = { if (now) env.onToggle() else m.playEpisode(entry) },
-        modifier = modifier.fillMaxWidth().testTag("podio:continue"), size = size, onClick = { m.episodeSheet = entry },
-        lead = { colors ->
-            Box(Modifier.size(size.disc), contentAlignment = Alignment.Center) {
-                Disc(art, size.disc - 12.dp)
-                OrbitRing(size.disc, colors.ink.copy(alpha = 0.8f), progress = { heardFraction(env, item.id, entry.episode.durationSeconds * 1000) }, spinning = false, stroke = 1.5.dp, moon = 3.dp)
+        modifier = modifier.testTag("podio:continue"), size = size, onClick = { m.episodeSheet = entry },
+        titleContent = { colors ->
+            Text(entry.episode.title, style = fonts.heroTitle.copy(fontSize = 19.sp, lineHeight = 23.sp), color = colors.ink, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                com.cosmotune.ui.orbit.OrbitMoon(heardFraction(env, item.id, length), look, size = 16.dp, color = colors.ink)
+                Text(left.ifBlank { "Started" }, style = fonts.body, color = colors.ink.copy(alpha = 0.85f), maxLines = 1)
             }
         },
     )
@@ -303,7 +320,7 @@ private const val FIND_EPISODE_FROM = 8
             }
             item(key = "episodes-title") {
                 OrbitPageSection("Episodes", Modifier.padding(horizontal = side + 4.dp).padding(top = 24.dp, bottom = 10.dp),
-                    subtitle = PodioFormat.episodeMeta(feed.episodes.size.toString(), if (fresh.isEmpty()) "" else "${fresh.size} new"))
+                    subtitle = PodioFormat.episodeMeta(episodeCount(feed.episodes.size), if (fresh.isEmpty()) "" else "${fresh.size} new"))
             }
             if (feed.episodes.size >= FIND_EPISODE_FROM) item(key = "episode-find") {
                 OrbitTextField(
@@ -426,14 +443,14 @@ private const val FIND_EPISODE_FROM = 8
         val label = PodioFormat.episodeMeta(if (shows.isEmpty()) "" else "${shows.size} ${if (shows.size == 1) "show" else "shows"}", checked).ifBlank { "Shows you follow" }
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = env.bottom + 16.dp)) {
             item(key = "head") {
-                PodioHead("Following", label, fonts, look, side, env.onMusic) {
+                PodioHead("Shows", label, fonts, look, side, env.onMusic) {
                     OrbitPageButton(androidx.compose.material.icons.Icons.Outlined.BarChart, "Your listening", { m.listeningOpen = true })
                     if (shows.isNotEmpty()) OrbitPageButton(CosmoIcons.Replay, "Refresh episodes", { if (!m.inboxLoading) onRefresh() })
                 }
             }
             if (shows.isEmpty()) {
                 item(key = "empty") {
-                    PodioMessage("Following", "Nothing followed yet", "Follow a podcast to see its new episodes here, or bring your shows from another podcast app.",
+                    PodioMessage("Shows", "Nothing followed yet", "Follow a podcast to see its new episodes here, or bring your shows from another podcast app.",
                         fonts, look, side, "Browse podcasts") { env.chooseSection(PodioSection.PODCASTS) }
                 }
                 item(key = "import") {
@@ -545,7 +562,7 @@ private const val FIND_EPISODE_FROM = 8
                     PodioFormat.byDay(shown) { PodioFormat.publishedAt(it.episode.published) }.forEach { (day, entries) ->
                         item(key = "day-$day") {
                             Row(Modifier.fillMaxWidth().padding(start = side + 4.dp, end = side, top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                OrbitLabel("$day · ${entries.size} new", fonts, look.dim, Modifier.weight(1f))
+                                OrbitLabel("$day, ${entries.size} new", fonts, look.dim, Modifier.weight(1f))
                                 PodioTextAction("Mark all seen", look, fonts, { m.markSeen(entries.map { it.item().id }) })
                             }
                         }
@@ -568,9 +585,9 @@ private const val FIND_EPISODE_FROM = 8
     BoxWithConstraints(Modifier.fillMaxSize().testTag("podio:downloads")) {
         val side = orbitPageSide(maxWidth)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = env.bottom + 16.dp)) {
-            item(key = "head") { PodioHead("Downloads", episodeCount(env.downloaded.size).ifBlank { "On this device" }, fonts, look, side, env.onMusic) }
+            item(key = "head") { PodioHead("Saved", listOf(episodeCount(env.downloaded.size), PodioFormat.size(env.downloaded.sumOf { item -> item.downloadedPath?.let { java.io.File(it).length() } ?: 0L })).filter(String::isNotBlank).joinToString(", ").ifBlank { "On this device" }, fonts, look, side, env.onMusic) }
             if (env.downloaded.isEmpty() && m.recordings.isEmpty()) item(key = "empty") {
-                PodioMessage("Downloads", "No downloads", "Download an episode to listen here without a connection.", fonts, look, side, "Browse podcasts") { env.chooseSection(PodioSection.PODCASTS) }
+                PodioMessage("Saved", "No downloads", "Download an episode to listen here without a connection.", fonts, look, side, "Browse podcasts") { env.chooseSection(PodioSection.PODCASTS) }
             } else if (env.downloaded.isNotEmpty()) item(key = "title") {
                 val played = PodioRetention.played(env.downloaded, env.saved, env.playback.id)
                 OrbitPageSection("Downloaded episodes", Modifier.padding(horizontal = side + 4.dp).padding(top = 24.dp, bottom = 10.dp), subtitle = "Play without a connection",
@@ -739,7 +756,7 @@ private const val PODIO_RECENT = "podio"
                         StationRow(station, env.saved.stations.any { it.id == station.id }, current, current && env.playback.playing, { m.playStation(station) },
                             { m.toggleFavourite(station) }, fonts, look, Modifier.padding(horizontal = side))
                     }
-                    item(key = "credit") { PodioCredit("Stations: Radio Browser · Imagery: NASA GIBS", fonts, look, side) }
+                    item(key = "credit") { PodioCredit("Stations: Radio Browser. Imagery: NASA GIBS.", fonts, look, side) }
                 }
                 PodioSearchKind.PODCASTS -> items(m.shows, key = { it.id }) { show ->
                     OrbitSongRow(show.title.ifBlank { "Podcast" }, show.author, show.artwork.takeIf(String::isNotBlank), fonts, look, { m.open(show) },
@@ -835,7 +852,7 @@ private const val PODIO_RECENT = "podio"
             episode.comments?.let { thread -> EpisodeComments(thread, fonts, look) }
             val marks = PodioBookmarks.of(env.saved, item.id)
             if (marks.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OrbitLabel("Bookmarks · ${marks.size}", fonts, look.dim)
+                OrbitLabel("Bookmarks, ${marks.size}", fonts, look.dim)
                 BookmarkList(m, marks, withEpisode = false, onPlayed = onDismiss)
             }
             EpisodeExtras(episode, m.catalogue, positionMs = if (now) env.playback.positionMs else null,
@@ -850,6 +867,6 @@ internal fun episodeNumber(episode: PodcastEpisode): String = listOfNotNull(epis
 
 /** A host or a guest the feed names: their name, and their role when it is not "host"; a tap opens their page where there is one. */
 @Composable internal fun PersonChip(person: PodcastPerson, fonts: OrbitFonts, look: OrbitLook, openLink: (String) -> Unit) {
-    val label = if (person.role == "host") person.name else "${person.name} · ${person.role.replaceFirstChar { it.uppercase() }}"
+    val label = if (person.role == "host") person.name else "${person.name}, ${person.role.replaceFirstChar { it.uppercase() }}"
     OrbitSelectChip(label, false, fonts, look, { if (person.href.isNotBlank()) openLink(person.href) }, icon = CosmoIcons.User, haptic = false)
 }

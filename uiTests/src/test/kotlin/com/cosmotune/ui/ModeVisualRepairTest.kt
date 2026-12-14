@@ -115,13 +115,14 @@ class ModeVisualRepairTest {
                 PodioApp(storage, PodioPlayback(), { item, _ -> played += item }, {}, {}, {}, {},
                     directory = catalogue)
             } } }
+            compose.onNode(podioTab("Radio")).performClick()
             // Search is the round button at the head of the rail; a search lists the stations. The Globe opens from its chip on Radio.
             compose.onNodeWithContentDescription("Search").performClick()
             compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("podio:search"))).apply { performTextInput("tamil"); performImeAction() }
             compose.waitUntil(10_000) { compose.onAllNodesWithText("Tamil Two").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("search:filter:language").performClick()
             compose.onNodeWithText("Tamil", useUnmergedTree = true).performClick()
-            compose.waitUntil(10_000) { compose.onAllNodesWithText("2 stations · Worldwide").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(10_000) { compose.onAllNodesWithText("2 stations, Worldwide").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Tamil Two").performClick()
             compose.runOnIdle { assertEquals("Tamil Two", played.single().title) }
             snapshot("podio-desktop.png", "podio:root")
@@ -134,8 +135,8 @@ class ModeVisualRepairTest {
             compose.onNodeWithTag("podio:globe").performTouchInput { click(center) }
             compose.onNodeWithContentDescription("Zoom in").performClick()
             snapshot("podio-map.png", "podio:root")
-            compose.onNode(podioTab("Podcasts")).performClick()
-            compose.onNode(podioTab("Podcasts")).assertIsSelected()
+            compose.onNode(podioTab("Home")).performClick()
+            compose.onNode(podioTab("Home")).assertIsSelected()
             try {
                 compose.waitUntil(20_000) { compose.onAllNodesWithText("A regional show").fetchSemanticsNodes().isNotEmpty() }
             } catch (error: Throwable) {

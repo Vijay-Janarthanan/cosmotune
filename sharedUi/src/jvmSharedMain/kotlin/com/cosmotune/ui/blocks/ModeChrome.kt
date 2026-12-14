@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.dp
  * Which mode is open is chosen from the profile menu, as in Music and Video, not from a row here.
  */
 object ModeNav {
-    val podioTab = kotlinx.coroutines.flow.MutableStateFlow("Radio")
+    val podioTab = kotlinx.coroutines.flow.MutableStateFlow("Home")
     val podioSaved = kotlinx.coroutines.flow.MutableStateFlow(false)
     /** The open station page of Podio on the desktop; the bottom bar sets it when a radio station is clicked. */
     val podioDetail = kotlinx.coroutines.flow.MutableStateFlow(false)

@@ -4,6 +4,7 @@ import java.time.LocalDate
 import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class PodioFormatTest {
     private val today = LocalDate.of(2026, 11, 4)
@@ -50,9 +51,9 @@ class PodioFormatTest {
     }
 
     @Test fun metadataLeavesOutBlanks() {
-        assertEquals("12 Oct · 45 min · Downloaded", PodioFormat.episodeMeta("12 Oct", " ", "45 min", "", "Downloaded"))
-        assertEquals("Chennai, India · tamil · MP3 128 kbps", PodioFormat.stationMeta("Chennai, India", "tamil", "MP3", 128))
-        assertEquals("India · AAC", PodioFormat.stationMeta("India", "", "AAC", 0))
+        assertEquals("12 Oct, 45 min, Downloaded", PodioFormat.episodeMeta("12 Oct", " ", "45 min", "", "Downloaded"))
+        assertEquals("Chennai, India, Tamil, MP3 128 kbps", PodioFormat.stationMeta("Chennai, India", "tamil", "MP3", 128))
+        assertEquals("India, AAC", PodioFormat.stationMeta("India", "", "AAC", 0))
     }
 
     @Test fun showNotesBecomePlainText() {
@@ -63,16 +64,31 @@ class PodioFormatTest {
 
     @Test fun sidebarRowsMapToSections() {
         assertEquals(PodioSection.RADIO, PodioFormat.section("Radio", false))
+        assertEquals(PodioSection.PODCASTS, PodioFormat.section("Home", false))
         assertEquals(PodioSection.PODCASTS, PodioFormat.section("Podcasts", false))
         assertEquals(PodioSection.GLOBE, PodioFormat.section("Globe", false))
         assertEquals(PodioSection.FOLLOWING, PodioFormat.section("Following", false))
         assertEquals(PodioSection.DOWNLOADS, PodioFormat.section("Downloads", false))
-        // The old names land on Following, where the follows, the new episodes and the saved stations now are.
+        assertEquals(PodioSection.FOLLOWING, PodioFormat.section("Shows", false))
+        assertEquals(PodioSection.DOWNLOADS, PodioFormat.section("Saved", false))
+        // The old names land on Shows, where the follows and the new episodes are.
         assertEquals(PodioSection.FOLLOWING, PodioFormat.section("Episodes", false))
         assertEquals(PodioSection.FOLLOWING, PodioFormat.section("Library", false))
-        assertEquals(PodioSection.FOLLOWING, PodioFormat.section("Saved", false))
         assertEquals(PodioSection.FOLLOWING, PodioFormat.section("Radio", true))
-        assertEquals(PodioSection.RADIO, PodioFormat.section("Anything else", false))
+        assertEquals(PodioSection.PODCASTS, PodioFormat.section("Anything else", false))
+    }
+
+    @Test fun theTunerReadsAStationsFrequencyFromItsName() {
+        assertEquals(98.3f, stationFrequency("Radio City 98.3"))
+        assertEquals(104f, stationFrequency("Fever 104 FM"))
+        assertEquals(93.5f, stationFrequency("93,5 Suryan"))
+        for (name in listOf("Radio One", "Radio 1900", "Channel 110", "Pulse 98000", "1.98.3 net")) assertEquals(null, stationFrequency(name), name)
+        assertEquals("98.3", frequencyText(98.3f))
+        assertEquals("104", frequencyText(104f))
+        assertEquals("Radio City", nameWithoutFrequency("Radio City 98.3"))
+        assertEquals("98.3 FM", nameWithoutFrequency("98.3 FM"), "a name that is only its frequency stays whole")
+        assertTrue(needleAt("Low 88.1") < needleAt("High 107.2"))
+        for (name in listOf("Low 87.5", "High 108", "Radio One", "")) assertTrue(needleAt(name) in 0f..1f, name)
     }
 
     @Test fun anEpisodeSaysHowMuchIsLeft() {

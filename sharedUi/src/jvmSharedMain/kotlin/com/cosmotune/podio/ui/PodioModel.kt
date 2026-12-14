@@ -421,7 +421,7 @@ internal class PodioModel(
     fun shareEpisode(episode: PodcastEpisode, show: String, positionMs: Long? = null) {
         val link = if (positionMs != null && positionMs > 0) PodioBookmarks.linkAt(episode.url, positionMs) else episode.url
         val at = positionMs?.takeIf { it > 0 }?.let { " (from ${PodioFormat.clock(it)})" }.orEmpty()
-        shareText(episode.title, "${episode.title} · ${show.ifBlank { episode.show }}$at\n$link")
+        shareText(episode.title, "${episode.title}, ${show.ifBlank { episode.show }}$at\n$link")
     }
 
     fun setRefreshInBackground(on: Boolean) = save { it.copy(refreshInBackground = on) }
@@ -649,7 +649,7 @@ internal class PodioModel(
         return if (typed.isNotBlank()) DirectoryPage("Results for \"$typed\"", shows = catalogue.podcasts(listOf(typed, language).filter(String::isNotBlank).joinToString(" "), storefront))
         else if (language.isBlank()) {
             val chart = try { catalogue.topPodcasts(storefront, genre.ifBlank { null }) } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
-            DirectoryPage((genreName ?: "Popular") + " · " + REGIONS.firstOrNull { it.first == country }?.second.orEmpty().ifBlank { "top charts" },
+            DirectoryPage((genreName ?: "Popular") + ", " + REGIONS.firstOrNull { it.first == country }?.second.orEmpty().ifBlank { "top charts" },
                 shows = chart.ifEmpty { catalogue.podcasts(genreName ?: "popular podcasts", storefront) })
         } else DirectoryPage("$language ${genreName ?: "podcasts"}", shows = catalogue.podcasts("$language ${genreName ?: "podcasts"}", storefront))
     }
@@ -659,9 +659,9 @@ internal class PodioModel(
 
     val filtered: Boolean get() = country.isNotBlank() || language.isNotBlank() || query.isNotBlank() || genre.isNotBlank() || tag.isNotBlank()
 
-    /** "2 stations · Worldwide", "40 stations · India". */
+    /** "2 stations, Worldwide", "40 stations · India". */
     fun stationCount(): String = "${radio.size} ${if (radio.size == 1) "station" else "stations"}" +
-        if (country.isBlank()) " · Worldwide" else " · " + (REGIONS.firstOrNull { it.first == country }?.second ?: country)
+        if (country.isBlank()) ", Worldwide" else ", " + (REGIONS.firstOrNull { it.first == country }?.second ?: country)
 
     /** Downloads taken off the lists while their Undo runs; each is deleted once its 10 s are up ([removeDownload]). */
     var removingDownloads by mutableStateOf(emptySet<String>())

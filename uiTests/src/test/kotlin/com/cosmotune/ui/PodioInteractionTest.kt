@@ -69,7 +69,8 @@ class PodioInteractionTest {
                     onToggle = {}, onSeek = {}, onSpeed = {}, onMusic = {},
                     directory = directory)
             } } }
-            // Search is the round button at the head of the rail; its page lists every station of the directory's answer.
+            // Search is the round button at the head of the rail; from Radio its page lists every station of the directory's answer.
+            compose.onNode(podioTab("Radio")).performClick()
             compose.onNodeWithContentDescription("Search").performClick()
             searchFor("test")
             compose.waitUntil(10_000) { compose.onAllNodesWithText("Test Radio").fetchSemanticsNodes().isNotEmpty() }
@@ -110,10 +111,12 @@ class PodioInteractionTest {
             compose.setContent { PodioTestTheme { Box(Modifier.size(412.dp, 892.dp)) {
                 PodioApp(file, PodioPlayback(), { _, _ -> }, {}, {}, {}, {}, directory = directory)
             } } }
-            // The phone's Radio page: the stations as discs, the Globe chip, the dock's four labelled tabs.
+            // The phone opens on Podio's home; Radio has the stations as discs and the Globe chip, under the dock's four labelled tabs.
+            compose.onNodeWithTag("podio:podcasts").assertExists()
+            compose.onNode(podioTab("Radio")).performClick()
             compose.onNodeWithTag("podio:radio").assertExists()
             compose.onNodeWithText("Globe").assertExists()
-            listOf("Radio", "Podcasts", "Following", "Downloads").forEach { compose.onNode(podioTab(it)).assertExists() }
+            listOf("Home", "Radio", "Shows", "Saved").forEach { compose.onNode(podioTab(it)).assertExists() }
             snapshot("podio-phone-radio.png")
             compose.onNodeWithContentDescription("Search").performClick()
             searchFor("test")
@@ -145,9 +148,9 @@ class PodioInteractionTest {
                 requests.any { it.contains("different%20podcast") || it.contains("different+podcast") }
             }
             podcastsTab().performClick()
-            // Its tab leaves the search; the page head's line names the chart again ("POPULAR · TOP CHARTS"), not the search.
+            // Its tab leaves the search; the page head's line names the chart again ("Popular, Top charts"), not the search.
             compose.waitUntil(10_000) {
-                compose.onAllNodesWithText("Popular ·", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodesWithText("Popular,", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithText("Results for", substring = true, ignoreCase = true).assertDoesNotExist()
         }
@@ -162,14 +165,15 @@ class PodioInteractionTest {
             compose.setContent { PodioTestTheme { Box(Modifier.size(412.dp, 892.dp)) {
                 PodioApp(file, PodioPlayback(), { item, _ -> played += item }, {}, {}, {}, {}, directory = fixture.catalogue)
             } } }
+            compose.onNode(podioTab("Radio")).performClick()
             // The Globe chip opens the globe on the whole phone: the dock steps aside, the sheet of stations stays over its foot.
             compose.onNodeWithText("Globe").performClick()
             compose.onNodeWithTag("podio:radio-full").assertExists()
             compose.onNodeWithTag("podio:sheet").assertExists()
-            compose.onNode(podioTab("Following")).assertDoesNotExist()
+            compose.onNode(podioTab("Shows")).assertDoesNotExist()
             compose.onNodeWithContentDescription("Close full screen map").performClick()
             // Following: the newest episodes of the followed shows.
-            compose.onNode(podioTab("Following")).performClick()
+            compose.onNode(podioTab("Shows")).performClick()
             compose.waitUntil(20_000) { compose.onAllNodesWithText("A real episode").fetchSemanticsNodes().isNotEmpty() }
             snapshot("podio-phone-episodes.png")
             compose.onNodeWithText("A real episode").performClick()
@@ -231,7 +235,7 @@ class PodioInteractionTest {
                         })
                 }
             } } }
-            compose.onNode(podioTab("Downloads")).performClick()
+            compose.onNode(podioTab("Saved")).performClick()
             // Remove takes the episode off the list at once and offers Undo; Undo puts it back and deletes nothing.
             compose.onNodeWithContentDescription("Remove downloaded episode").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithText("Saved episode").fetchSemanticsNodes().isEmpty() }
@@ -253,7 +257,7 @@ class PodioInteractionTest {
         field.performTextInput(text)
         field.performImeAction()
     }
-    private fun podcastsTab() = compose.onNode(podioTab("Podcasts") and hasAnyAncestor(hasTestTag("podio:root")) and !hasAnyAncestor(hasTestTag("podio:search")))
+    private fun podcastsTab() = compose.onNode(podioTab("Home") and hasAnyAncestor(hasTestTag("podio:root")) and !hasAnyAncestor(hasTestTag("podio:search")))
 
     private fun snapshot(name: String) {
         val path = File("build/podio-previews/$name").apply { parentFile.mkdirs() }

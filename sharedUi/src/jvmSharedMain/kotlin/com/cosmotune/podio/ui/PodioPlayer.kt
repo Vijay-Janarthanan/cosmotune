@@ -83,9 +83,9 @@ internal class PodioTimer(val minutes: Int?, val afterEpisode: Boolean, val onTi
     }
 }
 
-/** The way to Up next: the queue's glyph, and how many are waiting in its label ("Up next · 3"). */
+/** The way to Up next: the queue's glyph, and how many are waiting in its label ("Up next, 3"). */
 @Composable internal fun QueueButton(queued: Int, onQueue: () -> Unit, ink: Color, onInk: Color, size: Dp = 40.dp) {
-    OrbitRoundButton(com.cosmotune.ui.components.CosmoIcons.Queue, if (queued > 0) "Up next · $queued" else "Up next", ink, onQueue, Modifier.testTag("podio:open-queue"),
+    OrbitRoundButton(com.cosmotune.ui.components.CosmoIcons.Queue, if (queued > 0) "Up next, $queued" else "Up next", ink, onQueue, Modifier.testTag("podio:open-queue"),
         size = size, onInk = onInk)
 }
 
@@ -122,7 +122,7 @@ internal class PodioTimer(val minutes: Int?, val afterEpisode: Boolean, val onTi
                     onTimer(null); com.cosmotune.podio.PodioSleepCount.start(episodes, after) }
             } } +
             OrbitMenuItem("Turn off timer", enabled = active) { com.cosmotune.podio.PodioSleepCount.cancel(); onTimer(null) }
-        OrbitMenu(open, { open = false }, items, fonts, look, header = left?.let { "Sleep timer · ${com.cosmotune.ui.sleep.sleepCountdown(it)} left" } ?: "Sleep timer", width = 220.dp)
+        OrbitMenu(open, { open = false }, items, fonts, look, header = left?.let { "Sleep timer, ${com.cosmotune.ui.sleep.sleepCountdown(it)} left" } ?: "Sleep timer", width = 220.dp)
     }
 }
 
@@ -253,7 +253,7 @@ internal class PodioTimer(val minutes: Int?, val afterEpisode: Boolean, val onTi
     KitSheet(onDismiss, expanded = true) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 20.dp).testTag("podio:episode-player"),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (show.isNotBlank()) OrbitLabel("From · $show", fonts, look.dim)
+            if (show.isNotBlank()) OrbitLabel("From $show", fonts, look.dim)
             NowDisc(null, artUrl, 168.dp, look.accent, playback, fonts, outer = 192.dp)
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(playback.title, style = fonts.heroTitle.copy(fontSize = 21.sp, lineHeight = 25.sp), color = look.ink, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -297,7 +297,7 @@ internal class PodioTimer(val minutes: Int?, val afterEpisode: Boolean, val onTi
                 color = look.accent, style = fonts.body,
             )
             val upNext: @Composable RowScope.() -> Unit = {
-                if (onQueue != null) OrbitSelectChip(if (queued > 0) "Up next · $queued" else "Up next", false, fonts, look, onQueue, icon = com.cosmotune.ui.components.CosmoIcons.Queue,
+                if (onQueue != null) OrbitSelectChip(if (queued > 0) "Up next, $queued" else "Up next", false, fonts, look, onQueue, icon = com.cosmotune.ui.components.CosmoIcons.Queue,
                     haptic = false, modifier = Modifier.testTag("podio:open-queue"))
             }
             if (episode != null && catalogue != null) EpisodeExtras(episode, catalogue, playback.positionMs, onSeek, listHeight = 220.dp, chapters = chapters, trailing = upNext)

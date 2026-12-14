@@ -143,15 +143,19 @@ internal fun CosmoDesktopSidebar(
                             searchNav.open.value = false
                             com.cosmotune.ui.blocks.ModeNav.podioTab.value = tab; com.cosmotune.ui.blocks.ModeNav.podioSaved.value = saved
                         }
-                        // Podio's five sections (board batch-be, section C): Radio, Podcasts, the Globe, Following (new episodes, shows and
-                        // stations you keep) and Downloads. The old "Episodes" and "Library" names, and the old saved rows, mean Following.
-                        val following = !searchOpen && (podioSaved || podioTab == "Following" || podioTab == "Episodes" || podioTab == "Library" || podioTab == "Saved")
-                        val lit = if (searchOpen) "" else podioTab
-                        OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.Radio, "Radio", null, lit == "Radio" && !following) { go("Radio", false) }
-                        OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.Podcasts, "Podcasts", null, lit == "Podcasts" && !following) { go("Podcasts", false) }
-                        OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.Public, "Globe", null, lit == "Globe" && !following) { go("Globe", false) }
-                        OrbitNavRow(com.cosmotune.ui.components.CosmoIcons.Heart, "Following", null, following) { go("Following", false) }
-                        OrbitNavRow(com.cosmotune.ui.components.CosmoIcons.Download, "Downloads", null, lit == "Downloads" && !following) { go("Downloads", false) }
+                        // Podio's five sections: Home, Radio, the Globe, Shows and Saved. The older names still light their rows.
+                        val lit = when {
+                            searchOpen -> ""
+                            podioSaved || podioTab == "Following" || podioTab == "Episodes" || podioTab == "Library" -> "Shows"
+                            podioTab == "Podcasts" -> "Home"
+                            podioTab == "Downloads" -> "Saved"
+                            else -> podioTab
+                        }
+                        OrbitNavRow(com.cosmotune.ui.components.CosmoIcons.Home, "Home", null, lit == "Home") { go("Home", false) }
+                        OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.Radio, "Radio", null, lit == "Radio") { go("Radio", false) }
+                        OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.Public, "Globe", null, lit == "Globe") { go("Globe", false) }
+                        OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.Podcasts, "Shows", null, lit == "Shows") { go("Shows", false) }
+                        OrbitNavRow(com.cosmotune.ui.components.CosmoIcons.Download, "Saved", null, lit == "Saved") { go("Saved", false) }
                     } else {
                         // Manga's tabs (board D: Library, Updates, Browse, Sources, History) and Read's (Library, Browse, Bookmarks) as the
                         // sidebar's rows; the page listens to the same channel.

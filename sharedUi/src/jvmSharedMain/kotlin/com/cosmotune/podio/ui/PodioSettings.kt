@@ -74,7 +74,7 @@ fun PodioSettingsSection(storage: File, modifier: Modifier = Modifier,
         message?.let { Text(it, style = fonts.body, color = look.dim) }
         OrbitLabel("New episodes", fonts, look.dim)
         OrbitSwitchRow("Check followed shows in the background", saved.refreshInBackground, { on -> save { it.copy(refreshInBackground = on) }; onRefreshChange(on) },
-            detail = saved.lastRefreshMs.takeIf { it > 0 }?.let { "Says when there are new episodes · checked " + PodioFormat.ago(it) } ?: "Says when there are new episodes",
+            detail = saved.lastRefreshMs.takeIf { it > 0 }?.let { "Says when there are new episodes, checked " + PodioFormat.ago(it) } ?: "Says when there are new episodes",
             plain = true, switchModifier = Modifier.testTag("settings:podio:refresh"))
         OrbitSwitchRow("Download new episodes", saved.autoDownloadNew, { on -> save { it.copy(autoDownloadNew = on) } },
             detail = "As the background check finds them, up to five at a time", enabled = saved.refreshInBackground, plain = true,

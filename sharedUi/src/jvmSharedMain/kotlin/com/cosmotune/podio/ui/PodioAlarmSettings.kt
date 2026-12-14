@@ -53,8 +53,8 @@ internal fun ColumnScope.PodioAlarmSettings(saved: PodioSaved, save: ((PodioSave
     }, detail = when {
         alarm == null && choices.isEmpty() -> "Save a station first, then choose it here"
         alarm == null -> "Starts a station you choose, at the time you choose"
-        next != null -> PodioAlarms.summary(alarm) + " · " + PodioAlarms.until(next, now)
-        else -> PodioAlarms.summary(alarm) + " · off"
+        next != null -> PodioAlarms.summary(alarm) + ", " + PodioAlarms.until(next, now)
+        else -> PodioAlarms.summary(alarm) + ", off"
     }, enabled = alarm != null || choices.isNotEmpty(), plain = true, switchModifier = Modifier.testTag("settings:podio:alarm"))
     if (alarm == null) return
     var stationMenu by remember { mutableStateOf(false) }

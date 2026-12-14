@@ -30,7 +30,7 @@ class PodioQueuePageTest {
         assertEquals(tracks.context.map { it.key }.reversed(), moved.context.map { it.key })
         // An episode without its own picture shows its show's.
         assertEquals("https://publisher.example/show.jpg", tracks.user.single().song.thumbnailUrl)
-        assertEquals("3 episodes · 1 h 30 min", queueLabel(state))
+        assertEquals("3 episodes, 1 h 30 min", queueLabel(state))
     }
 
     @Test fun chaptersSayWhichIsOnAndWherePreviousGoes() {

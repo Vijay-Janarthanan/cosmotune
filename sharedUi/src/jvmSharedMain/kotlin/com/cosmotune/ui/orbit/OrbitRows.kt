@@ -117,6 +117,8 @@ fun OrbitSongRow(
     discContent: (@Composable () -> Unit)? = null,
     trailingText: String? = null,
     round: Boolean = false,
+    /** Replaces the line under the title (an episode's, with its waveform). */
+    subtitleContent: (@Composable () -> Unit)? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val tint = rememberCoverTint(cover, settle = ROW_SETTLE_MS)?.fill
@@ -158,7 +160,8 @@ fun OrbitSongRow(
         Column(Modifier.weight(1f)) {
             if (titleContent != null) titleContent()
             else Text(title, style = fonts.title, color = look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (subtitleLeading != null) {
+            if (subtitleContent != null) subtitleContent()
+            else if (subtitleLeading != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     subtitleLeading()
                     if (subtitle.isNotBlank()) Text(subtitle, style = fonts.body, color = look.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)

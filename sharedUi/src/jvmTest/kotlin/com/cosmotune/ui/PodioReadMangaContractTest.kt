@@ -33,7 +33,7 @@ class PodioReadMangaContractTest {
         val player = body("$podio/PodioPlayer.kt", "EpisodePlayerSheet")
         assertTrue(player.contains("PodioFormat.previousChapterStart(") && player.contains("\"Next chapter\""), "chapter skips")
         assertTrue(player.contains("\"Chapter \${index + 1} of \${list.size}\""), "the chapter playing")
-        assertTrue(player.contains("EpisodeExtras(") && player.contains("\"Up next · \$queued\""), "Chapters, Transcript and Notes, and Up next")
+        assertTrue(player.contains("EpisodeExtras(") && player.contains("\"Up next, \$queued\""), "Chapters, Transcript and Notes, and Up next")
         val extras = code("$podio/PodcastExtrasControls.kt")
         assertTrue(extras.contains("CHAPTERS(\"Chapters\"), TRANSCRIPT(\"Transcript\"), NOTES(\"Notes\")"), "the three panels")
         assertTrue(extras.contains("list.animateScrollToItem("), "the transcript follows the playhead")
@@ -85,10 +85,10 @@ class PodioReadMangaContractTest {
         assertTrue(code("shared/src/jvmSharedMain/kotlin/com/cosmotune/podio/PodioCatalogue.kt").contains("val autoDownloadNew: Boolean = false"), "auto-download is off by default")
     }
 
-    @Test fun radioShowsTheCardOnlyOnAirAndListsStationsEitherWay() {
+    @Test fun radioTunesToWhatIsOnOrWasChosenAndListsStationsEitherWay() {
         val radio = body("$podio/PodioRadio.kt", "RadioPage")
-        assertTrue(radio.contains("val featured = onAir.station") && !radio.contains("favourites.firstOrNull() ?: m.radio.firstOrNull()"), "no card for a station nobody chose")
-        assertTrue(radio.contains("\"Show as a list\"") && radio.contains("StationRow("), "a grid or list switch")
+        assertTrue(radio.contains("val offered = featured ?: recentFirst ?: favourites.firstOrNull()") && !radio.contains("?: m.radio.firstOrNull()"), "no card for a station nobody chose")
+        assertTrue(radio.contains("OrbitViewToggle(!rows") && radio.contains("StationRow("), "a grid or list switch")
         assertTrue(radio.contains("DiscSkeletonGrid("), "the grid loads as discs")
         assertTrue(code("$podio/PodioRadio.kt").contains("\"Next: \$nextName\""), "the skip target is named on the card")
         assertTrue(code("$podio/PodioRadioDetail.kt").contains("nextName = nextName"), "and on the station page")

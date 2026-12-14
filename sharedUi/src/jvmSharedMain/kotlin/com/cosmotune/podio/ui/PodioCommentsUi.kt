@@ -43,7 +43,7 @@ import kotlinx.coroutines.launch
     var error by remember(thread) { mutableStateOf<String?>(null) }
     val readable = PodioComments.contextUrl(thread) != null
     Column(Modifier.fillMaxWidth().testTag("podio:episode:comments"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OrbitLabel(comments?.let { "Comments · ${it.size}" } ?: "Comments", fonts, look.dim)
+        OrbitLabel(comments?.let { "Comments, ${it.size}" } ?: "Comments", fonts, look.dim)
         OrbitChipRow(0.dp) {
             if (readable && comments == null) OrbitSelectChip(if (loading) "Loading…" else "Show comments", false, fonts, look, {
                 if (!loading) scope.launch {

@@ -62,7 +62,7 @@ internal fun OrbitLogoDisc(logo: String?, name: String, size: Dp, fonts: OrbitFo
     Box(modifier.size(size).clip(CircleShape).background(if (loaded) LOGO_GROUND else fill), contentAlignment = Alignment.Center) {
         if (!loaded) {
             Text(
-                channelMark(name.ifBlank { "FM" }), style = fonts.number.copy(fontSize = (size.value * 0.24f).sp, lineHeight = (size.value * 0.26f).sp),
+                com.cosmotune.podio.ui.stationFrequency(name)?.let { com.cosmotune.podio.ui.frequencyText(it) } ?: channelMark(name.ifBlank { "FM" }), style = fonts.number.copy(fontSize = (size.value * 0.24f).sp, lineHeight = (size.value * 0.26f).sp),
                 color = CARD_INK, maxLines = 1, textAlign = TextAlign.Center,
             )
         }
@@ -137,8 +137,8 @@ internal fun OrbitHeardDisc(cover: String?, size: Dp, heard: Float, look: OrbitL
 internal fun OrbitLiveLabel(text: String, ink: Color, live: Color, fonts: OrbitFonts, modifier: Modifier = Modifier) {
     Text(
         buildAnnotatedString {
-            withStyle(SpanStyle(color = live, fontWeight = FontWeight.Bold)) { append("● LIVE") }
-            if (text.isNotBlank()) append(" · " + text.uppercase())
+            withStyle(SpanStyle(color = live, fontWeight = FontWeight.Bold)) { append("● Live") }
+            if (text.isNotBlank()) append(", $text")
         },
         style = fonts.label, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier,
     )

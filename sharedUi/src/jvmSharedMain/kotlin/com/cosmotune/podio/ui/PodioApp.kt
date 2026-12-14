@@ -50,19 +50,18 @@ data class PodioPlayback(val id: String? = null, val title: String = "", val aut
 /** A section's tab, labelled under its glyph. */
 private fun tabOf(section: PodioSection): CosmoTab = when (section) {
     PodioSection.RADIO -> CosmoTab(section.label, CosmoIcons.Radio, CosmoIcons.Radio)
-    PodioSection.PODCASTS -> CosmoTab(section.label, Icons.Outlined.Podcasts, Icons.Filled.Podcasts)
+    PodioSection.PODCASTS -> CosmoTab(section.label, CosmoIcons.Home, CosmoIcons.HomeFill)
     PodioSection.GLOBE -> CosmoTab(section.label, Icons.Outlined.Public, Icons.Filled.Public)
-    PodioSection.FOLLOWING -> CosmoTab(section.label, CosmoIcons.Heart, CosmoIcons.HeartFill)
+    PodioSection.FOLLOWING -> CosmoTab(section.label, Icons.Outlined.Podcasts, Icons.Filled.Podcasts)
     PodioSection.DOWNLOADS -> CosmoTab(section.label, CosmoIcons.Download, CosmoIcons.Downloaded)
 }
 
 /**
- * The bottom bar and the rail carry the same four sections: Radio, Podcasts, Following (with its count of new episodes) and
- * Downloads. The Globe is opened from Radio (full screen on a phone) and lights Radio.
+ * The bottom bar and the rail carry the same four sections: Home, Radio, Shows (with its count of new episodes) and Saved. The Globe is opened from Radio (full screen on a phone) and lights Radio.
  */
-private val NAV_SECTIONS = listOf(PodioSection.RADIO, PodioSection.PODCASTS, PodioSection.FOLLOWING, PodioSection.DOWNLOADS)
+private val NAV_SECTIONS = listOf(PodioSection.PODCASTS, PodioSection.RADIO, PodioSection.FOLLOWING, PodioSection.DOWNLOADS)
 
-/** [NAV_SECTIONS] as tabs, Following carrying [following] (the new episodes of the shows followed; 0 for none). */
+/** [NAV_SECTIONS] as tabs, Shows carrying [following] (the new episodes of the shows followed; 0 for none). */
 private fun navTabs(following: Int): List<CosmoTab> = NAV_SECTIONS.map { section ->
     tabOf(section).let { if (section == PodioSection.FOLLOWING) it.copy(count = following) else it }
 }
@@ -142,7 +141,7 @@ fun PodioApp(storage: File, playback: PodioPlayback, onPlay: (PodioItem, Long) -
 
     // The section: the dock's or the rail's tab here, the sidebar's row on the desktop (the same channel in a narrow desktop window).
     val local = showNavigation && !followModeNav
-    var localSection by rememberSaveable { mutableStateOf(PodioSection.RADIO) }
+    var localSection by rememberSaveable { mutableStateOf(PodioSection.PODCASTS) }
     val sidebarTab by ModeNav.podioTab.collectAsState()
     val sidebarSaved by ModeNav.podioSaved.collectAsState()
     val section = if (local) localSection else PodioFormat.section(sidebarTab, sidebarSaved)
@@ -159,8 +158,11 @@ fun PodioApp(storage: File, playback: PodioPlayback, onPlay: (PodioItem, Long) -
     val detailOpen = if (local) localDetail else sidebarDetail
     fun setDetail(open: Boolean) { if (local) localDetail = open else ModeNav.podioDetail.value = open }
     val searchFocus = com.cosmotune.ui.search.rememberCosmoSearchFocus(focusOnOpen = false)
+    // Read when the search opens: a reference to a local function equals the older one, so the sidebar's tap kept the section the
+    // page was first drawn with and searched podcasts from Radio.
+    val shownSection by rememberUpdatedState(section)
     fun openSearch() {
-        m.searchShows = section == PodioSection.PODCASTS || section == PodioSection.FOLLOWING; m.searchEpisodes = false
+        m.searchShows = shownSection == PodioSection.PODCASTS || shownSection == PodioSection.FOLLOWING; m.searchEpisodes = false
         m.searching = true
         searchFocus.request()
     }
@@ -245,7 +247,7 @@ fun PodioApp(storage: File, playback: PodioPlayback, onPlay: (PodioItem, Long) -
     LaunchedEffect(section == PodioSection.RADIO, saved.stations.size) { if (section == PodioSection.RADIO) m.checkSavedStations() }
     LaunchedEffect(m.notice) { if (m.notice != null) { delay(5_000); m.notice = null } }
     fun openQueue() { m.playerSheet = false; m.queueOpen = true }
-    val playingStation = if (live) (m.radio + saved.stations + listOfNotNull(m.selected)).firstOrNull { it.item().id == playback.id } else null
+    val playingStation = if (live) (m.radio + saved.stations + listOfNotNull(m.selected) + saved.recentStations).firstOrNull { it.item().id == playback.id } else null
     // What the station is playing now: as the player reads it from the stream when it does (the desktop), else asked of the
     // stream again every half minute while it plays.
     var song by remember(playback.id) { mutableStateOf<String?>(null) }
@@ -285,7 +287,7 @@ fun PodioApp(storage: File, playback: PodioPlayback, onPlay: (PodioItem, Long) -
     val timer = PodioTimer(sleepTimerMinutes, sleepAfterEpisode, onSleepTimer, onSleepAfterEpisode)
 
     // Back: the open layer first, then the section's first tab; the host leaves the mode after that.
-    PlayerBackHandler(enabled = section != PodioSection.RADIO && showNavigation) { chooseSection(PodioSection.RADIO) }
+    PlayerBackHandler(enabled = section != PodioSection.PODCASTS && showNavigation) { chooseSection(PodioSection.PODCASTS) }
     PlayerBackHandler(enabled = m.globeFull) { m.globeFull = false }
     PlayerBackHandler(enabled = m.searching) { closeSearch() }
     PlayerBackHandler(enabled = m.requestedFeed != null) { m.browse() }

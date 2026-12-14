@@ -147,7 +147,7 @@ private fun PodcastEpisode.hasChapterSource(localPath: String?) = chaptersUrl !=
                     cues.orEmpty().isEmpty() -> Text("The publisher's transcript is empty.", style = fonts.body, color = look.dim, modifier = Modifier.padding(4.dp))
                     else -> LazyColumn(state = list) {
                         itemsIndexed(cues.orEmpty().withIndex().filter { it.value.text.contains(search, ignoreCase = true) }) { _, (index, cue) ->
-                            ExtrasLine(listOfNotNull(PodioFormat.clock(cue.startMs).takeIf { cue.timed }, cue.speaker).joinToString(" · "), cue.text, index == current,
+                            ExtrasLine(listOfNotNull(PodioFormat.clock(cue.startMs).takeIf { cue.timed }, cue.speaker).joinToString(", "), cue.text, index == current,
                                 onClick = if (cue.timed) ({ repeat = null; onSeek(cue.startMs) }) else null)
                             if (index == current && cue.timed && positionMs != null) {
                                 val marked = stored.firstOrNull { it.key == key }?.excerpts?.any { it.positionMs == cue.startMs && it.text == cue.text.take(300) && it.marked } == true

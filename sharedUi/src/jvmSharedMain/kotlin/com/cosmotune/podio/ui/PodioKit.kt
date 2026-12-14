@@ -1,5 +1,10 @@
 package com.cosmotune.podio.ui
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Podcasts
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextOverflow
+import com.cosmotune.ui.orbit.OrbitMoon
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.animation.core.animate
@@ -123,26 +128,50 @@ internal fun LazyListScope.stationGrid(key: String, stations: List<RadioStation>
 internal enum class DownloadMark { NONE, AVAILABLE, RUNNING, DONE }
 
 /**
- * An episode as a flat row (board frame 2, 60 dp or 52 with Compact rows): the cover as a disc with how much is [heard] as its faint orbit, the title, "date · length ·
- * 18 min left" under it with the peach dot in front when it is [fresh], and one button at the end: play and pause for the one that
- * is on ([now], the peach row, its orbit moving with [progress]), else the download (a ring while it runs, a filled mark once done).
- * A tap plays it (or resumes); a hold (or a right click) opens its sheet ([onMore]). [end] replaces the button (Downloads' remove).
+ * An episode as a slim row: its cover, the title, "Today, 48 min" under it with the accent dot in front when it is [fresh], and a
+ * small waveform of how much is [heard] once it was started. At the end: play and pause for the one that is on ([now], the coloured
+ * row), else its download ([playEnd] puts Play there instead, where the list is for listening), and a full moon once it is finished.
+ * A tap plays it (or resumes); a hold (or a right click) opens its sheet ([onMore]). [end] replaces the button.
  */
 @Composable internal fun EpisodeRow(title: String, meta: String, artUrl: String?, heard: Float, now: Boolean, playing: Boolean, progress: (() -> Float?)?,
     download: DownloadMark, onPlay: () -> Unit, onDownload: () -> Unit, onMore: (() -> Unit)?, fonts: OrbitFonts, look: OrbitLook,
-    modifier: Modifier = Modifier, fresh: Boolean = false, onToggle: (() -> Unit)? = null, end: (@Composable RowScope.() -> Unit)? = null) {
+    modifier: Modifier = Modifier, fresh: Boolean = false, onToggle: (() -> Unit)? = null, playEnd: Boolean = false, end: (@Composable RowScope.() -> Unit)? = null) {
     val art = artUrl?.takeIf(String::isNotBlank)
-    val disc = orbitRowDisc()
-    OrbitSongRow(title, meta, art, fonts, look, onPlay, modifier.fillMaxWidth(), now = now, playing = playing, progress = progress, onLongClick = onMore,
-        discContent = if (now) null else ({ OrbitHeardDisc(art, disc, heard, look) }),
-        subtitleLeading = if (fresh && !now) ({ Box(Modifier.size(7.dp).clip(CircleShape).background(look.accent).semantics { contentDescription = "New" }) }) else null,
+    val started = heard > 0f && heard < 1f
+    val tall = com.cosmotune.ui.orbit.orbitRowHeight() + (if (started) 12.dp else 4.dp)
+    OrbitSongRow(title, meta, art, fonts, look, onPlay, modifier.fillMaxWidth(), now = now, playing = playing, progress = progress, onLongClick = onMore, height = tall,
+        icon = Icons.Outlined.Podcasts, titleContent = { Text(title, style = fonts.title, color = look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        subtitleContent = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (fresh && !now) Box(Modifier.size(7.dp).clip(CircleShape).background(look.accent).semantics { contentDescription = "New" })
+                if (meta.isNotBlank()) Text(meta, style = fonts.body, color = look.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (started) HeardWave(title, heard, look, Modifier.padding(top = 4.dp, end = 10.dp).fillMaxWidth().height(12.dp))
+        },
         trailing = {
             when {
                 end != null -> end()
-                now && onToggle != null -> OrbitPlayButton(playing, onToggle, look, size = 38.dp)
+                now && onToggle != null -> OrbitPlayButton(playing, onToggle, look, size = 36.dp)
+                heard >= 1f && playEnd -> OrbitMoon(1f, look, Modifier.padding(horizontal = 6.dp), size = 22.dp)
+                playEnd -> OrbitPlayButton(false, onPlay, look, size = 36.dp)
                 else -> EpisodeDownloadButton(download, onDownload, look)
             }
         })
+}
+
+/** How much of an episode is heard as a small waveform of its own (the same for the same [title]): the heard bars in the accent. */
+@Composable internal fun HeardWave(title: String, heard: Float, look: OrbitLook, modifier: Modifier = Modifier) {
+    val seed = remember(title) { (title.fold(7) { total, char -> total * 31 + char.code } and 0xffff) / 4096f }
+    androidx.compose.foundation.Canvas(modifier.semantics { contentDescription = "${(heard * 100).toInt()} percent heard" }) {
+        val step = 5.dp.toPx()
+        val bars = (size.width / step).toInt().coerceAtLeast(1)
+        val width = 2.5.dp.toPx()
+        for (i in 0 until bars) {
+            val tall = kotlin.math.abs(kotlin.math.sin(i * 0.9f + seed) * kotlin.math.cos(i * 0.37f + seed * 2)).coerceAtLeast(0.2f) * size.height
+            drawRoundRect(if (i < bars * heard) look.accent else look.ink.copy(alpha = 0.22f), androidx.compose.ui.geometry.Offset(i * step, (size.height - tall) / 2),
+                androidx.compose.ui.geometry.Size(width, tall), androidx.compose.ui.geometry.CornerRadius(width / 2))
+        }
+    }
 }
 
 /** The download at an episode row's end: start, a ring while it runs (a tap cancels), or the filled mark once it is on the device. */

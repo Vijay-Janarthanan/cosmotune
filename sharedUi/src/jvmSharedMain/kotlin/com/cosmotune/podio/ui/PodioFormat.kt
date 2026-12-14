@@ -8,10 +8,10 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * The sections of Podio (board section C): Radio, Podcasts, the Globe, Following and Downloads. The desktop sidebar and a tablet's
- * rail carry all five; the phone's dock carries four, the Globe opening full screen from the Radio page.
+ * The sections of Podio: Home (the podcasts), Radio, the Globe, Shows (what you follow) and Saved (downloads and recordings). The
+ * desktop sidebar carries all five; the phone's dock carries four, the Globe opening full screen from the Radio page.
  */
-internal enum class PodioSection(val label: String) { RADIO("Radio"), PODCASTS("Podcasts"), GLOBE("Globe"), FOLLOWING("Following"), DOWNLOADS("Downloads") }
+internal enum class PodioSection(val label: String) { PODCASTS("Home"), RADIO("Radio"), GLOBE("Globe"), FOLLOWING("Shows"), DOWNLOADS("Saved") }
 
 /**
  * The words and numbers Podio's pages print, kept apart from the composables so they can be tested: clocks, durations, publication
@@ -88,12 +88,12 @@ internal object PodioFormat {
         else -> (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
     }
 
-    /** An episode's one line under its title: "12 Oct · 45 min · Resume at 12:03 · Downloaded", the blanks left out. */
-    fun episodeMeta(vararg parts: String): String = parts.map(String::trim).filter(String::isNotEmpty).joinToString(" · ")
+    /** An episode's one line under its title: "12 Oct, 45 min, Resume at 12:03, Downloaded", the blanks left out. */
+    fun episodeMeta(vararg parts: String): String = parts.map(String::trim).filter(String::isNotEmpty).joinToString(", ")
 
-    /** A station's line under its name: the place, the language and the stream ("Chennai, India · tamil · MP3 128 kbps"). */
+    /** A station's line under its name: the place, the language and the stream ("Chennai, India, Tamil, MP3 128 kbps"). */
     fun stationMeta(place: String, language: String, codec: String, bitrate: Int): String =
-        episodeMeta(place, language, episodeMeta(codec, if (bitrate > 0) "$bitrate kbps" else "").replace(" · ", " "))
+        episodeMeta(place, language.replaceFirstChar { it.uppercase() }, episodeMeta(codec, if (bitrate > 0) "$bitrate kbps" else "").replace(", ", " "))
 
     /** A show note as plain text: tags out, paragraphs and line breaks kept as new lines, the common entities decoded. */
     fun plainText(html: String, limit: Int = 4000): String {
@@ -109,12 +109,13 @@ internal object PodioFormat {
     }
 
     /**
-     * The section a desktop sidebar row stands for: [tab] is its name. The old names still land somewhere sensible: "Episodes",
-     * "Library" and "Saved" (and the old [saved] rows) open Following, where the follows, the new episodes and the saved stations are.
+     * The section a desktop sidebar row stands for: [tab] is its name. The older names still land on their pages: "Podcasts" is Home,
+     * "Following", "Library" and "Episodes" (and the old [saved] rows) are Shows, "Downloads" is Saved.
      */
     fun section(tab: String, saved: Boolean): PodioSection = when {
-        saved || tab == "Library" || tab == "Saved" || tab == "Episodes" -> PodioSection.FOLLOWING
-        else -> PodioSection.entries.firstOrNull { it.label == tab } ?: PodioSection.RADIO
+        saved || tab == "Following" || tab == "Library" || tab == "Episodes" -> PodioSection.FOLLOWING
+        tab == "Downloads" -> PodioSection.DOWNLOADS
+        else -> PodioSection.entries.firstOrNull { it.label == tab } ?: PodioSection.PODCASTS
     }
 
     /** An episode's state in its row: "18 min left" (or "Resume at 1:25" with no length known), "Played", or "New" when untouched. */

@@ -152,7 +152,7 @@ class PodioVisualReviewTest {
         try { block() } finally { playerField.set(null, previousPlayer); uiField.set(null, previousUi); reset() }
     }
 
-    private fun reset() { ModeNav.podioTab.value = "Radio"; ModeNav.podioSaved.value = false; ModeNav.podioDetail.value = false }
+    private fun reset() { ModeNav.podioTab.value = "Home"; ModeNav.podioSaved.value = false; ModeNav.podioDetail.value = false }
 
     private class Size(val name: String, val width: Int, val height: Int, val phone: Boolean)
     private val phone = Size("phone", 390, 844, true)
@@ -233,32 +233,32 @@ class PodioVisualReviewTest {
                 library.recordProgress(heard.id, 30 * 60_000L, heard.durationSeconds * 1000)
                 library.update { it.copy(completedEpisodes = setOf(done.id)) }
 
-                reset(); page(dark, size, catalogue, file); waitFor("10 STATIONS"); capture("radio-$tag")
+                reset(); page(dark, size, catalogue, file); tab(size, "Radio"); waitFor("10 stations"); capture("radio-$tag")
                 val onAir = PodioPlayback(live.item().id, live.name, "Tamil Nadu", playing = true)
-                reset(); page(dark, size, catalogue, file, onAir); waitFor("10 STATIONS"); capture("radio-live-$tag")
+                reset(); page(dark, size, catalogue, file, onAir); tab(size, "Radio"); waitFor("10 stations"); capture("radio-live-$tag")
                 if (size.phone) {
                     compose.onNodeWithText("Globe").performClick(); waitTag("podio:radio-full"); capture("globe-$tag")
                     compose.onNode(SemanticsMatcher("close") { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.contains("Close full screen map") == true })
                         .performClick()
-                    compose.onNode(SemanticsMatcher("opens the station") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Open the station page" })
+                    compose.onAllNodes(SemanticsMatcher("opens the station") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Open the station page" })[0]
                         .performSemanticsAction(SemanticsActions.OnClick) { it() }
                 } else {
-                    reset(); ModeNav.podioTab.value = "Globe"; page(dark, size, catalogue, file, onAir); waitFor("10 STATIONS"); capture("globe-$tag")
-                    reset(); ModeNav.podioDetail.value = true; page(dark, size, catalogue, file, onAir)
+                    reset(); ModeNav.podioTab.value = "Globe"; page(dark, size, catalogue, file, onAir); waitFor("10 stations"); capture("globe-$tag")
+                    reset(); ModeNav.podioTab.value = "Radio"; ModeNav.podioDetail.value = true; page(dark, size, catalogue, file, onAir)
                 }
                 waitTag("podio:detail"); capture("station-$tag")
 
-                reset(); page(dark, size, catalogue, file); tab(size, "Podcasts"); waitFor("New episodes"); capture("podcasts-$tag")
+                reset(); page(dark, size, catalogue, file); tab(size, "Home"); waitFor("New episodes"); capture("podcasts-$tag")
                 openFromChart("The Long Read", "The Guardian")
                 waitShow(); capture("show-$tag")
                 val playing = PodioPlayback(heard.id, heard.title, "The Long Read", playing = true, positionMs = 30 * 60_000L, durationMs = heard.durationSeconds * 1000)
-                reset(); page(dark, size, catalogue, file, playing); tab(size, "Podcasts"); waitFor("New episodes")
+                reset(); page(dark, size, catalogue, file, playing); tab(size, "Home"); waitFor("New episodes")
                 openFromChart("The Long Read", "The Guardian")
                 waitFor("Playing:"); capture("show-playing-$tag")
 
-                reset(); page(dark, size, catalogue, file, downloaded = listOf(offline)); tab(size, "Following"); waitFor("Salt roads of Gujarat"); capture("following-$tag")
-                reset(); page(dark, size, catalogue, file, downloaded = listOf(offline)); tab(size, "Downloads"); waitFor("Salt roads"); capture("downloads-$tag")
-                reset(); page(dark, size, catalogue, file); waitFor("10 STATIONS")
+                reset(); page(dark, size, catalogue, file, downloaded = listOf(offline)); tab(size, "Shows"); waitFor("Salt roads of Gujarat"); capture("following-$tag")
+                reset(); page(dark, size, catalogue, file, downloaded = listOf(offline)); tab(size, "Saved"); waitFor("Salt roads"); capture("downloads-$tag")
+                reset(); page(dark, size, catalogue, file); tab(size, "Radio"); waitFor("10 stations")
                 // The phone's round Search button beside the tabs; on the desktop the sidebar's Search row (the host's).
                 if (size.phone) compose.onNode(SemanticsMatcher("search") { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.contains("Search") == true })
                     .performClick()

@@ -126,9 +126,9 @@ internal fun RadioDetail(station: RadioStation, m: PodioModel, env: PodioEnv, so
             // Right now there.
             weather?.let { w ->
                 OrbitChipRow(side, Modifier.padding(top = 14.dp)) {
-                    PlaceChip(weatherIcon(w), "${Math.round(w.temperatureC)}°C · ${w.summary}", fonts, look)
+                    PlaceChip(weatherIcon(w), "${Math.round(w.temperatureC)}°C, ${w.summary}", fonts, look)
                     PlaceChip(if (w.isDay) Icons.Outlined.WbSunny else Icons.Outlined.NightsStay, if (w.isDay) "Daytime" else "Night", fonts, look)
-                    if (w.sunrise.isNotBlank()) PlaceChip(Icons.Outlined.WbTwilight, "Sunrise ${w.sunrise} · Sunset ${w.sunset}", fonts, look)
+                    if (w.sunrise.isNotBlank()) PlaceChip(Icons.Outlined.WbTwilight, "Sunrise ${w.sunrise}, sunset ${w.sunset}", fonts, look)
                     PlaceChip(Icons.Outlined.Air, "Wind ${Math.round(w.windKmh)} km/h", fonts, look)
                     if (station.country.isNotBlank()) PlaceChip(Icons.Outlined.Public, station.country, fonts, look)
                 }
@@ -151,7 +151,7 @@ internal fun RadioDetail(station: RadioStation, m: PodioModel, env: PodioEnv, so
                 OrbitPageSection("More stations here", Modifier.padding(horizontal = side + 4.dp).padding(top = 32.dp, bottom = 14.dp), subtitle = placeName)
                 OrbitShelfRow(side, 8.dp) { items(neighbours.take(12), key = { "here-" + it.id }) { other -> StationTile(other, env, m, fonts, look, 96.dp) } }
             }
-            PodioCredit("Weather: Open-Meteo.com (CC BY 4.0) · Imagery: NASA GIBS · Stations: Radio Browser", fonts, look, side)
+            PodioCredit("Weather: Open-Meteo.com (CC BY 4.0). Imagery: NASA GIBS. Stations: Radio Browser.", fonts, look, side)
         }
     }
 }

@@ -78,7 +78,7 @@ internal class OnAir(val station: RadioStation?, val song: String?, val onPrevio
     val ink = colors.ink
     val playing = live && env.playback.playing
     val saved = env.saved.stations.any { it.id == station.id }
-    val place = listOf(station.state.ifBlank { station.country }, station.language.replaceFirstChar { it.uppercase() }).filter(String::isNotBlank).joinToString(" · ")
+    val place = listOf(station.state.ifBlank { station.country }, station.language.replaceFirstChar { it.uppercase() }).filter(String::isNotBlank).joinToString(", ")
     val now = when {
         live && env.playback.error != null -> "This station disconnected. Press Play to reconnect."
         live && env.playback.loading -> "Tuning in…"
@@ -163,13 +163,13 @@ internal fun stationCells(width: Dp, side: Dp, wide: Boolean): Pair<Int, Dp> {
 private fun stationsLine(m: PodioModel): String {
     val typed = m.query.trim().takeIf(String::isNotBlank)?.let { "\"$it\"" }
     val language = LANGUAGES.firstOrNull { it.first == m.language && it.first.isNotBlank() }?.second
-    return listOfNotNull(typed, language, m.stationCount()).joinToString(" · ")
+    return listOfNotNull(typed, language, m.stationCount()).joinToString(", ")
 }
 
 /**
- * Radio (board frame 6): the heading; the Globe, region and language chips; the station on air as the colour card (only
- * while one plays) with "Next: …" under previous and next, the heart and the sleep timer; your stations as small discs; then every
- * station, as a grid of discs or as rows with place, language and bitrate (the switch beside the title).
+ * Radio: the tuner with the station on air (or the one last played or kept while nothing plays; none for someone who has not chosen one yet),
+ * your stations and the recent ones as small discs, then every station, with the Globe, region, language and genre chips over the
+ * list they narrow, as a grid of discs or as rows (the switch beside the title).
  */
 @Composable internal fun RadioPage(m: PodioModel, env: PodioEnv, onAir: OnAir, timer: PodioTimer? = null, onGlobe: () -> Unit) {
     val fonts = orbitFonts()
@@ -182,28 +182,24 @@ private fun stationsLine(m: PodioModel): String {
         val (columns, cell) = stationCells(maxWidth, side, wide)
         val favourites = env.saved.stations
         val featured = onAir.station
-        if (featured != null) WatchWash(stationCardColors(featured).fill, look)
+        val recentFirst = env.saved.recentStations.firstOrNull()
+        val offered = featured ?: recentFirst ?: favourites.firstOrNull()
+        if (offered != null) WatchWash(stationCardColors(offered).fill, look)
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = env.bottom + 16.dp)) {
             item(key = "head") {
                 PodioHead("Radio", if (m.radio.isEmpty()) "Radio Browser" else m.stationCount(), fonts, look, side, env.onMusic) {
                     OrbitPageButton(CosmoIcons.Plus, "Add a station", m::addStation)
                 }
             }
-            item(key = "chips") {
-                OrbitChipRow(side, Modifier.padding(top = 18.dp)) {
-                    OrbitSelectChip("Globe", false, fonts, look, onGlobe, icon = Icons.Outlined.Public, haptic = false)
-                    FilterChips(m, fonts, look, stations = true)
-                }
-            }
-            if (featured != null) item(key = "card") {
-                StationCard(featured, env, m, live = true, onAir.song, onAir.onPrevious, onAir.onNext,
-                    Modifier.padding(horizontal = side).padding(top = 20.dp).fillMaxWidth().then(if (wide) Modifier.widthIn(max = 760.dp) else Modifier),
-                    onClick = onAir.onOpen, nextName = onAir.nextName) { colors -> if (timer != null) SleepTimerChip(timer, episode = false, card = colors) }
+            if (offered != null) item(key = "card") {
+                RadioTuner(offered, env, m, live = featured != null, onAir.song, label = if (recentFirst != null) "Last played" else "One of yours",
+                    onAir.onPrevious, onAir.onNext, Modifier.padding(horizontal = side).padding(top = 16.dp).then(if (wide) Modifier.widthIn(max = 760.dp) else Modifier),
+                    onClick = onAir.onOpen.takeIf { featured != null }, nextName = onAir.nextName) { colors -> if (featured != null && timer != null) SleepTimerChip(timer, episode = false, card = colors) }
             }
             if (favourites.isNotEmpty()) item(key = "yours") {
                 Column {
-                    OrbitPageSection("Your stations", Modifier.padding(horizontal = side + 4.dp).padding(top = 24.dp, bottom = 10.dp), subtitle = "${favourites.size} saved")
-                    OrbitShelfRow(side, 8.dp) { items(favourites, key = { "fav-" + it.id }) { station -> StationTile(station, env, m, fonts, look, if (wide) 84.dp else 68.dp) } }
+                    OrbitPageSection("Your stations", Modifier.padding(horizontal = side + 4.dp).padding(top = 24.dp, bottom = 10.dp))
+                    OrbitShelfRow(side, 8.dp) { items(favourites, key = { "fav-" + it.id }) { station -> StationTile(station, env, m, fonts, look, if (wide) 88.dp else 76.dp) } }
                 }
             }
             val recent = env.saved.recentStations.filter { station -> favourites.none { it.id == station.id } }.take(12)
@@ -213,13 +209,13 @@ private fun stationsLine(m: PodioModel): String {
                         action = "Copy as M3U", onAction = {
                             m.host.copyText(com.cosmotune.podio.PodioStationLinks.m3u(env.saved.recentStations)); m.notice = "Copied your recent stations as an M3U playlist."
                         })
-                    OrbitShelfRow(side, 8.dp) { items(recent, key = { "recent-" + it.id }) { station -> StationTile(station, env, m, fonts, look, if (wide) 84.dp else 68.dp) } }
+                    OrbitShelfRow(side, 8.dp) { items(recent, key = { "recent-" + it.id }) { station -> StationTile(station, env, m, fonts, look, if (wide) 88.dp else 76.dp) } }
                 }
             }
             if (env.saved.heardSongs.isNotEmpty()) item(key = "heard") {
                 Column(Modifier.padding(horizontal = side)) {
                     OrbitPageSection("Heard on the radio", Modifier.padding(horizontal = 4.dp).padding(top = 24.dp, bottom = 10.dp),
-                        subtitle = env.saved.heardSongs.size.toString(), action = "All ›", onAction = { m.songsOpen = true })
+                        action = "Show all", onAction = { m.songsOpen = true })
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { env.saved.heardSongs.take(3).forEach { HeardSongRow(m, it, fonts, look) } }
                 }
             }
@@ -227,8 +223,13 @@ private fun stationsLine(m: PodioModel): String {
                 Row(Modifier.fillMaxWidth().padding(start = side + 4.dp, end = side).padding(top = 24.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     OrbitPageSection("Stations", Modifier.weight(1f),
                         subtitle = if (m.query.isNotBlank() || m.language.isNotBlank()) stationsLine(m) else "")
-                    OrbitPageButton(if (rows) CosmoIcons.Grid else CosmoIcons.List, if (rows) "Show as a grid" else "Show as a list", { rows = !rows },
-                        Modifier.testTag("podio:stations:layout"))
+                    com.cosmotune.ui.orbit.OrbitViewToggle(!rows, { rows = !it }, look, Modifier.testTag("podio:stations:layout"))
+                }
+            }
+            item(key = "chips") {
+                OrbitChipRow(side, Modifier.padding(bottom = 12.dp)) {
+                    OrbitSelectChip("Globe", false, fonts, look, onGlobe, icon = Icons.Outlined.Public, haptic = false)
+                    FilterChips(m, fonts, look, stations = true)
                 }
             }
             when {
@@ -245,7 +246,7 @@ private fun stationsLine(m: PodioModel): String {
                 StationRow(station, env.saved.stations.any { it.id == station.id }, current, current && env.playback.playing, { m.playStation(station) },
                     { m.toggleFavourite(station) }, fonts, look, Modifier.padding(horizontal = side), onAir = if (current) onAir.song else null)
             } else stationGrid("s", m.radio.take(400), columns, cell, side, env, m, fonts, look)
-            item(key = "credit") { PodioCredit("Stations: Radio Browser · Imagery: NASA GIBS", fonts, look, side) }
+            item(key = "credit") { PodioCredit("Stations: Radio Browser. Imagery: NASA GIBS.", fonts, look, side) }
         }
     }
 }
@@ -342,7 +343,7 @@ private fun LazyListScope.stationsUnderRing(m: PodioModel, env: PodioEnv, onAir:
                 Modifier.padding(horizontal = side))
         }
     }
-    item(key = "credit") { PodioCredit("Stations: Radio Browser · Imagery: NASA GIBS", fonts, look, side) }
+    item(key = "credit") { PodioCredit("Stations: Radio Browser. Imagery: NASA GIBS.", fonts, look, side) }
 }
 
 /**
@@ -447,7 +448,7 @@ private fun LazyListScope.stationsUnderRing(m: PodioModel, env: PodioEnv, onAir:
     com.cosmotune.ui.kit.KitSheet(onDismiss) {
         Column(Modifier.fillMaxWidth().heightIn(max = 720.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)
             .testTag("podio:heard-sheet"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OrbitLabel("Heard on the radio · ${songs.size}", fonts, look.dim)
+            OrbitLabel("Heard on the radio, ${songs.size}", fonts, look.dim)
             OrbitChipRow(0.dp, Modifier.padding(bottom = 4.dp)) {
                 OrbitSelectChip("Copy all", false, fonts, look, { m.host.copyText(com.cosmotune.podio.PodioHistory.songsText(songs)); m.notice = "Copied ${songs.size} songs." },
                     icon = Icons.Outlined.ContentCopy, haptic = false)

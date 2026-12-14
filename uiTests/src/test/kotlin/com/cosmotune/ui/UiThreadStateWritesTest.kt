@@ -75,7 +75,7 @@ class UiThreadStateWritesTest {
             compose.setContent { PodioTestTheme { Box(Modifier.size(1200.dp, 820.dp)) {
                 PodioApp(file, PodioPlayback(), { _, _ -> }, {}, {}, {}, {}, directory = catalogue)
             } } }
-            compose.onNode(podioTab("Podcasts") and hasAnyAncestor(hasTestTag("podio:root"))).performSemanticsAction(SemanticsActions.OnClick) { it() }
+            compose.onNode(podioTab("Home") and hasAnyAncestor(hasTestTag("podio:root"))).performSemanticsAction(SemanticsActions.OnClick) { it() }
             compose.waitUntil(20_000) { compose.onAllNodesWithText("Test podcast").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Test podcast").performSemanticsAction(SemanticsActions.OnClick) { it() }
             compose.waitUntil(10_000) { compose.onAllNodesWithText("Couldn't load this podcast feed. Please retry.").fetchSemanticsNodes().isNotEmpty() }
