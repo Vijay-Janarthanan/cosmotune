@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,7 +15,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,6 +39,8 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,7 +71,7 @@ import com.cosmotune.music.ui.player.RepeatModes
 import com.cosmotune.music.ui.player.rememberPlayerScrub
 import com.cosmotune.ui.components.CosmoIcons
 import com.cosmotune.ui.components.CosmoSlider
-import com.cosmotune.ui.orbit.Disc
+import com.cosmotune.ui.components.CoverImage
 import com.cosmotune.ui.orbit.OrbitBarMetrics
 import com.cosmotune.ui.orbit.OrbitFonts
 import com.cosmotune.ui.orbit.OrbitPlayButton
@@ -75,6 +79,7 @@ import com.cosmotune.ui.orbit.OrbitProgressLine
 import com.cosmotune.ui.orbit.OrbitRing
 import com.cosmotune.ui.orbit.OrbitRoundButton
 import com.cosmotune.ui.orbit.clock
+import com.cosmotune.ui.theme.tabular
 import com.cosmotune.ui.orbit.coverFill
 import com.cosmotune.ui.orbit.orbitFonts
 import com.cosmotune.ui.orbit.orbitLook
@@ -85,22 +90,18 @@ import dev.chrisbanes.haze.HazeState
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The desktop's player bar in Orbit (board v2, section 6): Home's colour card made slim, the full width of the content beside the
- * navigation, filled with the playing cover's deep colour ([coverFill], light ink, in both themes), corners of 30 dp and play in a
- * round bite cut out of its end ([OrbitBarMetrics.shape]). From the start: the cover as a [Disc] in an [OrbitRing] (the played part
- * and a moon at the current second) and the title over the artist (a click on either expands the player), the like button, then
- * the middle column: shuffle, previous, next and repeat, the mono "m:ss / m:ss", and lyrics, queue, output and the volume at its
- * end, over the [OrbitProgressLine] (tap or drag to seek). Play / pause is the [OrbitPlayButton] standing in the bite; while the
- * song loads a moon circles it there.
+ * The desktop's player bar: a pill in the playing cover's deep colour ([coverFill], light ink, in both themes) that floats over the
+ * page. From the start: shuffle, previous, play, next and repeat; the cover and the song's name (a click on either expands the
+ * player) over the [OrbitProgressLine] (tap or drag to seek), with the time at its end; then like, lyrics, queue, devices and the
+ * volume. While the song loads a moon circles play.
  *
- * It sits in the window, not in the page: [DesktopPlayerBarHost][com.cosmotune.desktop] puts it 14 dp above the bottom, clear of the
- * sidebar and of the lyrics or queue column. It reports where it is ([com.cosmotune.ui.theme.CosmoShellState.capsuleBounds]) and
- * what it shows ([CapsuleLabel], with [OrbitBarMetrics.geometry]) for the player that grows out of it, and draws nothing while that
- * player stands in its place.
+ * It sits in the window, not in the page: `CosmoDesktopPlayerBarHost` puts it 14 dp above the bottom, clear of the sidebar and of the
+ * lyrics or queue column. It reports where it is ([com.cosmotune.ui.theme.CosmoShellState.capsuleBounds]) and what it shows
+ * ([CapsuleLabel], with [OrbitBarMetrics.geometry]) for the player that grows out of it, and draws nothing while that player stands in
+ * its place.
  *
- * A narrower bar follows [OrbitBarMetrics.plan]: first the volume goes, then shuffle and repeat, then the middle column (the orbit
- * round the disc is the progress then) with the like and output buttons. Lyrics and queue stay, since they put the column away.
- * A live radio station has no previous, next, shuffle, repeat, length or lyrics: the bar keeps play, the name, the heart and LIVE.
+ * A narrower bar follows [OrbitBarMetrics.plan]. A live radio station has no previous, next, shuffle, repeat, line or lyrics: the bar
+ * keeps play, the name, the heart and "Live".
  *
  * [controlsLocked] is a party whose host has taken the controls: previous, next and the seek line then answer with
  * [onBlockedControl] and are drawn a little dimmer. [volumeLabel] names the volume bar for a screen reader. The playhead is read in
@@ -168,78 +169,45 @@ fun CosmoPlayerBar(
         // so an unchanged song at an unchanged width writes nothing.
         if (capsuleShell != null) {
             val label = remember(song.title, song.artist, coverUrl, plan, maxWidth, titleStyle, artistStyle) {
-                CapsuleLabel(song.title, song.artist, coverUrl, OrbitBarMetrics.geometry(plan, maxWidth.value), titleStyle, artistStyle)
+                CapsuleLabel(song.title, song.artist, coverUrl, OrbitBarMetrics.geometry(plan, maxWidth.value), titleStyle, artistStyle, lineTop = OrbitBarMetrics.WORDS_TOP_DP.dp)
             }
             SideEffect { capsuleShell.capsuleLabel = label }
             DisposableEffect(capsuleShell) { onDispose { capsuleShell.capsuleBounds = null; capsuleShell.capsuleLabel = null } }
         }
 
+        val skips = OrbitBarMetrics.skips(plan, maxWidth.value)
         // A button's tooltip goes over the bar, clear of its top edge, rather than across its lower edge onto the window's foot.
-        Box(Modifier.matchParentSize().clip(OrbitBarMetrics.shape).background(fill)) { androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.runtime.CompositionLocalProvider(
             com.cosmotune.ui.orbit.LocalOrbitTooltipClearance provides ((OrbitBarMetrics.HEIGHT_DP - OrbitBarMetrics.BUTTON_DP) / 2f).dp,
         ) {
             Row(
-                Modifier.fillMaxSize().padding(start = OrbitBarMetrics.PAD_START_DP.dp, end = OrbitBarMetrics.END_PAD_DP.dp),
+                Modifier.fillMaxSize().clip(CircleShape).background(fill).padding(horizontal = OrbitBarMetrics.PAD_DP.dp),
                 horizontalArrangement = Arrangement.spacedBy(OrbitBarMetrics.GAP_DP.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                SongBlock(
-                    song, coverUrl, plan, titleStyle, artistStyle, bar,
-                    progress = { if (live || durationMs <= 0L) null else scrub.shown(playhead.positionMs(), durationMs) },
-                    spinning = isPlaying, onExpand = onExpand.takeUnless { embedded },
-                )
-                if (plan.like) {
-                    OrbitRoundButton(
-                        if (liked) CosmoIcons.HeartFill else CosmoIcons.Heart,
-                        stringResource(if (liked) Res.string.remove_from_liked else Res.string.like),
-                        ink, onToggleLike, size = BUTTON, on = liked, onInk = fill,
-                    )
-                }
-                when {
-                    live -> Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFFE5484D)))
-                        Spacer(Modifier.width(8.dp))
-                        Text("LIVE", style = fonts.label, color = ink.copy(alpha = 0.8f))
-                        SleepBadge(fonts, ink, Modifier.padding(start = 8.dp))
-                        Spacer(Modifier.weight(1f))
-                        Tools(live, plan, bar, lyricsOn, queueOn, onLyrics, onQueue, onOutput, volumeLabel)
-                    }
-                    plan.scrubber -> Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Transport(
-                                plan.shuffleRepeat, shuffle, repeatMode, controlsLocked, bar,
-                                onPrevious, onNext, onToggleShuffle, onCycleRepeat, onBlockedControl,
-                            )
-                            Spacer(Modifier.width(OrbitBarMetrics.CLOCK_GAP_DP.dp))
-                            Clock(position, durationMs, scrub, fonts, ink)
-                            SleepBadge(fonts, ink)
-                            Spacer(Modifier.weight(1f))
-                            Tools(live, plan, bar, lyricsOn, queueOn, onLyrics, onQueue, onOutput, volumeLabel)
+                Transport(plan.shuffleRepeat && !live, skips && !live, shuffle, repeatMode, controlsLocked, isPlaying, isLoading, bar,
+                    onPlayPause, onPrevious, onNext, onToggleShuffle, onCycleRepeat, onBlockedControl)
+                SongCover(coverUrl, onExpand.takeUnless { embedded })
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SongWords(song, titleStyle, artistStyle, bar, onExpand.takeUnless { embedded }, Modifier.weight(1f))
+                        SleepBadge(fonts, ink)
+                        when {
+                            live -> LiveMark(fonts, ink)
+                            plan.tier != PlayerBarMetrics.Tier.MINIMAL -> Clock(position, durationMs, scrub, fonts, ink)
                         }
-                        // A line of its own for each song: a drag held while the song changes ends with it.
-                        key(song.videoId) { OrbitProgressLine(
-                            progress = { scrub.shown(playhead.positionMs(), durationMs) },
-                            ink = ink,
-                            modifier = Modifier.graphicsLayer { alpha = if (controlsLocked) LOCKED_ALPHA else 1f },
-                            onSeek = { fraction -> if (controlsLocked) onBlockedControl() else { scrub.drag(fraction); scrub.release(onSeekFraction) } },
-                            moon = 5.dp,
-                        ) }
                     }
-                    // Too narrow for the middle column: the tools alone; the orbit round the disc is the progress.
-                    else -> Tools(live, plan, bar, lyricsOn, queueOn, onLyrics, onQueue, onOutput, volumeLabel)
+                    // A line of its own for each song: a drag held while the song changes ends with it.
+                    if (!live) key(song.videoId) { OrbitProgressLine(
+                        progress = { scrub.shown(playhead.positionMs(), durationMs) },
+                        ink = ink,
+                        modifier = Modifier.graphicsLayer { alpha = if (controlsLocked) LOCKED_ALPHA else 1f },
+                        onSeek = { fraction -> if (controlsLocked) onBlockedControl() else { scrub.drag(fraction); scrub.release(onSeekFraction) } },
+                        moon = 5.dp,
+                    ) }
                 }
+                Tools(live, plan, bar, liked, lyricsOn, queueOn, onToggleLike, onLyrics, onQueue, onOutput, volumeLabel)
             }
-        } }
-        Box(
-            Modifier.align(Alignment.CenterEnd).padding(end = (OrbitBarMetrics.BITE_INSET_DP - OrbitBarMetrics.BITE_DP).dp)
-                .size((OrbitBarMetrics.BITE_DP * 2).dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            // While the song loads a moon circles the button in the bite's clear ring.
-            if (isLoading) OrbitRing((OrbitBarMetrics.BITE_DP * 2).dp, look.accent, progress = null, spinning = true, stroke = 1.5.dp, moon = 3.dp)
-            androidx.compose.runtime.CompositionLocalProvider(
-                com.cosmotune.ui.orbit.LocalOrbitTooltipClearance provides ((OrbitBarMetrics.HEIGHT_DP - OrbitBarMetrics.PLAY_DP) / 2f).dp,
-            ) { OrbitPlayButton(isPlaying, onPlayPause, look, size = OrbitBarMetrics.PLAY_DP.dp) }
         }
     }
 }
@@ -247,40 +215,39 @@ fun CosmoPlayerBar(
 /** The bar's two colours: the card's deep fill and its light ink (a button that is on is solid ink with the fill as its glyph). */
 private class BarInk(val fill: Color, val ink: Color)
 
-/**
- * The disc in its orbit and the title over the artist: one click target that expands the player. The words are the plan's
- * [PlayerBarMetrics.Plan.textDp] wide, so the controls stay where they are whatever the title says; in the narrowest plan they take
- * what the row leaves.
- */
+/** The cover: a click expands the player. Inside the open player (no [onExpand]) it is just the cover. */
 @Composable
-private fun RowScope.SongBlock(
-    song: Song,
-    coverUrl: String?,
-    plan: PlayerBarMetrics.Plan,
-    titleStyle: TextStyle,
-    artistStyle: TextStyle,
-    bar: BarInk,
-    progress: () -> Float?,
-    spinning: Boolean,
-    onExpand: (() -> Unit)?,
-) {
+private fun SongCover(url: String?, onExpand: (() -> Unit)?) {
     val nowPlaying = stringResource(Res.string.now_playing)
-    val width = if (plan.tier == PlayerBarMetrics.Tier.MINIMAL) Modifier.weight(1f)
-    else Modifier.width((OrbitBarMetrics.RING_DP + OrbitBarMetrics.GAP_DP + plan.textDp).dp)
-    Row(
-        // Inside the open player (no [onExpand]) the disc and the words are just that: nothing to expand.
-        if (onExpand == null) width else width.clip(CircleShape).pointerHoverIcon(PointerIcon.Hand).clickable(onClickLabel = nowPlaying, role = Role.Button, onClick = onExpand),
-        horizontalArrangement = Arrangement.spacedBy(OrbitBarMetrics.GAP_DP.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(OrbitBarMetrics.RING_DP.dp), contentAlignment = Alignment.Center) {
-            Disc(coverUrl, OrbitBarMetrics.DISC_DP.dp)
-            OrbitRing(OrbitBarMetrics.RING_DP.dp, bar.ink, progress = progress, spinning = spinning, stroke = 2.dp, moon = 4.dp)
+    val size = OrbitBarMetrics.COVER_DP.dp
+    val radius = OrbitBarMetrics.COVER_RADIUS_DP.dp
+    Box(if (onExpand == null) Modifier else Modifier.clip(RoundedCornerShape(radius)).pointerHoverIcon(PointerIcon.Hand)
+        .clickable(onClickLabel = nowPlaying, role = Role.Button, onClick = onExpand).semantics { contentDescription = nowPlaying }) {
+        CoverImage(url = url, size = size, radius = radius, shadow = false)
+    }
+}
+
+/** The title and, after it on the same line, the artist. A long title leaves the artist at least a third of the line. */
+@Composable
+private fun SongWords(song: Song, titleStyle: TextStyle, artistStyle: TextStyle, bar: BarInk, onExpand: (() -> Unit)?, modifier: Modifier) {
+    Box(modifier, contentAlignment = Alignment.CenterStart) {
+        BoxWithConstraints(Modifier.clip(RoundedCornerShape(6.dp)).then(if (onExpand == null) Modifier else Modifier.pointerHoverIcon(PointerIcon.Hand)
+            .clickable(onClickLabel = stringResource(Res.string.now_playing), role = Role.Button, onClick = onExpand))) {
+            val longest = if (song.artist.isBlank()) maxWidth else maxWidth * 0.66f
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(song.title, style = titleStyle, color = bar.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.alignByBaseline().widthIn(max = longest))
+                if (song.artist.isNotBlank()) Text(song.artist, style = artistStyle, color = bar.ink.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.alignByBaseline())
+            }
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-            Text(song.title, style = titleStyle, color = bar.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(song.artist, style = artistStyle, color = bar.ink.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+    }
+}
+
+/** "Live" with its red dot, where a song has its time. */
+@Composable
+private fun LiveMark(fonts: OrbitFonts, ink: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFFE5484D)))
+        Text("Live", style = fonts.label, color = ink.copy(alpha = 0.85f))
     }
 }
 
@@ -290,36 +257,45 @@ private fun RowScope.SongBlock(
  */
 val LocalPlayerVolumeLabel = staticCompositionLocalOf<String?> { null }
 
-/** The title: 14.5 sp, weight 800, the Orbit text face. */
-private fun barTitleStyle(fonts: OrbitFonts) = fonts.title.copy(fontSize = 14.5.sp, fontWeight = FontWeight(800), lineHeight = 18.sp)
+/** The title: 14 sp, the Orbit text face, its line 18. */
+private fun barTitleStyle(fonts: OrbitFonts) = fonts.title.copy(fontSize = 14.sp, fontWeight = FontWeight(700), lineHeight = 18.sp)
 
-/** The artist: 12.5 sp. */
-private fun barArtistStyle(fonts: OrbitFonts) = fonts.body.copy(fontSize = 12.5.sp, lineHeight = 16.sp)
+/** The artist: the same size, lighter. */
+private fun barArtistStyle(fonts: OrbitFonts) = fonts.body.copy(fontSize = 14.sp, lineHeight = 18.sp)
 
-/** Shuffle, previous, next and repeat (or just previous and next): the kit's 36 dp round buttons, 4 dp apart. */
+/** Shuffle, previous, play, next and repeat; without room for them, play with [skips] or play alone. */
 @Composable
 private fun Transport(
     withShuffleAndRepeat: Boolean,
+    skips: Boolean,
     shuffle: Boolean,
     repeatMode: Int,
     locked: Boolean,
+    playing: Boolean,
+    loading: Boolean,
     bar: BarInk,
+    onPlayPause: () -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onBlockedControl: () -> Unit,
 ) {
+    val look = orbitLook()
     val dimmed = Modifier.graphicsLayer { alpha = if (locked) LOCKED_ALPHA else 1f }
     Row(horizontalArrangement = Arrangement.spacedBy(OrbitBarMetrics.BUTTON_GAP_DP.dp), verticalAlignment = Alignment.CenterVertically) {
         if (withShuffleAndRepeat) {
             OrbitRoundButton(
                 CosmoIcons.Shuffle, stringResource(if (shuffle) Res.string.shuffle_on else Res.string.shuffle_off),
-                bar.ink, onToggleShuffle, size = BUTTON, on = shuffle, onInk = bar.fill,
+                bar.ink, onToggleShuffle, size = BUTTON, on = shuffle, onInk = bar.fill, bare = true,
             )
         }
-        OrbitRoundButton(CosmoIcons.Previous, stringResource(Res.string.widget_previous), bar.ink, { if (locked) onBlockedControl() else onPrevious() }, dimmed, size = BUTTON)
-        OrbitRoundButton(CosmoIcons.Next, stringResource(Res.string.widget_next), bar.ink, { if (locked) onBlockedControl() else onNext() }, dimmed, size = BUTTON)
+        if (skips) OrbitRoundButton(CosmoIcons.Previous, stringResource(Res.string.widget_previous), bar.ink, { if (locked) onBlockedControl() else onPrevious() }, dimmed, size = BUTTON, bare = true)
+        Box(Modifier.size(OrbitBarMetrics.PLAY_DP.dp), contentAlignment = Alignment.Center) {
+            OrbitPlayButton(playing, onPlayPause, look, size = OrbitBarMetrics.PLAY_DP.dp)
+            if (loading) OrbitRing((OrbitBarMetrics.PLAY_DP + 8f).dp, bar.ink, progress = null, spinning = true, stroke = 1.5.dp, moon = 3.dp, modifier = Modifier.requiredSize((OrbitBarMetrics.PLAY_DP + 8f).dp))
+        }
+        if (skips) OrbitRoundButton(CosmoIcons.Next, stringResource(Res.string.widget_next), bar.ink, { if (locked) onBlockedControl() else onNext() }, dimmed, size = BUTTON, bare = true)
         if (withShuffleAndRepeat) {
             OrbitRoundButton(
                 if (repeatMode == RepeatModes.ONE) CosmoIcons.RepeatOne else CosmoIcons.Repeat,
@@ -330,31 +306,40 @@ private fun Transport(
                         else -> Res.string.repeat_all
                     },
                 ),
-                bar.ink, onCycleRepeat, size = BUTTON, on = repeatMode != RepeatModes.OFF, onInk = bar.fill,
+                bar.ink, onCycleRepeat, size = BUTTON, on = repeatMode != RepeatModes.OFF, onInk = bar.fill, bare = true,
             )
         }
     }
 }
 
-/** Lyrics and queue (not for a live station), output and the volume: the end of the middle column's top row. */
+/** Like, lyrics and queue (the last two not for a live station), devices and the volume: the bar's end. */
 @Composable
 private fun Tools(
     live: Boolean,
     plan: PlayerBarMetrics.Plan,
     bar: BarInk,
+    liked: Boolean,
     lyricsOn: Boolean,
     queueOn: Boolean,
+    onToggleLike: () -> Unit,
     onLyrics: () -> Unit,
     onQueue: () -> Unit,
     onOutput: () -> Unit,
     volumeLabel: String?,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(OrbitBarMetrics.BUTTON_GAP_DP.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (!live) {
-            OrbitRoundButton(CosmoIcons.Lyrics, stringResource(Res.string.open_lyrics), bar.ink, onLyrics, size = BUTTON, on = lyricsOn, onInk = bar.fill)
-            OrbitRoundButton(CosmoIcons.Queue, stringResource(Res.string.queue), bar.ink, onQueue, size = BUTTON, on = queueOn, onInk = bar.fill)
+        if (plan.like) {
+            OrbitRoundButton(
+                if (liked) CosmoIcons.HeartFill else CosmoIcons.Heart,
+                stringResource(if (liked) Res.string.remove_from_liked else Res.string.like),
+                bar.ink, onToggleLike, size = BUTTON, on = liked, onInk = bar.fill, bare = true,
+            )
         }
-        if (plan.output) OrbitRoundButton(CosmoIcons.Devices, stringResource(Res.string.audio_output), bar.ink, onOutput, size = BUTTON)
+        if (!live) {
+            OrbitRoundButton(CosmoIcons.Lyrics, stringResource(Res.string.open_lyrics), bar.ink, onLyrics, size = BUTTON, on = lyricsOn, onInk = bar.fill, bare = true)
+            OrbitRoundButton(CosmoIcons.Queue, stringResource(Res.string.queue), bar.ink, onQueue, size = BUTTON, on = queueOn, onInk = bar.fill, bare = true)
+        }
+        if (plan.output) OrbitRoundButton(CosmoIcons.Devices, stringResource(Res.string.audio_output), bar.ink, onOutput, size = BUTTON, bare = true)
         if (plan.volume) {
             Spacer(Modifier.width(OrbitBarMetrics.VOLUME_GAP_DP.dp))
             VolumeBar(volumeLabel ?: LocalPlayerVolumeLabel.current, bar.ink)
@@ -363,7 +348,7 @@ private fun Tools(
 }
 
 /**
- * Where the song is over its length, "1:52 / 4:05", in the mono label face (where the line's moon was dropped, until the player
+ * Where the song is over its length, "1:52 / 4:05", in figures of one width (where the line's moon was dropped, until the player
  * gets there). It reads the playhead itself, so it alone recomposes with it.
  */
 @Composable
@@ -371,10 +356,9 @@ private fun Clock(position: PlaybackPosition, durationMs: Long, scrub: PlayerScr
     val shownMs = (scrub.shown(position.positionMs, durationMs) * durationMs).toLong()
     Text(
         "${clock(shownMs)} / ${clock(durationMs)}",
-        style = fonts.label.copy(letterSpacing = 0.8.sp),
-        color = ink.copy(alpha = 0.75f),
+        style = fonts.label.tabular(),
+        color = ink.copy(alpha = 0.78f),
         maxLines = 1,
-        modifier = Modifier.width(OrbitBarMetrics.CLOCK_DP.dp),
     )
 }
 
@@ -393,7 +377,7 @@ private fun SleepBadge(fonts: OrbitFonts, ink: Color, modifier: Modifier = Modif
         ) {
             Icon(CosmoIcons.Timer, contentDescription = "Sleep timer", tint = ink.copy(alpha = 0.85f), modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(5.dp))
-            Text(reading.short("End of song"), style = fonts.label.copy(letterSpacing = 0.8.sp), color = ink.copy(alpha = 0.85f), maxLines = 1)
+            Text(reading.short("End of song"), style = fonts.label.tabular(), color = ink.copy(alpha = 0.85f), maxLines = 1)
         }
         com.cosmotune.ui.sleep.SleepTimerMenu(open, { open = false }, fonts, orbitLook())
     }

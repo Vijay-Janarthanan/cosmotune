@@ -810,3 +810,50 @@ internal fun desktopQuick(quality: DesktopAudioQuality, onEqualizer: () -> Unit,
         onEqualiser = onEqualizer,
     )
 }
+
+/** What the Sound page's cards show and change on the desktop. */
+@Composable
+internal fun desktopSoundPage(
+    quality: DesktopAudioQuality,
+    onQuality: (DesktopAudioQuality) -> Unit,
+    evenLoudness: Boolean,
+    onEvenLoudness: (Boolean) -> Unit,
+    automix: Boolean,
+    onAutomix: (Boolean) -> Unit,
+    blendSeconds: Int,
+    onBlend: (Int) -> Unit,
+    onEqualizer: () -> Unit,
+): com.cosmotune.ui.settings.SoundPage {
+    val enabled by DesktopEqualizerSettings.enabled.collectAsState()
+    val mode by DesktopEqualizerSettings.mode.collectAsState()
+    val bands by DesktopEqualizerSettings.bands.collectAsState()
+    val preset by DesktopEqualizerSettings.preset.collectAsState()
+    val toneX by DesktopEqualizerSettings.toneX.collectAsState()
+    val toneY by DesktopEqualizerSettings.toneY.collectAsState()
+    val focused by DesktopEqualizerSettings.focused.collectAsState()
+    val manual = mode == DesktopEqualizerMode.MANUAL
+    val presets = EqualizerPreset.entries.filter { it != EqualizerPreset.CUSTOM }
+    return com.cosmotune.ui.settings.SoundPage(
+        equaliserOn = enabled,
+        onEqualiser = DesktopEqualizerSettings::setEnabled,
+        gains = com.cosmotune.ui.settings.quickCurve(enabled, manual, bands, toneX, toneY, focused),
+        onGains = { DesktopEqualizerSettings.setMode(DesktopEqualizerMode.MANUAL); DesktopEqualizerSettings.setBands(it) },
+        presets = presets.map { presetLabel(it) to (manual && it == preset) },
+        onPreset = {
+            DesktopEqualizerSettings.setMode(DesktopEqualizerMode.MANUAL)
+            DesktopEqualizerSettings.setPreset(presets[it])
+            DesktopEqualizerSettings.setEnabled(true)
+        },
+        onMore = onEqualizer,
+        qualities = listOf(com.cosmotune.ui.settings.SoundQuality(DesktopStrings["audio_quality", "Audio quality"], DesktopAudioQuality.entries.map { it.label }, quality.ordinal, { onQuality(DesktopAudioQuality.entries[it]) })),
+        evenLoudness = evenLoudness,
+        onEvenLoudness = onEvenLoudness,
+        automix = automix,
+        onAutomix = onAutomix,
+        blendSeconds = blendSeconds,
+        onBlend = onBlend,
+    )
+}
+
+/** The Sound cards stand on the same lines as the settings groups under them. */
+internal val SOUND_SIDE = 16.dp

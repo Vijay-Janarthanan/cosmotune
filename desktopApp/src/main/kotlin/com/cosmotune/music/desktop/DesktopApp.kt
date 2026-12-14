@@ -49,7 +49,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -252,17 +251,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import com.cosmotune.music.data.search.AddonSearch
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.Font as composeFont
@@ -6051,7 +6046,9 @@ private fun DesktopFrame(
     // A page's top wash (Watch's) is painted here, from the window's top behind the sidebar and the top bar too, so the colour
     // does not start in a hard line under the bar.
     val frameWash = remember { mutableStateOf<com.cosmotune.ui.orbit.OrbitWashSpec?>(null) }
-    CompositionLocalProvider(LocalDesktopHaze provides haze, com.cosmotune.ui.orbit.LocalOrbitUndo provides orbitUndo, com.cosmotune.ui.orbit.LocalOrbitFrameWash provides frameWash) {
+    // And so is the picture a page opens with (Watch's): it runs under the sidebar and the top bar.
+    val framePicture = remember { mutableStateOf<com.cosmotune.ui.orbit.OrbitFramePicture?>(null) }
+    CompositionLocalProvider(LocalDesktopHaze provides haze, com.cosmotune.ui.orbit.LocalOrbitUndo provides orbitUndo, com.cosmotune.ui.orbit.LocalOrbitFrameWash provides frameWash, com.cosmotune.ui.orbit.LocalOrbitFramePicture provides framePicture) {
         Box(
             modifier
                 .fillMaxSize()
@@ -6060,14 +6057,14 @@ private fun DesktopFrame(
         ) {
             // Both sources of the same state: the chrome blurs the backdrop behind it, and the
             // floating bottom bar blurs the page scrolling under it.
-            if (!glass) Box(Modifier.fillMaxSize().hazeSource(haze)) { backdrop(); com.cosmotune.ui.orbit.OrbitFrameWash(frameWash.value) }
+            if (!glass) Box(Modifier.fillMaxSize().hazeSource(haze)) { backdrop(); com.cosmotune.ui.orbit.OrbitFrameWash(frameWash.value); com.cosmotune.ui.orbit.OrbitFrameArt(framePicture.value) }
             Column(Modifier.fillMaxSize()) {
                 // Above everything, and outside the box the rest of the window is drawn in, because
                 // that is what a title bar is.
                 DesktopTitleBar()
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     // With a material the look's ground lies here, below the title bar (without one, the window's own ground above is it).
-                    if (glass) Box(Modifier.fillMaxSize().hazeSource(haze)) { backdrop(); com.cosmotune.ui.orbit.OrbitFrameWash(frameWash.value) }
+                    if (glass) Box(Modifier.fillMaxSize().hazeSource(haze)) { backdrop(); com.cosmotune.ui.orbit.OrbitFrameWash(frameWash.value); com.cosmotune.ui.orbit.OrbitFrameArt(framePicture.value) }
                     BoxWithConstraints(Modifier.fillMaxSize()) {
                         val compact = maxWidth < 980.dp
                         // The navigation rule (CosmoNav): under 600 dp the bottom bar, from 600 dp the side rail, and from the
@@ -6497,7 +6494,8 @@ private fun DesktopSettingsScreen(
                             policyStore.savePlaybackStartPolicy(policy); startPolicy = policy
                         }
                     }
-                    if (!automix) {
+                    // The cards at the top of the page hold the blend, Automix, loudness, quality and the equaliser: their rows are only for the search.
+                    if (!automix && searching) {
                         if (settingsRowVisible(DesktopStrings["crossfade", "Crossfade"])) {
                         Column(Modifier.fillMaxWidth().padding(horizontal = settingsInset, vertical = 10.dp)) {
                             Text(DesktopStrings["crossfade", "Crossfade"], style = MaterialTheme.typography.bodyLarge)
@@ -6515,7 +6513,7 @@ private fun DesktopSettingsScreen(
                         }
                         }
                     }
-                    SettingsToggle(
+                    if (searching) SettingsToggle(
                         DesktopStrings["automix", "Automix [BETA]"],
                         if (automix) {
                             "Calculates timing and blends transitions from the tracks"
@@ -6579,7 +6577,7 @@ private fun DesktopSettingsScreen(
                             )
                         }
                     }
-                    SettingsToggle(
+                    if (searching) SettingsToggle(
                         DesktopStrings["loudness_normalization", "Loudness normalization"],
                         "Balances YouTube tracks using their loudness metadata and local files measured in Listening tools → Library review. Other sources keep their original level.",
                         loudnessNormalization,
@@ -6634,7 +6632,7 @@ private fun DesktopSettingsScreen(
                         dolbyAtmos && DesktopCodecs.supportsDolbyAtmos,
                         { if (DesktopCodecs.supportsDolbyAtmos) onDolbyAtmosChange(it) },
                     )
-                    SettingsNavigationRow(
+                    if (searching) SettingsNavigationRow(
                         title = DesktopStrings["equalizer", "Equalizer"],
                         subtitle = if (eqOn) {
                             DesktopStrings["equalizer_subtitle", "Tone, seven bands and balance"]
@@ -7073,7 +7071,7 @@ private fun DesktopSettingsScreen(
                     }
                 }
             }
-            DesktopSettingsSection.AUDIO_QUALITY -> {
+            DesktopSettingsSection.AUDIO_QUALITY -> if (searching) {
                 SettingsGroup(DesktopStrings["audio_quality", "Audio quality"]) {
                     if (settingsRowVisible(DesktopStrings["audio_quality", "Audio quality"])) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = settingsInset, vertical = 12.dp)) {
@@ -7734,6 +7732,13 @@ private fun DesktopSettingsScreen(
                                             subtitle = current.blurb(),
                                             modifier = Modifier.padding(bottom = 6.dp),
                                         )
+                                        if (current == com.cosmotune.ui.settings.SettingsCategory.PLAYBACK) BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp)) {
+                                            com.cosmotune.ui.settings.SoundCards(
+                                                desktopSoundPage(audioQuality, onAudioQualityChange, loudnessNormalization, onLoudnessNormalizationChange, automix, onAutomixChange,
+                                                    crossfadeSeconds, onCrossfadeSecondsChange, onOpenEqualizer),
+                                                wide = maxWidth >= 720.dp, modifier = Modifier.padding(horizontal = SOUND_SIDE),
+                                            )
+                                        }
                                     }
                                     DesktopSettingsSection.entries.filter { it.category == current }.forEach { section ->
                                         item(key = section.name) { sectionContent(section) }

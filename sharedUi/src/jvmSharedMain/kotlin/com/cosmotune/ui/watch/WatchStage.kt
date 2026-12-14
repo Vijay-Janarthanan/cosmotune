@@ -1,5 +1,11 @@
 package com.cosmotune.ui.watch
 
+import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
@@ -56,14 +62,15 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.cosmotune.music.ui.theme.PictureUnderStatusBar
 import com.cosmotune.ui.components.CosmoIcons
 import com.cosmotune.ui.components.cosmoFocusRing
+import com.cosmotune.ui.orbit.LocalOrbitFramePicture
 import com.cosmotune.ui.orbit.LocalOrbitHeadActions
+import com.cosmotune.ui.orbit.OrbitFramePicture
 import com.cosmotune.ui.orbit.OrbitFonts
 import com.cosmotune.ui.orbit.OrbitLook
 import com.cosmotune.ui.orbit.PEACH
@@ -124,8 +131,17 @@ internal val STAGE_FOOT = 62.dp
 /** A stage of [height]: its [art] runs under the bars, [content] stands at its foot and [top], the page's head, over both. */
 @Composable
 internal fun WatchStage(height: Dp, frame: WatchFrame, art: @Composable () -> Unit, modifier: Modifier = Modifier, top: (@Composable () -> Unit)? = null, content: @Composable BoxScope.() -> Unit) {
+    // In the desktop window the frame draws the picture, under the top bar and the sidebar; the page keeps its room and says where it is.
+    val host = LocalOrbitFramePicture.current.takeIf { !frame.chrome }
+    val shown by rememberUpdatedState(art)
+    val picture = remember(host) { host?.let { OrbitFramePicture { shown() } } }
+    if (host != null && picture != null) DisposableEffect(host, picture) {
+        host.value = picture
+        onDispose { if (host.value === picture) host.value = null }
+    }
     Box(modifier.fillMaxWidth().heightIn(min = height)) {
-        Box(Modifier.matchParentSize().bleed(frame.padding)) { art() }
+        if (picture == null) Box(Modifier.matchParentSize().bleed(frame.padding)) { art() }
+        else Box(Modifier.matchParentSize().onGloballyPositioned { picture.at(Rect(it.positionInWindow(), it.size.toSize())) })
         OnArt {
             this@Box.content()
             top?.invoke()

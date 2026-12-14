@@ -1,5 +1,13 @@
 package com.cosmotune.ui.orbit
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -224,4 +232,44 @@ fun OrbitStatusBarScrim(modifier: Modifier = Modifier, look: OrbitLook = orbitLo
         modifier.fillMaxWidth().height(with(density) { (bar + fade).toDp() })
             .background(Brush.verticalGradient(0f to ground.copy(alpha = 0.94f), bar / (bar + fade) to ground.copy(alpha = 0.82f), 1f to Color.Transparent)),
     )
+}
+
+/**
+ * A page's opening picture as the page hands it to the window's frame: [art] draws it, and [bounds] is where the page keeps the room
+ * for it, in the window, as it scrolls.
+ */
+class OrbitFramePicture(val art: @Composable () -> Unit) {
+    var bounds by androidx.compose.runtime.mutableStateOf(androidx.compose.ui.geometry.Rect.Zero)
+        private set
+
+    /** How far down the window the picture's room starts while the page is at its top: the bar over the page, filled by the picture. */
+    internal var above = 0f
+        private set
+
+    fun at(rect: androidx.compose.ui.geometry.Rect) {
+        above = maxOf(above, rect.top)
+        bounds = rect
+    }
+}
+
+/**
+ * Where the desktop window's frame takes a page's opening picture ([OrbitFramePicture]), to draw it with [OrbitFrameArt] from the
+ * window's top and from its start edge, under the top bar and the sidebar; null where the page draws its own.
+ */
+val LocalOrbitFramePicture = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.MutableState<OrbitFramePicture?>?> { null }
+
+/** The picture a page handed to the frame: from the window's top and start edge to the foot and the end of the room the page keeps. */
+@Composable
+fun OrbitFrameArt(picture: OrbitFramePicture?, modifier: Modifier = Modifier) {
+    if (picture == null) return
+    var origin by remember { androidx.compose.runtime.mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    Box(modifier.fillMaxSize().clipToBounds().onGloballyPositioned { origin = it.positionInWindow() }) {
+        Box(Modifier.layout { measurable, constraints ->
+            val room = picture.bounds
+            val height = (room.height + picture.above - origin.y).toInt().coerceAtLeast(0)
+            val width = (room.right - origin.x).toInt().coerceIn(0, constraints.maxWidth)
+            val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(width, height))
+            layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, (room.bottom - origin.y).toInt() - height) }
+        }) { picture.art() }
+    }
 }

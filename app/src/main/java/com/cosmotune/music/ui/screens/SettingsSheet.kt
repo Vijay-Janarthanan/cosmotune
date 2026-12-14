@@ -10,12 +10,9 @@ import android.media.audiofx.AudioEffect
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -27,13 +24,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.ScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.Animation
@@ -47,10 +41,6 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.AutoStories
-import androidx.compose.material.icons.rounded.Podcasts
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.DeleteForever
@@ -58,7 +48,6 @@ import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
@@ -93,19 +82,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
 import com.cosmotune.music.data.lyrics.translationLanguageName
-import com.cosmotune.ui.bridge.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import com.cosmotune.ui.bridge.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import com.cosmotune.ui.bridge.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -118,13 +99,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
@@ -144,11 +122,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.SingletonImageLoader
-import coil3.compose.AsyncImage
 import com.cosmotune.music.ui.components.languageDisplayNameRes
-import com.cosmotune.music.ui.components.MessageState
-import com.cosmotune.music.ui.components.SearchField
-import com.cosmotune.music.ui.components.thumbnailBorder
 import com.cosmotune.music.ui.icons.CosmotuneIcons
 import com.cosmotune.music.ui.performance.resolvePerformanceRefreshRate
 import com.cosmotune.music.ui.performance.supportedPerformanceRefreshRates
@@ -427,6 +401,8 @@ fun SettingsScreen(
     val collector = if (searchQuery.isNotBlank()) remember(searchQuery) { SettingsCollector() } else null
     val search = SettingsSearch(selectedCategory, collector, highlight)
     val onHub = selectedCategory == SettingsCategory.ALL
+    // The Playback page opens with the Sound cards; the rows they stand for are then only for the search.
+    val soundCards = search.collector == null && selectedCategory == SettingsCategory.PLAYBACK
 
     // Back leaves the search, then the page, before it leaves Settings. Off while a page Settings opened is over it.
     BackHandler(enabled = handleBack && (searchQuery.isNotBlank() || (!onHub && initialCategory == null))) {
@@ -517,6 +493,9 @@ fun SettingsScreen(
                 onBack = null,
                 modifier = Modifier.padding(bottom = 4.dp),
             )
+            if (soundCards) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                com.cosmotune.ui.settings.SoundCards(phoneSoundPage(wifiQuality, cellularQuality, metered, onEqualizer), wide = maxWidth >= 720.dp, modifier = Modifier.padding(horizontal = GROUP_INSET))
+            }
         }
 
         // A page's rows take its category's colour in their icon tiles, as the settings home shows it.
@@ -614,7 +593,7 @@ fun SettingsScreen(
         // [SourceResolver.requestForNow][com.cosmotune.music.data.sources.SourceResolver.requestForNow].
         SearchableSettingsGroup(search, category = SettingsCategory.PLAYBACK, header = stringResource(R.string.audio_quality)) {
             val onWifiTitle = stringResource(R.string.on_wifi)
-            row(onWifiTitle, "wi-fi", "streaming quality") {
+            if (!soundCards) row(onWifiTitle, "wi-fi", "streaming quality") {
                 SettingsRow(
                     icon = Icons.Rounded.Wifi,
                     title = onWifiTitle,
@@ -624,7 +603,7 @@ fun SettingsScreen(
                 )
             }
             val onMobileDataTitle = stringResource(R.string.on_mobile_data)
-            row(onMobileDataTitle, "cellular", "streaming quality") {
+            if (!soundCards) row(onMobileDataTitle, "cellular", "streaming quality") {
                 SettingsRow(
                     icon = Icons.Rounded.SignalCellularAlt,
                     title = onMobileDataTitle,
@@ -726,7 +705,7 @@ fun SettingsScreen(
             // keeps its row — but one level in, at the foot of the equaliser
             // screen, rather than as a second equaliser entry alongside ours.
             val equalizerTitle = stringResource(R.string.equalizer)
-            row(equalizerTitle, "eq", "bass", "treble", summary = stringResource(R.string.equalizer_subtitle)) {
+            if (!soundCards) row(equalizerTitle, "eq", "bass", "treble", summary = stringResource(R.string.equalizer_subtitle)) {
                 SettingsRow(
                     icon = Icons.Rounded.Tune,
                     title = equalizerTitle,
@@ -735,7 +714,7 @@ fun SettingsScreen(
                 )
             }
             val loudnessTitle = stringResource(R.string.loudness_normalization)
-            row(loudnessTitle, "loudness", "volume", "normalize", "replaygain", "lufs", summary = stringResource(R.string.loudness_normalization_subtitle)) {
+            if (!soundCards) row(loudnessTitle, "loudness", "volume", "normalize", "replaygain", "lufs", summary = stringResource(R.string.loudness_normalization_subtitle)) {
                 SettingsRow(
                     icon = Icons.Rounded.VolumeUp,
                     title = loudnessTitle,
@@ -927,7 +906,7 @@ fun SettingsScreen(
             // Automix decides its own length from each pair of tracks —
             // tempo, key, structure — so it replaces the manual slider rather
             // than needing it set to anything first.
-            if (!smartFade) {
+            if (!smartFade && !soundCards) {
                 val crossfadeTitle = stringResource(R.string.crossfade)
                 row(crossfadeTitle, "fade", "gapless", summary = stringResource(R.string.crossfade_subtitle)) {
                     SliderRow(
@@ -943,7 +922,7 @@ fun SettingsScreen(
                 }
             }
             val automixTitle = stringResource(R.string.automix)
-            row(automixTitle, "crossfade", "smart fade", "mix") {
+            if (!soundCards) row(automixTitle, "crossfade", "smart fade", "mix") {
                 SettingsRow(
                     icon = Icons.Rounded.AutoAwesome,
                     title = automixTitle,
@@ -2853,5 +2832,52 @@ private fun phoneQuick(quality: com.cosmotune.music.data.settings.AudioQuality, 
         equaliser = if (!enabled) stringResource(R.string.off) else if (manual) preset.localizedLabel() else mode.localizedLabel(),
         curve = com.cosmotune.ui.settings.quickCurve(enabled, manual, bands, toneX, toneY, focused),
         onEqualiser = onEqualizer,
+    )
+}
+
+/** What the Sound page's cards show and change on the phone: a quality for each kind of connection, the one in use marked. */
+@Composable
+private fun phoneSoundPage(
+    wifi: com.cosmotune.music.data.settings.AudioQuality,
+    cellular: com.cosmotune.music.data.settings.AudioQuality,
+    metered: Boolean?,
+    onEqualizer: () -> Unit,
+): com.cosmotune.ui.settings.SoundPage {
+    val enabled by AppSettings.equalizerEnabled.collectAsStateWithLifecycle()
+    val mode by AppSettings.equalizerMode.collectAsStateWithLifecycle()
+    val bands by AppSettings.equalizerBands.collectAsStateWithLifecycle()
+    val preset by AppSettings.equalizerPreset.collectAsStateWithLifecycle()
+    val toneX by AppSettings.equalizerToneX.collectAsStateWithLifecycle()
+    val toneY by AppSettings.equalizerToneY.collectAsStateWithLifecycle()
+    val focused by AppSettings.equalizerFocused.collectAsStateWithLifecycle()
+    val loudness by AppSettings.loudnessNormalization.collectAsStateWithLifecycle()
+    val automix by AppSettings.smartFadeEnabled.collectAsStateWithLifecycle()
+    val blend by AppSettings.crossfadeSeconds.collectAsStateWithLifecycle()
+    val manual = mode == com.cosmotune.music.data.settings.EqualizerMode.MANUAL
+    val presets = com.cosmotune.music.playback.EqualizerPreset.entries.filter { it != com.cosmotune.music.playback.EqualizerPreset.CUSTOM }
+    val steps = com.cosmotune.music.data.settings.AudioQuality.entries
+    val names = steps.map { it.localizedLabel() }
+    return com.cosmotune.ui.settings.SoundPage(
+        equaliserOn = enabled,
+        onEqualiser = AppSettings::setEqualizerEnabled,
+        gains = com.cosmotune.ui.settings.quickCurve(enabled, manual, bands, toneX, toneY, focused),
+        onGains = { AppSettings.setEqualizerMode(com.cosmotune.music.data.settings.EqualizerMode.MANUAL); AppSettings.setEqualizerBands(it) },
+        presets = presets.map { it.localizedLabel() to (manual && it == preset) },
+        onPreset = {
+            AppSettings.setEqualizerMode(com.cosmotune.music.data.settings.EqualizerMode.MANUAL)
+            AppSettings.setEqualizerPreset(presets[it])
+            AppSettings.setEqualizerEnabled(true)
+        },
+        onMore = onEqualizer,
+        qualities = listOf(
+            com.cosmotune.ui.settings.SoundQuality(stringResource(R.string.on_wifi), names, wifi.ordinal, { AppSettings.setAudioQualityWifi(steps[it]) }, inUse = metered == false),
+            com.cosmotune.ui.settings.SoundQuality(stringResource(R.string.on_mobile_data), names, cellular.ordinal, { AppSettings.setAudioQualityCellular(steps[it]) }, inUse = metered == true),
+        ),
+        evenLoudness = loudness,
+        onEvenLoudness = AppSettings::setLoudnessNormalization,
+        automix = automix,
+        onAutomix = AppSettings::setSmartFadeEnabled,
+        blendSeconds = blend,
+        onBlend = AppSettings::setCrossfadeSeconds,
     )
 }

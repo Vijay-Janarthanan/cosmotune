@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -45,10 +43,10 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.cosmotune.design.ShellMetrics
 import com.cosmotune.ui.blocks.CosmoSearchField
 import com.cosmotune.ui.orbit.OrbitNavChip
-import com.cosmotune.ui.orbit.OrbitNavModeChip
+import com.cosmotune.ui.orbit.OrbitSidebar
+import cosmotune.desktopapp.generated.resources.logo_mark
 import com.cosmotune.ui.orbit.OrbitNavPlaylist
 import com.cosmotune.ui.orbit.OrbitNavRoomCard
 import com.cosmotune.ui.orbit.OrbitNavSectionLabel
@@ -89,14 +87,10 @@ internal data class CosmoDesktopPlaylistItem(
 )
 
 /**
- * The desktop's sidebar in the new look (`V2.deskSidebar`, `.d2-side`): 220 dp wide (the page padding and the player bar host
- * depend on it), no glass, no rule beside the page: it stands on the ambient ground. It is built of the Orbit kit's navigation
- * pieces (board v2, section 6; `com.cosmotune.ui.orbit.OrbitNav`). From the top: the window's own caption when the application
- * draws its frame and there is no separate title bar (the old rule), the mode switcher as a chip with the orbit mark, the search
- * field (40 dp, the cap "Ctrl K" outside macOS), the [nav] pages as 40 dp chips (the selected one solid ink with a small peach
- * dot), "Your playlists" with the [playlists] as small discs under it, the small indigo room card while a room is joined, and
- * Settings at the bottom, 14 dp above the window's edge: the player bar floats beside the sidebar (it starts 16 dp to its right), never under it, so no
- * band is kept for it (the board's 110 dp is for a bar that runs under the sidebar).
+ * The desktop's sidebar: a panel that floats over the page ([OrbitSidebar]), the same in every mode. From the top: Cosmotune's name
+ * (and the window's caption when the application draws its own frame), the six modes in one pill, the search field ("Ctrl K" outside
+ * macOS), the [nav] pages, "Playlists" with the [playlists], the room card while a room is joined, and Settings at the foot. The
+ * player bar floats beside it, never under it.
  *
  * It does what the old sidebar did with the same inputs: the field takes the focus when [focusSearch] is set (then says so with
  * [onSearchFocused]) and gets it back when the window comes back to the front. While Settings is open ([settingsSelected]) no
@@ -128,55 +122,50 @@ internal fun CosmoDesktopSidebar(
         // Search is the first row under the mode chip, in every mode; while it is open no other row is lit.
         val searchNav = if (podio) com.cosmotune.ui.blocks.ModeNav.podioSearch else com.cosmotune.ui.blocks.ModeNav.mangaSearch
         val searchOpen by searchNav.open.collectAsState()
-        val titleBarEnabled by DesktopTitleBarSetting.enabled.collectAsState()
-        val inlineCaption = DesktopPlatform.drawsOwnWindowFrame && !titleBarEnabled
-        Column(Modifier.width(ShellMetrics.DESKTOP_SIDEBAR_DP.dp).fillMaxHeight()) {
-            if (inlineCaption) SidebarCaption()
-            Column(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = if (inlineCaption) 4.dp else 16.dp, bottom = ShellMetrics.DESKTOP_BAR_MARGIN_DP.dp)) {
-                // The mode menu heads every mode's sidebar (DESIGN_SYSTEM.md 4.2).
-                OrbitNavModeChip()
-                Spacer(Modifier.height(8.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(NAV_LIST_GAP)) {
-                    OrbitNavRow(CosmoIcons.Search, DesktopStrings["search", "Search"], null, searchOpen) { searchNav.tap() }
-                    if (podio) {
-                        fun go(tab: String, saved: Boolean) {
-                            searchNav.open.value = false
-                            com.cosmotune.ui.blocks.ModeNav.podioTab.value = tab; com.cosmotune.ui.blocks.ModeNav.podioSaved.value = saved
-                        }
-                        // Podio's five sections: Home, Radio, the Globe, Shows and Saved. The older names still light their rows.
-                        val lit = when {
-                            searchOpen -> ""
-                            podioSaved || podioTab == "Following" || podioTab == "Episodes" || podioTab == "Library" -> "Shows"
-                            podioTab == "Podcasts" -> "Home"
-                            podioTab == "Downloads" -> "Saved"
-                            else -> podioTab
-                        }
-                        OrbitNavRow(com.cosmotune.ui.components.CosmoIcons.Home, "Home", null, lit == "Home") { go("Home", false) }
-                        OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.Radio, "Radio", null, lit == "Radio") { go("Radio", false) }
-                        OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.Public, "Globe", null, lit == "Globe") { go("Globe", false) }
-                        OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.Podcasts, "Shows", null, lit == "Shows") { go("Shows", false) }
-                        OrbitNavRow(com.cosmotune.ui.components.CosmoIcons.Download, "Saved", null, lit == "Saved") { go("Saved", false) }
+        OrbitSidebar(head = { SidebarHead() }) {
+            Column(verticalArrangement = Arrangement.spacedBy(NAV_LIST_GAP)) {
+                OrbitNavRow(CosmoIcons.Search, DesktopStrings["search", "Search"], null, searchOpen) { searchNav.tap() }
+                if (podio) {
+                    fun go(tab: String, saved: Boolean) {
+                        searchNav.open.value = false
+                        com.cosmotune.ui.blocks.ModeNav.podioTab.value = tab; com.cosmotune.ui.blocks.ModeNav.podioSaved.value = saved
+                    }
+                    // Podio's five sections: Home, Radio, the Globe, Shows and Saved. The older names still light their rows.
+                    val lit = when {
+                        searchOpen -> ""
+                        podioSaved || podioTab == "Following" || podioTab == "Episodes" || podioTab == "Library" -> "Shows"
+                        podioTab == "Podcasts" -> "Home"
+                        podioTab == "Downloads" -> "Saved"
+                        else -> podioTab
+                    }
+                    OrbitNavRow(com.cosmotune.ui.components.CosmoIcons.Home, "Home", null, lit == "Home") { go("Home", false) }
+                    OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.Radio, "Radio", null, lit == "Radio") { go("Radio", false) }
+                    OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.Public, "Globe", null, lit == "Globe") { go("Globe", false) }
+                    OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.Podcasts, "Shows", null, lit == "Shows") { go("Shows", false) }
+                    OrbitNavRow(com.cosmotune.ui.components.CosmoIcons.Download, "Saved", null, lit == "Saved") { go("Saved", false) }
+                } else {
+                    // Manga's pages and Read's as the sidebar's rows; the page listens to the same channel.
+                    val read = com.cosmotune.ui.theme.LocalCosmoShell.current?.settings?.mode?.collectAsState()?.value == com.cosmotune.design.AppMode.READ
+                    fun go(tab: String) { searchNav.open.value = false; com.cosmotune.ui.blocks.ModeNav.mangaTab.value = tab }
+                    val lit = if (searchOpen) "" else mangaTab
+                    OrbitNavRow(com.cosmotune.ui.components.CosmoIcons.Home, "Home", null, lit == "Home") { go("Home") }
+                    if (read) {
+                        OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.Explore, "Browse", null, lit == "Browse") { go("Browse") }
+                        OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.CollectionsBookmark, "Shelves", null, lit == "Shelves") { go("Shelves") }
+                        OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.BookmarkBorder, "Notes", null, lit == "Notes") { go("Notes") }
+                        OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.Headphones, "Listen", null, lit == "Listen") { go("Listen") }
                     } else {
-                        // Manga's pages and Read's as the sidebar's rows; the page listens to the same channel.
-                        val read = com.cosmotune.ui.theme.LocalCosmoShell.current?.settings?.mode?.collectAsState()?.value == com.cosmotune.design.AppMode.READ
-                        fun go(tab: String) { searchNav.open.value = false; com.cosmotune.ui.blocks.ModeNav.mangaTab.value = tab }
-                        val lit = if (searchOpen) "" else mangaTab
-                        OrbitNavRow(com.cosmotune.ui.components.CosmoIcons.Home, "Home", null, lit == "Home") { go("Home") }
-                        if (read) {
-                            OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.Explore, "Browse", null, lit == "Browse") { go("Browse") }
-                            OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.CollectionsBookmark, "Shelves", null, lit == "Shelves") { go("Shelves") }
-                            OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.BookmarkBorder, "Notes", null, lit == "Notes") { go("Notes") }
-                            OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.Headphones, "Listen", null, lit == "Listen") { go("Listen") }
-                        } else {
-                            OrbitNavRow(com.cosmotune.ui.components.CosmoIcons.Bell, "Updates", null, lit == "Updates") { go("Updates") }
-                            OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.Explore, "Sources", null, lit == "Sources") { go("Sources") }
-                            OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.CollectionsBookmark, "Library", null, lit == "Library") { go("Library") }
-                            OrbitNavRow(com.cosmotune.ui.components.CosmoIcons.Replay, "History", null, lit == "History") { go("History") }
-                            OrbitNavRow(com.cosmotune.ui.components.CosmoIcons.Settings, "All sources", null, lit == "All sources") { go("All sources") }
-                        }
+                        OrbitNavRow(com.cosmotune.ui.components.CosmoIcons.Bell, "Updates", null, lit == "Updates") { go("Updates") }
+                        OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.Explore, "Sources", null, lit == "Sources") { go("Sources") }
+                        OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.CollectionsBookmark, "Library", null, lit == "Library") { go("Library") }
+                        OrbitNavRow(com.cosmotune.ui.components.CosmoIcons.Replay, "History", null, lit == "History") { go("History") }
+                        OrbitNavRow(com.cosmotune.ui.components.CosmoIcons.Settings, "All sources", null, lit == "All sources") { go("All sources") }
                     }
                 }
             }
+            Spacer(Modifier.weight(1f))
+            OrbitNavRoomCard(Modifier.padding(top = 8.dp))
+            SettingsRow()
         }
         return
     }
@@ -196,78 +185,65 @@ internal fun CosmoDesktopSidebar(
         }
     }
 
-    val titleBarEnabled by DesktopTitleBarSetting.enabled.collectAsState()
-    val inlineCaption = DesktopPlatform.drawsOwnWindowFrame && !titleBarEnabled
-    Column(Modifier.width(ShellMetrics.DESKTOP_SIDEBAR_DP.dp).fillMaxHeight()) {
-        // The sidebar runs to the top of the window, so its head is the window's caption: the three buttons, and room to take hold of the window by.
-        if (inlineCaption) SidebarCaption()
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(start = 12.dp, end = 12.dp, top = if (inlineCaption) 4.dp else 16.dp, bottom = ShellMetrics.DESKTOP_BAR_MARGIN_DP.dp),
-        ) {
-            // The first row is the mode menu (DESIGN_SYSTEM.md 4.2), the same in every mode.
-            OrbitNavModeChip()
-            Spacer(Modifier.height(8.dp))
-            CosmoSearchField(
-                query = query,
-                onQueryChange = onQueryChange,
-                onSubmit = onSearch,
-                placeholder = DesktopStrings["search", "Search"],
-                focusRequester = focusRequester,
-                height = SEARCH_HEIGHT,
-                keyHint = if (DesktopPlatform.isMac) null else "Ctrl K",
-                onFocusChanged = { searchFocused = it },
-            )
-            Spacer(Modifier.height(SECTION_GAP))
-            Column(verticalArrangement = Arrangement.spacedBy(NAV_LIST_GAP)) {
-                nav.forEach { item ->
-                    val selected = item.selected && !settingsSelected
-                    OrbitNavRow(if (selected) item.selectedIcon else item.icon, item.label, item.aside, selected, item.onClick)
-                }
+    OrbitSidebar(head = { SidebarHead() }) {
+        CosmoSearchField(
+            query = query,
+            onQueryChange = onQueryChange,
+            onSubmit = onSearch,
+            placeholder = DesktopStrings["search", "Search"],
+            focusRequester = focusRequester,
+            height = SEARCH_HEIGHT,
+            keyHint = if (DesktopPlatform.isMac) null else "Ctrl K",
+            onFocusChanged = { searchFocused = it },
+        )
+        Spacer(Modifier.height(SECTION_GAP))
+        Column(verticalArrangement = Arrangement.spacedBy(NAV_LIST_GAP)) {
+            nav.forEach { item ->
+                val selected = item.selected && !settingsSelected
+                OrbitNavRow(if (selected) item.selectedIcon else item.icon, item.label, item.aside, selected, item.onClick)
             }
-            Spacer(Modifier.height(SECTION_GAP))
-            OrbitNavSectionLabel("Your playlists", Modifier.padding(start = 12.dp, end = 2.dp, top = 8.dp, bottom = 6.dp))
-            val keys = remember(playlists) { stableKeys(playlists.map { it.title }) }
-            // A focused row's ring lies outside it: the list is wider than its column by the room the ring needs, and its content is inset by the same.
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().weight(1f).bleed(RING_ROOM),
-                contentPadding = PaddingValues(horizontal = RING_ROOM, vertical = RING_ROOM),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                if (playlists.isEmpty()) {
-                    item(key = "empty") {
-                        // The line and its button share the rows' 12 dp start, with a full step of air between them.
-                        androidx.compose.foundation.layout.Column(
-                            Modifier.padding(start = 12.dp, end = 8.dp, top = 6.dp),
-                            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(EMPTY_GAP),
-                        ) {
-                            Text(
-                                text = DesktopStrings["d_sidebar_no_playlists", "Your playlists will appear here"],
-                                style = LocalCosmoType.current.body().copy(fontSize = EMPTY_SP.sp, lineHeight = EMPTY_SP.sp * 1.4f),
-                                color = Color(LocalCosmoColors.current.palette.textTertiary),
+        }
+        Spacer(Modifier.height(SECTION_GAP))
+        OrbitNavSectionLabel("Playlists", Modifier.padding(start = 10.dp, end = 2.dp, top = 8.dp, bottom = 6.dp))
+        val keys = remember(playlists) { stableKeys(playlists.map { it.title }) }
+        // A focused row's ring lies outside it: the list is wider than its column by the room the ring needs, and its content is inset by the same.
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth().weight(1f).bleed(RING_ROOM),
+            contentPadding = PaddingValues(horizontal = RING_ROOM, vertical = RING_ROOM),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            if (playlists.isEmpty()) {
+                item(key = "empty") {
+                    // The line and its button share the rows' 12 dp start, with a full step of air between them.
+                    androidx.compose.foundation.layout.Column(
+                        Modifier.padding(start = 12.dp, end = 8.dp, top = 6.dp),
+                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(EMPTY_GAP),
+                    ) {
+                        Text(
+                            text = DesktopStrings["d_sidebar_no_playlists", "Your playlists will appear here"],
+                            style = LocalCosmoType.current.body().copy(fontSize = EMPTY_SP.sp, lineHeight = EMPTY_SP.sp * 1.4f),
+                            color = Color(LocalCosmoColors.current.palette.textTertiary),
+                        )
+                        nav.firstOrNull { it.icon == com.cosmotune.ui.components.CosmoIcons.Library }?.let { library ->
+                            com.cosmotune.ui.components.CosmoButton(
+                                text = DesktopStrings["d_sidebar_open_library", "Open Library"],
+                                onClick = library.onClick,
+                                kind = com.cosmotune.ui.components.CosmoButtonKind.QUIET,
+                                size = com.cosmotune.ui.components.CosmoButtonSize.SMALL,
                             )
-                            nav.firstOrNull { it.icon == com.cosmotune.ui.components.CosmoIcons.Library }?.let { library ->
-                                com.cosmotune.ui.components.CosmoButton(
-                                    text = DesktopStrings["d_sidebar_open_library", "Open Library"],
-                                    onClick = library.onClick,
-                                    kind = com.cosmotune.ui.components.CosmoButtonKind.QUIET,
-                                    size = com.cosmotune.ui.components.CosmoButtonSize.SMALL,
-                                )
-                            }
                         }
                     }
-                } else {
-                    itemsIndexed(playlists, key = { index, _ -> keys[index] }) { _, playlist ->
-                        OrbitNavPlaylist(playlist.title, playlist.subtitle, playlist.imageUrl, playlist.selected, playlist.onClick)
-                    }
+                }
+            } else {
+                itemsIndexed(playlists, key = { index, _ -> keys[index] }) { _, playlist ->
+                    OrbitNavPlaylist(playlist.title, playlist.subtitle, playlist.imageUrl, playlist.selected, playlist.onClick)
                 }
             }
-            // While a room is joined, Home's indigo room card, small, at the foot (it draws nothing outside a room).
-            OrbitNavRoomCard(Modifier.padding(top = 8.dp))
-            Spacer(Modifier.height(6.dp))
-            OrbitNavRow(CosmoIcons.Settings, DesktopStrings["settings", "Settings"], null, settingsSelected, onOpenSettings)
         }
+        // While a room is joined, Home's indigo room card, small, at the foot (it draws nothing outside a room).
+        OrbitNavRoomCard(Modifier.padding(top = 8.dp))
+        Spacer(Modifier.height(6.dp))
+        OrbitNavRow(CosmoIcons.Settings, DesktopStrings["settings", "Settings"], null, settingsSelected, onOpenSettings)
     }
 }
 
@@ -281,73 +257,94 @@ private fun WatchSidebar() {
     val stack by com.cosmotune.ui.watch.WatchNav.stack.collectAsState()
     val repository = com.cosmotune.ui.watch.LocalWatchRepository.current ?: androidx.compose.runtime.remember { DesktopWatch.repository.also(com.cosmotune.ui.watch.WatchBackend::install) }
     val plugins by repository.plugins.collectAsState()
-    val titleBarEnabled by DesktopTitleBarSetting.enabled.collectAsState()
-    val inlineCaption = DesktopPlatform.drawsOwnWindowFrame && !titleBarEnabled
     // A page opened over a tab lights the tab it was opened from, as the board's film page lights Films.
     val lit = if (stack.isEmpty()) tab else stack.firstNotNullOfOrNull { (it as? com.cosmotune.ui.watch.WatchRoute.Page)?.summary?.type }
         ?.let { if (it == com.cosmotune.watch.model.TitleType.SERIES) com.cosmotune.ui.watch.WatchTab.SERIES else com.cosmotune.ui.watch.WatchTab.FILMS } ?: tab
-    Column(Modifier.width(ShellMetrics.DESKTOP_SIDEBAR_DP.dp).fillMaxHeight()) {
-        if (inlineCaption) SidebarCaption()
-        Column(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = if (inlineCaption) 4.dp else 16.dp, bottom = ShellMetrics.DESKTOP_BAR_MARGIN_DP.dp)) {
-            OrbitNavModeChip()
-            Spacer(Modifier.height(8.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(NAV_LIST_GAP)) {
-                fun go(t: com.cosmotune.ui.watch.WatchTab) = com.cosmotune.ui.watch.WatchNav.go(t)
-                val icons = androidx.compose.material.icons.Icons.Outlined
-                OrbitNavRow(CosmoIcons.Search, "Search", null, lit == com.cosmotune.ui.watch.WatchTab.SEARCH) { com.cosmotune.ui.watch.WatchNav.tapSearch() }
-                OrbitNavRow(CosmoIcons.Home, "Home", null, lit == com.cosmotune.ui.watch.WatchTab.HOME) { go(com.cosmotune.ui.watch.WatchTab.HOME) }
-                OrbitNavRow(icons.Movie, "Films", null, lit == com.cosmotune.ui.watch.WatchTab.FILMS) { go(com.cosmotune.ui.watch.WatchTab.FILMS) }
-                OrbitNavRow(icons.Tv, "Series", null, lit == com.cosmotune.ui.watch.WatchTab.SERIES) { go(com.cosmotune.ui.watch.WatchTab.SERIES) }
-                OrbitNavRow(icons.LiveTv, "Live TV", null, lit == com.cosmotune.ui.watch.WatchTab.LIVE) { go(com.cosmotune.ui.watch.WatchTab.LIVE) }
-                OrbitNavRow(icons.BookmarkBorder, "My list", null, lit == com.cosmotune.ui.watch.WatchTab.MY_LIST) { go(com.cosmotune.ui.watch.WatchTab.MY_LIST) }
-                OrbitNavRow(CosmoIcons.Download, "Downloads", null, lit == com.cosmotune.ui.watch.WatchTab.DOWNLOADS) { go(com.cosmotune.ui.watch.WatchTab.DOWNLOADS) }
-            }
-            OrbitNavSectionLabel("Sources", Modifier.padding(start = 12.dp, end = 2.dp, top = 20.dp, bottom = 6.dp))
-            // The plugins' own glyph: the gear is Watch settings', just under it.
-            OrbitNavRow(androidx.compose.material.icons.Icons.Outlined.Extension, "Plugins", "${plugins.count { it.enabled }} on", lit == com.cosmotune.ui.watch.WatchTab.PLUGINS) {
-                com.cosmotune.ui.watch.WatchNav.go(com.cosmotune.ui.watch.WatchTab.PLUGINS)
-            }
-            val commonSettings = com.cosmotune.ui.settings.LocalOpenCommonSettings.current
-            OrbitNavRow(CosmoIcons.Settings, "Settings", null, false) {
-                commonSettings?.invoke(com.cosmotune.ui.settings.SettingsCategory.WATCH)
-            }
-            Spacer(Modifier.weight(1f))
-            OrbitNavRoomCard(Modifier.padding(top = 8.dp))
+    OrbitSidebar(head = { SidebarHead() }) {
+        Column(verticalArrangement = Arrangement.spacedBy(NAV_LIST_GAP)) {
+            fun go(t: com.cosmotune.ui.watch.WatchTab) = com.cosmotune.ui.watch.WatchNav.go(t)
+            val icons = androidx.compose.material.icons.Icons.Outlined
+            OrbitNavRow(CosmoIcons.Search, "Search", null, lit == com.cosmotune.ui.watch.WatchTab.SEARCH) { com.cosmotune.ui.watch.WatchNav.tapSearch() }
+            OrbitNavRow(CosmoIcons.Home, "Home", null, lit == com.cosmotune.ui.watch.WatchTab.HOME) { go(com.cosmotune.ui.watch.WatchTab.HOME) }
+            OrbitNavRow(icons.Movie, "Films", null, lit == com.cosmotune.ui.watch.WatchTab.FILMS) { go(com.cosmotune.ui.watch.WatchTab.FILMS) }
+            OrbitNavRow(icons.Tv, "Series", null, lit == com.cosmotune.ui.watch.WatchTab.SERIES) { go(com.cosmotune.ui.watch.WatchTab.SERIES) }
+            OrbitNavRow(icons.LiveTv, "Live TV", null, lit == com.cosmotune.ui.watch.WatchTab.LIVE) { go(com.cosmotune.ui.watch.WatchTab.LIVE) }
+            OrbitNavRow(icons.BookmarkBorder, "My list", null, lit == com.cosmotune.ui.watch.WatchTab.MY_LIST) { go(com.cosmotune.ui.watch.WatchTab.MY_LIST) }
+            OrbitNavRow(CosmoIcons.Download, "Downloads", null, lit == com.cosmotune.ui.watch.WatchTab.DOWNLOADS) { go(com.cosmotune.ui.watch.WatchTab.DOWNLOADS) }
+            // Where the films and channels come from, and how many of them are on.
+            OrbitNavRow(icons.Extension, "Sources", "${plugins.count { it.enabled }} on", lit == com.cosmotune.ui.watch.WatchTab.PLUGINS) { go(com.cosmotune.ui.watch.WatchTab.PLUGINS) }
         }
+        Spacer(Modifier.weight(1f))
+        OrbitNavRoomCard(Modifier.padding(top = 8.dp))
+        SettingsRow()
     }
 }
 
-/** The sidebar's head when the application draws its own window frame: the window's three buttons, and room to take hold of the window by. */
+/** Settings at the foot of every mode's sidebar, opened at the mode's own page. */
 @Composable
-private fun SidebarCaption() {
-    DesktopTitleBarDragArea(Modifier.fillMaxWidth().height(CAPTION_HEIGHT)) {
-        Box(
-            Modifier.fillMaxSize().padding(start = if (DesktopPlatform.isMac) 16.dp else 10.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            DesktopWindowButtons()
-        }
-    }
+private fun SettingsRow() {
+    val open = com.cosmotune.ui.settings.LocalOpenCommonSettings.current ?: return
+    val mode = com.cosmotune.ui.theme.LocalCosmoShell.current?.settings?.mode?.collectAsState()?.value
+    Spacer(Modifier.height(6.dp))
+    OrbitNavRow(CosmoIcons.Settings, DesktopStrings["settings", "Settings"], null, false) { open(com.cosmotune.ui.settings.settingsCategoryOf(mode) ?: com.cosmotune.ui.settings.SettingsCategory.ALL) }
 }
 
 /**
- * Video's sidebar in this one's place. It keeps the window's caption where this sidebar would have drawn it (the same rule as
- * [CosmoDesktopSidebar]'s `inlineCaption`): without it a window that draws its own frame and has no separate title bar would lose
- * its buttons and its drag area while the mode is Video.
+ * The head of the sidebar: Cosmotune's mark and name. When the application draws its own window frame it is also where the window is
+ * taken hold of, with macOS's three buttons over it.
+ */
+@Composable
+private fun SidebarHead() {
+    val titleBarEnabled by DesktopTitleBarSetting.enabled.collectAsState()
+    val name: @Composable () -> Unit = {
+        androidx.compose.foundation.layout.Row(
+            Modifier.fillMaxWidth().height(NAME_HEIGHT).padding(start = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            CosmotuneMark()
+            Text("Cosmotune", style = com.cosmotune.ui.orbit.orbitFonts().section.copy(fontSize = 17.sp), color = com.cosmotune.ui.orbit.orbitLook().ink, maxLines = 1)
+        }
+    }
+    if (DesktopPlatform.drawsOwnWindowFrame && !titleBarEnabled) {
+        DesktopTitleBarDragArea(Modifier.fillMaxWidth()) {
+            Column {
+                if (DesktopPlatform.isMac) Box(Modifier.height(CAPTION_HEIGHT).padding(start = 6.dp), contentAlignment = Alignment.CenterStart) { DesktopWindowButtons() }
+                name()
+            }
+        }
+    } else {
+        name()
+    }
+}
+
+/** Cosmotune's mark, 28 by 18 dp: apricot as drawn on the dark theme; on the light one the brand's ink, where apricot hardly shows. */
+@Composable
+internal fun CosmotuneMark() {
+    androidx.compose.foundation.Image(
+        painter = org.jetbrains.compose.resources.painterResource(cosmotune.desktopapp.generated.resources.Res.drawable.logo_mark),
+        contentDescription = null,
+        modifier = Modifier.size(width = 28.dp, height = 18.dp),
+        colorFilter = if (LocalCosmoColors.current.dark) null else androidx.compose.ui.graphics.ColorFilter.tint(Color(com.cosmotune.CosmoBrand.INK)),
+    )
+}
+
+/**
+ * Video's sidebar in this one's place, under the same head. It may fold to a rail only when the window's caption is not in it: the
+ * buttons and the drag area need the width.
  */
 @Composable
 private fun VideoSidebar(focusSearch: Boolean, onSearchFocused: () -> Unit) {
     val titleBarEnabled by DesktopTitleBarSetting.enabled.collectAsState()
-    val inlineCaption = DesktopPlatform.drawsOwnWindowFrame && !titleBarEnabled
     com.cosmotune.video.ui.desktop.VideoDesktopSidebar(
         focusSearch = focusSearch,
         onSearchFocused = onSearchFocused,
-        caption = if (inlineCaption) CAPTION else null,
+        head = HEAD,
+        canFold = !(DesktopPlatform.drawsOwnWindowFrame && !titleBarEnabled),
     )
 }
 
-/** [SidebarCaption] as the lambda that Video's sidebar takes, made once. */
-private val CAPTION: @Composable () -> Unit = { SidebarCaption() }
+/** [SidebarHead] as the lambda that Video's sidebar takes, made once. */
+private val HEAD: @Composable () -> Unit = { SidebarHead() }
 
 /**
  * The sidebar's list of playlists: the account's first (selected while that page is open), then the ones kept on this computer.
@@ -396,7 +393,7 @@ internal fun stableKeys(titles: List<String>): List<String> {
 
 // ---- Rows --------------------------------------------------------------------------------------------------------------------
 
-/** A page of the navigation: the Orbit kit's 40 dp chip ([OrbitNavChip]), the selected one solid ink with its small peach dot. */
+/** A page of the navigation: the kit's row ([OrbitNavChip]), the selected one on the chip fill. */
 @Composable
 private fun OrbitNavRow(icon: ImageVector, label: String, aside: String?, selected: Boolean, onClick: () -> Unit) {
     OrbitNavChip(icon, label, selected, onClick, aside = aside)
@@ -409,9 +406,10 @@ private fun Modifier.bleed(by: Dp): Modifier = layout { measurable, constraints 
     layout(constraints.maxWidth, placeable.height) { placeable.place(-by.roundToPx(), 0) }
 }
 
-private val SEARCH_HEIGHT = 40.dp
+private val SEARCH_HEIGHT = 38.dp
 private val SECTION_GAP = 12.dp
 private val CAPTION_HEIGHT = 34.dp
+private val NAME_HEIGHT = 48.dp
 private val NAV_LIST_GAP = 2.dp
 private const val EMPTY_SP = 13f
 /** Air between the empty playlists line and its button. */

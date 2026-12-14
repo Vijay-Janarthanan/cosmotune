@@ -184,6 +184,8 @@ internal data class CapsuleLabel(
     val geometry: CapsuleGeometry = CapsuleGeometry.PHONE,
     val titleStyle: TextStyle? = null,
     val artistStyle: TextStyle? = null,
+    /** Set when the capsule writes the title and the artist on one line: how far that line is from its top. */
+    val lineTop: androidx.compose.ui.unit.Dp? = null,
 )
 
 /**

@@ -189,9 +189,9 @@ internal class PodioTimer(val minutes: Int?, val afterEpisode: Boolean, val onTi
 }
 
 /**
- * The player bar of the wide layouts (tablet and desktop) in Orbit, docked along the foot of the page: the colour card made slim
- * in what plays' own colour, the disc wearing the orbit, the title over the show (or "● LIVE"), back 15 and forward 30, the seek
- * line with its times, the speed and the sleep timer, and play standing in the bite cut out of its end. A live station has no line,
+ * The player bar of the wide layouts (tablet and desktop), along the foot of the page: a pill in what plays' own colour, as Music's
+ * is. Play, the disc wearing the orbit, the title over the show (or "Live"), back 15 and forward 30, the seek line with its times,
+ * the speed and the sleep timer. A live station has no line,
  * speed or skips.
  */
 @Composable internal fun PodioPlayerBar(playback: PodioPlayback, station: RadioStation?, artUrl: String?, onToggle: () -> Unit, onSeek: (Long) -> Unit,
@@ -203,12 +203,13 @@ internal class PodioTimer(val minutes: Int?, val afterEpisode: Boolean, val onTi
     val ink = colors.ink
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp).height(OrbitBarMetrics.HEIGHT_DP.dp).testTag("podio:player")) {
         val roomy = maxWidth >= 900.dp
-        Box(Modifier.fillMaxSize().clip(OrbitBarMetrics.shape).background(colors.fill)) {
-            Row(Modifier.fillMaxSize().padding(start = OrbitBarMetrics.PAD_START_DP.dp, end = OrbitBarMetrics.END_PAD_DP.dp),
+        Box(Modifier.fillMaxSize().clip(CircleShape).background(colors.fill)) {
+            Row(Modifier.fillMaxSize().padding(horizontal = OrbitBarMetrics.PAD_DP.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OrbitPlayButton(playback.playing, onToggle, look, size = OrbitBarMetrics.PLAY_DP.dp)
                 Row(Modifier.weight(1f).clip(CircleShape).then(if (onOpen != null) Modifier.clickable(role = Role.Button, onClickLabel = "Open the station page", onClick = onOpen) else Modifier),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    NowDisc(station, artUrl, OrbitBarMetrics.DISC_DP.dp, ink, playback, fonts, outer = OrbitBarMetrics.RING_DP.dp)
+                    NowDisc(station, artUrl, OrbitBarMetrics.COVER_DP.dp, ink, playback, fonts, outer = (OrbitBarMetrics.COVER_DP + 10f).dp)
                     Column(Modifier.weight(1f)) {
                         Text(playback.title, style = fonts.title, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         when {
@@ -227,9 +228,6 @@ internal class PodioTimer(val minutes: Int?, val afterEpisode: Boolean, val onTi
                 if (!live && onBookmark != null && roomy) OrbitRoundButton(Icons.Outlined.BookmarkAdd, "Bookmark this moment", ink, onBookmark, size = 36.dp, onInk = colors.fill)
                 if (!live && onQueue != null) QueueButton(queued, onQueue, ink, colors.fill, size = 36.dp)
             }
-        }
-        Box(Modifier.align(Alignment.CenterEnd).padding(end = (OrbitBarMetrics.BITE_INSET_DP - OrbitBarMetrics.PLAY_DP / 2).dp)) {
-            OrbitPlayButton(playback.playing, onToggle, look, size = OrbitBarMetrics.PLAY_DP.dp)
         }
     }
 }

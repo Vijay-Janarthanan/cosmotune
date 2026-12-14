@@ -25,21 +25,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -49,94 +42,94 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.cosmotune.music.sharedui.resources.Res
-import com.cosmotune.music.sharedui.resources.cosmo_mode_switch
 import com.cosmotune.ui.components.CosmoIcons
 import com.cosmotune.ui.components.cosmoFocusRing
-import com.cosmotune.ui.kit.KitModeMenu
+import com.cosmotune.design.AppModes
+import com.cosmotune.design.ShellMetrics
+import com.cosmotune.ui.components.CoverImage
+import com.cosmotune.ui.kit.modeIcon
 import com.cosmotune.ui.kit.modeName
+import com.cosmotune.ui.kit.modeShortcutLabel
+import com.cosmotune.ui.theme.tabular
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import com.cosmotune.ui.room.LocalRoomLauncher
 import com.cosmotune.ui.theme.LocalCosmoShell
 import com.cosmotune.ui.theme.LocalCosmoType
-import org.jetbrains.compose.resources.stringResource
 import kotlin.math.cos
 import kotlin.math.sin
 
 /*
- * The Orbit left navigation's pieces (board v2, section 6), public so the desktop's sidebar can be built of them: the mode switcher
- * as a chip with the orbit mark, pages as Home's 40 dp chips (the selected one solid ink with a small peach dot), "Your playlists"
- * as small discs, and Home's indigo room card made small for the foot.
+ * The left navigation's pieces: the floating panel, the modes in one pill, the pages and playlists as rows, and Home's room card
+ * made small for the foot.
  */
 
 /** A row's wash while the pointer is on it or presses it: the page's ink, faint. */
 private fun wash(look: OrbitLook, hovered: Boolean, pressed: Boolean): Color =
     if (pressed) look.ink.copy(alpha = 0.10f) else if (hovered) look.ink.copy(alpha = 0.06f) else Color.Transparent
 
-/** The orbit mark: a small planet and its tilted ring, in the accent. */
-@Composable
-private fun OrbitMark(color: Color, size: Dp = 20.dp) {
-    Canvas(Modifier.size(size)) {
-        val u = this.size.minDimension / 24f
-        drawCircle(color, 3.2f * u, center)
-        rotate(-25f, center) {
-            drawOval(color, topLeft = center - Offset(10f * u, 4.5f * u), size = Size(20f * u, 9f * u), style = Stroke(1.8f * u))
-        }
-    }
-}
-
 /**
- * The mode switcher as the navigation's first chip: the orbit mark, the mode's name and a chevron, on the chip fill (a little more
- * under the pointer; the ring under the keyboard). A click opens the list of modes as a popup menu under it ([KitModeMenu], with
- * its shortcuts), over the sidebar rather than in it; picking one switches. A click on the chip while the menu is open closes it.
- * Nothing without a shell.
+ * The window's navigation as a panel that floats over the page: 10 dp off the window's edges, corners of 24 dp, see-through enough
+ * that a page's picture shows faintly under it. From the top: the host's [head] (the name, and the window's caption), the six modes
+ * in one pill ([OrbitNavModes]), then the mode's own [content].
  */
 @Composable
-fun OrbitNavModeChip(modifier: Modifier = Modifier) {
-    val settings = LocalCosmoShell.current?.settings ?: return
+fun OrbitSidebar(head: @Composable () -> Unit, modifier: Modifier = Modifier, width: Dp = ShellMetrics.DESKTOP_SIDEBAR_DP.dp, modes: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     val look = orbitLook()
-    val fonts = orbitFonts()
-    val mode by settings.mode.collectAsState()
-    var open by remember { mutableStateOf(false) }
-    // The press that lands on the chip while the menu is open closes the menu first (a press outside it); the click that follows
-    // must not open it again.
-    var closedAt by remember { mutableLongStateOf(0L) }
-    var width by remember { mutableIntStateOf(0) }
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    val density = LocalDensity.current
-    Box(modifier.fillMaxWidth().onSizeChanged { width = it.width }) {
-        Row(
-            // While the menu is open the keyboard's ring is on its line, not on the chip too.
-            Modifier.fillMaxWidth().height(CHIP).then(if (open) Modifier else Modifier.cosmoFocusRing(interaction, CHIP / 2)).clip(CircleShape)
-                .background(if (hovered || open) look.ink.copy(alpha = if (look.dark) 0.12f else 0.10f) else look.chip)
-                .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClickLabel = stringResource(Res.string.cosmo_mode_switch)) {
-                    if (!open && System.currentTimeMillis() - closedAt > REOPEN_GUARD_MS) open = true
-                }
-                .pointerHoverIcon(PointerIcon.Hand)
-                .padding(start = 10.dp, end = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    Box(modifier.width(width).fillMaxHeight().padding(start = 10.dp, top = 10.dp, bottom = 10.dp)) {
+        Column(
+            Modifier.fillMaxSize().clip(PANEL).background(orbitFloatGround(look).copy(alpha = 0.78f)).border(1.dp, orbitFloatEdge(look), PANEL)
+                .padding(start = if (modes) 12.dp else 4.dp, end = if (modes) 12.dp else 4.dp, bottom = 12.dp),
         ) {
-            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { OrbitMark(look.accent) }
-            Spacer(Modifier.width(8.dp))
-            Text(modeName(mode), style = fonts.chip, color = look.ink, maxLines = 1, modifier = Modifier.weight(1f))
-            Icon(if (open) CosmoIcons.ChevronUp else CosmoIcons.ChevronDown, contentDescription = null, tint = look.dim, modifier = Modifier.size(16.dp))
-        }
-        if (open) {
-            val menuWidth = with(density) { width.toDp() }.coerceAtLeast(MODE_MENU_MIN)
-            KitModeMenu(
-                current = mode,
-                onSelect = { settings.setMode(it); open = false; closedAt = System.currentTimeMillis() },
-                onDismiss = { open = false; closedAt = System.currentTimeMillis() },
-                width = menuWidth,
-            )
+            head()
+            if (modes) OrbitNavModes(Modifier.padding(bottom = 10.dp))
+            content()
         }
     }
 }
 
 /**
- * A page of the navigation as a 40 dp Orbit chip: the icon and the label on no fill (a faint wash under the pointer); the
- * [selected] one is solid ink with the ground's colour for its words and a small peach dot at its end. [aside] is a short count
- * before the end (the queued downloads).
+ * The modes side by side in one pill, one click each: the open one wears the page's ground and the accent, which glides to the one
+ * picked. Each names itself and its keys in a tooltip. Nothing without a shell, or with one mode only.
+ */
+@Composable
+fun OrbitNavModes(modifier: Modifier = Modifier) {
+    val settings = LocalCosmoShell.current?.settings ?: return
+    val look = orbitLook()
+    val mode by settings.mode.collectAsState()
+    val modes = AppModes.shown()
+    if (modes.size < 2) return
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(look.chip).padding(3.dp)
+            .orbitGlide(modes.indexOf(mode), modes.size, look.ground.copy(alpha = 1f), corner = 11.dp).selectableGroup(),
+    ) {
+        modes.forEachIndexed { index, item ->
+            val name = modeName(item)
+            val interaction = remember { MutableInteractionSource() }
+            val hovered by interaction.collectIsHoveredAsState()
+            val on = item == mode
+            OrbitTooltip(name, Modifier.weight(1f), shortcut = modeShortcutLabel(index)) {
+                Box(
+                    Modifier.height(34.dp).cosmoFocusRing(interaction, 11.dp, floating = true)
+                        .selectable(selected = on, interactionSource = interaction, indication = null, role = Role.Tab) { settings.setMode(item) }
+                        .pointerHoverIcon(PointerIcon.Hand),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(modeIcon(item), contentDescription = name, tint = if (on) look.accent else look.ink.copy(alpha = if (hovered) 1f else 0.72f), modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * A page of the navigation: a 38 dp row with its glyph in the accent and its name; the [selected] one stands on the chip fill, a
+ * little heavier. [aside] is a short fact at the end (the queued downloads, how many sources are on).
  */
 @Composable
 fun OrbitNavChip(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, aside: String? = null) {
@@ -146,45 +139,39 @@ fun OrbitNavChip(icon: ImageVector, label: String, selected: Boolean, onClick: (
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val pressed by interaction.collectIsPressedAsState()
-    val ink = if (selected) look.ground else look.ink.copy(alpha = 0.86f)
     Row(
         modifier
             .fillMaxWidth()
-            .height(CHIP)
-            .cosmoFocusRing(interaction, CHIP / 2)
-            .clip(CircleShape)
-            .background(if (selected) look.ink else wash(look, hovered, pressed))
+            .height(ROW)
+            .cosmoFocusRing(interaction, ROW_RADIUS)
+            .clip(RoundedCornerShape(ROW_RADIUS))
+            .background(if (selected) look.chip else wash(look, hovered, pressed))
             .selectable(selected = selected, interactionSource = interaction, indication = null, role = Role.Tab, onClick = onClick)
             .pointerHoverIcon(PointerIcon.Hand)
-            .padding(start = 12.dp, end = 14.dp),
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp)) }
-        Spacer(Modifier.width(8.dp))
-        Text(label, style = type.forText(fonts.chip, label), color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        if (aside != null) {
-            Text(aside, style = fonts.label, color = if (selected) ink else look.accent, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
-        }
-        if (selected) {
-            // Peach is "playing now" and "here": the dark peach on a light chip, the light one on a dark chip.
-            Box(Modifier.padding(start = 8.dp).size(7.dp).clip(CircleShape).background(if (look.dark) PEACH_INK else PEACH))
-        }
+        Icon(icon, contentDescription = null, tint = look.accent, modifier = Modifier.size(19.dp))
+        Spacer(Modifier.width(11.dp))
+        val style = fonts.chip.copy(fontSize = 14.5.sp, fontWeight = FontWeight(if (selected) 680 else 580))
+        Text(label, style = type.forText(style, label), color = look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (aside != null) Text(aside, style = fonts.label.tabular(), color = look.dim, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
     }
 }
 
-/** A heading of the navigation ("Your playlists"): the mono label, uppercase and tracked, in the dim ink. */
+/** A heading of the navigation ("Your playlists"), small and dim. */
 @Composable
 fun OrbitNavSectionLabel(text: String, modifier: Modifier = Modifier) {
     val look = orbitLook()
-    Text(text.asLabel(), style = orbitFonts().label, color = look.dim, maxLines = 1, modifier = modifier)
+    Text(text, style = orbitFonts().label, color = look.dim, maxLines = 1, modifier = modifier)
 }
 
 /**
- * A playlist of the navigation: a 34 dp [Disc] of its cover (the queue glyph on the chip fill without one), its title and the line
- * under it (the song count). 46 dp, round; the [selected] one wears the chip fill.
+ * A playlist of the navigation (or a channel, its picture [round]): a 26 dp cover (the queue glyph without one) and its name, on the
+ * same 38 dp row as the pages. [subtitle] (the song count) is told to a screen reader and not drawn.
  */
 @Composable
-fun OrbitNavPlaylist(title: String, subtitle: String?, imageUrl: String?, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun OrbitNavPlaylist(title: String, subtitle: String?, imageUrl: String?, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, round: Boolean = false) {
     val look = orbitLook()
     val fonts = orbitFonts()
     val type = LocalCosmoType.current
@@ -194,31 +181,27 @@ fun OrbitNavPlaylist(title: String, subtitle: String?, imageUrl: String?, select
     Row(
         modifier
             .fillMaxWidth()
-            .height(46.dp)
-            .cosmoFocusRing(interaction, 23.dp)
-            .clip(CircleShape)
+            .height(ROW)
+            .cosmoFocusRing(interaction, ROW_RADIUS)
+            .clip(RoundedCornerShape(ROW_RADIUS))
             .background(if (selected) look.chip else wash(look, hovered, pressed))
             .selectable(selected = selected, interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .semantics { if (subtitle != null) stateDescription = subtitle }
             .pointerHoverIcon(PointerIcon.Hand)
-            .padding(horizontal = 6.dp),
+            .padding(start = 7.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        val shape = if (round) CircleShape else RoundedCornerShape(6.dp)
         if (imageUrl != null) {
-            Disc(imageUrl, PLAYLIST_DISC)
+            CoverImage(url = imageUrl, size = PLAYLIST_COVER, radius = if (round) PLAYLIST_COVER / 2 else 6.dp, shadow = false)
         } else {
-            Box(Modifier.size(PLAYLIST_DISC).clip(CircleShape).background(look.chip), contentAlignment = Alignment.Center) {
-                Icon(CosmoIcons.Queue, contentDescription = null, tint = look.dim, modifier = Modifier.size(16.dp))
+            Box(Modifier.size(PLAYLIST_COVER).clip(shape).background(look.chip), contentAlignment = Alignment.Center) {
+                Icon(CosmoIcons.Queue, contentDescription = null, tint = look.dim, modifier = Modifier.size(14.dp))
             }
         }
-        Column(Modifier.weight(1f)) {
-            val titleStyle = fonts.body.copy(fontSize = 13.5.sp, fontWeight = FontWeight(700), lineHeight = 17.sp)
-            Text(title, style = type.forText(titleStyle, title), color = look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (subtitle != null) {
-                val subStyle = fonts.body.copy(fontSize = 11.5.sp, lineHeight = 15.sp)
-                Text(subtitle, style = type.forText(subStyle, subtitle), color = look.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
+        val titleStyle = fonts.chip.copy(fontSize = 14.sp, fontWeight = FontWeight(if (selected) 680 else 560))
+        Text(title, style = type.forText(titleStyle, title), color = look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     }
 }
 
@@ -252,7 +235,7 @@ fun OrbitNavRoomCard(modifier: Modifier = Modifier, onOpen: () -> Unit = {}) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(7.dp).clip(CircleShape).background(tone.live))
                 Spacer(Modifier.width(8.dp))
-                Text("LIVE ROOM · ${room.memberCount}", style = fonts.label, color = tone.dim, maxLines = 1)
+                Text("Live room, ${room.memberCount} here", style = fonts.label, color = tone.dim, maxLines = 1)
             }
             Spacer(Modifier.height(6.dp))
             Text("Your room", style = fonts.section.copy(fontSize = 17.sp, lineHeight = 20.sp), color = tone.ink, maxLines = 1)
@@ -260,7 +243,7 @@ fun OrbitNavRoomCard(modifier: Modifier = Modifier, onOpen: () -> Unit = {}) {
     }
 }
 
-private val CHIP = 40.dp
-private val MODE_MENU_MIN = 220.dp
-private const val REOPEN_GUARD_MS = 250L
-private val PLAYLIST_DISC = 34.dp
+private val PANEL = RoundedCornerShape(24.dp)
+private val ROW = 38.dp
+private val ROW_RADIUS = 11.dp
+private val PLAYLIST_COVER = 26.dp

@@ -14,9 +14,10 @@ object ShellMetrics {
     const val CAPSULE_GAP_DP = 10f
     const val MIN_BOTTOM_DP = 16f
     const val INSET_GAP_DP = 8f
-    const val DESKTOP_BAR_HEIGHT_DP = 80f
+    const val DESKTOP_BAR_HEIGHT_DP = 68f
     const val DESKTOP_BAR_MARGIN_DP = 14f
-    const val DESKTOP_SIDEBAR_DP = 220f      // DesktopSidebar's width, DesktopApp.kt:4484
+    /** The floating sidebar with the 10 dp it stands off the window's edge: the page starts here. */
+    const val DESKTOP_SIDEBAR_DP = 242f
     const val DESKTOP_SIDE_PANEL_DP = 360f   // DesktopSidePanel.kt:120
     const val DESKTOP_COMPACT_DP = 980f      // DesktopFrame's compact threshold, DesktopApp.kt:4842
 

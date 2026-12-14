@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -242,16 +244,17 @@ private fun MorphLayer(shell: CosmoShellState, windowWidth: Float, windowHeight:
         val capsuleHeight = with(density) { (capsule?.height ?: ShellMetrics.CAPSULE_HEIGHT_DP.dp.toPx()).toDp() }
         val title = Color(palette.textPrimary)
         val artist = Color(palette.textSecondary)
-        Column(
-            Modifier
-                .offset { IntOffset(Morph.insetFrom(capsule?.left ?: 0f, origin[0], textStart).roundToInt(), ((capsule?.top ?: windowHeight) - origin[1]).roundToInt()) }
-                .size(textWidth, capsuleHeight),
-            verticalArrangement = Arrangement.Center,
-        ) {
+        val words: @Composable () -> Unit = {
             // The colour is produced when the text is drawn, so its fade (gone by the time the card is half-way) is of the card's frame.
             BasicText(label.title, style = label.titleStyle ?: capsuleTitleStyle(type.textFamily), maxLines = 1, overflow = TextOverflow.Ellipsis, color = { title.copy(alpha = Morph.capsuleTextAlpha(progress.value)) })
             BasicText(label.artist, style = label.artistStyle ?: capsuleArtistStyle(type.textFamily), maxLines = 1, overflow = TextOverflow.Ellipsis, color = { artist.copy(alpha = Morph.capsuleTextAlpha(progress.value)) })
         }
+        val place = Modifier
+                .offset { IntOffset(Morph.insetFrom(capsule?.left ?: 0f, origin[0], textStart).roundToInt(), ((capsule?.top ?: windowHeight) - origin[1]).roundToInt()) }
+                .size(textWidth, capsuleHeight)
+        // The phone's capsule and the desktop's bar write them differently: the artist under the title, or after it on one line.
+        if (label.lineTop != null) Row(place.padding(top = label.lineTop), horizontalArrangement = Arrangement.spacedBy(8.dp)) { words() }
+        else Column(place, verticalArrangement = Arrangement.Center) { words() }
     }
 }
 

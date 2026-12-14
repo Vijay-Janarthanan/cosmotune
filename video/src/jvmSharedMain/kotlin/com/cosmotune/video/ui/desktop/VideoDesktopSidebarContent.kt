@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -92,7 +91,7 @@ import androidx.compose.runtime.setValue
  * ([VideoDesktopHeader]); a request for it ([focusSearch], then [onSearchFocused]) is passed on through [DesktopVideoState].
  */
 @Composable
-internal fun VideoDesktopSidebarContent(focusSearch: Boolean, onSearchFocused: () -> Unit, caption: (@Composable () -> Unit)?) {
+internal fun VideoDesktopSidebarContent(focusSearch: Boolean, onSearchFocused: () -> Unit, head: @Composable () -> Unit, canFold: Boolean) {
     val navigator = DesktopVideoState.navigator
     val route = navigator.top
     val commonSettings = com.cosmotune.ui.settings.LocalOpenCommonSettings.current
@@ -103,8 +102,8 @@ internal fun VideoDesktopSidebarContent(focusSearch: Boolean, onSearchFocused: (
             onSearchFocused()
         }
     }
-    SideEffect { DesktopVideoState.sidebarCanCollapse = caption == null }
-    val collapsed = DesktopVideoState.sidebarCollapsed && caption == null
+    SideEffect { DesktopVideoState.sidebarCanCollapse = canFold }
+    val collapsed = DesktopVideoState.sidebarCollapsed && canFold
     val width by animateDpAsState(if (collapsed) RAIL_WIDTH else ShellMetrics.DESKTOP_SIDEBAR_DP.dp, tween(FOLD_MS), label = "guide-width")
     var showAll by remember { mutableStateOf(false) }
 
@@ -126,71 +125,61 @@ internal fun VideoDesktopSidebarContent(focusSearch: Boolean, onSearchFocused: (
     val shownChannels = if (showAll) channels else channels.take(COLLAPSED_CHANNELS)
     val nav = sidebarNav(navigator, route)
 
-    // On the window's own ground, as Music's sidebar stands.
-    Column(Modifier.width(width).fillMaxHeight().clipToBounds()) {
-        caption?.invoke()
+    com.cosmotune.ui.orbit.OrbitSidebar(head = { if (!collapsed) head() }, modifier = Modifier.clipToBounds(), width = width, modes = !collapsed) {
         if (collapsed) {
-            SidebarRail(nav, route, navigator, Modifier.padding(top = if (caption != null) 4.dp else 16.dp))
+            SidebarRail(nav, route, navigator, Modifier.padding(top = 14.dp))
         } else {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .padding(start = 12.dp, end = 12.dp, top = if (caption != null) 4.dp else 16.dp, bottom = ShellMetrics.DESKTOP_BAR_MARGIN_DP.dp),
+            // A focused row's ring lies outside it: the list is wider than its column by the room the ring needs, and its content is inset by the same.
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().weight(1f).bleed(RING_ROOM),
+                contentPadding = PaddingValues(horizontal = RING_ROOM, vertical = RING_ROOM),
+                verticalArrangement = Arrangement.spacedBy(NAV_LIST_GAP),
             ) {
-                // The mode menu heads every mode's sidebar (DESIGN_SYSTEM.md 4.2).
-                com.cosmotune.ui.orbit.OrbitNavModeChip(Modifier.padding(bottom = 6.dp))
-                // A focused row's ring lies outside it: the list is wider than its column by the room the ring needs, and its content is inset by the same.
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth().weight(1f).bleed(RING_ROOM),
-                    contentPadding = PaddingValues(horizontal = RING_ROOM, vertical = RING_ROOM),
-                    verticalArrangement = Arrangement.spacedBy(NAV_LIST_GAP),
-                ) {
-                    // Search is the first row under the mode chip, in every mode; the header's field is its box.
-                    item(key = "nav:search") { SidebarNavRow(CosmoIcons.Search, stringResource(Res.string.video_search), navigator.searching) { tapSidebarSearch(navigator) } }
-                    items(nav.take(PRIMARY_ROWS), key = { "nav:${it.label}" }) { item -> SidebarNavRow(if (item.selected) item.selectedIcon else item.icon, item.label, item.selected, item.onClick) }
-                    item(key = "divider-you") { Spacer(Modifier.height(10.dp)) }
-                    item(key = "heading-you") { SidebarHeading(stringResource(SharedRes.string.library)) }
-                    items(nav.drop(PRIMARY_ROWS), key = { "nav:${it.label}" }) { item -> SidebarNavRow(if (item.selected) item.selectedIcon else item.icon, item.label, item.selected, item.onClick) }
-                    item(key = "divider-subscriptions") { Spacer(Modifier.height(10.dp)) }
-                    item(key = "heading-subscriptions") { SidebarHeading(stringResource(Res.string.video_tab_subscriptions)) }
-                    if (channels.isEmpty()) {
-                        item(key = "empty") {
-                            Text(
-                                text = stringResource(Res.string.video_no_subscriptions),
-                                style = LocalCosmoType.current.body().copy(fontSize = EMPTY_SP.sp, lineHeight = EMPTY_SP.sp * 1.4f),
-                                color = Color(LocalCosmoColors.current.palette.textTertiary),
-                                modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 6.dp),
+                // Search is the first row under the mode chip, in every mode; the header's field is its box.
+                item(key = "nav:search") { SidebarNavRow(CosmoIcons.Search, stringResource(Res.string.video_search), navigator.searching) { tapSidebarSearch(navigator) } }
+                items(nav.take(PRIMARY_ROWS), key = { "nav:${it.label}" }) { item -> SidebarNavRow(if (item.selected) item.selectedIcon else item.icon, item.label, item.selected, item.onClick) }
+                item(key = "divider-you") { Spacer(Modifier.height(10.dp)) }
+                item(key = "heading-you") { SidebarHeading(stringResource(SharedRes.string.library)) }
+                items(nav.drop(PRIMARY_ROWS), key = { "nav:${it.label}" }) { item -> SidebarNavRow(if (item.selected) item.selectedIcon else item.icon, item.label, item.selected, item.onClick) }
+                item(key = "divider-subscriptions") { Spacer(Modifier.height(10.dp)) }
+                item(key = "heading-subscriptions") { SidebarHeading(stringResource(Res.string.video_tab_subscriptions)) }
+                if (channels.isEmpty()) {
+                    item(key = "empty") {
+                        Text(
+                            text = stringResource(Res.string.video_no_subscriptions),
+                            style = LocalCosmoType.current.body().copy(fontSize = EMPTY_SP.sp, lineHeight = EMPTY_SP.sp * 1.4f),
+                            color = Color(LocalCosmoColors.current.palette.textTertiary),
+                            modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 6.dp),
+                        )
+                    }
+                } else {
+                    items(shownChannels, key = { it.channelId }) { channel ->
+                        SidebarChannelRow(channel, selected = route is VideoRoute.Channel && route.channelId == channel.channelId) {
+                            navigator.push(VideoRoute.Channel(channel.channelId))
+                        }
+                    }
+                    if (channels.size > COLLAPSED_CHANNELS) {
+                        item(key = "show-more") {
+                            SidebarNavRow(
+                                icon = if (showAll) CosmoIcons.ChevronUp else CosmoIcons.ChevronDown,
+                                label = stringResource(if (showAll) Res.string.video_guide_show_less else Res.string.video_guide_show_more),
+                                selected = false,
+                                onClick = { showAll = !showAll },
                             )
-                        }
-                    } else {
-                        items(shownChannels, key = { it.channelId }) { channel ->
-                            SidebarChannelRow(channel, selected = route is VideoRoute.Channel && route.channelId == channel.channelId) {
-                                navigator.push(VideoRoute.Channel(channel.channelId))
-                            }
-                        }
-                        if (channels.size > COLLAPSED_CHANNELS) {
-                            item(key = "show-more") {
-                                SidebarNavRow(
-                                    icon = if (showAll) CosmoIcons.ChevronUp else CosmoIcons.ChevronDown,
-                                    label = stringResource(if (showAll) Res.string.video_guide_show_less else Res.string.video_guide_show_more),
-                                    selected = false,
-                                    onClick = { showAll = !showAll },
-                                )
-                            }
                         }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                SidebarNavRow(
-                    icon = CosmoIcons.Settings,
-                    label = stringResource(Res.string.video_drawer_settings),
-                    selected = route == VideoRoute.Settings,
-                    onClick = {
-                        if (commonSettings != null) commonSettings(com.cosmotune.ui.settings.SettingsCategory.VIDEO)
-                        else navigator.push(VideoRoute.Settings)
-                    },
-                )
             }
+            Spacer(Modifier.height(8.dp))
+            SidebarNavRow(
+                icon = CosmoIcons.Settings,
+                label = stringResource(Res.string.video_drawer_settings),
+                selected = route == VideoRoute.Settings,
+                onClick = {
+                    if (commonSettings != null) commonSettings(com.cosmotune.ui.settings.SettingsCategory.VIDEO)
+                    else navigator.push(VideoRoute.Settings)
+                },
+            )
         }
     }
 }
@@ -318,7 +307,7 @@ private fun SidebarNavRow(icon: ImageVector, label: String, selected: Boolean, o
 /** A followed channel: Orbit's navigation row of a playlist, the channel's picture as its disc and its name; the chip fill while its page is open. */
 @Composable
 private fun SidebarChannelRow(channel: Subscription, selected: Boolean, onClick: () -> Unit) {
-    com.cosmotune.ui.orbit.OrbitNavPlaylist(channel.name, null, channel.avatarUrl, selected, onClick)
+    com.cosmotune.ui.orbit.OrbitNavPlaylist(channel.name, null, channel.avatarUrl, selected, onClick, round = true)
 }
 
 // ---- Drawing -----------------------------------------------------------------------------------------------------------------
@@ -340,7 +329,7 @@ private fun Modifier.bleed(by: Dp): Modifier = layout { measurable, constraints 
 }
 
 /** The folded guide: 72 dp wide; the guide folds and unfolds in 180 ms; the channels listed before "Show more"; the rows that stand before "You". */
-private val RAIL_WIDTH = 72.dp
+private val RAIL_WIDTH = 86.dp
 private const val FOLD_MS = 180
 private const val COLLAPSED_CHANNELS = 7
 private const val PRIMARY_ROWS = 3

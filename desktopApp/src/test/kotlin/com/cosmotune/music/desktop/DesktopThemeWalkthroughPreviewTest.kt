@@ -259,8 +259,10 @@ class DesktopThemeWalkthroughPreviewTest {
     /** The window as DesktopFrame lays it out in the new look: the ambient ground, the sidebar, the top bar over the page, the bar. */
     @Composable
     private fun Frame(panel: Boolean = false, trailing: @Composable () -> Unit = {}, overlay: @Composable () -> Unit = {}, page: @Composable (PaddingValues) -> Unit) {
-        Box(Modifier.fillMaxSize()) {
+        val picture = remember { androidx.compose.runtime.mutableStateOf<com.cosmotune.ui.orbit.OrbitFramePicture?>(null) }
+        CompositionLocalProvider(com.cosmotune.ui.orbit.LocalOrbitFramePicture provides picture) { Box(Modifier.fillMaxSize()) {
             com.cosmotune.ui.theme.AmbientBackground(Modifier.fillMaxSize())
+            com.cosmotune.ui.orbit.OrbitFrameArt(picture.value)
             Row(Modifier.fillMaxSize()) {
                 com.cosmotune.desktop.CosmoDesktopSidebar(
                     nav = nav, playlists = playlists, settingsSelected = false, onOpenSettings = {}, query = "", onQueryChange = {},
@@ -283,10 +285,39 @@ class DesktopThemeWalkthroughPreviewTest {
                 )
             }
             overlay()
-        }
+        } }
     }
 
     private val themes = listOf(true, false)
+
+    private fun sound(automix: Boolean = false) = com.cosmotune.ui.settings.SoundPage(
+        equaliserOn = true, onEqualiser = {}, gains = listOf(4f, 3f, 0f, -2f, 1f, 3.5f, 5f), onGains = {},
+        presets = listOf("Flat" to false, "Acoustic" to false, "Bass boost" to true, "Bass cut" to false, "Vocal" to false, "Treble boost" to false, "Loudness" to false), onPreset = {}, onMore = {},
+        qualities = listOf(
+            com.cosmotune.ui.settings.SoundQuality("On Wi-Fi", listOf("Low", "Medium", "High", "Lossless"), 3, {}, inUse = true),
+            com.cosmotune.ui.settings.SoundQuality("On mobile data", listOf("Low", "Medium", "High", "Lossless"), 1, {}),
+        ),
+        evenLoudness = true, onEvenLoudness = {}, automix = automix, onAutomix = {}, blendSeconds = 6, onBlend = {},
+    )
+
+    @Test fun theSoundPage() = hosts {
+        for (dark in themes) {
+            render("sound", dark) {
+                Frame {
+                    Column(Modifier.padding(horizontal = 12.dp)) {
+                        com.cosmotune.ui.settings.SettingsPageHeader(title = "Playback", onBack = {}, subtitle = "Quality, sound and how songs follow each other")
+                        com.cosmotune.ui.settings.SoundCards(sound(), wide = true, modifier = Modifier.padding(horizontal = 16.dp))
+                    }
+                }
+            }
+            render("sound-phone", dark, 390, 900) {
+                com.cosmotune.ui.theme.AmbientBackground(Modifier.fillMaxSize())
+                Column(Modifier.padding(top = 20.dp)) {
+                    com.cosmotune.ui.settings.SoundCards(sound(automix = true), wide = false, modifier = Modifier.padding(horizontal = 16.dp))
+                }
+            }
+        }
+    }
 
     @Test fun homeAndLibraryAndTheSidePanel() = hosts {
         for (dark in themes) {
@@ -401,11 +432,9 @@ class DesktopThemeWalkthroughPreviewTest {
         val repository = com.cosmotune.watch.FakeWatchRepository(now = System::currentTimeMillis)
         for (dark in themes) {
             render("watch-home", dark) {
-                Box(Modifier.fillMaxSize()) {
-                    com.cosmotune.ui.theme.AmbientBackground(Modifier.fillMaxSize())
-                    com.cosmotune.ui.watch.ProvideWatch(repository = repository) {
-                        com.cosmotune.ui.watch.WatchApp(showNavigation = false, wideLayout = true, contentPadding = PaddingValues(top = 56.dp, start = 220.dp))
-                    }
+                LocalCosmoShell.current!!.settings.setMode(com.cosmotune.design.AppMode.WATCH)
+                com.cosmotune.ui.watch.ProvideWatch(repository = repository) {
+                    Frame { padding -> com.cosmotune.ui.watch.WatchApp(showNavigation = false, side = 28.dp, contentPadding = padding) }
                 }
             }
         }

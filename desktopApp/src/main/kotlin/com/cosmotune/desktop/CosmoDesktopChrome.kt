@@ -4,7 +4,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -23,8 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import cosmotune.desktopapp.generated.resources.Res
-import cosmotune.desktopapp.generated.resources.logo_mark
 import com.cosmotune.design.ShellMetrics
 import com.cosmotune.ui.chrome.CosmoDrawerEntry
 import com.cosmotune.ui.chrome.CosmoProfileButton
@@ -38,12 +35,11 @@ import com.cosmotune.music.desktop.DesktopTitleBarDragArea
 import com.cosmotune.music.desktop.DesktopTitleBarSetting
 import com.cosmotune.music.desktop.DesktopWindowButtons
 import com.cosmotune.music.desktop.desktopCaptionClearance
-import org.jetbrains.compose.resources.painterResource
 
 /**
  * The desktop's top bar in the new look (`V2.desktop`, `.d2-top`): 56 dp high and see-through, so the ambient ground shows
- * behind it; the old bar's transport, now-playing cell and volume are in the floating player bar. From the left: the logo
- * mark (28 x 18 dp, untinted: apricot on the dark theme, the brand's ink on the light one), the one way back (a 40 dp tonal button), then the profile button
+ * behind it; the old bar's transport, now-playing cell and volume are in the floating player bar. From the left: the mark (a
+ * compact window only: the sidebar holds it otherwise), the one way back (a 40 dp tonal button), then the profile button
  * at the right edge: the account's picture, which opens the profile drawer with its mode switch and its [entries]. The drawer's
  * head shows [accountName] (a blank one reads "Accounts"), and a tap on it calls [onOpenAccounts], the account switcher.
  *
@@ -86,16 +82,10 @@ internal fun CosmoDesktopTopBar(
                 Modifier.weight(1f).fillMaxHeight().padding(start = 14.dp, end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Image(
-                    painter = painterResource(Res.drawable.logo_mark),
-                    contentDescription = "Cosmotune",
-                    modifier = Modifier.size(width = 28.dp, height = 18.dp),
-                    // Apricot as drawn on the dark theme; on the light one the brand's ink, as the phone's mark is (apricot on the pale
-                    // ground was nearly invisible).
-                    colorFilter = if (com.cosmotune.ui.theme.LocalCosmoColors.current.dark) null
-                    else androidx.compose.ui.graphics.ColorFilter.tint(androidx.compose.ui.graphics.Color(com.cosmotune.CosmoBrand.INK)),
-                )
-                Spacer(Modifier.width(14.dp))
+                if (compact) {
+                    CosmotuneMark()
+                    Spacer(Modifier.width(14.dp))
+                }
                 CosmoIconButton(
                     CosmoIcons.ChevronLeft, DesktopStrings["back", "Back"], back,
                     style = CosmoIconButtonStyle.TONAL, size = 40.dp, enabled = backEnabled,
@@ -166,8 +156,8 @@ private fun DesktopLiveNowPill() {
 
 /**
  * Where the floating player bar goes. [content] gets the modifier that places it: it sits 14 dp above the bottom of the window,
- * clear of the sidebar (220 dp and a 16 dp margin) and, while [panelOpen] (the lyrics or queue column, 360 dp), of the column
- * (and a 16 dp margin); the margin follows the column as it slides, over the same 260 ms. In a window narrower than 980 dp
+ * clear of the sidebar (and a 24 dp margin) and, while [panelOpen] (the lyrics or queue column, 360 dp), of the column
+ * (and the same margin); the margin follows the column as it slides, over the same 260 ms. In a window narrower than 980 dp
  * (compact) the sidebar is gone and the phone's chrome is the bottom bar, so this draws nothing. It draws nothing either while the
  * mode is Watch, or Video while its own player has something on ([com.cosmotune.video.host.desktopVideoPlaying]): the music player bar
  * stands aside there, and music that plays on under Video's pages keeps its control. Read and Manga keep it under their pages (music plays on under them), except while their reader is open.
@@ -194,5 +184,5 @@ internal fun CosmoDesktopPlayerBarHost(panelOpen: Boolean, content: @Composable 
 
 private val TOP_BAR_HEIGHT: Dp = 56.dp
 private val AVATAR_SIZE: Dp = 36.dp
-private const val SIDE_MARGIN = 16f
+private const val SIDE_MARGIN = 24f
 private const val PANEL_SLIDE_MS = 260   // DesktopSidePanelColumn's own SLIDE_MS

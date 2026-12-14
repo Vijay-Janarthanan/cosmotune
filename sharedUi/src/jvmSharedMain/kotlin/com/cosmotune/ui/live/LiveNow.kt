@@ -238,8 +238,8 @@ private fun rememberLists(host: LiveNowHost, events: List<LiveEvent>, now: Long)
 // ---- the strip --------------------------------------------------------------------------------------------------------------
 
 /**
- * The desktop's strip, in the top bar of every mode: nothing while it is off or there is nothing to show; a click opens the panel
- * under it (560 dp, its end on the strip's), a second click or a click outside closes it. Reminders and goals are told here, so they
+ * The desktop's live chip, in the top bar of every mode ("3 live", or "News" while nothing is on): nothing while it is off or there
+ * is nothing to show; a click opens the panel under it (560 dp, its end on the chip's), a second click or a click outside closes it. Reminders and goals are told here, so they
  * come in every mode.
  */
 @Composable
@@ -257,7 +257,7 @@ fun LiveNowTopBarPill(modifier: Modifier = Modifier) {
     val look = orbitLook()
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
-        OrbitSpotlightStrip(top, lists.moreThan(top), now, fonts, look, onClick = { open = !open }, maxWidth = 420.dp)
+        com.cosmotune.ui.orbit.OrbitLiveChip(lists.live().size, top, lists.moreThan(top), now, fonts, look, onClick = { open = !open })
         if (open) {
             Popup(popupPositionProvider = LivePanelPosition, onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
                 val density = LocalDensity.current

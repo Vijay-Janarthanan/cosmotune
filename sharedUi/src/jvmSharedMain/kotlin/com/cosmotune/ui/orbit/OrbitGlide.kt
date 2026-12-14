@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
@@ -26,7 +27,7 @@ private val TRAIL = spring<Float>(dampingRatio = 0.9f, stiffness = 210f)
  * its front edge ahead of its back one. A [selected] outside the row (search is open, so no tab is lit) fades it out where it
  * stands. Under reduced motion it is simply under the new choice.
  */
-internal fun Modifier.orbitGlide(selected: Int, count: Int, fill: Color): Modifier = composed {
+internal fun Modifier.orbitGlide(selected: Int, count: Int, fill: Color, corner: Dp? = null): Modifier = composed {
     val reduced = LocalReducedMotion.current
     val shown = selected in 0 until count
     val start = remember { Animatable(selected.coerceAtLeast(0).toFloat()) }
@@ -54,6 +55,6 @@ internal fun Modifier.orbitGlide(selected: Int, count: Int, fill: Color): Modifi
         val right = end.value.coerceIn(0f, count.toFloat()) * step
         val width = (right - left).coerceAtLeast(0f)
         val x = if (layoutDirection == LayoutDirection.Rtl) size.width - right else left
-        drawRoundRect(fill, Offset(x, 0f), Size(width, size.height), CornerRadius(size.height / 2f), alpha = alpha.value)
+        drawRoundRect(fill, Offset(x, 0f), Size(width, size.height), CornerRadius(corner?.toPx() ?: (size.height / 2f)), alpha = alpha.value)
     }
 }

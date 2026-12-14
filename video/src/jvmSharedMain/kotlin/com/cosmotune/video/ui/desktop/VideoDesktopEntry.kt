@@ -49,9 +49,6 @@ import com.cosmotune.video.ui.shell.rememberVideoCapsule
 import com.cosmotune.video.ui.shell.videoDrawerEntries
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
-import androidx.compose.foundation.background
-import androidx.compose.ui.graphics.Color
-import com.cosmotune.ui.theme.LocalCosmoColors
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -183,15 +180,14 @@ private fun VideoDesktopPageBody(contentPadding: PaddingValues, host: VideoHostL
 }
 
 /**
- * The sidebar's Video section: 220 dp, the search field, the navigation rows, the channels and Settings (see
- * [VideoDesktopSidebarContent]). [focusSearch] is true when the host's search shortcut asked for the field; [onSearchFocused] tells
- * the host the request was served. [caption] is what the host draws at the head of the sidebar where the application draws its own
- * window frame (the window buttons and the drag area; the sidebar then keeps 4 dp above the field instead of 16): null where
- * there is none. A host that replaces its whole sidebar with this one passes the caption it would have drawn.
+ * The sidebar while the mode is Video: the same floating panel as every mode's (see [VideoDesktopSidebarContent]). [focusSearch] is
+ * true when the host's search shortcut asked for the field; [onSearchFocused] tells the host the request was served. [head] is what
+ * the host draws at the top of the panel (the app's name, and the window's caption where the application draws its own frame); with
+ * a caption in it the panel keeps its width, so [canFold] is false.
  */
 @Composable
-fun VideoDesktopSidebar(focusSearch: Boolean, onSearchFocused: () -> Unit, caption: (@Composable () -> Unit)? = null) {
-    VideoDesktopSidebarContent(focusSearch, onSearchFocused, caption)
+fun VideoDesktopSidebar(focusSearch: Boolean, onSearchFocused: () -> Unit, head: @Composable () -> Unit = {}, canFold: Boolean = true) {
+    VideoDesktopSidebarContent(focusSearch, onSearchFocused, head, canFold)
 }
 
 /** The rows the profile drawer lists below the modes while the mode is Video: History, Downloads, Video settings and Import. */
