@@ -42,10 +42,7 @@ internal fun PhoneUpdateSheets(
                 }
             },
             onCancelDownload = { AppUpdateChecker.cancelDownload() },
-            onInstall = {
-                val ready = AppUpdateChecker.download.value as? AppUpdateChecker.DownloadState.Ready
-                ready?.let { AppUpdateChecker.installApk(context, it.file) }
-            },
+            onInstall = { AppUpdateChecker.installApk(context, it) },
             onOpenReleasePage = {
                 AppUpdateChecker.resetDownload()
                 open(update.releaseUrl)

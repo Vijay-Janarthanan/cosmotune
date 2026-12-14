@@ -62,7 +62,7 @@ fun UpdateAvailableDialog(
     onDismiss: () -> Unit,
     onDownload: () -> Unit,
     onCancelDownload: () -> Unit,
-    onInstall: () -> Unit,
+    onInstall: (java.io.File) -> Unit,
     onOpenReleasePage: () -> Unit,
     onOpenFullNotes: () -> Unit,
     modifier: Modifier = Modifier,
@@ -78,11 +78,17 @@ fun UpdateAvailableDialog(
             onOpenFullNotes, progress = s.fraction,
         )
         is AppUpdateChecker.DownloadState.Ready -> WhatsNew(
-            version, update.highlights, WhatsNewAction("Install now", onInstall), later, onOpenFullNotes,
+            version, update.highlights, WhatsNewAction("Install now") { onInstall(s.file) }, later, onOpenFullNotes,
             meta = "Cosmotune $version is ready to install",
         )
+        is AppUpdateChecker.DownloadState.Installing -> WhatsNew(
+            version, update.highlights,
+            if (s.stage == AppUpdateChecker.InstallStage.CONFIRM) WhatsNewAction("Ask again") { onInstall(s.file) } else WhatsNewAction("Hide", onDismiss),
+            later.takeIf { s.stage == AppUpdateChecker.InstallStage.CONFIRM },
+            onOpenFullNotes, progress = -1f, progressLabel = s.stage.line,
+        )
         is AppUpdateChecker.DownloadState.Failed -> WhatsNew(
-            version, update.highlights, WhatsNewAction("Try again", onDownload), WhatsNewAction("Release page", onOpenReleasePage),
+            version, update.highlights, WhatsNewAction("Try again") { s.file?.let(onInstall) ?: onDownload() }, WhatsNewAction("Release page", onOpenReleasePage),
             onOpenFullNotes, problem = s.message,
         )
         else -> WhatsNew(

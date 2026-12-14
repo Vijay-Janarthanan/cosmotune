@@ -118,6 +118,8 @@ class WhatsNew(
     val overline: String = "What's new · $version",
     val fullNotesLabel: String = "Full release notes",
     val earlier: List<com.cosmotune.ReleaseHighlightSet> = emptyList(),
+    /** What the orbit of [progress] is doing. */
+    val progressLabel: String = "Downloading",
 )
 
 /** The card's padding, the space between its rows and the space before its actions (the spacing scale). */
@@ -407,7 +409,7 @@ private fun StatusLine(whatsNew: WhatsNew, fonts: OrbitFonts, look: OrbitLook, t
             OrbitRing(20.dp, look.accent, progress = { fraction.takeIf { it >= 0f } }, spinning = fraction < 0f, stroke = 2.dp, moon = 3.dp)
             Spacer(Modifier.width(10.dp))
             Text(
-                if (fraction >= 0f) "Downloading · ${(fraction * 100).roundToInt()} %" else "Downloading",
+                if (fraction >= 0f) "${whatsNew.progressLabel} · ${(fraction * 100).roundToInt()} %" else whatsNew.progressLabel,
                 style = label,
                 color = look.dim,
             )

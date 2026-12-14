@@ -18,6 +18,7 @@ import com.cosmotune.music.R
  */
 class UpdateInstallReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (!AppUpdateChecker.followsInstall(intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1))) return
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             @Suppress("DEPRECATION")
@@ -25,8 +26,14 @@ class UpdateInstallReceiver : BroadcastReceiver() {
             else intent.getParcelableExtra(Intent.EXTRA_INTENT)
             confirm ?: return
             // Android blocks a screen opened from the background; then a notification opens it instead.
-            if (AppUpdateChecker.foreground.inFront && runCatching { context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
+            val opened = AppUpdateChecker.foreground.inFront && runCatching { context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+            AppUpdateChecker.waitingForConfirmation(opened)
+            if (opened) return
             updateNotification(context, "Cosmotune update ready", "Tap to install", confirm, CONFIRM_ID)
+            return
+        }
+        if (status == PackageInstaller.STATUS_FAILURE_ABORTED) {
+            AppUpdateChecker.installCancelled()
             return
         }
         AppUpdateChecker.installStatusFailure(status, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))

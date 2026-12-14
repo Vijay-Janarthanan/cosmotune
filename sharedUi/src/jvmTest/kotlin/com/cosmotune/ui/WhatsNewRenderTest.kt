@@ -109,6 +109,15 @@ class WhatsNewRenderTest {
                     {},
                 )
             }
+            shoot("phone-installing", dark, 390, 844) {
+                WhatsNewSheet(
+                    WhatsNew(
+                        "1.0.21", ReleaseHighlights.of(notes("1.0.21")), WhatsNewAction("Hide") {}, onFullNotes = {}, progress = -1f,
+                        progressLabel = "Android is checking the update. Cosmotune closes when it is installed",
+                    ),
+                    {},
+                )
+            }
             shoot("phone-fallback-1.0.16", dark, 390, 844) { WhatsNewSheet(update("1.0.16", whatsNewMeta("1.0.15", "1.0.16", null)), {}) }
         }
     }

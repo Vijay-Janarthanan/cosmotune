@@ -88,7 +88,17 @@ object AppUpdateChecker {
         data object Idle : DownloadState
         data class Downloading(val fraction: Float) : DownloadState
         data class Ready(val file: File) : DownloadState
-        data class Failed(val message: String) : DownloadState
+        /** [file] has been handed over: [stage] is where the install stands, so the card never sits still after a tap. */
+        data class Installing(val file: File, val stage: InstallStage) : DownloadState
+        /** [file] is set when the download itself is fine, so another try installs it without downloading again. */
+        data class Failed(val message: String, val file: File? = null) : DownloadState
+    }
+
+    /** The steps of an install the listener can see, each with the [line] the card shows. */
+    enum class InstallStage(val line: String) {
+        COPYING("Preparing the update"),
+        CHECKING("Android is checking the update. Cosmotune closes when it is installed"),
+        CONFIRM("Tap Update in Android's window"),
     }
 
     private val _welcome = MutableStateFlow<WelcomeInfo?>(null)
@@ -301,18 +311,20 @@ object AppUpdateChecker {
     }
 
     /**
-     * Hands a downloaded APK to the system installer.
+     * Sideloaded apps need the user's blessing per app ("install unknown apps"), so the user is sent to that one switch first and
+     * taps Install again after.
      *
-     * Sideloaded apps need the user's blessing per app ("install unknown apps");
-     * without it the installer intent silently does nothing on most ROMs, so
-     * the user is sent to that one switch first and taps Install again after.
-     */
-    /**
      * Hands the downloaded APK to Android through a [PackageInstaller] session. From Android 12 the session asks for no user action,
      * so once Cosmotune has installed itself this way, later updates go in without the "Install?" screen; the first one (and any
-     * the system still wants confirmed) shows it through [UpdateInstallReceiver]. A failure comes back as [DownloadState.Failed].
+     * the system still wants confirmed) shows it through [UpdateInstallReceiver]. [download] follows it as [DownloadState.Installing];
+     * a failure comes back as [DownloadState.Failed].
      */
     fun installApk(context: Context, file: File) {
+        // Android may have cleared the cache since the download.
+        if (!file.isFile) {
+            resetDownload()
+            return
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             !context.packageManager.canRequestPackageInstalls()
         ) {
@@ -326,6 +338,7 @@ object AppUpdateChecker {
         val app = context.applicationContext
         // The copy into the session is the APK's whole size: off the UI thread.
         if (!beginInstall()) return
+        installing(file, InstallStage.COPYING)
         thread(name = "cosmotune-update-install") {
             var sessionId = -1
             runCatching {
@@ -338,6 +351,9 @@ object AppUpdateChecker {
                 }
                 val id = installer.createSession(params)
                 sessionId = id
+                installSession = id
+                // An earlier try left waiting for an answer would keep its whole copy of the APK.
+                installer.mySessions.forEach { if (it.sessionId != id) runCatching { installer.abandonSession(it.sessionId) } }
                 installer.openSession(id).use { session ->
                     session.openWrite("cosmotune.apk", 0, file.length()).use { out ->
                         file.inputStream().use { it.copyTo(out) }
@@ -348,11 +364,12 @@ object AppUpdateChecker {
                         Intent(app, UpdateInstallReceiver::class.java).setPackage(app.packageName),
                         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
                     )
+                    installing(file, InstallStage.CHECKING)
                     session.commit(status.intentSender)
                 }
             }.onFailure {
                 if (sessionId >= 0) runCatching { app.packageManager.packageInstaller.abandonSession(sessionId) }
-                reportInstallFailure(it.message ?: "The update was not installed.")
+                reportInstallFailure(NOT_INSTALLED)
             }
         }
     }
@@ -363,13 +380,48 @@ object AppUpdateChecker {
     /** The words for a finished session's [status], or null when it worked or is waiting for the person. */
     internal fun installStatusFailure(status: Int, message: String?): String? = when (status) {
         PackageInstaller.STATUS_SUCCESS, PackageInstaller.STATUS_PENDING_USER_ACTION -> null
-        else -> message?.takeIf { it.isNotBlank() } ?: "The update was not installed."
+        PackageInstaller.STATUS_FAILURE_STORAGE -> "Not enough storage"
+        PackageInstaller.STATUS_FAILURE_BLOCKED -> BLOCKED
+        // Android's own text is a code ("INSTALL_FAILED_..."): only the one that means Play Protect is worth telling apart.
+        else -> if (message.orEmpty().contains("VERIFICATION_FAILURE")) BLOCKED else NOT_INSTALLED
     }
 
-    /** The install did not go through: the card shows why, with Try again. */
+    private const val NOT_INSTALLED = "The update was not installed."
+    private const val BLOCKED = "Play Protect or your phone's security settings stopped the update."
+
+    /** The session the card is following, so the end of an older, abandoned one changes nothing. */
+    @Volatile
+    private var installSession = -1
+
+    /** Whether a result for [sessionId] is about the install on screen; always so after the app was restarted. */
+    internal fun followsInstall(sessionId: Int): Boolean = installSession == -1 || sessionId == installSession
+
+    /** The APK of the install on screen, whatever its state. */
+    private fun installFile(): File? = when (val state = _download.value) {
+        is DownloadState.Ready -> state.file
+        is DownloadState.Installing -> state.file
+        is DownloadState.Failed -> state.file
+        else -> null
+    }
+
+    internal fun installing(file: File, stage: InstallStage) {
+        _download.value = DownloadState.Installing(file, stage)
+    }
+
+    /** Android wants an answer: [opened] says its window is up. Either way another tap on Install may ask again. */
+    internal fun waitingForConfirmation(opened: Boolean) {
+        endInstall()
+        val file = installFile() ?: return
+        _download.value = if (opened) DownloadState.Installing(file, InstallStage.CONFIRM) else DownloadState.Ready(file)
+    }
+
+    /** The person said no in Android's window: back to Install, which is no failure. */
+    internal fun installCancelled() = waitingForConfirmation(opened = false)
+
+    /** The install did not go through: the card shows why, with Try again, which keeps the download. */
     fun reportInstallFailure(message: String) {
         endInstall()
-        _download.value = DownloadState.Failed(message)
+        _download.value = DownloadState.Failed(message, installFile())
     }
 
     /** When the last check was tried; a failed one counts (see [com.cosmotune.update.UpdateCheckSchedule]). */
@@ -404,12 +456,12 @@ object AppUpdateChecker {
         })
     }
 
-    private val installing = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val installBusy = java.util.concurrent.atomic.AtomicBoolean(false)
 
     /** One install at a time: false while one is already being handed to Android (a second tap on Install). */
-    internal fun beginInstall(): Boolean = installing.compareAndSet(false, true)
+    internal fun beginInstall(): Boolean = installBusy.compareAndSet(false, true)
 
-    internal fun endInstall() = installing.set(false)
+    internal fun endInstall() = installBusy.set(false)
 
     /** The app came back to the front: look again when the schedule says so. */
     suspend fun checkIfDue(trigger: com.cosmotune.update.UpdateTrigger) {

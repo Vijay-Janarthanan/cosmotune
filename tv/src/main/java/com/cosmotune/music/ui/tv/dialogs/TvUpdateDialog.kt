@@ -77,8 +77,17 @@ fun TvUpdateDialog(update: AppUpdateChecker.UpdateInfo, onDismiss: () -> Unit) {
                 WhatsNewAction("Install now") { AppUpdateChecker.installApk(context, s.file) }, later, notes,
                 meta = "Cosmotune ${update.version} is ready to install",
             )
+            is DownloadState.Installing -> {
+                val confirm = s.stage == AppUpdateChecker.InstallStage.CONFIRM
+                WhatsNew(
+                    update.version, update.highlights,
+                    if (confirm) WhatsNewAction("Ask again") { AppUpdateChecker.installApk(context, s.file) } else WhatsNewAction("Hide", onDismiss),
+                    later.takeIf { confirm }, notes, progress = -1f, progressLabel = s.stage.line,
+                )
+            }
             is DownloadState.Failed -> WhatsNew(
-                update.version, update.highlights, WhatsNewAction("Try again", download),
+                update.version, update.highlights,
+                WhatsNewAction("Try again") { s.file?.let { AppUpdateChecker.installApk(context, it) } ?: download() },
                 WhatsNewAction("Later") {
                     AppUpdateChecker.resetDownload()
                     onDismiss()
@@ -121,7 +130,7 @@ private fun versionLine(update: AppUpdateChecker.UpdateInfo) = whatsNewMeta(Buil
 /** The card with the code to scan in its rows' place while [code], and its link's words changed to [label] when given. */
 private fun WhatsNew.showingCode(code: Boolean, label: String?): WhatsNew =
     if (!code && label == null) this
-    else WhatsNew(version, if (code) emptyList() else highlights, primary, secondary, onFullNotes, meta, progress, problem, title, overline, label ?: fullNotesLabel)
+    else WhatsNew(version, if (code) emptyList() else highlights, primary, secondary, onFullNotes, meta, progress, problem, title, overline, label ?: fullNotesLabel, progressLabel = progressLabel)
 
 /** The release page as a code to scan, with what scanning it does under it. */
 @Composable

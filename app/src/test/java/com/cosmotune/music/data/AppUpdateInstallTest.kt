@@ -21,6 +21,36 @@ class AppUpdateInstallTest {
         assertEquals("The update was not installed.", AppUpdateChecker.installStatusFailure(PackageInstaller.STATUS_FAILURE_ABORTED, null))
     }
 
+    @Test fun installSaysWhatItIsDoing() {
+        val file = java.io.File("update.apk")
+        AppUpdateChecker.endInstall()
+        AppUpdateChecker.installing(file, AppUpdateChecker.InstallStage.CHECKING)
+        val state = AppUpdateChecker.download.value as AppUpdateChecker.DownloadState.Installing
+        assertEquals(AppUpdateChecker.InstallStage.CHECKING, state.stage)
+        for (stage in AppUpdateChecker.InstallStage.values()) assertTrue(stage.name, stage.line.isNotBlank())
+        AppUpdateChecker.reportInstallFailure("No")
+        val failed = AppUpdateChecker.download.value as AppUpdateChecker.DownloadState.Failed
+        assertEquals("the download is kept for another try", file, failed.file)
+        AppUpdateChecker.installing(file, AppUpdateChecker.InstallStage.CHECKING)
+        AppUpdateChecker.waitingForConfirmation(opened = false)
+        assertEquals(AppUpdateChecker.DownloadState.Ready(file), AppUpdateChecker.download.value)
+        assertTrue("another tap may start it again", AppUpdateChecker.beginInstall())
+        AppUpdateChecker.installing(file, AppUpdateChecker.InstallStage.CHECKING)
+        AppUpdateChecker.waitingForConfirmation(opened = true)
+        assertEquals(AppUpdateChecker.InstallStage.CONFIRM, (AppUpdateChecker.download.value as AppUpdateChecker.DownloadState.Installing).stage)
+        assertTrue(AppUpdateChecker.beginInstall())
+        AppUpdateChecker.installCancelled()
+        assertEquals("saying no is not a failure", AppUpdateChecker.DownloadState.Ready(file), AppUpdateChecker.download.value)
+        AppUpdateChecker.resetDownload()
+    }
+
+    @Test fun androidsOwnWordsAreNotShown() {
+        val blocked = AppUpdateChecker.installStatusFailure(PackageInstaller.STATUS_FAILURE, "INSTALL_FAILED_VERIFICATION_FAILURE: Install not allowed")
+        assertTrue(blocked, blocked!!.startsWith("Play Protect"))
+        assertEquals("The update was not installed.", AppUpdateChecker.installStatusFailure(PackageInstaller.STATUS_FAILURE_INVALID, "INSTALL_PARSE_FAILED_NOT_APK: x"))
+        assertTrue(AppUpdateChecker.installStatusFailure(PackageInstaller.STATUS_FAILURE_BLOCKED, null)!!.startsWith("Play Protect"))
+    }
+
     @Test fun foregroundCheckRespectsGap() {
         val now = 50_000_000_000L
         AppUpdateChecker.lastAttemptMs = now - 30 * 60_000L
