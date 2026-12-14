@@ -13,11 +13,9 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.selects.select
-import kotlinx.coroutines.withTimeoutOrNull
 
 /** What playback got to start with, and what is still being looked for. */
 internal class DesktopLiveResolution(
@@ -837,7 +835,10 @@ internal object DesktopSourceRegistry {
                 com.cosmotune.music.data.sources.AudioSourceComparisons.failed(ticket, error)
                 val status = Regex("(?i)\\bHTTP\\s+(\\d{3})\\b").find(error.message.orEmpty())?.groupValues?.get(1)
                 DesktopTrackLog.log("${source.descriptor.name} stream failed for '${match.title}': ${error.javaClass.simpleName}" +
-                    (status?.let { " · HTTP $it" } ?: ""))
+                    (status?.let { ", HTTP $it" } ?: "") +
+                    ((error as? com.cosmotune.providers.ProviderResolutionException)
+                        ?.let { listOfNotNull(it.errorType, it.hostApi, it.hostFailureKind) }?.takeIf { it.isNotEmpty() }
+                        ?.joinToString(", ", prefix = " (", postfix = ")") ?: ""))
             }.getOrNull() ?: continue
             if (!playableHere(source, stream)) continue
             val served = stream.format

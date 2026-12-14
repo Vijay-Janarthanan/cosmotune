@@ -44,6 +44,7 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
     private val mutableErrors = MutableStateFlow<Map<String, String>>(emptyMap())
     val errors = mutableErrors.asStateFlow()
     private val recovery = ProviderRecovery()
+    private val streamRest = ProviderStreamRest()
     private val recoveryJob = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
     init {
         recoveryJob.launch {
@@ -66,11 +67,12 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
 
     /** Manual recovery and network-return recovery re-initialize only failed enabled packages. */
     suspend fun retryProvider(name: String, resetBackoff: Boolean = true) {
-        if (resetBackoff) recovery.clear(name)
+        if (resetBackoff) { recovery.clear(name); streamRest.clear() }
         operation(name) { Unit }
     }
 
     fun networkRestored() {
+        streamRest.clear()
         recoveryJob.launch {
             for (name in recovery.names()) {
                 try { retryProvider(name) }
@@ -473,7 +475,22 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
      * itself ([ProviderAutoVerification]); after a successful grant the request is made again, exactly once.
      */
     suspend fun stream(name: String, trackId: String, maxKbps: Int? = null, lossless: Boolean = false, forDownload: Boolean = false,
-        providerQualityId: String? = null): ProviderAudioStream =
+        providerQualityId: String? = null): ProviderAudioStream {
+        // By its package too: an update may be what makes it work again.
+        val key = name + "@" + store.state.value.installed.find { it.manifest.name == name }?.sha256
+        val resting = streamRest.remainingMs(key)
+        if (resting > 0 && !forDownload) throw ProviderBackoffException(resting)
+        return try { streamVerified(name, trackId, maxKbps, lossless, forDownload, providerQualityId).also { streamRest.worked(key) } }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (failure: ProviderResolutionException) {
+            // A recording the provider does not have says nothing about the next one.
+            if (failure.errorType != "not_found" && failure.errorType != "duration_mismatch") streamRest.failed(key, trackId)
+            throw failure
+        }
+    }
+
+    private suspend fun streamVerified(name: String, trackId: String, maxKbps: Int?, lossless: Boolean, forDownload: Boolean,
+        providerQualityId: String?): ProviderAudioStream =
         try { streamUnreported(name, trackId, maxKbps, lossless, forDownload, providerQualityId) }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) {

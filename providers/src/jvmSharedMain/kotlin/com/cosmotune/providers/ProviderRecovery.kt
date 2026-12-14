@@ -15,4 +15,33 @@ internal class ProviderRecovery(private val now: () -> Long = { System.nanoTime(
     @Synchronized fun clear(name: String) { failures.remove(name) }
 }
 
+/**
+ * Rests a provider that finds recordings but cannot play them. Its searches succeed, which clears [ProviderRecovery] each time, so
+ * without this every song asked it for a stream and waited for the same failure. After [SONGS] different recordings failed in a
+ * row it is left alone for ten minutes, then twice as long after each further failure, two hours at most. One stream that works
+ * ends it.
+ */
+internal class ProviderStreamRest(private val now: () -> Long = { System.nanoTime() / 1_000_000 }) {
+    private class Run { val songs = LinkedHashSet<String>(); var rests = 0; var until = 0L }
+    private val runs = HashMap<String, Run>()
+
+    @Synchronized fun failed(provider: String, trackId: String) {
+        val run = runs.getOrPut(provider) { Run() }
+        if (run.songs.size < SONGS) run.songs += trackId
+        if (run.songs.size < SONGS) return
+        run.until = now() + (FIRST_REST_MS shl run.rests.coerceAtMost(8)).coerceAtMost(LONGEST_REST_MS)
+        run.rests++
+    }
+
+    @Synchronized fun worked(provider: String) { runs.remove(provider) }
+    @Synchronized fun remainingMs(provider: String): Long = runs[provider]?.let { (it.until - now()).coerceAtLeast(0) } ?: 0
+    @Synchronized fun clear() { runs.clear() }
+
+    companion object {
+        const val SONGS = 6
+        const val FIRST_REST_MS = 10 * 60_000L
+        const val LONGEST_REST_MS = 2 * 60 * 60_000L
+    }
+}
+
 class ProviderBackoffException(val retryAfterMs: Long) : java.io.IOException("Provider is resting after a temporary failure. Try again or wait for automatic reconnect.")
