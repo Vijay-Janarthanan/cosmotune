@@ -114,7 +114,7 @@ private fun CalendarRow(entry: CalendarEntry, fonts: OrbitFonts, look: OrbitLook
 }
 
 /**
- * Home's "New episodes": the episodes of followed series out in the last week and not watched yet, as wide cards; See all opens
+ * Home's "New episodes": the episodes of followed series out in the last week and not watched yet, as wide cards; Show all opens
  * the Calendar. Nothing is drawn when there are none.
  */
 @Composable

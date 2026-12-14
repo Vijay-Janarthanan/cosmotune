@@ -48,6 +48,7 @@ import com.cosmotune.ui.components.CosmoIcons
 import com.cosmotune.ui.theme.CosmoColors
 import com.cosmotune.ui.theme.CosmoPaletteState
 import com.cosmotune.ui.theme.CosmoShellState
+import com.cosmotune.ui.theme.cosmoAmbientGround
 import com.cosmotune.ui.theme.LocalCosmoColors
 import com.cosmotune.ui.theme.LocalCosmoShell
 import com.cosmotune.ui.theme.LocalCosmoType
@@ -460,6 +461,33 @@ class DesktopThemeWalkthroughPreviewTest {
             render("np-phone-paused", true, 390, 844) { Player(390, 844, playing = false) }
             render("np-phone-small", true, 360, 640) { Player(360, 640) }
             render("np-phone-side", true, 844, 390) { Player(844, 390) }
+        }
+    }
+
+    @Test fun searchOnAPhone() = hosts {
+        fun mood(title: String, cover: Int, stripe: Long) = com.cosmotune.music.data.model.MoodGenre(title, title, null, art[cover], stripe)
+        val moods = listOf(mood("Chill", 0, 0xFF2A7FB8), mood("Romance", 1, 0xFFB8324A), mood("Party", 2, 0xFF7A3FC0), mood("Focus", 3, 0xFF2E8B57), mood("Tamil", 4, 0xFFC07A1E), mood("Pop", 0, 0xFFB0447E))
+        fun past(id: String, title: String, kind: String, cover: Int) = com.cosmotune.music.data.model.SearchHistoryEntity(
+            id, title, "$kind • Someone", art[cover], com.cosmotune.music.data.model.EntityType.entries.first(), timestamp = 0L)
+        for (dark in themes) render("search-phone", dark, 390, 844) {
+            Box(Modifier.fillMaxSize().cosmoAmbientGround()) {
+                com.cosmotune.ui.search.CosmoSearch(
+                    query = "", onQueryChange = {}, filter = com.cosmotune.music.data.model.SearchFilter.ALL, currentSong = song, isPlaying = true, onFilterChange = {},
+                    results = null, loadingMore = false, onLoadMore = {}, listState = rememberLazyListState(), scrollResetTrigger = 0, focusRequested = false,
+                    onFocusHandled = {}, onSongClick = { _, _ -> }, onSongLongPress = {}, onSongSwipe = {}, onTopResultPlay = {}, onTopResultPlaylist = {},
+                    onBrowseClick = {}, history = listOf(past("a", "Last local train", "Song", 0), past("b", "Halfway there", "Album", 2), past("c", "Rangoli", "Artist", 1)),
+                    suggestions = emptyList(), typeaheadResults = emptyList(), onSubmit = {}, onSuggestionClick = {}, onHistoryClick = {}, onHistoryRemove = {},
+                    onHistoryClear = {}, contentPadding = PaddingValues(bottom = 150.dp), topPadding = 40.dp,
+                    browse = com.cosmotune.ui.browse.CosmoBrowse(UiState.Success(listOf(com.cosmotune.music.data.model.MoodGenreSection("Moods", moods))), {}, {}),
+                )
+                com.cosmotune.ui.shell.CosmoBottomChrome(
+                    tabs = listOf(com.cosmotune.ui.shell.CosmoTab("Home", com.cosmotune.ui.components.CosmoIcons.Home, com.cosmotune.ui.components.CosmoIcons.Home)),
+                    selectedIndex = 0, onTabSelected = {}, song = song, isPlaying = true, isLoading = false,
+                    position = PlaybackPosition().apply { report(84_000) }, durationMs = 245_000, onPlayPause = {}, onNext = {}, onExpand = {}, controlsLocked = false,
+                    onBlockedControl = {}, hazeState = null, onHeightChanged = {}, modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
+                    search = com.cosmotune.ui.shell.CosmoNavSearch("Search", true) {},
+                )
+            }
         }
     }
 

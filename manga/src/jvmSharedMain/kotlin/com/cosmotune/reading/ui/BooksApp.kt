@@ -114,11 +114,30 @@ fun bookContinueEntries(includeAll: Boolean = false, openRead: () -> Unit): List
     return state.books.asSequence().filter { includeAll || (it.id in state.progress && it.id !in state.finished) }
         .sortedByDescending { state.progress[it.id]?.updatedAtMs ?: 0L }.take(if (includeAll) 100 else 2)
         .map { book ->
-            com.cosmotune.ui.home.ContinueEntry(book.title, listOf("Read", book.authors.joinToString(", ")).filter { it.isNotBlank() }.joinToString(" · ")) {
+            com.cosmotune.ui.home.ContinueEntry(book.title, listOf("Read", book.authors.joinToString(", ")).filter { it.isNotBlank() }.joinToString(" · "), book.coverPath) {
                 resumeBook.value = book.id
                 openRead()
             }
         }.toList()
+}
+
+/** Read's and Manga's cards in the mode sheet: the book and the series read last. */
+@Composable
+fun readingGlances(): Map<com.cosmotune.design.AppMode, com.cosmotune.ui.kit.ModeGlance> = buildMap {
+    rememberReadingRepository().getOrNull()?.let { repository ->
+        val state = repository.state.collectAsUiState().value
+        val last = state.books.filter { it.id in state.progress && it.id !in state.finished }.maxByOrNull { state.progress.getValue(it.id).updatedAtMs }
+        if (last != null) put(com.cosmotune.design.AppMode.READ, com.cosmotune.ui.kit.ModeGlance(last.title, last.coverPath, com.cosmotune.ui.kit.ModeArt.POSTER))
+    }
+    rememberMangaRepository().getOrNull()?.store?.let { repository ->
+        val state = repository.state.collectAsUiState().value
+        val progress = state.progress.values.maxByOrNull { it.updatedAtMs } ?: return@let
+        val series = state.books.firstOrNull { it.id == progress.bookId } ?: return@let
+        val chapter = series.chapters.firstOrNull { it.id == progress.chapterId }?.number?.takeIf { it > 0f }
+        val line = chapter?.let { "Chapter " + if (it % 1f == 0f) it.toInt().toString() else it.toString() } ?: series.title
+        put(com.cosmotune.design.AppMode.MANGA, com.cosmotune.ui.kit.ModeGlance(line, series.coverUrl, com.cosmotune.ui.kit.ModeArt.POSTER,
+            if (progress.pageCount > 0) ((progress.page + 1f) / progress.pageCount).coerceIn(0f, 1f) else null))
+    }
 }
 
 /** Where Read is: its tab and what is pushed over it. */
@@ -882,6 +901,7 @@ private fun BookSearchPage(scope: ReadScope) {
         status = status,
         modifier = Modifier.testTag("books:search"),
         focus = navigation.searchFocus,
+        mode = com.cosmotune.design.AppMode.READ,
         contentPadding = PaddingValues(top = 4.dp, bottom = scope.bottom),
         kinds = BookSearchKind.entries.map { com.cosmotune.ui.search.CosmoSearchChoice(it.id, it.label) },
         kind = kind.id,

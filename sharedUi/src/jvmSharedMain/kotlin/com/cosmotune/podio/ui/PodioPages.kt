@@ -694,6 +694,7 @@ private const val PODIO_RECENT = "podio"
         placeholder = when (kind) { PodioSearchKind.STATIONS -> "Find a station"; PodioSearchKind.PODCASTS -> "Find a podcast"; else -> "Find an episode" },
         status = status,
         modifier = modifier.testTag("podio:search"),
+        mode = com.cosmotune.design.AppMode.PODIO,
         focus = focus,
         contentPadding = PaddingValues(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 6.dp, bottom = env.bottom + 16.dp),
         kinds = PodioSearchKind.entries.map { CosmoSearchChoice(it.id, it.label) },

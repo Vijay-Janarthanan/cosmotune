@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -51,6 +52,7 @@ import com.cosmotune.ui.components.CosmoButton
 import com.cosmotune.ui.components.CosmoButtonKind
 import com.cosmotune.ui.components.CosmoButtonSize
 import com.cosmotune.ui.components.CosmoIcons
+import com.cosmotune.ui.components.CoverImage
 import com.cosmotune.ui.orbit.Disc
 import com.cosmotune.ui.orbit.LocalOrbitUndo
 import com.cosmotune.ui.orbit.OrbitBusyRing
@@ -96,9 +98,9 @@ class CosmoSearchFilter(
     val active: Boolean get() = options.isNotEmpty() && selected != options.first().id
 }
 
-/** One recent search: what it is called, and a cover for one that is a thing (Music's artist, album or song) rather than words. */
+/** One recent search: what it is called, and a cover and its [kind] ("Song") for one that is a thing rather than words. */
 @Immutable
-data class CosmoRecent(val id: String, val title: String, val artwork: String? = null)
+data class CosmoRecent(val id: String, val title: String, val artwork: String? = null, val kind: String? = null)
 
 /** The recent searches and what tapping, removing and clearing them does. "Clear" hides them at once and clears after the Undo. */
 @Immutable
@@ -136,6 +138,13 @@ class CosmoSearchFocus {
         private set
 
     fun request() { requests++ }
+
+    /** Whether a request is waiting for the dock's field: each opens the keyboard once, not again when a page over the search closes. */
+    internal fun take(): Boolean = (requests > taken).also { taken = requests }
+    private var taken = 0
+
+    /** A page that opens answers the last request again: opening Search opens its keyboard. */
+    internal fun opened() { taken = 0 }
 }
 
 @Composable
@@ -166,6 +175,8 @@ fun CosmoSearchPage(
     placeholder: String,
     status: CosmoSearchStatus,
     modifier: Modifier = Modifier,
+    /** The mode this search belongs to: on a phone its box stands in that mode's dock. Null keeps it on the page. */
+    mode: com.cosmotune.design.AppMode? = null,
     focus: CosmoSearchFocus = rememberCosmoSearchFocus(),
     contentPadding: PaddingValues = PaddingValues(),
     title: String = "Search",
@@ -191,8 +202,10 @@ fun CosmoSearchPage(
     val fonts = orbitFonts()
     val look = orbitLook()
     val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(focus.requests) {
-        if (focus.requests > 0 && showField) {
+    remember(focus) { focus.opened(); Unit }
+    val inDock = rememberFieldInDock(mode, showField, focus, query, onQueryChange, onSubmit, placeholder, fieldTrailing)
+    LaunchedEffect(focus.requests, inDock) {
+        if (showField && !inDock && focus.take()) {
             runCatching { focus.requester.requestFocus() }
             keyboard?.show()
         }
@@ -201,10 +214,11 @@ fun CosmoSearchPage(
         val side = orbitPageSide(maxWidth)
         val bottom = contentPadding.calculateBottomPadding()
         val column = if (columnMaxWidth != Dp.Unspecified) Modifier.widthIn(max = columnMaxWidth).fillMaxWidth() else Modifier.fillMaxWidth()
-        Column(column.fillMaxSize().padding(top = contentPadding.calculateTopPadding())) {
+        // The page ends where the keyboard begins; the dock rides on it with the box.
+        Column(column.fillMaxSize().padding(top = contentPadding.calculateTopPadding(), bottom = if (inDock) keyboardLift() else 0.dp)) {
             leading?.invoke()
             if (showHead) SearchHead(eyebrow, title, fonts, look, Modifier.padding(start = side + 4.dp, end = side, top = 8.dp))
-            if (showField) {
+            if (showField && !inDock) {
                 OrbitSearchPill(
                     query = query, onQueryChange = onQueryChange, onSubmit = onSubmit, placeholder = placeholder, fonts = fonts, look = look,
                     focusRequester = focus.requester, trailing = fieldTrailing,
@@ -358,18 +372,26 @@ private fun IdleList(
     }
 }
 
-/** A recent search as a chip: its cover as a small disc (a clock for words alone), the words, and a cross that removes it. */
+private val RECENT_HEIGHT = 44.dp
+private val RECENT_SHAPE = androidx.compose.foundation.shape.RoundedCornerShape(13.dp)
+
+/** A recent search as a chip in its cover's colour: the cover at its start (a clock for words alone), the words, and a cross that removes it. */
 @Composable
 internal fun RecentChip(recent: CosmoRecent, fonts: OrbitFonts, look: OrbitLook, onClick: () -> Unit, onRemove: () -> Unit) {
+    val tint = com.cosmotune.ui.orbit.rememberCoverTint(recent.artwork)?.fill?.copy(alpha = if (look.dark) 0.42f else 0.24f)
     Row(
-        Modifier.height(40.dp).clip(CircleShape).background(look.chip).clickable(role = Role.Button, onClick = onClick).padding(start = 8.dp, end = 4.dp),
+        Modifier.height(RECENT_HEIGHT).clip(RECENT_SHAPE).background(tint?.compositeOver(look.ground) ?: look.chip)
+            .clickable(role = Role.Button, onClick = onClick).padding(start = if (recent.artwork != null) 0.dp else 10.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-            if (recent.artwork != null) Disc(recent.artwork, 24.dp) else Icon(CosmoIcons.Clock, contentDescription = null, tint = look.dim, modifier = Modifier.size(16.dp))
+        Box(Modifier.size(if (recent.artwork != null) RECENT_HEIGHT else 24.dp), contentAlignment = Alignment.Center) {
+            if (recent.artwork != null) CoverImage(recent.artwork, RECENT_HEIGHT, 0.dp, shadow = false) else Icon(CosmoIcons.Clock, contentDescription = null, tint = look.dim, modifier = Modifier.size(16.dp))
         }
         Spacer(Modifier.width(8.dp))
-        Text(recent.title, style = fonts.chip, color = look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
+        Column(Modifier.widthIn(max = if (recent.artwork != null) 132.dp else 220.dp)) {
+            Text(recent.title, style = fonts.chip, color = look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (recent.kind != null) Text(recent.kind, style = fonts.label, color = look.dim, maxLines = 1)
+        }
         Box(Modifier.padding(start = 4.dp).size(32.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onRemove), contentAlignment = Alignment.Center) {
             Icon(CosmoIcons.Close, contentDescription = "Remove ${recent.title}", tint = look.dim, modifier = Modifier.size(14.dp))
         }

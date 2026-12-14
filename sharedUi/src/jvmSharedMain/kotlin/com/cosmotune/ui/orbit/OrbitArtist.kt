@@ -208,7 +208,7 @@ fun OrbitArtistPage(
                     val showAll = onShowAll?.takeIf { shelf.items.size > SHELF_PREVIEW }?.let { { it(shelf) } }
                     OrbitPageSection(
                         localizeShelfTitle(shelf.title), Modifier.padding(start = side + 4.dp, end = side).padding(top = OrbitSpace.section, bottom = OrbitSpace.sectionToContent),
-                        subtitle = localizeShelfSubtitle(shelf.subtitle), action = "See all".takeIf { showAll != null }, onAction = showAll,
+                        subtitle = localizeShelfSubtitle(shelf.subtitle), action = "Show all".takeIf { showAll != null }, onAction = showAll,
                     )
                     when (kind) {
                         ArtistShelfKind.VIDEOS -> OrbitVideoRow(shelf.items, false, fonts, look, side, open, onItemLongPress, if (wide) 300.dp else 260.dp)
@@ -268,7 +268,7 @@ private fun TopSongs(
     Column(modifier) {
         OrbitPageSection(
             "Top songs", Modifier.padding(start = 4.dp, top = OrbitSpace.section, bottom = OrbitSpace.sectionToContent),
-            action = (if (all) "Show less" else "See all").takeIf { songs.size > TOP_SHOWN }, onAction = { all = !all },
+            action = (if (all) "Show less" else "Show all").takeIf { songs.size > TOP_SHOWN }, onAction = { all = !all },
         )
         shown.forEachIndexed { index, song ->
             val now = isCurrentRow(song)

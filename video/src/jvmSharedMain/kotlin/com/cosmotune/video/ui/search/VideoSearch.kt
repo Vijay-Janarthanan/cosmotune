@@ -208,6 +208,7 @@ fun VideoSearch(route: VideoRoute.Search, contentPadding: PaddingValues, wide: B
         placeholder = stringResource(Res.string.video_search_hint),
         status = status,
         modifier = Modifier.testTag("video:search"),
+        mode = com.cosmotune.design.AppMode.VIDEO,
         focus = navigator.searchFocus,
         contentPadding = PaddingValues(top = contentPadding.calculateTopPadding(), bottom = bottom),
         // On the desktop the header's field is the box.

@@ -81,8 +81,8 @@ enum class ModeArt { ROUND, POSTER, WIDE }
 @Immutable
 class ModeGlance(val line: String, val art: String? = null, val shape: ModeArt = ModeArt.ROUND, val fraction: Float? = null)
 
-/** Reads what each mode was left on, when the sheet opens; null where no host gives it (the cards then say what the mode is for). */
-val LocalModeGlances = staticCompositionLocalOf<(suspend () -> Map<AppMode, ModeGlance>)?> { null }
+/** What each mode was left on, read while the sheet is open; null where no host gives it (the cards then say what the mode is for). */
+val LocalModeGlances = staticCompositionLocalOf<(@Composable () -> Map<AppMode, ModeGlance>)?> { null }
 
 /** A mode's colour on its card. */
 internal fun modeColor(mode: AppMode): Color = when (mode) {
@@ -158,12 +158,7 @@ fun KitModeSheet(current: AppMode, onSelect: (AppMode) -> Unit, onDismiss: () ->
 /** What [KitModeSheet] holds, on its own so a render can draw it without the sheet's window. [glances] stands in for the host's. */
 @Composable
 fun KitModeSheetContent(current: AppMode, onSelect: (AppMode) -> Unit, onDismiss: () -> Unit, glances: Map<AppMode, ModeGlance>? = null) {
-    val read = LocalModeGlances.current
-    val found by produceState(glances.orEmpty(), read) {
-        if (glances == null && read != null) value = try { read() }
-        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-        catch (_: Exception) { emptyMap() }
-    }
+    val found = glances ?: LocalModeGlances.current?.invoke().orEmpty()
     val look = orbitLook()
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 4.dp, bottom = 12.dp).selectableGroup().testTag("mode:sheet"),

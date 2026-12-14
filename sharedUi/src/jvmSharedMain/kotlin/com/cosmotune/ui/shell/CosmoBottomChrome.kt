@@ -186,6 +186,10 @@ fun CosmoBottomChrome(
     val reduced = LocalReducedMotion.current
     val navInsetDp = with(density) { WindowInsets.navigationBars.getBottom(density).toDp().value }
     if (shell != null) DisposableEffect(shell) { onDispose { shell.dockHeightPx = 0 } }
+    if (shell != null) DisposableEffect(shell, showTabs) { shell.dockTabs = showTabs; onDispose { shell.dockTabs = false } }
+    // An open search's field takes the place of the tabs, and the dock rides on the keyboard with it.
+    val field = if (showTabs && search?.selected == true) shell?.dockFields?.get(mode) else null
+    val lift = if (field != null) com.cosmotune.ui.search.keyboardLift() else 0.dp
     val moveSpec = remember(reduced) { moveSizeSpec(reduced) }
     val darkDock = rememberDarkChromeColors()
     // The same call tree either way: only the value of the local changes.
@@ -193,7 +197,7 @@ fun CosmoBottomChrome(
     val look = orbitLook()
     val ground = Color(LocalCosmoColors.current.palette.backgroundBottom)
     Column(
-        modifier
+        modifier.padding(bottom = lift)
             // Before the padding, so the height reported is the whole of what the chrome takes from the bottom.
             .onSizeChanged { onHeightChanged(it.height); shell?.dockHeightPx = it.height }
             // The page fades into its own ground behind the dock, from window edge to window edge however wide the dock is.
@@ -228,10 +232,17 @@ fun CosmoBottomChrome(
             if (showTabs) CompositionLocalProvider(com.cosmotune.ui.orbit.LocalOrbitTooltipClearance provides clearance) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DOCK_GAP)) {
                     val round = Modifier.shadow(12.dp, androidx.compose.foundation.shape.CircleShape, clip = false).border(0.7.dp, dockRim(look), androidx.compose.foundation.shape.CircleShape)
-                    com.cosmotune.ui.kit.KitModeButton(OrbitDockMetrics.BAR_DP.dp, orbitDockFill(look), round)
-                    // While Search is open no tab is lit: the round button beside them is.
-                    FloatingTabBar(tabs, if (search?.selected == true) -1 else selectedIndex, onTabSelected, Modifier.weight(1f))
-                    if (search != null) DockSearchButton(search, round)
+                    if (field != null) {
+                        // Search is open: the way back to the mode's first page, and the field.
+                        DockHomeButton(tabs.first(), { onTabSelected(0) }, round)
+                        com.cosmotune.ui.search.DockSearchField(field, orbitFonts(), look, OrbitDockMetrics.BAR_DP.dp,
+                            Modifier.weight(1f).then(round).clip(androidx.compose.foundation.shape.CircleShape).background(orbitDockFill(look)))
+                    } else {
+                        com.cosmotune.ui.kit.KitModeButton(OrbitDockMetrics.BAR_DP.dp, orbitDockFill(look), round)
+                        // While Search is open no tab is lit: the round button beside them is.
+                        FloatingTabBar(tabs, if (search?.selected == true) -1 else selectedIndex, onTabSelected, Modifier.weight(1f))
+                        if (search != null) DockSearchButton(search, round)
+                    }
                 }
             }
         }

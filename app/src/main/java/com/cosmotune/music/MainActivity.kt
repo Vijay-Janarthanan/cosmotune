@@ -447,6 +447,15 @@ private fun CosmotuneApp(
     viewModel: MainViewModel = viewModel(),
 ) {
     val cosmoShell = checkNotNull(com.cosmotune.ui.theme.LocalCosmoShell.current) { "CosmotuneApp is composed under CosmoLookTheme" }
+    // While a search's field stands in the dock the keyboard must not push the window up as well: the dock rides on it by itself.
+    val softInputWindow = (androidx.compose.ui.platform.LocalContext.current as? android.app.Activity)?.window
+    val fieldInDock = cosmoShell.dockFields.isNotEmpty()
+    DisposableEffect(softInputWindow, fieldInDock) {
+        val before = softInputWindow?.attributes?.softInputMode
+        @Suppress("DEPRECATION")
+        if (fieldInDock) softInputWindow?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        onDispose { if (fieldInDock && before != null) softInputWindow.setSoftInputMode(before) }
+    }
     // Drawn by the phone host as the common Settings over another mode: only Settings, opened at its section.
     val commonSettingsRequest = com.cosmotune.ui.settings.LocalCommonSettingsRequest.current
     val commonSettings = commonSettingsRequest?.category
@@ -938,6 +947,17 @@ private fun CosmotuneApp(
     }
     val controller = rememberMediaController()
     val player = rememberPlayerState(controller)
+    // The mode sheet's cards: what each mode was left on, read only while the sheet is open.
+    val glanceContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val glanceSong by androidx.compose.runtime.rememberUpdatedState(player.song)
+    val modeGlances: @Composable () -> Map<AppMode, com.cosmotune.ui.kit.ModeGlance> = remember(glanceContext) { {
+        buildMap {
+            glanceSong?.let { put(AppMode.MUSIC, com.cosmotune.ui.kit.ModeGlance(it.title, it.thumbnailUrl)) }
+            com.cosmotune.ui.home.watchGlance(com.cosmotune.music.watch.AndroidWatch.repository(glanceContext))?.let { put(AppMode.WATCH, it) }
+            com.cosmotune.ui.home.podioGlance(com.cosmotune.podio.PodioRefreshWorker.libraryFile(glanceContext))?.let { put(AppMode.PODIO, it) }
+            putAll(com.cosmotune.reading.ui.readingGlances())
+        }
+    } }
     cosmoShell.FollowCover(player.song, player.queue.getOrNull(player.queueIndex + 1))
     // A resume in a party is performed on the instant the server schedules, not
     // when it was pressed, and nothing about the player moves in between â€” so
@@ -2377,7 +2397,7 @@ private fun CosmotuneApp(
                 downloaded = savedDownloads.keys,
             )
         }
-        androidx.compose.runtime.CompositionLocalProvider(com.cosmotune.ui.orbit.LocalQueueMarks provides queueMarks) {
+        androidx.compose.runtime.CompositionLocalProvider(com.cosmotune.ui.orbit.LocalQueueMarks provides queueMarks, com.cosmotune.ui.kit.LocalModeGlances provides modeGlances) {
         NowPlayingSwitch(
             song = displayedSong,
             playedBy = playedBy,
@@ -3355,6 +3375,7 @@ private fun CosmotuneApp(
                         )
                     } else when (key.removePrefix(TAB_KEY).toIntOrNull() ?: selectedTab) {
                         TAB_HOME -> com.cosmotune.ui.home.HomeSwitch(
+                            onShowAll = { shelf -> libraryShowAll = shelf },
                             continueEntries =
                                 (if (com.cosmotune.design.AppModes.available(AppMode.WATCH)) {
                                     val watch = remember(context) { com.cosmotune.music.watch.AndroidWatch.repository(context) }

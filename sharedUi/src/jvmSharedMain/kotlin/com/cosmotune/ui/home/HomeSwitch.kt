@@ -71,6 +71,8 @@ fun HomeSwitch(
     playbackTime: (() -> Pair<Long, Long>)? = null,
     /** Plays the songs as a queue from the index (Quick Play); null leaves a tapped song to start a station. */
     onPlayShelf: ((List<Song>, Int) -> Unit)? = null,
+    /** Opens a shelf whole, as a page of its own ("Show all" beside its title); null leaves the links out. */
+    onShowAll: ((HomeShelf) -> Unit)? = null,
 ) {
     val pickedYear by com.cosmotune.music.data.recommendations.HomeMixes.pickedYear.collectAsState()
     val region by com.cosmotune.music.data.recommendations.DiscoveryPreferences.state.collectAsState()
@@ -138,6 +140,7 @@ fun HomeSwitch(
             HomeQuickLink(item.title, Icons.Rounded.Person) { onShortcutClick(item) }
         },
         moodMixes = moodMixes,
+        onShowAll = onShowAll,
         onPlayPause = onPlayPause,
         playbackTime = playbackTime,
         continueEntries = continueEntries,

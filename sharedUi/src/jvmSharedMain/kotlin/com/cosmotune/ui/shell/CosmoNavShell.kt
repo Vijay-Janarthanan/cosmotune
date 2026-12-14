@@ -260,6 +260,14 @@ internal fun DockSearchButton(search: CosmoNavSearch, modifier: Modifier = Modif
     CosmoSearchButton(search, size = com.cosmotune.ui.orbit.OrbitDockMetrics.BAR_DP.dp, look = look, fill = orbitDockFill(look), modifier = modifier)
 }
 
+/** The dock's way out of an open search: the mode's first page ([tab]), round, where the mode's button stands otherwise. */
+@Composable
+internal fun DockHomeButton(tab: CosmoTab, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val look = orbitLook()
+    com.cosmotune.ui.orbit.OrbitRoundButton(tab.icon, tab.label, look.ink, onClick, modifier.clip(androidx.compose.foundation.shape.CircleShape).background(orbitDockFill(look)).testTag("dock:home"),
+        size = com.cosmotune.ui.orbit.OrbitDockMetrics.BAR_DP.dp, bare = true, glyph = 22.dp)
+}
+
 const val NAV_RAIL_TAG = "nav:rail"
 const val NAV_SEARCH_TAG = "nav:search"
 

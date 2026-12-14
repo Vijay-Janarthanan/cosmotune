@@ -135,6 +135,12 @@ class CosmoShellState internal constructor(val settings: CosmoLookSettings, dark
      */
     var dockHeightPx by mutableIntStateOf(0)
 
+    /** Whether a dock with tabs stands at the foot of the window: an open search's field is drawn there rather than on its page. */
+    var dockTabs by mutableStateOf(false)
+
+    /** The open search's field, for the dock of its own mode to draw (a mode keeps its pages while another one is shown). */
+    val dockFields = androidx.compose.runtime.mutableStateMapOf<com.cosmotune.design.AppMode, com.cosmotune.ui.search.DockField>()
+
     /**
      * How wide the buttons at the end of a root page's floating top bar are (the account, the page's own), in pixels, set by the bar
      * while it is at rest on a root page and 0 otherwise. The page's heading stands on the same line and stops clear of them.

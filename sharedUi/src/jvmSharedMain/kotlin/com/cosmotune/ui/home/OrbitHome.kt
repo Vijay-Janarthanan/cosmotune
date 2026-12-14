@@ -196,6 +196,8 @@ fun OrbitHome(
     continueEntries: List<ContinueEntry> = emptyList(),
     /** Plays [songs] as the queue from the song at the index: Quick Play's one tap. Null plays a tapped song as a station. */
     onPlayShelf: ((List<Song>, Int) -> Unit)? = null,
+    /** Opens a shelf whole, as a page of its own ("Show all" beside its title); null leaves the links out. */
+    onShowAll: ((HomeShelf) -> Unit)? = null,
 ) {
     val fonts = orbitFonts()
     val look = orbitLook()
@@ -222,7 +224,7 @@ fun OrbitHome(
             elsewhere == null && onPlayPause != null && com.cosmotune.music.data.recommendations.MusicBlocks.allows(it)
     }
     val resume = listOfNotNull(
-        resumableMusic?.let { ContinueEntry(it.title, "Music · ${it.artist}", requireNotNull(onPlayPause)) },
+        resumableMusic?.let { ContinueEntry(it.title, "Music · ${it.artist}", it.thumbnailUrl, requireNotNull(onPlayPause)) },
     ) + continueEntries
 
     PullToRefresh(refreshing = refreshing, onRefresh = onRefresh, state = pullState, modifier = modifier) {
@@ -248,7 +250,7 @@ fun OrbitHome(
                         mix(Modifier.width(400.dp))
                         Column(Modifier.weight(1f)) {
                             val shelf = shelves[beside]
-                            OrbitSectionHeader(localizeShelfTitle(shelf.title), localizeShelfSubtitle(shelf.subtitle), fonts, look, Modifier.padding(horizontal = 4.dp).padding(bottom = OrbitSpace.md))
+                            ShelfHead(shelf, onShowAll, Modifier.padding(horizontal = 4.dp).padding(bottom = OrbitSpace.md))
                             OrbitRecordRow(shelf.items, fonts, look, 0.dp, { onItemClick(it, shelf.title) }, onItemLongPress, size = 176.dp)
                         }
                     }
@@ -273,7 +275,7 @@ fun OrbitHome(
                     }
                 }
                 if (resume.isNotEmpty()) item(key = "orbit:continue") {
-                    ContinueShelf(resume, fonts, look, Modifier.padding(horizontal = side).padding(top = 18.dp))
+                    ContinueShelf(resume, fonts, look, side, Modifier.padding(top = OrbitSpace.section))
                 }
 
                 if (state is UiState.Loading) {
@@ -310,16 +312,17 @@ fun OrbitHome(
                         }
                         Column {
                             if (styles[index] == ShelfStyle.SONGS) {
-                                OrbitQuickPicks(shelf, localizeShelfTitle(shelf.title), fonts, look, side, currentSong, isPlaying, open, onItemLongPress,
+                                OrbitQuickPicks(shelf, localizeShelfTitle(shelf.title), fonts, look, side, currentSong, isPlaying, open, onItemLongPress, onShowAll,
                                     subtitle = shelf.subtitle.takeIf { shelf.sourceId?.startsWith("discovery:mix:") == true && it.isNotBlank() },
                                     belowHeading = if (shelf.sourceId == com.cosmotune.music.data.recommendations.HomeMixes.YEAR_MIX_ID) ({ YearChips(side, fonts, look) }) else null)
                                 return@Column
                             }
-                            OrbitSectionHeader(localizeShelfTitle(shelf.title), localizeShelfSubtitle(shelf.subtitle), fonts, look, Modifier.padding(horizontal = side + 4.dp).padding(top = OrbitSpace.section, bottom = OrbitSpace.sectionToContent))
+                            // A chart opens in place, so its own list carries its head.
+                            if (styles[index] != ShelfStyle.RANKED) ShelfHead(shelf, onShowAll.takeIf { styles[index] == ShelfStyle.COVERS }, Modifier.padding(horizontal = side + 4.dp).padding(top = OrbitSpace.section, bottom = OrbitSpace.sectionToContent))
                             when (styles[index]) {
                                 ShelfStyle.SONGS -> Unit
                                 ShelfStyle.ARTISTS -> OrbitArtistRow(shelf.items, fonts, look, side, open)
-                                ShelfStyle.RANKED -> OrbitRanked(shelf, wide, fonts, look, open, onItemLongPress, Modifier.padding(horizontal = side))
+                                ShelfStyle.RANKED -> OrbitRanked(shelf, wide, side, fonts, look, open, onItemLongPress)
                                 ShelfStyle.COVERS -> OrbitRecordRow(shelf.items, fonts, look, side, open, onItemLongPress)
                             }
                         }
@@ -483,7 +486,7 @@ private fun OrbitChips(links: List<HomeQuickLink>, moods: List<MoodGenre>, brows
 @Composable
 private fun OrbitQuickPicks(
     shelf: HomeShelf, title: String, fonts: OrbitFonts, look: OrbitLook, side: Dp, current: Song?, playing: Boolean,
-    onClick: (ShelfItem) -> Unit, onLongPress: ((ShelfItem) -> Unit)?,
+    onClick: (ShelfItem) -> Unit, onLongPress: ((ShelfItem) -> Unit)?, onShowAll: ((HomeShelf) -> Unit)?,
     /** A line under the heading (what a mix is made of); left out when null. */
     subtitle: String? = null,
     /** Content between the heading and the rows (Year Mix's year chips); left out when null. */
@@ -492,12 +495,11 @@ private fun OrbitQuickPicks(
     val pages = remember(shelf.items) { shelf.items.chunked(QUICK_PICKS_PER_PAGE) }
     val isPlaying = remember(shelf.items, current) { playingShelfItemMatcher(shelf.items, current) }
     val state = rememberLazyListState()
-    val page by remember(state) { derivedStateOf { state.firstVisibleItemIndex + if (state.firstVisibleItemScrollOffset > 0 && state.canScrollForward.not()) 1 else 0 } }
     Column {
-        Row(Modifier.fillMaxWidth().padding(horizontal = side + 4.dp).padding(top = OrbitSpace.section, bottom = OrbitSpace.sectionToContent), verticalAlignment = Alignment.CenterVertically) {
-            OrbitSectionHeader(title, subtitle.orEmpty(), fonts, look, Modifier.weight(1f))
-            if (pages.size > 1) PageDots(pages.size, page.coerceIn(0, pages.lastIndex), look)
-        }
+        OrbitPageSection(
+            title, Modifier.padding(horizontal = side + 4.dp).padding(top = OrbitSpace.section, bottom = OrbitSpace.sectionToContent), subtitle.orEmpty(),
+            action = "Show all".takeIf { onShowAll != null && pages.size > 1 }, onAction = { onShowAll?.invoke(shelf) },
+        )
         if (belowHeading != null) {
             belowHeading()
             Spacer(Modifier.height(12.dp))
@@ -543,15 +545,14 @@ private fun YearChips(side: Dp, fonts: OrbitFonts, look: OrbitLook) {
     }
 }
 
-/** One dot a page, the one in view a 16 dp bar. */
+/** A shelf's title and its line, with "Show all" at the end while the shelf has more than a screen of covers. */
 @Composable
-private fun PageDots(count: Int, current: Int, look: OrbitLook) {
-    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.semantics { contentDescription = "Page ${current + 1} of $count" }) {
-        repeat(count.coerceAtMost(8)) { i ->
-            Box(Modifier.size(width = if (i == current) 16.dp else 6.dp, height = 6.dp).clip(CircleShape).background(if (i == current) look.ink else look.ink.copy(alpha = 0.28f)))
-        }
-    }
-}
+private fun ShelfHead(shelf: HomeShelf, onShowAll: ((HomeShelf) -> Unit)?, modifier: Modifier) = OrbitPageSection(
+    localizeShelfTitle(shelf.title), modifier, localizeShelfSubtitle(shelf.subtitle),
+    action = "Show all".takeIf { onShowAll != null && shelf.items.size > COVERS_IN_VIEW }, onAction = { onShowAll?.invoke(shelf) },
+)
+
+private const val COVERS_IN_VIEW = 4
 
 @Composable
 private fun OrbitArtistRow(items: List<ShelfItem>, fonts: OrbitFonts, look: OrbitLook, side: Dp, onClick: (ShelfItem) -> Unit) =
@@ -579,7 +580,7 @@ private fun planStyles(shelves: List<HomeShelf>): List<ShelfStyle> = shelves.map
 /** A chart: big narrow numbers, the first in peach, five at first (ten in two columns when wide), the rest behind "Show all". */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun OrbitRanked(shelf: HomeShelf, wide: Boolean, fonts: OrbitFonts, look: OrbitLook, onClick: (ShelfItem) -> Unit, onLongPress: ((ShelfItem) -> Unit)?, modifier: Modifier) {
+private fun OrbitRanked(shelf: HomeShelf, wide: Boolean, side: Dp, fonts: OrbitFonts, look: OrbitLook, onClick: (ShelfItem) -> Unit, onLongPress: ((ShelfItem) -> Unit)?) {
     var all by rememberSaveable(shelf.title) { mutableStateOf(false) }
     val first = if (wide) 10 else 5
     val shown = if (all) shelf.items else shelf.items.take(first)
@@ -590,7 +591,11 @@ private fun OrbitRanked(shelf: HomeShelf, wide: Boolean, fonts: OrbitFonts, look
             }
         }
     }
-    Column(modifier) {
+    Column(Modifier.padding(horizontal = side)) {
+        OrbitPageSection(
+            localizeShelfTitle(shelf.title), Modifier.padding(horizontal = 4.dp).padding(top = OrbitSpace.section, bottom = OrbitSpace.sectionToContent),
+            localizeShelfSubtitle(shelf.subtitle), action = (if (all) "Show less" else "Show all").takeIf { shelf.items.size > first }, onAction = { all = !all },
+        )
         val indexed = shown.withIndex().toList()
         if (wide) {
             val half = (indexed.size + 1) / 2
@@ -599,6 +604,5 @@ private fun OrbitRanked(shelf: HomeShelf, wide: Boolean, fonts: OrbitFonts, look
                 rows(indexed.drop(half), Modifier.weight(1f))
             }
         } else rows(indexed, Modifier.fillMaxWidth())
-        if (shelf.items.size > first) OrbitShowAll(all, shelf.items.size, fonts, look, onToggle = { all = !all }, modifier = Modifier.padding(top = 6.dp))
     }
 }

@@ -420,6 +420,7 @@ internal fun MangaSearchPage(scope: MangaScope) {
         status = pageStatus,
         modifier = Modifier.testTag("manga:search"),
         focus = navigation.searchFocus,
+        mode = com.cosmotune.design.AppMode.MANGA,
         contentPadding = PaddingValues(top = 4.dp, bottom = scope.bottom),
         kinds = listOf(
             com.cosmotune.ui.search.CosmoSearchChoice(MANGA_SCOPE_LIBRARY, mangaText("Library"), count = saved.size.takeIf { term.length >= 2 && !inLibrary && it > 0 }),

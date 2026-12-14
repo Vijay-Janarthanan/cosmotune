@@ -86,7 +86,7 @@ internal fun exploreTabs(shelves: ExploreShelves?): List<ExploreTab> = listOfNot
 /** A shelf's songs, in its order, when it is a list of songs. */
 internal fun HomeShelf.chartSongs(): List<Song> = items.mapNotNull { it.song }
 
-/** How many rows of a chart the first page shows before its "See all", and at most in full. */
+/** How many rows of a chart the first page shows before its "Show all", and at most in full. */
 private const val CHART_PREVIEW = 6
 private const val CHART_FULL = 50
 
@@ -95,7 +95,7 @@ private fun chartTitle(shelf: HomeShelf): String = shelf.title.substringAfter(" 
 
 /**
  * [shelf] as Explore draws it: songs as a chart (the first one on its own card, the rest as numbered rows in [columns]), people as
- * portraits, anything else as covers. [onAll] puts "See all" beside the title and keeps a chart short.
+ * portraits, anything else as covers. [onAll] puts "Show all" beside the title and keeps a chart short.
  */
 internal fun LazyListScope.exploreShelf(
     key: String, shelf: HomeShelf, from: ExploreShelves, columns: Int, side: Dp, fonts: OrbitFonts, look: OrbitLook, ranked: Boolean = true, onAll: (() -> Unit)? = null,
@@ -104,7 +104,7 @@ internal fun LazyListScope.exploreShelf(
     item(key = "$key:title") {
         OrbitPageSection(
             chartTitle(shelf), Modifier.padding(start = side + 4.dp, end = side).padding(top = OrbitSpace.section, bottom = OrbitSpace.sectionToContent),
-            subtitle = shelf.subtitle.orEmpty(), action = "See all".takeIf { onAll != null }, onAction = onAll,
+            subtitle = shelf.subtitle.orEmpty(), action = "Show all".takeIf { onAll != null }, onAction = onAll,
         )
     }
     if (songs.isEmpty()) {

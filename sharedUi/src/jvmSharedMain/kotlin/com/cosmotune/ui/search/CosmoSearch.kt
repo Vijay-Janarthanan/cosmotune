@@ -176,7 +176,6 @@ fun CosmoSearch(
     val searchFocus = rememberCosmoSearchFocus(focusOnOpen = false)
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
-    val focusRequester = searchFocus.requester
     val fonts = orbitFonts()
     val look = orbitLook()
     var recognitionOpen by remember { mutableStateOf(false) }
@@ -196,8 +195,8 @@ fun CosmoSearch(
     // respond by focusing the field and opening the keyboard.
     LaunchedEffect(focusRequested) {
         if (focusRequested && showField) {
-            focusRequester.requestFocus()
-            keyboardController?.show()
+            // The page opens the field wherever it stands: on the page, or in the phone's dock.
+            searchFocus.request()
             onFocusHandled()
         }
     }
@@ -281,6 +280,7 @@ fun CosmoSearch(
             ),
             status = status,
             modifier = Modifier,
+            mode = com.cosmotune.design.AppMode.MUSIC,
             focus = searchFocus,
             contentPadding = PaddingValues(top = topPadding, bottom = bottom),
             showField = showField,
@@ -309,7 +309,7 @@ fun CosmoSearch(
                 CosmoSearchRecents(addonHistory.map { CosmoRecent(it, it) }, onPick = { onAddonHistoryClick(it.title) },
                     onRemove = { onAddonHistoryRemove(it.title) }, onClear = onAddonHistoryClear)
             } else {
-                CosmoSearchRecents(history.map { CosmoRecent(it.id, it.title, it.artworkUrl) },
+                CosmoSearchRecents(history.map { CosmoRecent(it.id, it.title, it.artworkUrl, it.subtitle.substringBefore('•').trim().takeIf { kind -> kind.isNotEmpty() }) },
                     onPick = { recent -> history.firstOrNull { it.id == recent.id }?.let(onHistoryClick) },
                     onRemove = { onHistoryRemove(it.id) }, onClear = onHistoryClear)
             },

@@ -4073,6 +4073,15 @@ fun CosmotuneDesktopApp() {
         CompositionLocalProvider(
             com.cosmotune.ui.shell.LocalCosmoMusicMini provides musicMini,
             com.cosmotune.ui.room.LocalRoomLauncher provides roomLauncher,
+            // The mode sheet's cards: what each mode was left on, read only while the sheet is open.
+            com.cosmotune.ui.kit.LocalModeGlances provides {
+                buildMap {
+                    selectedSong?.let { put(AppMode.MUSIC, com.cosmotune.ui.kit.ModeGlance(it.title, it.thumbnailUrl)) }
+                    com.cosmotune.ui.home.watchGlance(com.cosmotune.desktop.DesktopWatch.repository)?.let { put(AppMode.WATCH, it) }
+                    com.cosmotune.ui.home.podioGlance(com.cosmotune.podio.PodioLibrary.desktopFile())?.let { put(AppMode.PODIO, it) }
+                    putAll(com.cosmotune.reading.ui.readingGlances())
+                }
+            },
             com.cosmotune.ui.home.LocalElsewhere provides elsewhereOffer,
             // White on the dark theme; the light theme keeps the look's own ink.
             LocalContentColor provides (if (desktopDark) Color.White else LocalContentColor.current),
@@ -5415,7 +5424,8 @@ fun CosmotuneDesktopApp() {
                             contentPadding = contentPadding,
                         )
                         }
-                        destination == DesktopDestination.LISTEN_NOW -> com.cosmotune.ui.home.HomeSwitch(
+                        destination == DesktopDestination.LISTEN_NOW && libraryShowAll == null -> com.cosmotune.ui.home.HomeSwitch(
+                            onShowAll = { shelf -> libraryShowAll = shelf },
                             continueEntries =
                                 (if (cosmoShell != null && com.cosmotune.design.AppModes.available(AppMode.WATCH)) {
                                     com.cosmotune.ui.home.watchContinueEntries(com.cosmotune.desktop.DesktopWatch.repository) {
@@ -5724,7 +5734,7 @@ fun CosmotuneDesktopApp() {
                             }),
                             browse = com.cosmotune.ui.browse.CosmoBrowse(exploreState, onOpen = { selectDestination(DesktopDestination.EXPLORE); openMoodGenre(it) }, onRetry = { exploreReloads++ }),
                         ) }
-                        destination == DesktopDestination.LIBRARY && libraryShowAll != null -> Column(Modifier.fillMaxSize()) {
+                        (destination == DesktopDestination.LIBRARY || destination == DesktopDestination.LISTEN_NOW) && libraryShowAll != null -> Column(Modifier.fillMaxSize()) {
                             // The phone keeps the grid's sort beside it, in the bar above; here it sits
                             // at the end of the row the way back is on.
                             Row(

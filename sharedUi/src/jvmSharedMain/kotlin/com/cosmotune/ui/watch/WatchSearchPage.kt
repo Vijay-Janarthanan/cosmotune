@@ -187,6 +187,7 @@ internal fun WatchSearchPage(actions: WatchActions, fonts: OrbitFonts, look: Orb
         placeholder = "Films, series, channels",
         status = status,
         modifier = Modifier.testTag("watch:search"),
+        mode = com.cosmotune.design.AppMode.WATCH,
         focus = focus,
         contentPadding = PaddingValues(top = frame.padding.calculateTopPadding(), bottom = frame.padding.calculateBottomPadding()),
         leading = frame.header,

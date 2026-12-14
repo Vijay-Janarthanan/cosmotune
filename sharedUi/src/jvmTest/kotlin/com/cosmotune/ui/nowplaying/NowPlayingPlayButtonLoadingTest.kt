@@ -41,7 +41,7 @@ class NowPlayingPlayButtonLoadingTest {
         val size = 120
         val scene = ImageComposeScene(width = size, height = size, density = Density(1f)) {
             Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-                NowPlayingPlayButton(transport(loading), look, 66.dp, HERO_BITE_RING)
+                NowPlayingPlayButton(transport(loading), look, 66.dp, 82.dp)
             }
         }
         try {
@@ -51,7 +51,7 @@ class NowPlayingPlayButtonLoadingTest {
             val c = size / 2.0
             for (y in 0 until size) for (x in 0 until size) {
                 val d = Math.hypot(x + 0.5 - c, y + 0.5 - c)
-                if (d < 35.0 || d > 41.0) continue // outside the band between the button's edge (33) and the bite's (41)
+                if (d < 35.0 || d > 41.0) continue // outside the band between the button's edge (33) and the ring's (41)
                 val argb = bitmap.getColor(x, y)
                 val r = (argb shr 16) and 0xFF
                 val g = (argb shr 8) and 0xFF
@@ -68,7 +68,7 @@ class NowPlayingPlayButtonLoadingTest {
     private fun laidOutSize(loading: Boolean): IntSize {
         var measured = IntSize.Zero
         val scene = ImageComposeScene(width = 200, height = 200, density = Density(1f)) {
-            Box(Modifier.onSizeChanged { measured = it }) { NowPlayingPlayButton(transport(loading), look, 66.dp, HERO_BITE_RING) }
+            Box(Modifier.onSizeChanged { measured = it }) { NowPlayingPlayButton(transport(loading), look, 66.dp, 82.dp) }
         }
         try { scene.render() } finally { scene.close() }
         return measured

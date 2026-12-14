@@ -38,7 +38,7 @@ class CapsuleDescribesItselfTest {
         assertEquals(OrbitMiniMetrics.RADIUS_DP, g.cornerRadiusDp, 0f)
         assertEquals((OrbitMiniMetrics.HEIGHT_DP - OrbitMiniMetrics.DISC_DP) / 2f, g.coverInsetTopDp, 0f, "centred in the card's height")
         assertEquals(OrbitMiniMetrics.PAD_START_DP + OrbitMiniMetrics.RING_DP + OrbitMiniMetrics.GAP_DP, g.textStartDp, 0f, "the words start after the orbit")
-        assertEquals(OrbitMiniMetrics.END_PAD_DP + OrbitMiniMetrics.BUTTON_DP + 8f, g.textEndDp, 0f, "and end before next and the bite")
+        assertEquals(OrbitMiniMetrics.END_DP + OrbitMiniMetrics.PLAY_DP + OrbitMiniMetrics.PLAY_GAP_DP + OrbitMiniMetrics.BUTTON_DP + 8f, g.textEndDp, 0f, "and end before next and play")
     }
 
     @Test fun theDesktopBarsGeometryIsTheBarsTokens() {
