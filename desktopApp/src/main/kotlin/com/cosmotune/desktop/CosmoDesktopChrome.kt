@@ -38,8 +38,8 @@ import com.cosmotune.music.desktop.desktopCaptionClearance
 
 /**
  * The desktop's top bar in the new look (`V2.desktop`, `.d2-top`): 56 dp high and see-through, so the ambient ground shows
- * behind it; the old bar's transport, now-playing cell and volume are in the floating player bar. From the left: the mark (a
- * compact window only: the sidebar holds it otherwise), the one way back (a 40 dp tonal button), then the profile button
+ * behind it; the old bar's transport, now-playing cell and volume are in the floating player bar. From the left: the one
+ * way back (a 40 dp tonal button; the mark and Search are the navigation's, the sidebar's or the rail's), then the profile button
  * at the right edge: the account's picture, which opens the profile drawer with its mode switch and its [entries]. The drawer's
  * head shows [accountName] (a blank one reads "Accounts"), and a tap on it calls [onOpenAccounts], the account switcher.
  *
@@ -62,7 +62,6 @@ internal fun CosmoDesktopTopBar(
     onOpenAccounts: () -> Unit,
     accountName: String? = null,
     entries: List<CosmoDrawerEntry> = emptyList(),
-    onSearch: (() -> Unit)? = null,
     settingsOpen: Boolean = false,
 ) {
     val titleBarEnabled by DesktopTitleBarSetting.enabled.collectAsState()
@@ -82,10 +81,6 @@ internal fun CosmoDesktopTopBar(
                 Modifier.weight(1f).fillMaxHeight().padding(start = 14.dp, end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (compact) {
-                    CosmotuneMark()
-                    Spacer(Modifier.width(14.dp))
-                }
                 com.cosmotune.ui.orbit.OrbitOverFramePicture {
                     CosmoIconButton(
                         CosmoIcons.ChevronLeft, DesktopStrings["back", "Back"], back,
@@ -94,10 +89,6 @@ internal fun CosmoDesktopTopBar(
                     )
                 }
                 Spacer(Modifier.weight(1f))
-                if (compact && !video && onSearch != null) {
-                    com.cosmotune.ui.orbit.OrbitOverFramePicture { CosmoIconButton(CosmoIcons.Search, DesktopStrings["search", "Search"], onSearch, style = CosmoIconButtonStyle.TONAL, size = 40.dp, shortcut = if (DesktopPlatform.isMac) "⌘F" else "Ctrl+K") }
-                    Spacer(Modifier.width(8.dp))
-                }
                 // Live now, in every mode: the pill of the match or live show followed, which opens its panel; nothing when none is live.
                 DesktopLiveNowPill()
                 // An update put off with Later, in every mode: one click opens its card again. It draws nothing otherwise.

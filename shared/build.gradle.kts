@@ -34,12 +34,12 @@ kotlin {
                 // The network stack the lyrics providers and the YouTube Music
                 // client run on, at the phone's versions — both applications
                 // now call the same code, so they resolve the same libraries.
-                api("io.ktor:ktor-client-core:3.6.0")
-                api("io.ktor:ktor-client-okhttp:3.6.0")
-                api("io.ktor:ktor-client-websockets:3.6.0")
-                api("io.ktor:ktor-client-content-negotiation:3.6.0")
-                api("io.ktor:ktor-serialization-kotlinx-json:3.6.0")
-                api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0")
+                api("io.ktor:ktor-client-core:3.5.2")
+                api("io.ktor:ktor-client-okhttp:3.5.2")
+                api("io.ktor:ktor-client-websockets:3.5.2")
+                api("io.ktor:ktor-client-content-negotiation:3.5.2")
+                api("io.ktor:ktor-serialization-kotlinx-json:3.5.2")
+                api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
                 api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
                 api("org.jsoup:jsoup:1.22.2")
                 // YouTube stream resolution, as the phone does it: InnerTubeX's

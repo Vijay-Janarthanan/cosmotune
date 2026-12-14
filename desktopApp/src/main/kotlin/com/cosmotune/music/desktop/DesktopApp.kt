@@ -4308,8 +4308,6 @@ fun CosmotuneDesktopApp() {
                         activeAccount.shownAvatar(activeProfileId),
                         { DesktopTrackLog.log("accounts: opening the switcher"); overlays.accounts = true },
                         accountName = activeAccount.shownName(activeProfileId),
-                        // A compact window has no sidebar field: Search is the bar's button (DESIGN_SYSTEM.md 5.2).
-                        onSearch = { selectDestination(DesktopDestination.SEARCH) },
                         settingsOpen = overlays.settingsPage != null,
                         // The profile drawer's entries. Settings and Replay stand in place of the page, so they leave each other first.
                         entries = listOf(
