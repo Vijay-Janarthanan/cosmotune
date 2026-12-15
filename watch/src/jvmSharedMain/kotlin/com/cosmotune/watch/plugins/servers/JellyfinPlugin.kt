@@ -32,7 +32,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /** What a server sign-in leaves behind; sealed in the store. The password itself is never kept. */
-@Serializable data class ServerSession(val token: String, val userId: String, val serverName: String? = null)
+@Serializable data class ServerSession(val token: String, val userId: String, val serverName: String? = null, val serverId: String? = null)
 
 /**
  * A Jellyfin or Emby server (the two speak nearly the same API). Items are matched to TMDB and IMDb titles through their
@@ -338,16 +338,32 @@ class JellyfinPlugin(
 
         fun normalise(server: String) = server.trim().trimEnd('/').let { if (it.contains("://")) it else "http://$it" }
 
-        /** Signs in with a user name and password; returns the session to keep (the password is not). */
-        suspend fun signIn(http: WatchHttp, server: String, user: String, password: String, emby: Boolean, deviceId: String): ServerSession {
+        /**
+         * Signs in with a user name and password; returns the session to keep (the password is not). The server says who it is
+         * first: when [expectedServerId] is known (a server added before), a different server now answering at that address
+         * is refused before the password is sent.
+         */
+        suspend fun signIn(
+            http: WatchHttp, server: String, user: String, password: String, emby: Boolean, deviceId: String,
+            expectedServerId: String? = null,
+        ): ServerSession {
             val base = normalise(server)
+            val info = runCatching { http.getJson("$base/System/Info/Public", ttlMs = 0) }.getOrNull()
+            val serverId = info?.str("Id")
+            if (expectedServerId != null && serverId != expectedServerId) {
+                error("This address now answers as a different server. Remove it and add it again if that is right.")
+            }
             val header = "MediaBrowser Client=\"Cosmotune\", Device=\"Cosmotune\", DeviceId=\"$deviceId\", Version=\"1.0\""
             val body = buildJsonObject { put("Username", user); put("Pw", password); if (emby) put("Password", password) }.toString()
             val answer = http.postJson("$base/Users/AuthenticateByName", body, mapOf((if (emby) "X-Emby-Authorization" else "Authorization") to header, "X-Emby-Authorization" to header))
             val token = answer.str("AccessToken") ?: error("The server did not accept this sign-in")
             val userId = answer.child("User").str("Id") ?: error("The server did not say who signed in")
-            val name = runCatching { http.getJson("$base/System/Info/Public", ttlMs = 0).str("ServerName") }.getOrNull()
-            return ServerSession(token, userId, name)
+            return ServerSession(token, userId, info?.str("ServerName"), serverId)
+        }
+
+        /** Ends [session] on the server too, so its token stops working there; quiet when the server cannot be reached. */
+        suspend fun signOut(http: WatchHttp, server: String, session: ServerSession) {
+            http.postQuietly("${normalise(server)}/Sessions/Logout", "", mapOf("X-Emby-Token" to session.token))
         }
     }
 }

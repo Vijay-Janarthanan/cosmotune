@@ -514,8 +514,10 @@ class DefaultWatchRepository(
             is UserSourceSpec.Emby -> spec.server to true
             else -> error("This source has no sign-in")
         }
-        val session = JellyfinPlugin.signIn(http, server, user.trim(), password, emby, store.state.value.deviceId)
+        val session = JellyfinPlugin.signIn(http, server, user.trim(), password, emby, store.state.value.deviceId,
+            expectedServerId = source.session?.serverId)
         val profile = store.state.value.activeProfile
+        source.profileSessions[profile]?.let { old -> signOutQuietly(source, old.session) }
         update { s -> s.copy(sources = s.sources.map { if (it.id == id) it.copy(profileSessions = it.profileSessions + (profile to ProfileSession(user.trim(), session)), updatedAtMs = config.now()) else it }) }
         userPlugins.remove(id); channelCache = null
         null
@@ -525,13 +527,29 @@ class DefaultWatchRepository(
 
     override suspend fun useSharedSignIn(id: String) {
         val profile = store.state.value.activeProfile
+        store.state.value.sources.firstOrNull { it.id == id }?.let { source ->
+            source.profileSessions[profile]?.let { signOutQuietly(source, it.session) }
+        }
         update { s -> s.copy(sources = s.sources.map { if (it.id == id) it.copy(profileSessions = it.profileSessions - profile, updatedAtMs = config.now()) else it }) }
         userPlugins.remove(id); channelCache = null
     }
 
     override suspend fun removeUserSource(id: String) {
+        // A Jellyfin or Emby server forgets this app's sign-ins too, so the tokens stop working there.
+        store.state.value.sources.firstOrNull { it.id == id }?.let { source ->
+            (listOfNotNull(source.session) + source.profileSessions.values.map { it.session }).forEach { signOutQuietly(source, it) }
+        }
         update { s -> s.copy(sources = s.sources.filterNot { it.id == id }, removed = s.removed + (id to config.now())) }
         userPlugins.remove(id); channelCache = null
+    }
+
+    private suspend fun signOutQuietly(source: StoredSource, session: ServerSession) {
+        val server = when (val spec = source.spec) {
+            is UserSourceSpec.Jellyfin -> spec.server
+            is UserSourceSpec.Emby -> spec.server
+            else -> return
+        }
+        runCatching { kotlinx.coroutines.withTimeout(5_000L) { JellyfinPlugin.signOut(http, server, session) } }
     }
 
     override suspend fun moveUserSource(id: String, toIndex: Int) {

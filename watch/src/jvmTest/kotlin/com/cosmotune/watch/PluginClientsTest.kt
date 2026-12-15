@@ -126,7 +126,7 @@ class PluginClientsTest {
             val session = JellyfinPlugin.signIn(http, s.base, "me", "secret", emby = false, deviceId = "dev")
             assertEquals("tok123", session.token)
             assertEquals("Home", session.serverName)
-            assertTrue(s.requests.first().getHeader("Authorization")!!.startsWith("MediaBrowser Client=\"Cosmotune\""))
+            assertTrue(s.requests.first { it.path!!.startsWith("/Users/AuthenticateByName") }.getHeader("Authorization")!!.startsWith("MediaBrowser Client=\"Cosmotune\""))
             val plugin = JellyfinPlugin("jf-1", "Home", http, s.base, session)
             val streams = plugin.streams(PlayTarget.Film(WatchKey.tmdbFilm(603), ExternalIds(tmdb = 603), "The Matrix", 1999))
             assertEquals(2, streams.size)
