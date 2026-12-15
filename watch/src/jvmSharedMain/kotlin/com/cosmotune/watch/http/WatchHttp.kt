@@ -138,7 +138,18 @@ class WatchHttp(
         execute(request).use { r -> Limited(r.body.byteStream(), maxBytes).use { ungzip(it).readBytes().toString(Charsets.UTF_8) } }
     }
 
-    private suspend fun execute(request: Request): Response = suspendCancellableCoroutine { cont ->
+    /**
+     * [request]'s answer. A 403 or 428 to a request sent under this app's own browser name is asked once more as another
+     * browser, which some hosts let through; a browser name the caller chose is kept as it is.
+     */
+    private suspend fun execute(request: Request): Response = try {
+        executeOnce(request)
+    } catch (refused: WatchHttpException) {
+        if (refused.code !in RETRY_AS_ANOTHER_BROWSER || request.header("User-Agent") != userAgent) throw refused
+        executeOnce(request.newBuilder().header("User-Agent", OTHER_USER_AGENT).build())
+    }
+
+    private suspend fun executeOnce(request: Request): Response = suspendCancellableCoroutine { cont ->
         val call = client.newCall(request)
         cont.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
@@ -191,6 +202,10 @@ class WatchHttp(
         const val MEMORY_MAX_CHARS = 512 * 1024
         const val MAX_STREAM = 256L shl 20
         const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
+
+        /** The browser name a refused request is asked again under: a phone's Safari, which hosts that block desktops often allow. */
+        const val OTHER_USER_AGENT = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1"
+        private val RETRY_AS_ANOTHER_BROWSER = setOf(403, 428)
 
         fun ungzip(input: InputStream): InputStream {
             val buffered = if (input.markSupported()) input else BufferedInputStream(input)
