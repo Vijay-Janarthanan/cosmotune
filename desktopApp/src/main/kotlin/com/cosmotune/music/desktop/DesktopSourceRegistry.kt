@@ -187,6 +187,10 @@ internal object DesktopSourceRegistry {
             if (song.title.isBlank()) return skipped("the song has no title")
             if (song.isVideo) return skipped("the queue's copy is a video upload, not a song")
             val manager = com.cosmotune.providers.ProviderHub.state.value.manager ?: return skipped("provider packages are not loaded yet")
+            // The packages' own host app never searches a download catalogue for a song: it finds the recording's ISRC on a
+            // catalogue that searches well and asks this one for that recording. Some catalogues (Amazon Music from India)
+            // refuse every search anyway, so asking first saves a wasted search; a search still follows when no ISRC is known.
+            if (byCode && manager.looksUpByIsrc(install.manifest.name)) byIsrc(song, manager, withinSec, explain)?.let { return listOf(it) }
             var refused: Exception? = null
             for (query in DesktopTrackMatcher.queries(song)) {
                 val rows = try {
@@ -220,7 +224,6 @@ internal object DesktopSourceRegistry {
                     )
                 }
             }
-            if (byCode) byIsrc(song, manager, withinSec, explain)?.let { return listOf(it) }
             refused?.let { throw it }
             return emptyList()
         }
@@ -233,14 +236,14 @@ internal object DesktopSourceRegistry {
          */
         private suspend fun byIsrc(song: Song, manager: com.cosmotune.providers.ProviderManager, withinSec: Int, explain: Boolean): Song? {
             val name = install.manifest.name
-            if (!manager.looksUpByIsrc(name)) return null
             val isrc = song.recordingIsrc?.let(com.cosmotune.music.data.sources.TrackMatcher::normalizeIsrc)
                 ?: com.cosmotune.providers.RecordingCodes.shared.isrcFor(codeKey(song)) { recordingIsrcOf(song, except = name) }
             if (isrc == null) {
                 if (explain) DesktopTrackLog.log("  ${config.label}: not asked by ISRC — no other source matched the song with one")
                 return null
             }
-            val found = manager.byIsrc(name, isrc, song.title, song.artist)?.song()
+            val found = manager.byIsrc(name, isrc, song.title, song.artist,
+                song.durationMillis().takeIf { it > 0L }, song.albumName)?.song()
             if (found == null) {
                 if (explain) DesktopTrackLog.log("  ${config.label}: has no recording with ISRC $isrc")
                 return null
@@ -673,10 +676,16 @@ internal object DesktopSourceRegistry {
                 "  asking for: " + DesktopTrackMatcher.queries(song).joinToString(" | ").ifBlank { "(nothing)" },
             )
         }
-        val lookup = scope.async {
-            firstSubstitute(higher, song, quality)
-        }
         val fallback = scope.async { youtube.resolve(song, quality) }
+        val lookup = scope.async {
+            // Every source's match needs the song's length, and a row from a search list can lack one. YouTube's own
+            // answer states it within a second or so; without it this round would find nothing.
+            val known = if (song.durationMillis() > 0L) song else {
+                val seconds = kotlinx.coroutines.withTimeoutOrNull(LENGTH_WAIT_MS) { fallback.await().getOrNull()?.durationSec }
+                seconds?.let { DesktopTrackMatcher.withKnownLength(song, it * 1_000L) } ?: song
+            }
+            firstSubstitute(higher, known, quality)
+        }
 
         val quick: DesktopStream? = select {
             lookup.onAwait { it }
@@ -1012,6 +1021,7 @@ internal object DesktopSourceRegistry {
      * first note by then and a cold addon routinely needs more than one call to settle.
      */
     private const val UPGRADE_TIMEOUT_MS = 90_000L
+    private const val LENGTH_WAIT_MS = 4_000L
 
     /** How many matched rows are opened before a source is written off. */
     private const val STREAM_ATTEMPTS = 3

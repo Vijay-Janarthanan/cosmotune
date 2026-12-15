@@ -186,6 +186,7 @@ internal object DesktopStreamClient {
             ),
             headers = StreamResolver.mediaHeadersFor(url),
             sourceId = "youtube",
+            durationSec = youTubeLengthOf(url),
             // Google's media servers answer 403 to a request for a whole file and 206 to one for
             // a window of it, and FFmpeg's own HTTP client asks for the whole thing.
             windowedReads = true,
@@ -221,3 +222,8 @@ internal object DesktopStreamClient {
             ?.substringAfterLast('/')
             ?.lowercase()
 }
+
+/** The recording's length a YouTube media address states in its `dur` parameter (seconds, with a fraction), or null. */
+internal fun youTubeLengthOf(url: String): Int? =
+    Regex("[?&]dur=([0-9]+(?:\\.[0-9]+)?)").find(url)?.groupValues?.get(1)?.toDoubleOrNull()
+        ?.takeIf { it in 1.0..86_400.0 }?.let { kotlin.math.round(it).toInt() }

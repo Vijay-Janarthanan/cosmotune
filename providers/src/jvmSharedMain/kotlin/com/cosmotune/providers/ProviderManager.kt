@@ -481,25 +481,52 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
      * does not hold the recording. Its details are read when the package gives them, and a recording whose own ISRC differs
      * is never taken; [title] and [artist] are passed along only because the packages' lookup asks for them.
      */
-    suspend fun byIsrc(name: String, isrc: String, title: String, artist: String): ProviderTrack? {
+    suspend fun byIsrc(name: String, isrc: String, title: String, artist: String, durationMs: Long? = null,
+        album: String? = null): ProviderTrack? {
         val code = com.cosmotune.music.data.sources.TrackMatcher.normalizeIsrc(isrc) ?: return null
         if (store.state.value.installed.none { it.manifest.name == name && it.enabled && name !in revokedNames }) return null
-        val id = reportingAccess(name) { operation(name) { runtime ->
+        // As the packages' own host app asks: the song's details ride along, so a package need not look them up itself.
+        val host = buildJsonObject {
+            put("name", title.take(2_000)); put("artists", artist.take(2_000)); put("isrc", code)
+            album?.takeIf { it.isNotBlank() }?.let { put("album_name", it.take(2_000)) }
+            durationMs?.takeIf { it > 0 }?.let { put("duration_ms", it) }
+        }
+        val answer = reportingAccess(name) { operation(name) { runtime ->
             if ("checkAvailability" !in runtime.session.methods) return@operation null
             val result = Json.parseToJsonElement(runtime.session.invoke("checkAvailability", buildJsonArray {
-                add(code); add(title.take(2_000)); add(artist.take(2_000)); addJsonObject { }
+                add(code); add(title.take(2_000)); add(artist.take(2_000))
+                addJsonObject {
+                    put("spotify_id", ""); put("deezer_id", ""); put("tidal_id", ""); put("qobuz_id", "")
+                    put("duration_ms", durationMs?.takeIf { it > 0 } ?: 0L); put("track", host)
+                }
             })) as? JsonObject ?: return@operation null
             if ((result["available"] as? JsonPrimitive)?.booleanOrNull != true) return@operation null
-            ((result["track_id"] ?: result["id"]) as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() && it.length <= 8_192 }
+            val id = ((result["track_id"] ?: result["id"]) as? JsonPrimitive)?.contentOrNull?.trim()
+                ?.takeIf { it.isNotEmpty() && it.length <= 8_192 } ?: return@operation null
+            id to (result["prepared_context"] as? JsonObject)
         } } ?: return null
+        val (id, prepared) = answer
         val details = try { track(name, id) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { null }
-        if (details != null) {
-            val own = details.song().recordingIsrc
-            return details.takeIf { own == null || own == code }
-        }
-        return ProviderTrack(name, id, title, artist, listOf(com.cosmotune.music.data.model.ArtistRef(artist)), null, null, null, null, null,
-            buildJsonObject { put("isrc", code) })
+        val own = details?.song()?.recordingIsrc
+        if (own != null && own != code) return null
+        // What the download is handed, as the host app does: the package's own answer, the recording's details when they
+        // were read (so the package need not read them again), and the host's copy of the track.
+        rememberPrepared(name, id, JsonObject((prepared ?: JsonObject(emptyMap())) +
+            (details?.raw?.let { mapOf("web_metadata" to it) } ?: emptyMap()) +
+            ("host_track" to JsonObject(host + ("id" to JsonPrimitive(id)) + ("provider_id" to JsonPrimitive(name))))))
+        return details ?: ProviderTrack(name, id, title, artist, listOf(com.cosmotune.music.data.model.ArtistRef(artist)), album, null, null,
+            durationMs?.takeIf { it > 0 }, null, buildJsonObject { put("isrc", code) })
     }
+
+    /** `prepared_context` answers by package and track, handed to that track's `download` ([preparedStream]). */
+    private val preparedContexts = object : LinkedHashMap<String, JsonObject>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, JsonObject>) = size > 200
+    }
+    private fun rememberPrepared(name: String, id: String, context: JsonObject) {
+        if (context.toString().length > 256 * 1024) return
+        synchronized(preparedContexts) { preparedContexts["$name\u0000$id"] = context }
+    }
+    private fun preparedFor(name: String, id: String): JsonObject? = synchronized(preparedContexts) { preparedContexts["$name\u0000$id"] }
 
     /**
      * A recording's audio. When the provider first needs verification and the app is in front, its verification page opens by
@@ -619,7 +646,10 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
             } else Json.parseToJsonElement(runtime.session.invoke("download", buildJsonArray {
                 // The compatibility bootstrap inserts the progress callback before these options.
                 add(trackId); add(quality); add(requested)
-                addJsonObject { put("purpose", if (forDownload) "download" else "playback"); put("resolutionTimeoutMs", 120_000) }
+                addJsonObject {
+                    put("purpose", if (forDownload) "download" else "playback"); put("resolutionTimeoutMs", 120_000)
+                    preparedFor(name, trackId)?.let { put("preparedContext", it) }
+                }
             }, timeoutMs = 120_000)) as? JsonObject ?: error("Provider returned no media file")
             try { requireProviderSuccess(raw) } catch (error: ProviderResolutionException) {
                 throw ProviderResolutionException(error.errorType, error.httpStatus, runtime.host.lastFailedApi, runtime.host.lastFailureKind)

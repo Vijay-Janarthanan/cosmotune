@@ -969,6 +969,13 @@ object SourceResolver {
         val isJioSaavn = source.kind == SourceKind.JIOSAAVN
         val target = if (isJioSaavn) RecordingMetadata.enrich(requestedTarget) else requestedTarget
         val queries = if (isJioSaavn) JioSaavnMatcher.queries(target) else TrackMatcher.queries(target)
+        // The packages' own host app never searches a download catalogue for a song: it finds the recording's ISRC on a
+        // catalogue that searches well and asks this one for that recording. Some catalogues (Amazon Music from India)
+        // refuse every search anyway. An ISRC names one recording, so this is no looser; a search follows when none is known.
+        if (source is PackageMusicSource && !standIn) recordedCopy(source, target, request)?.let { found ->
+            onMatched()
+            return streamBest(source, listOf(found), target, request, ticket)
+        }
         for (query in queries) {
             val candidates = attempt(source, ticket) {
                 source.search(
@@ -980,7 +987,7 @@ object SourceResolver {
                     // them at the tier this is about to ask for.
                     request = request,
                 )
-            } ?: if (source is PackageMusicSource && !standIn) break else return null
+            } ?: return null
             if (standIn) {
                 // The rules below are for standing in while YouTube still has the song; StandInMatcher carries its
                 // own length, credit and ambiguity checks for when it does not.
@@ -1037,13 +1044,6 @@ object SourceResolver {
             onMatched()
             return streamBest(source, matches, target, request, ticket)
         }
-        // Some catalogues refuse every search from some regions (Amazon Music and Deezer from India) but still answer for
-        // one recording by its ISRC, which an exact match elsewhere gives. An ISRC names one recording, so this is no looser.
-        if (source is PackageMusicSource && !standIn) {
-            val found = recordedCopy(source, target, request) ?: return null
-            onMatched()
-            return streamBest(source, listOf(found), target, request, ticket)
-        }
         return null
     }
 
@@ -1056,7 +1056,7 @@ object SourceResolver {
             TrackLog.d(TAG, "${source.displayName}: not asked by ISRC for '${target.title}'; no other source matched it with one")
             return null
         }
-        val found = source.byIsrc(isrc, target.title, target.artist)
+        val found = source.byIsrc(isrc, target.title, target.artist, target.durationSec?.let { it * 1_000L }, target.album)
         if (found == null) {
             TrackLog.d(TAG, "${source.displayName} has no recording with ISRC $isrc")
             return null

@@ -28,8 +28,8 @@ internal class PackageMusicSource(private val install: ProviderInstall) : MusicS
     /** Whether this package can be asked for one recording by its ISRC. */
     suspend fun looksUpByIsrc(): Boolean = ProviderHub.state.value.manager?.looksUpByIsrc(install.manifest.name) == true
     /** The recording with [isrc] in this catalogue, or null when it is not held. */
-    suspend fun byIsrc(isrc: String, title: String, artist: String): Song? =
-        ProviderHub.state.value.manager?.byIsrc(install.manifest.name, isrc, title, artist)?.song()
+    suspend fun byIsrc(isrc: String, title: String, artist: String, durationMs: Long? = null, album: String? = null): Song? =
+        ProviderHub.state.value.manager?.byIsrc(install.manifest.name, isrc, title, artist, durationMs, album)?.song()
     companion object {
         /** Every enabled package with a track search, audio or metadata alike, for finding a song's ISRC. */
         fun searchable(): List<PackageMusicSource> = ProviderHub.state.value.manager?.store?.state?.value?.installed.orEmpty()
