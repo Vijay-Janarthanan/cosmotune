@@ -1,6 +1,8 @@
 package com.cosmotune.providers
 
 import com.dokar.quickjs.QuickJs
+import com.dokar.quickjs.QuickJsException
+import com.dokar.quickjs.QuickJsInterruptedException
 import com.dokar.quickjs.binding.FunctionBinding
 import com.dokar.quickjs.binding.define
 import java.util.concurrent.Executors
@@ -49,7 +51,8 @@ internal actual suspend fun createProviderScriptSession(code: String, config: Js
                     val pending = providerDeadlines.schedule({ cancelHost(); engine.close() },
                         timeoutMs.coerceIn(1, if (method == "download") 120_000 else 30_000), TimeUnit.MILLISECONDS)
                     try {
-                        engine.evaluate<String>(ProviderScripts.invoke(method, args))
+                        try { engine.evaluate<String>(ProviderScripts.invoke(method, args)) }
+                        catch (stray: QuickJsException) { if (!engine.settledDespite(stray)) throw stray }
                         val failure = engine.evaluate<String?>("__cosmotuneFailure || null")
                         check(failure == null) { failure.orEmpty() }
                         val result = engine.evaluate<String?>("__cosmotuneResult === undefined ? null : __cosmotuneResult")
@@ -63,4 +66,15 @@ internal actual suspend fun createProviderScriptSession(code: String, config: Js
         }
     } catch (error: Throwable) { cancelHost(); engine.close(); throw error }
     finally { deadline.cancel(false) }
+}
+
+/** Whether the call had settled when [error] ended its evaluation ([ProviderScripts.SETTLED]); never after an interrupt. */
+private suspend fun QuickJs.settledDespite(error: QuickJsException): Boolean {
+    if (error is QuickJsInterruptedException) return false
+    // Reading the answer runs any jobs still queued, which may leave a stray rejection of their own.
+    repeat(3) {
+        try { return evaluate<Boolean>(ProviderScripts.SETTLED) }
+        catch (again: QuickJsException) { if (again is QuickJsInterruptedException) return false }
+    }
+    return false
 }

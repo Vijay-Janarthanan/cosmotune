@@ -922,7 +922,13 @@ internal object DesktopSourceRegistry {
                     (status?.let { ", HTTP $it" } ?: "") +
                     ((error as? com.cosmotune.providers.ProviderResolutionException)
                         ?.let { listOfNotNull(it.errorType, it.hostApi, it.hostFailureKind) }?.takeIf { it.isNotEmpty() }
-                        ?.joinToString(", ", prefix = " (", postfix = ")") ?: ""))
+                        ?.joinToString(", ", prefix = " (", postfix = ")") ?: "") +
+                    // Anything the provider runtime did not classify says what it is only in its message and stack.
+                    (if (error is com.cosmotune.providers.ProviderResolutionException) "" else
+                        error.message?.lineSequence()?.firstOrNull()?.take(200)?.let { ": $it" }.orEmpty()))
+                if (error !is com.cosmotune.providers.ProviderResolutionException && error !is com.cosmotune.providers.ProviderBackoffException) {
+                    error.stackTrace.take(10).forEach { DesktopTrackLog.log("    at $it") }
+                }
             }.getOrNull() ?: continue
             if (!playableHere(source, stream)) continue
             val served = stream.format

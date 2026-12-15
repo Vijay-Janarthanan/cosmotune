@@ -32,6 +32,36 @@ class ProviderScriptSessionTest {
         }
     }
 
+    // As YouTube Music's signature solver does: it tries candidate player functions in a try/catch, and one is async, so its
+    // error becomes a rejected promise nobody awaits. The method still settles, and its own answer is what the call returns.
+    @Test fun aStrayRejectionTheMethodNeverAwaitedDoesNotReplaceItsAnswer() = runBlocking<Unit> {
+        val code = """
+            function candidate() { return new Promise(function() { return undefined.Uc; }); }
+            function tryAll() { try { var url = candidate(); if (!url || typeof url.get !== 'function') return null; } catch (e) { return null; } }
+            registerExtension({
+              resolve: function(id) { tryAll(); return {id: id, url: 'https://example.com/a.m4a'}; },
+              refuse: function() { tryAll(); throw new Error('no usable audio'); },
+              echo: function(value) { return value; }
+            });
+        """.trimIndent()
+        createProviderScriptSession(code, config, host) {}.use { runtime ->
+            val result = Json.parseToJsonElement(runtime.invoke("resolve", buildJsonArray { add("x1") })).jsonObject
+            assertEquals("x1", result.getValue("id").jsonPrimitive.content)
+            assertEquals("no usable audio", assertFailsWith<IllegalStateException> { runtime.invoke("refuse", JsonArray(emptyList())) }.message)
+        }
+        createProviderScriptSession(code, config, host) {}.use { runtime ->
+            runtime.invoke("resolve", buildJsonArray { add("x2") })
+            assertEquals("7", runtime.invoke("echo", buildJsonArray { add(7) }), "the runtime stays usable for the next call")
+        }
+    }
+
+    @Test fun aRejectionBeforeTheMethodSettlesStillFailsTheCall() = runBlocking<Unit> {
+        createProviderScriptSession("registerExtension({hang:function(){ Promise.reject(new Error('lost')); return new Promise(function(){}); }});",
+            config, host) {}.use { runtime ->
+            assertFails { runtime.invoke("hang", JsonArray(emptyList())) }
+        }
+    }
+
     @Test fun aDeadlineClosesAnUnboundedGuestAndCannotLeaveItAvailableForAnotherCall() = runBlocking<Unit> {
         val runtime = createProviderScriptSession("registerExtension({loop:function(){while(true){}}});", config, host) {}
         try {

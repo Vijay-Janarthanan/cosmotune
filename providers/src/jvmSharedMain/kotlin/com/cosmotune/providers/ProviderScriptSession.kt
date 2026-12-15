@@ -44,6 +44,14 @@ internal object ProviderScripts {
         """.trimIndent()
     }
 
+    /**
+     * True once the call [invoke] started has settled, with a result or a failure. QuickJS (as quickjs-kt runs it) fails the
+     * whole evaluation over any promise rejection left unhandled, even one the method created and never awaited, such as an
+     * async candidate a package tries inside its own try/catch. The packages' own host app and browsers let such a stray
+     * rejection go, so a call that settled keeps its own answer; one that did not still fails.
+     */
+    const val SETTLED = "__cosmotuneResult !== undefined || __cosmotuneFailure !== undefined"
+
     fun validateResult(result: String): String {
         require(result.length <= MAX_RESULT_BYTES && result.toByteArray(Charsets.UTF_8).size <= MAX_RESULT_BYTES) { "Provider result exceeds 2 MB" }
         Json.parseToJsonElement(result)
