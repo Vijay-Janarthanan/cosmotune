@@ -69,6 +69,9 @@ internal val WATCH_LIVE_INK = Color(0xFFC0392B)
 
 val LocalWatchCardScale = androidx.compose.runtime.staticCompositionLocalOf { 1f }
 
+/** The keys of the titles in My list: their cards carry a small saved mark. */
+val LocalWatchSaved = androidx.compose.runtime.compositionLocalOf<Set<String>> { emptySet() }
+
 /** A picture that has not loaded (or has no address): the deep stand-in for [key], lit from one corner like a poster. */
 fun pictureStandIn(key: String): Brush {
     val base = STAND_INS[Math.floorMod(key.hashCode(), STAND_INS.size)]
@@ -248,6 +251,11 @@ fun WatchCard(
     ) {
         Box(Modifier.orbitCardLift(interaction, radius, pictureUrl as? String, key)) {
             WatchPicture(pictureUrl, key, Modifier.fillMaxWidth().aspectRatio(if (wide) 16f / 9f else 2f / 3f), radius = radius)
+            if (key in LocalWatchSaved.current) Box(
+                Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp).clip(CircleShape).background(look.accent)
+                    .semantics { contentDescription = "In My list" },
+                contentAlignment = Alignment.Center,
+            ) { androidx.compose.material3.Icon(CosmoIcons.Check, null, tint = if (look.dark) Color(0xFF2A100A) else Color.White, modifier = Modifier.size(14.dp)) }
             if (onPlay != null) Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f))) {
                 OrbitRoundButton(CosmoIcons.Play, "Continue $title", Color.White, onPlay, size = 36.dp, bare = true)
             }

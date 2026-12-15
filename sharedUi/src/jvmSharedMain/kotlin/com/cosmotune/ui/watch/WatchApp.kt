@@ -112,7 +112,12 @@ fun WatchApp(
     val room = com.cosmotune.ui.room.LocalRoomLauncher.current
     val downloads = LocalWatchDownloads.current
     val actions = remember(repository, scope, room, downloads) { WatchActions(repository, scope, room, downloads) }
-    androidx.compose.runtime.CompositionLocalProvider(com.cosmotune.ui.orbit.LocalWatchCardScale provides preferences.density.scale) {
+    val myList by repository.myList.collectAsState()
+    val savedKeys = remember(myList) { myList.mapTo(HashSet()) { it.key.value } }
+    androidx.compose.runtime.CompositionLocalProvider(
+        com.cosmotune.ui.orbit.LocalWatchCardScale provides preferences.density.scale,
+        com.cosmotune.ui.orbit.LocalWatchSaved provides savedKeys,
+    ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val top = stack.lastOrNull()
         // The navigation rule (CosmoNav): with [showNavigation], the bottom bar under 600 dp and the rail from 600 dp, on every page
