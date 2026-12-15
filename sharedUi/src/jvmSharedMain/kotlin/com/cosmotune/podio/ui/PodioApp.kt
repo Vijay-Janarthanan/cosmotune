@@ -418,6 +418,7 @@ fun PodioApp(storage: File, playback: PodioPlayback, onPlay: (PodioItem, Long) -
         if (m.songsOpen) HeardSongsSheet(m, saved.heardSongs) { m.songsOpen = false }
         if (m.listeningOpen) ListeningSheet(saved) { m.listeningOpen = false }
         m.showSettingsFor?.let { show -> ShowSettingsSheet(show, saved, m::save) { m.showSettingsFor = null } }
+        m.chooseDownloadsFor?.let { feed -> ChooseDownloadsSheet(m, env, feed) { m.chooseDownloadsFor = null } }
     }
     }
     if (m.addFeed) com.cosmotune.ui.sheets.CosmoAlertDialog(

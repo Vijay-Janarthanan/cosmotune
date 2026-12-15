@@ -411,6 +411,9 @@ private const val FIND_EPISODE_FROM = 8
         feed?.takeIf { m.host.onDownloadEpisode != null && it.episodes.isNotEmpty() }?.let { loaded ->
             OrbitMenuItem("Download the newest 5", icon = CosmoIcons.Download, testTag = "podio:show:download-5") { m.downloadNewest(loaded, 5, env.downloaded, env.downloadsRunning) }
         },
+        feed?.takeIf { m.host.onDownloadEpisode != null && it.episodes.size > 1 }?.let { loaded ->
+            OrbitMenuItem("Choose episodes to download", icon = CosmoIcons.Download, testTag = "podio:show:choose-downloads") { m.chooseDownloadsFor = loaded }
+        },
         feed?.takeIf { m.host.onDownloadEpisode != null && it.episodes.size > 5 }?.let { loaded ->
             OrbitMenuItem("Download all ${loaded.episodes.size} episodes", detail = if (loaded.nextPage != null) "Load older ones first to include them" else null) {
                 m.downloadNewest(loaded, null, env.downloaded, env.downloadsRunning)

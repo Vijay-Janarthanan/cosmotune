@@ -346,10 +346,18 @@ internal class PodioModel(
     }
 
     /** Downloads the newest [count] episodes of [feed] (all of what is loaded when null) that are not downloaded or downloading. */
-    fun downloadNewest(feed: PodcastFeed, count: Int?, downloaded: List<PodioItem>, running: Set<String>) {
+    fun downloadNewest(feed: PodcastFeed, count: Int?, downloaded: List<PodioItem>, running: Set<String>) =
+        startDownloads(episodesToDownload(feed, null, count, downloaded.map { it.id }.toSet(), running))
+
+    /** The show whose episodes are being chosen for download (its More menu's Choose episodes), or null. */
+    var chooseDownloadsFor by mutableStateOf<PodcastFeed?>(null)
+
+    /** Downloads the episodes of [feed] picked in Choose episodes ([chosen] holds their item ids). */
+    fun downloadChosen(feed: PodcastFeed, chosen: Set<String>, downloaded: List<PodioItem>, running: Set<String>) =
+        startDownloads(episodesToDownload(feed, chosen, null, downloaded.map { it.id }.toSet(), running))
+
+    private fun startDownloads(wanted: List<PodioItem>) {
         val start = host.onDownloadEpisode ?: return
-        val wanted = PodioRefresh.newestFirst(feed.episodes).let { if (count == null) it else it.take(count) }
-            .map { InboxEpisode(it, feed.show).item() }.filter { item -> downloaded.none { it.id == item.id } && item.id !in running }
         wanted.forEach(start)
         notice = when (wanted.size) { 0 -> "These episodes are downloaded already."; 1 -> "Downloading 1 episode"; else -> "Downloading ${wanted.size} episodes" }
     }
@@ -797,3 +805,12 @@ object PodioLocal {
     fun rank(stations: List<com.cosmotune.podio.RadioStation>, place: PodioPlace): List<com.cosmotune.podio.RadioStation> =
         if (place.country.isEmpty() && place.language.isEmpty()) stations else stations.sortedBy { closeness(it, place) }
 }
+
+/**
+ * The episodes of [feed] to start downloading, newest first: those whose item ids are in [chosen] (when given), else the newest
+ * [count] (all loaded when null), leaving out what is downloaded already or downloading.
+ */
+internal fun episodesToDownload(feed: PodcastFeed, chosen: Set<String>?, count: Int? = null, downloaded: Set<String>, running: Set<String>): List<PodioItem> =
+    PodioRefresh.newestFirst(feed.episodes).map { InboxEpisode(it, feed.show).item() }
+        .let { items -> if (chosen != null) items.filter { it.id in chosen } else if (count != null) items.take(count) else items }
+        .filter { it.id !in downloaded && it.id !in running }
