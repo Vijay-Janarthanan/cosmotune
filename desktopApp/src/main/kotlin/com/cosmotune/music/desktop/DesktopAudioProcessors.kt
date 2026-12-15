@@ -17,6 +17,9 @@ internal class DesktopSpatialAudio(private val channels: Int, sampleRate: Int) {
     /** The listener's sound effect and volume boost (Settings > Sound), after the spatial stage; stereo only. */
     private val effects = if (channels == 2) com.cosmotune.audio.SoundEffectsDsp(sampleRate) else null
 
+    /** Karaoke (the lyrics' slider): the singing turned down; stereo only. */
+    private val karaoke = if (channels == 2) com.cosmotune.audio.KaraokeDsp(sampleRate) else null
+
     /** Stereo, or a 3- to 8-channel mix for the binaural surround option. */
     val applies: Boolean = dsp.applies
 
@@ -26,11 +29,13 @@ internal class DesktopSpatialAudio(private val channels: Int, sampleRate: Int) {
         val extras = com.cosmotune.settings.Extras.settings
         dsp.process(samples, count, enabled, extras.spatialPreset.value, extras.spatialSurround.value)
         effects?.process(samples, count, extras.effectNow(), extras.soundEffectStrength.value / 100f, extras.volumeBoostGain)
+        karaoke?.process(samples, count, com.cosmotune.audio.KaraokeDsp.level.value)
     }
 
     fun reset() {
         dsp.reset()
         effects?.reset()
+        karaoke?.reset()
     }
 }
 

@@ -30,6 +30,9 @@ class SpatialAudioProcessor : BaseAudioProcessor() {
     private var channelCount: Int = 0
     private var dsp: SpatialDsp? = null
     private var effects: com.cosmotune.audio.SoundEffectsDsp? = null
+    /** Karaoke (the lyrics' slider): the singing turned down; stereo only. */
+    private var karaoke: com.cosmotune.audio.KaraokeDsp? = null
+    private val karaokeLevel: Float get() = com.cosmotune.audio.KaraokeDsp.level.value
     private var scratch = FloatArray(0)
 
     private val preset: SpatialPreset get() = Extras.settings.spatialPreset.value
@@ -41,6 +44,7 @@ class SpatialAudioProcessor : BaseAudioProcessor() {
         this.channelCount = channelCount
         dsp = if (sampleRate > 0 && (channelCount == 2 || channelCount in 3..8)) SpatialDsp(sampleRate, channelCount) else null
         effects = if (sampleRate > 0 && channelCount == 2) com.cosmotune.audio.SoundEffectsDsp(sampleRate) else null
+        karaoke = if (sampleRate > 0 && channelCount == 2) com.cosmotune.audio.KaraokeDsp(sampleRate) else null
     }
 
     /** The listener's sound effect and volume boost (Settings > Sound), after the spatial stage; stereo only. */
@@ -64,6 +68,7 @@ class SpatialAudioProcessor : BaseAudioProcessor() {
         if (block.channelCount != channelCount) return
         processor.process(block.samples, block.sampleCount, enabled, preset, surround)
         if (channelCount == 2) applyEffects(block.samples, block.sampleCount)
+        karaoke?.process(block.samples, block.sampleCount, karaokeLevel)
     }
 
     /**
@@ -97,11 +102,13 @@ class SpatialAudioProcessor : BaseAudioProcessor() {
     override fun onFlush() {
         dsp?.reset()
         effects?.reset()
+        karaoke?.reset()
     }
 
     override fun onReset() {
         dsp = null
         effects = null
+        karaoke = null
         channelCount = 0
         sampleRate = 0
     }
@@ -112,11 +119,12 @@ class SpatialAudioProcessor : BaseAudioProcessor() {
         val outputBuffer = replaceOutputBuffer(frameCount * BYTES_PER_FRAME)
         val processor = dsp
         val withEffects = effectsWanted
+        val withKaraoke = karaoke?.active(karaokeLevel) == true
         effectsTail = when {
             Extras.settings.effectNow() != com.cosmotune.audio.SoundEffect.NONE || Extras.settings.volumeBoostGain > 1f -> EFFECT_TAIL_BLOCKS
             else -> (effectsTail - 1).coerceAtLeast(0)
         }
-        if ((!enabled && !withEffects) || processor == null) {
+        if ((!enabled && !withEffects && !withKaraoke) || processor == null) {
             outputBuffer.put(inputBuffer)
             outputBuffer.flip()
             return
@@ -129,6 +137,7 @@ class SpatialAudioProcessor : BaseAudioProcessor() {
         for (i in 0 until count) scratch[i] = inputBuffer.short.toFloat() * invScale
         processor.process(scratch, count, enabled, preset, renderSurround = false)
         if (withEffects) applyEffects(scratch, count)
+        if (withKaraoke) karaoke?.process(scratch, count, karaokeLevel)
         for (i in 0 until count) outputBuffer.putShort(PcmBoundary.clamp16FromFloat(scratch[i]))
         outputBuffer.flip()
     }

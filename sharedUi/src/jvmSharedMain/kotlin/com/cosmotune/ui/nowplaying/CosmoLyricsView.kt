@@ -966,6 +966,7 @@ internal fun CosmoLyricsPanel(
     // The Style chip's choice; a pick of lines for a card is always made in the list, whatever the style.
     val styleChoice = rememberLyricStyleChoice(trackKey, lines, surface)
     val shownStyle = if (!offerStyles || share?.picking == true || lines.isEmpty()) LyricStyle.ORBIT_READ else styleChoice.style
+    val wordTimed = remember(lines) { lines.any { it.words.isNotEmpty() } }
     Column(modifier) {
         // The motes that rise off the new text when the romanisation or translation is switched, over the list and outside its animation clock.
         LyricsTranslationMotion(
@@ -973,6 +974,7 @@ internal fun CosmoLyricsPanel(
             reduceMotion = translation.reduceMotion,
             modifier = Modifier.weight(1f).fillMaxWidth(),
         ) { particleProgress ->
+          Box(Modifier.fillMaxSize()) {
             if (shownStyle == LyricStyle.ORBIT_READ) {
                 CosmoLyricsView(
                     lines = lines,
@@ -1001,6 +1003,11 @@ internal fun CosmoLyricsPanel(
                     )
                 }
             }
+            // Karaoke: the singing turned down, from a button in the corner (word-timed lyrics, or while it is on).
+            if (share?.picking != true) {
+                com.cosmotune.music.ui.player.KaraokeControl(wordTimed, Modifier.align(Alignment.BottomEnd).padding(end = 4.dp, bottom = 8.dp))
+            }
+          }
         }
         if (share != null && share.picking) {
             LyricsPickFooter(shareEnabled = share.shareEnabled, onCancel = share::cancel, onShare = share::share)

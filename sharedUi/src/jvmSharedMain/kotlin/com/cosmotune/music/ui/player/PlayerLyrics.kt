@@ -1959,9 +1959,12 @@ internal fun LyricsPanel(
         return
     }
 
+    val wordTimed = remember(lines) { lines.any { it.words.isNotEmpty() } }
+    Box(modifier) {
     LazyColumn(
         state = listState,
-        modifier = modifier
+        modifier = Modifier
+            .matchParentSize()
             .bleedHorizontally(PLAYER_GUTTER)
             .nestedScroll(controlsOnScroll)
             .nestedScroll(keepScroll)
@@ -2447,6 +2450,8 @@ internal fun LyricsPanel(
                 }
             }
         }
+    }
+    if (!picking) KaraokeControl(wordTimed, Modifier.align(Alignment.BottomEnd).padding(end = 4.dp, bottom = 12.dp))
     }
 }
 

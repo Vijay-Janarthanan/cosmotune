@@ -86,6 +86,7 @@ object CosmoIcons {
     val ChevronLeft by icon("chevron-left") { stroke("M14.5 6 8.5 12l6 6") }
     val ChevronRight by icon("chevron-right") { stroke("m9.5 6 6 6-6 6") }
     val Check by icon("check") { stroke("m5 12.5 4.5 4.5L19 7.5") }
+    val Mic by icon("mic") { stroke("M12 3.5a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0v-5a3 3 0 0 1 3-3z"); stroke("M6.5 11.5a5.5 5.5 0 0 0 11 0"); stroke("M12 17v3.5") }
     val Video by icon("video") { rect(3f, 5.5f, 18f, 13f, 3f); fill("M10.2 9.4v5.2a.4.4 0 0 0 .6.3l4-2.6a.4.4 0 0 0 0-.6l-4-2.6a.4.4 0 0 0-.6.3z") }
     val VideoOff by icon("video-off") { rect(3f, 5.5f, 18f, 13f, 3f); stroke("m4 4 16 16") }
     val Expand by icon("expand") { stroke("M14 4.5h5.5V10"); stroke("M10 19.5H4.5V14"); stroke("m19.5 4.5-6 6"); stroke("m4.5 19.5 6-6") }
