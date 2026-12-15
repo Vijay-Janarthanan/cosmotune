@@ -185,7 +185,7 @@ Find a site by its quoted text: line numbers drift.
 | `app/build.gradle.kts` | the first `implementation(project(":sharedUi"))`, the one after `newPipeExtractorStripped` | adds `implementation(project(":video"))` after it | add the line |
 | `desktopApp/build.gradle.kts` | `implementation(project(":sharedUi"))` | adds `implementation(project(":video"))` after it | add the line |
 | `desktopApp/build.gradle.kts` | the packaged runtime's `modules(...)` list, after `jdk.dynalink` | adds `"jdk.httpserver"`: the desktop player reads the video through a loopback range proxy built on `com.sun.net.httpserver` | add the entry again if the list is rewritten |
-| `shared/build.gradle.kts` | `jvmTest.dependencies {` | adds `implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.26.3")`, `implementation("org.xerial:sqlite-jdbc:3.47.1.0")` and `implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")` (test classpath only; the main code keeps NewPipe `compileOnly`) | add the three lines; keep the NewPipe tag equal to the one in `app` and `desktopApp` |
+| `shared/build.gradle.kts` | `jvmTest.dependencies {` | adds `implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")`, `implementation("org.xerial:sqlite-jdbc:3.47.1.0")` and `implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")` (test classpath only; the main code keeps NewPipe `compileOnly`) | add the three lines; keep the NewPipe tag equal to the one in `app` and `desktopApp` |
 | `shared/build.gradle.kts` | `commonMain.dependencies`, the first line | `api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")`: the Video contracts in common code expose `StateFlow` | add the line first |
 | `shared/src/jvmSharedMain/kotlin/com/cosmotune/music/data/innertube/StreamResolver.kt` | `private val init by lazy { NewPipe.init(OkHttpDownloader()) }` | `private val init by lazy { com.cosmotune.video.source.newpipe.NewPipeHost.install(OkHttpDownloader()) }`: NewPipe has one downloader per process, and the router installed here sends Music's calls to Music's downloader and Video's to Video's | put the line back; `NewPipeRoutingTest` proves Music keeps its empty answer for `next` |
 | `app/src/main/java/com/cosmotune/music/MainActivity.kt` | `BoxWithConstraints(Modifier.fillMaxSize()) {` followed by `CosmotuneApp(` | the call is wrapped in `com.cosmotune.video.host.PhoneModeHost(windowWidth = maxWidth, windowHeight = maxHeight) {` ... `}`: one added line before `CosmotuneApp(` and one `}` after its closing `)` | wrap the call again |
@@ -262,10 +262,10 @@ Video's own wiring. Our own files that know about the stored mode and the drawer
 ### Bumping NewPipeExtractor
 
 NewPipe's state is one per process: Music's fallback resolver and Video share one copy, so there is one version for both
-(today v0.26.3; v0.26.4's player-script parser failed on Music's WEB_REMIX formats, see the comment in `app/build.gradle.kts`).
+(today v0.27.1; v0.26.4's player-script parser failed on Music's WEB_REMIX formats, see the comment in `app/build.gradle.kts`).
 
 1. **Change the tag in all three modules together.** `app/build.gradle.kts` (the `newPipeExtractorRaw` dependency, and the jar
-   name `NewPipeExtractor-v0.26.3-stripped.jar` in the task `stripNewPipeExtractorUtils`), `desktopApp/build.gradle.kts`, and
+   name `NewPipeExtractor-v0.27.1-stripped.jar` in the task `stripNewPipeExtractorUtils`), `desktopApp/build.gradle.kts`, and
    `shared/build.gradle.kts` (`compileOnly` for the main code and `implementation` for `jvmTest`). `VideoModuleStructureTest` pins
    the version in `shared/build.gradle.kts`: change the pin in the same commit.
 2. **Re-derive `app`'s dependency list.** The app consumes a stripped jar, so what the extractor itself needs (nanojson, jsoup, jsr305,

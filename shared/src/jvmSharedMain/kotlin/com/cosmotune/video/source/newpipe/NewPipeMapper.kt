@@ -331,10 +331,18 @@ internal object NewPipeMapper {
     /** The User-Agent the extractor expects for addresses minted for [client] (the `c=` parameter), else Video's default. */
     fun userAgentFor(client: String?, localization: Localization): String = when (client) {
         "VISIONOS" -> YoutubeParsingHelper.getVisionOsUserAgent(localization)
-        "ANDROID" -> YoutubeParsingHelper.getAndroidUserAgent(localization)
-        "IOS" -> YoutubeParsingHelper.getIosUserAgent(localization)
+        "ANDROID" -> androidUserAgent(localization)
+        "IOS" -> iosUserAgent(localization)
         else -> VideoDownloader.DEFAULT_USER_AGENT
     }
+
+    // NewPipeExtractor v0.27 no longer makes ANDROID or iOS addresses, nor these two User-Agents; one made before (kept in a
+    // cache or a saved queue) still needs its own. Their text is v0.26.3's YoutubeParsingHelper's, at its client versions.
+    fun androidUserAgent(localization: Localization?): String =
+        "com.google.android.youtube/21.03.36 (Linux; U; Android 15; ${(localization ?: Localization.DEFAULT).countryCode}) gzip"
+
+    fun iosUserAgent(localization: Localization?): String =
+        "com.google.ios.youtube/21.03.2(iPhone16,2; U; CPU iOS 18_7_2 like Mac OS X; ${(localization ?: Localization.DEFAULT).countryCode})"
 
     private val EXPIRE_PARAMETER = Regex("[?&]expire=(\\d+)(?=[&#]|$)")
     private val EXPIRE_PATH = Regex("/expire/(\\d+)(?=/|$)")
@@ -478,7 +486,7 @@ internal object NewPipeMapper {
         if (d == null) Description("", emptyList()) else DescriptionParser.parse(d.content, d.type, videoId)
 
     /** A description that is plain text, as the signed path's player answer gives it, with the same links and timestamps found in it. */
-    fun plainDescription(text: String, videoId: String?): Description = description(NpDescription(text, NpDescription.PLAIN_TEXT), videoId)
+    fun plainDescription(text: String, videoId: String?): Description = description(NpDescription(text, NpDescription.Type.PLAIN_TEXT), videoId)
 
     // ---------------------------------------------------------------- comments
 
@@ -562,11 +570,11 @@ internal object DescriptionParser {
     private const val TRAILING_PUNCTUATION = ".,;:!?)]}'\""
     private const val SITE = "https://www.youtube.com"
 
-    fun parse(content: String?, type: Int, videoId: String? = null): Description {
+    fun parse(content: String?, type: NpDescription.Type, videoId: String? = null): Description {
         if (content.isNullOrEmpty()) return Description("", emptyList())
         val text = StringBuilder()
         val links = mutableListOf<DescriptionLink>()
-        if (type == NpDescription.HTML) {
+        if (type == NpDescription.Type.HTML) {
             walk(Jsoup.parseBodyFragment(content).body(), text, links, videoId)
         } else {
             text.append(content)

@@ -46,7 +46,7 @@ kotlin {
                 // client catalog and cipher tiers, NewPipe as the fallback. NewPipe
                 // is compile-only because the phone ships a trimmed jar of it.
                 api("com.github.MetrolistGroup.innertubex:innertubex:v0.13.2")
-                compileOnly("com.github.TeamNewPipe:NewPipeExtractor:v0.26.3")
+                compileOnly("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
                 // NewPipe's JavaScript helper runs on it (org.schabi.newpipe.extractor.utils.JavaScript in this module).
                 implementation("io.github.dokar3:quickjs-kt:1.0.14")
             }
@@ -78,7 +78,7 @@ kotlin {
             implementation("com.squareup.okhttp3:mockwebserver:5.3.2")
             // Video mode's tests (com.cosmotune.video): NewPipe's own objects built in memory, the database import, coroutines.
             // Test classpath only: the main code keeps NewPipe compileOnly.
-            implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.26.3")
+            implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
             implementation("org.xerial:sqlite-jdbc:3.47.1.0")
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
         }

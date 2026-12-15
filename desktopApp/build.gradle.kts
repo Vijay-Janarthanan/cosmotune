@@ -167,9 +167,9 @@ listOf("runtimeClasspath", "testRuntimeClasspath").forEach { name ->
 // the extractor too, so the module is excluded from the desktop's runtime and this jar stands in for it, and Rhino
 // (which nothing else uses) goes with it.
 val newPipeExtractorRaw by configurations.creating { isTransitive = false }
-dependencies { newPipeExtractorRaw("com.github.TeamNewPipe:NewPipeExtractor:v0.26.3") }
+dependencies { newPipeExtractorRaw("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1") }
 val targetNewPipeExtractor by tasks.registering(Jar::class) {
-    archiveFileName.set("NewPipeExtractor-v0.26.3-quickjs.jar")
+    archiveFileName.set("NewPipeExtractor-v0.27.1-quickjs.jar")
     destinationDirectory.set(layout.buildDirectory.dir("target-runtime"))
     from(provider { zipTree(newPipeExtractorRaw.singleFile) })
     exclude("org/schabi/newpipe/extractor/utils/JavaScript.class", "org/schabi/newpipe/extractor/utils/JavaScript\$*.class")

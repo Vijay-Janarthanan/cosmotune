@@ -269,12 +269,12 @@ val newPipeExtractorRaw: Configuration by configurations.creating {
     isCanBeConsumed = false
 }
 dependencies {
-    newPipeExtractorRaw("com.github.TeamNewPipe:NewPipeExtractor:v0.26.3")
+    newPipeExtractorRaw("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
 }
 val newPipeExtractorStripped = tasks.register<org.gradle.api.tasks.bundling.Jar>(
     "stripNewPipeExtractorUtils"
 ) {
-    archiveFileName.set("NewPipeExtractor-v0.26.3-stripped.jar")
+    archiveFileName.set("NewPipeExtractor-v0.27.1-stripped.jar")
     destinationDirectory.set(layout.buildDirectory.dir("stripped-libs"))
     from(provider { newPipeExtractorRaw.map { zipTree(it) } }) {
         // The class itself, plus any nested or synthetic siblings the upstream
@@ -387,11 +387,10 @@ dependencies {
     implementation("com.github.MetrolistGroup.innertubex:innertubex-android:v0.13.2")
 
     // ---- Stream resolution: NewPipe solves YouTube's signature + `n` throttling ----
-    // Pinned to v0.26.3, not the newer v0.26.4: v0.26.4's player-JS parser fails with
-    // "Could not parse deobfuscation function" on the current player build, which blocks
-    // WEB_REMIX's ciphered formats entirely. v0.26.3 solves the same signatures cleanly
-    // against the same player JS — confirmed side by side against PixelMusic-ref, which
-    // pins v0.26.3 and doesn't hit the parse failure.
+    // v0.27.1 (2026-12-15). v0.26.4 once failed with "Could not parse deobfuscation
+    // function" on Music's WEB_REMIX formats, so a bump is checked live before it is kept:
+    // Music's ciphers now go through InnerTubeX, and NewPipe is asked only for the player's
+    // signature timestamp; v0.27.1 played videos, a live search and NewPipeLiveTest cleanly.
     //
     // Consumed as a stripped jar rather than as the module, so its own
     // Utils.class does not reach dexing. See newPipeExtractorStripped above; the

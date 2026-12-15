@@ -586,8 +586,8 @@ class NewPipeMapperTest {
             return NewPipeMapper.streamSet(info, localization).requestHeaders
         }
         assertEquals(mapOf("User-Agent" to YoutubeParsingHelper.getVisionOsUserAgent(localization)), headersFor("VISIONOS"))
-        assertEquals(mapOf("User-Agent" to YoutubeParsingHelper.getAndroidUserAgent(localization)), headersFor("ANDROID"))
-        assertEquals(mapOf("User-Agent" to YoutubeParsingHelper.getIosUserAgent(localization)), headersFor("IOS"))
+        assertEquals(mapOf("User-Agent" to NewPipeMapper.androidUserAgent(localization)), headersFor("ANDROID"))
+        assertEquals(mapOf("User-Agent" to NewPipeMapper.iosUserAgent(localization)), headersFor("IOS"))
         assertEquals(mapOf("User-Agent" to VideoDownloader.DEFAULT_USER_AGENT), headersFor("WEB"))
         assertEquals(mapOf("User-Agent" to VideoDownloader.DEFAULT_USER_AGENT), headersFor(null))
     }
@@ -596,7 +596,7 @@ class NewPipeMapperTest {
     fun theUserAgentUsesTheCountryOfTheLocalization() {
         val india = Localization("hi", "IN")
         assertTrue(NewPipeMapper.userAgentFor("VISIONOS", india).contains("IN"))
-        assertEquals(YoutubeParsingHelper.getAndroidUserAgent(india), NewPipeMapper.userAgentFor("ANDROID", india))
+        assertEquals("com.google.android.youtube/21.03.36 (Linux; U; Android 15; IN) gzip", NewPipeMapper.userAgentFor("ANDROID", india))
     }
 
     @Test
@@ -703,7 +703,7 @@ class NewPipeMapperTest {
             it.tags = listOf("zoo", "elephants")
             it.uploadDate = DateWrapper(Instant.ofEpochMilli(1_113_400_000_000L))
             it.textualUploadDate = "Apr 23, 2005"
-            it.description = NpDescription("All right, so here we are<br>in front of the elephants", NpDescription.HTML)
+            it.description = NpDescription("All right, so here we are<br>in front of the elephants", NpDescription.Type.HTML)
             it.streamSegments = listOf(StreamSegment("Intro", 0), StreamSegment("Elephants", 8))
             it.subtitles = listOf(subtitle("https://www.youtube.com/api/timedtext?v=jNQXAC9IVRw&lang=en&fmt=ttml"))
             it.previewFrames = listOf(Frameset(listOf("u0"), 160, 90, 100, 1_000, 10, 10))
@@ -770,7 +770,7 @@ class NewPipeMapperTest {
     fun anHtmlDescriptionBecomesTextWithLinksAndTimestamps() {
         val html = "Chapters:<br>0:00 Intro<br>1:30 <a href=\"https://www.youtube.com/watch?v=jNQXAC9IVRw&t=90s\">The zoo</a><br>" +
             "Visit <a href=\"https://example.com/x?a=1&amp;b=2\">https://example.com/x?a=1&amp;b=2</a> &amp; subscribe"
-        val d = DescriptionParser.parse(html, NpDescription.HTML)
+        val d = DescriptionParser.parse(html, NpDescription.Type.HTML)
         assertEquals("Chapters:\n0:00 Intro\n1:30 The zoo\nVisit https://example.com/x?a=1&b=2 & subscribe", d.text)
 
         fun textOf(l: com.cosmotune.video.model.DescriptionLink) = d.text.substring(l.start, l.end)
@@ -791,7 +791,7 @@ class NewPipeMapperTest {
     @Test
     fun timestampLinksReadTheTParameterInAllItsForms() {
         fun tsOf(href: String): Long? {
-            val d = DescriptionParser.parse("<a href=\"$href\">jump</a>", NpDescription.HTML)
+            val d = DescriptionParser.parse("<a href=\"$href\">jump</a>", NpDescription.Type.HTML)
             return d.links.singleOrNull()?.timestampMs
         }
         assertEquals(90_000L, tsOf("https://www.youtube.com/watch?v=jNQXAC9IVRw&t=90s"))
@@ -805,7 +805,7 @@ class NewPipeMapperTest {
     @Test
     fun aPlainTextDescriptionGetsLinksAndTimestampsFromItsText() {
         val text = "Intro 0:00\nPart two 12:34\nAt 1:02:03 it ends. Go to https://example.com/a, then https://example.org/b."
-        val d = DescriptionParser.parse(text, NpDescription.PLAIN_TEXT)
+        val d = DescriptionParser.parse(text, NpDescription.Type.PLAIN_TEXT)
         assertEquals(text, d.text)
         fun textOf(l: com.cosmotune.video.model.DescriptionLink) = d.text.substring(l.start, l.end)
         val times = d.links.filter { it.timestampMs != null }
@@ -818,13 +818,13 @@ class NewPipeMapperTest {
 
     @Test
     fun thingsThatLookLikeTimesButAreNotAreLeftAlone() {
-        val d = DescriptionParser.parse("Call 12:345 or 1:2 or v1.2:30x, ratio 16:9 and 99:99", NpDescription.PLAIN_TEXT)
+        val d = DescriptionParser.parse("Call 12:345 or 1:2 or v1.2:30x, ratio 16:9 and 99:99", NpDescription.Type.PLAIN_TEXT)
         assertTrue(d.links.isEmpty(), d.links.toString())
     }
 
     @Test
     fun aMarkdownDescriptionIsTreatedAsPlainText() {
-        val d = DescriptionParser.parse("Chapter 0:30 here", NpDescription.MARKDOWN)
+        val d = DescriptionParser.parse("Chapter 0:30 here", NpDescription.Type.MARKDOWN)
         assertEquals("Chapter 0:30 here", d.text)
         assertEquals(1, d.links.size)
     }
@@ -839,13 +839,13 @@ class NewPipeMapperTest {
 
     @Test
     fun htmlEntitiesAndTagsAreDecoded() {
-        val d = DescriptionParser.parse("Tom &amp; Jerry &lt;3 &quot;cats&quot;<br><b>bold</b> <i>italic</i> &#39;x&#39; &nbsp;end", NpDescription.HTML)
+        val d = DescriptionParser.parse("Tom &amp; Jerry &lt;3 &quot;cats&quot;<br><b>bold</b> <i>italic</i> &#39;x&#39; &nbsp;end", NpDescription.Type.HTML)
         assertEquals("Tom & Jerry <3 \"cats\"\nbold italic 'x'  end", d.text)
     }
 
     @Test
     fun aRelativeLinkPointsAtTheSite() {
-        val d = DescriptionParser.parse("<a href=\"/hashtag/zoo\">#zoo</a>", NpDescription.HTML)
+        val d = DescriptionParser.parse("<a href=\"/hashtag/zoo\">#zoo</a>", NpDescription.Type.HTML)
         assertEquals("https://www.youtube.com/hashtag/zoo", d.links.single().url)
     }
 
@@ -856,7 +856,7 @@ class NewPipeMapperTest {
         it.uploaderName = "Ada Lovelace"
         it.uploaderUrl = "https://www.youtube.com/channel/UCsXVk37bltHxD1rDPwtNM8Q"
         it.uploaderAvatars = listOf(image(48), image(88))
-        it.commentText = NpDescription("Great video<br>see <a href=\"https://www.youtube.com/watch?v=jNQXAC9IVRw&t=83s\">1:23</a> &amp; more", NpDescription.HTML)
+        it.commentText = NpDescription("Great video<br>see <a href=\"https://www.youtube.com/watch?v=jNQXAC9IVRw&t=83s\">1:23</a> &amp; more", NpDescription.Type.HTML)
         it.likeCount = 1_200
         it.textualUploadDate = "3 days ago"
         it.setPinned(true)

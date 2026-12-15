@@ -169,10 +169,10 @@ finds. It uses the libraries and the data below.
 ### NewPipeExtractor
 
 Video mode finds videos, channels, playlists, comments and streams with NewPipeExtractor
-(https://github.com/TeamNewPipe/NewPipeExtractor), version v0.26.3, by the NewPipe team and its contributors. Music already used
+(https://github.com/TeamNewPipe/NewPipeExtractor), version v0.27.1, by the NewPipe team and its contributors. Music already used
 it to find a song's stream; there is one copy of it in the app, and both modes use it. It is licensed GPL-3.0-or-later: the licence
 file is the GNU General Public License, version 3, and the source headers allow version 3 or any later version. It is combined into
-Cosmotune, which is distributed under the GPLv3. Its source is at the address above, at the tag v0.26.3.
+Cosmotune, which is distributed under the GPLv3. Its source is at the address above, at the tag v0.27.1.
 
 ### libmpv
 
