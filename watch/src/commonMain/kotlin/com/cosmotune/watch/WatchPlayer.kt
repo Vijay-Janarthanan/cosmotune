@@ -33,6 +33,8 @@ data class WatchPlayerState(
     /** Set near the end of an episode: the next-episode card counts down from [nextEpisodeInMs]. */
     val nextEpisode: Episode? = null,
     val nextEpisodeInMs: Long? = null,
+    /** Several episodes have played in a row untouched: the next waits for "Keep watching" ([WatchPlayer.playNextEpisode]). */
+    val stillWatching: Boolean = false,
     /** "That source failed, trying the next". */
     val failover: String? = null,
     val error: String? = null,

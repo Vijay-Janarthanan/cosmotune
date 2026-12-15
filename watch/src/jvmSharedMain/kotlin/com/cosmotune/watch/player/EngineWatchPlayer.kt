@@ -62,6 +62,8 @@ class EngineWatchPlayer(
     private val now: () -> Long = System::currentTimeMillis,
     private val saveEveryMs: Long = 10_000,
     private val countdownMs: Long = 20_000,
+    /** How many episodes play in a row, untouched, before the next waits for the viewer to say they are still watching. */
+    private val stillWatchingAfter: Int = 3,
     /** How long to wait for more plugins once one copy is found, before starting. */
     private val settleMs: Long = 1_500,
     private val tickMs: Long = 500,
@@ -91,6 +93,10 @@ class EngineWatchPlayer(
     private var lastSavedAt = 0L
     private var countdownCancelled = false
     private var autoNextDone = false
+    /** Episodes played one after another with no pause or choice from the viewer; 1 for the one they started. */
+    @Volatile private var inARow = 1
+    /** Set while [advance] opens the next episode, so that opening does not count as the viewer's own choice. */
+    @Volatile private var advancing = false
     private var lastCheckpoint: String? = null
     private var skipLookupKey: String? = null
     @Volatile private var remotePlayback = false
@@ -127,6 +133,7 @@ class EngineWatchPlayer(
 
     override fun open(target: PlayTarget, summary: TitleSummary?, stream: Stream?, startMs: Long?, hint: StreamHint?, fallback: Stream?) {
         this.fallback = fallback
+        if (!advancing) inARow = 1
         queued = null
         remotePlayback = false
         skipLookupKey = null
@@ -403,7 +410,9 @@ class EngineWatchPlayer(
         val remaining = duration - position
         val next = s.nextEpisode
         if (next != null && !s.isLive && duration > 0 && remaining in 0..PRELOAD_MS && preloadJob == null) preload(s, next)
-        val countdown = if (next != null && !countdownCancelled && !s.isLive && duration > 0 && remaining in 0..countdownMs) remaining else null
+        if (status == WatchPlayerStatus.PAUSED) inARow = 1
+        val asking = inARow >= stillWatchingAfter
+        val countdown = if (next != null && !asking && !countdownCancelled && !s.isLive && duration > 0 && remaining in 0..countdownMs) remaining else null
         val note = if (s.isLive) null else com.cosmotune.watch.WatchRoom.lengthNote(roomDurationMs, snap.durationMs.takeIf { it > 0 })
         mutable.update { it.copy(status = status, durationMs = duration, nextEpisodeInMs = countdown, lengthNote = note,
             failover = if (status == WatchPlayerStatus.PLAYING) null else it.failover) }
@@ -411,7 +420,11 @@ class EngineWatchPlayer(
         if (status == WatchPlayerStatus.PAUSED && (s.status != WatchPlayerStatus.PAUSED || now() - lastSavedAt >= saveEveryMs)) saveNow()
         if (status == WatchPlayerStatus.ENDED) {
             saveNow(ended = true)
-            if (next != null && !countdownCancelled && !autoNextDone) { autoNextDone = true; playNextEpisode() } else ticker?.cancel()
+            when {
+                next == null || countdownCancelled || autoNextDone -> ticker?.cancel()
+                asking -> { autoNextDone = true; mutable.update { it.copy(stillWatching = true) }; ticker?.cancel() }
+                else -> { autoNextDone = true; inARow++; advance() }
+            }
         }
     }
 
@@ -546,7 +559,18 @@ class EngineWatchPlayer(
         }
     }
 
+    /** The viewer chose the next episode (or said they are still watching): the count of untouched episodes starts again. */
     override fun playNextEpisode() {
+        inARow = 1
+        advance()
+    }
+
+    private fun advance() {
+        advancing = true
+        try { advanceNow() } finally { advancing = false }
+    }
+
+    private fun advanceNow() {
         val s = state.value
         queued?.let { (target, stream) ->
             saveNow(ended = true)
@@ -588,7 +612,7 @@ class EngineWatchPlayer(
 
     override fun cancelNextEpisode() {
         countdownCancelled = true
-        mutable.update { it.copy(nextEpisodeInMs = null) }
+        mutable.update { it.copy(nextEpisodeInMs = null, stillWatching = false) }
     }
 
     override fun stop() {

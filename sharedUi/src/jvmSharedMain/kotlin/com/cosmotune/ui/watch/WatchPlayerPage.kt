@@ -127,6 +127,9 @@ internal class WatchPlayerControls(
     val pictures: List<com.cosmotune.watch.WatchPictureChoice> = emptyList(),
     val picture: com.cosmotune.watch.WatchPictureFilter = com.cosmotune.watch.WatchPictureFilter.NORMAL,
     val setPicture: (com.cosmotune.watch.WatchPictureFilter) -> Unit = {},
+    /** Software decoding (Watch settings' switch), also offered under Picture size for a picture that stutters; null hides it. */
+    val softwareDecoding: Boolean? = null,
+    val setSoftwareDecoding: (Boolean) -> Unit = {},
 )
 
 /** The Audio menu's rows: the audio tracks when there is a choice, then the sound mixes. */
@@ -217,6 +220,8 @@ internal fun WatchPlayerPage(route: WatchRoute.Play, actions: WatchActions, font
             pictures = if (castRenderer == null) com.cosmotune.watch.WatchPictureChoice.of(player.engine) else emptyList(),
             picture = watchPrefs.picture,
             setPicture = { filter -> castScope.launch { actions.repository.setPreferences(actions.repository.preferences.value.copy(picture = filter)) } },
+            softwareDecoding = if (castRenderer == null) watchPrefs.softwareDecoding else null,
+            setSoftwareDecoding = { on -> castScope.launch { actions.repository.setPreferences(actions.repository.preferences.value.copy(softwareDecoding = on)) } },
             watchTogether = {
                 val s = player.state.value
                 s.target?.let { t -> actions.watchTogether(t, s.summary ?: route.summary, s.stream, s.durationMs.takeIf { it > 0 } ?: player.engine.snapshot.value.durationMs) }
@@ -370,7 +375,7 @@ internal fun WatchPlayerScreen(
                     }
                 }
             }
-            if (full && !failed && state.nextEpisode != null && state.nextEpisodeInMs != null) {
+            if (!failed && state.nextEpisode != null && ((full && state.nextEpisodeInMs != null) || state.stillWatching)) {
                 BoxWithConstraints(Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = over.bottomClearance).widthIn(max = 860.dp).fillMaxWidth().testTag("watch:cinema:next")) {
                     NextEpisodeRow(state, controls, maxWidth >= 560.dp, fonts, look)
                 }
@@ -620,23 +625,28 @@ private fun PlayerTopRow(state: WatchPlayerState, controls: WatchPlayerControls,
     }
 }
 
-/** Near the end of an episode: "Next episode in 8 s", what it is, Play now and Cancel. */
+/**
+ * Near the end of an episode: "Next episode in 8 s", what it is, Play now and Cancel. After several episodes in a row untouched,
+ * "Still watching?" instead, with Keep watching and Not now.
+ */
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
 private fun NextEpisodeRow(state: WatchPlayerState, controls: WatchPlayerControls, wide: Boolean, fonts: OrbitFonts, look: OrbitLook) {
     val next = state.nextEpisode ?: return
-    val inMs = state.nextEpisodeInMs ?: return
+    val asking = state.stillWatching
+    val inMs = state.nextEpisodeInMs
+    if (!asking && inMs == null) return
     val words: @Composable (Modifier) -> Unit = { m ->
         Column(m) {
             // A torrent's next video has no season or number of its own: its name alone.
             val queued = state.target is PlayTarget.Item
-            OrbitLabel((if (queued) "Next video in " else "Next episode in ") + "${(inMs + 999) / 1000} s", fonts, look.accent)
+            OrbitLabel(if (asking) "Still watching?" else (if (queued) "Next video in " else "Next episode in ") + "${((inMs ?: 0) + 999) / 1000} s", fonts, look.accent)
             Text(if (queued) next.name else "S${next.season} E${next.number}, ${next.name}", style = fonts.title.copy(fontSize = 14.sp), color = look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
     val buttons: @Composable () -> Unit = {
-        WatchCardChip("Play now", look.ink, fonts, onClick = controls.playNext, solid = true, onSolid = look.ground)
-        WatchCardChip("Cancel", look.ink, fonts, onClick = controls.cancelNext)
+        WatchCardChip(if (asking) "Keep watching" else "Play now", look.ink, fonts, onClick = controls.playNext, solid = true, onSolid = look.ground)
+        WatchCardChip(if (asking) "Not now" else "Cancel", look.ink, fonts, onClick = controls.cancelNext)
     }
     if (wide) WatchRowFrame(look, Modifier.padding(bottom = 12.dp), height = 66.dp, highlighted = true, card = true) {
         WatchPicture(next.stillUrl, next.key.value, Modifier.padding(start = 2.dp).size(84.dp, 48.dp), radius = 12.dp)
@@ -756,7 +766,10 @@ private fun FilmCard(
                         OrbitMenuItem("Fill", "Fills the frame and crops the edges", selected = view == VideoView.FILL) { setView(VideoView.FILL) },
                     ) + controls.pictures.map { choice ->
                         OrbitMenuItem(choice.label, choice.detail, selected = controls.picture == choice.filter) { controls.setPicture(choice.filter) }
-                    })
+                    } + listOfNotNull(controls.softwareDecoding?.let { on ->
+                        OrbitMenuItem("Software decoding", if (on) "On: turn off for smoother, cooler playback" else "Try this if the picture stutters, tears or stays black",
+                            selected = on) { controls.setSoftwareDecoding(!on) }
+                    }))
                 }
             }
         }

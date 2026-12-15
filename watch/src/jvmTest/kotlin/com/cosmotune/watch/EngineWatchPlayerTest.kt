@@ -247,4 +247,33 @@ class EngineWatchPlayerTest {
         until("the found copy plays") { (engine.lastRequest?.input as? com.cosmotune.video.player.MediaInput.Url)?.url == "https://cdn/${second.key.value}.mkv" }
         player.stop()
     }
+
+    @Test fun afterThreeEpisodesInARowItAsksBeforeStartingAnother() = runBlocking<Unit> {
+        val series = WatchKey.tmdbSeries(9)
+        fun ep(n: Int) = com.cosmotune.watch.model.Episode(WatchKey.tmdbEpisode(9, 1, n), series, 1, n, "Episode $n")
+        val repo = object : WatchRepository by FakeWatchRepository() {
+            override fun sources(target: PlayTarget, hint: StreamHint?): Flow<SourcesState> =
+                flowOf(SourcesState(target, listOf(stream("p", "https://cdn/${target.key.value}.mkv")), emptySet()))
+            override suspend fun sourcesNow(target: PlayTarget, hint: StreamHint?) = SourcesState(target, emptyList(), emptySet())
+            override suspend fun nextEpisode(episode: WatchKey) = (1..9).firstOrNull { ep(it).key == episode }?.let { ep(it + 1) }
+            override suspend fun progress(key: WatchKey): WatchProgress? = null
+            override suspend fun saveProgress(progress: WatchProgress) {}
+        }
+        val engine = FakeVideoPlayerEngine()
+        val player = EngineWatchPlayer(repo, engine, scope = CoroutineScope(SupervisorJob() + Dispatchers.Default), settleMs = 0, tickMs = 20)
+        fun url() = (engine.lastRequest?.input as? com.cosmotune.video.player.MediaInput.Url)?.url
+        player.open(PlayTarget.EpisodeOf(ep(1).key, ExternalIds(tmdb = 9), "Harbour Town", 1, 1), TitleSummary(series, TitleType.SERIES, "Harbour Town"))
+        for (n in 1..3) {
+            until("episode $n plays") { url() == "https://cdn/${ep(n).key.value}.mkv" && player.state.value.nextEpisode == ep(n + 1) }
+            engine.play()
+            engine.advance(engine.snapshot.value.durationMs)
+            if (n < 3) until("episode ${n + 1} starts by itself") { url() == "https://cdn/${ep(n + 1).key.value}.mkv" }
+        }
+        until("it asks") { player.state.value.stillWatching }
+        assertEquals("https://cdn/${ep(3).key.value}.mkv", url(), "the fourth does not start by itself")
+        player.playNextEpisode()
+        until("the viewer said yes") { url() == "https://cdn/${ep(4).key.value}.mkv" }
+        assertEquals(false, player.state.value.stillWatching)
+        player.stop()
+    }
 }

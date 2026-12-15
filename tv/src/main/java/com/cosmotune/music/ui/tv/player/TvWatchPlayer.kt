@@ -158,7 +158,7 @@ internal fun TvWatchPlayer(route: WatchRoute.Play, playback: WatchPlayback?, mod
     val stage = remember { FocusRequester() }
     val playFocus = remember { FocusRequester() }
     val failed = state.status == WatchPlayerStatus.NOT_FOUND || state.status == WatchPlayerStatus.ERROR
-    val countingDown = state.nextEpisode != null && state.nextEpisodeInMs != null
+    val countingDown = state.nextEpisode != null && (state.nextEpisodeInMs != null || state.stillWatching)
     BackHandler(enabled = cardUp && menu == null && !failed) { cardUp = false }
 
     val playPause: () -> Unit = { if (player.engine.snapshot.value.playing) player.engine.pause() else player.engine.play() }
@@ -591,11 +591,16 @@ private fun TvFilmCard(
 private fun hourMinute(ms: Long): String =
     java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
 
-/** Near the end of an episode: "Next episode in 8 s", what it is, Play now (focused) and Cancel. */
+/**
+ * Near the end of an episode: "Next episode in 8 s", what it is, Play now (focused) and Cancel. After several episodes in a row
+ * untouched, "Still watching?" with Keep watching and Not now.
+ */
 @Composable
 private fun TvNextEpisode(state: WatchPlayerState, player: WatchPlayer) {
     val next = state.nextEpisode ?: return
-    val inMs = state.nextEpisodeInMs ?: return
+    val asking = state.stillWatching
+    val inMs = state.nextEpisodeInMs
+    if (!asking && inMs == null) return
     val playNow = remember { FocusRequester() }
     LaunchedEffect(next.key) { delay(32); runCatching { playNow.requestFocus() } }
     Row(
@@ -605,11 +610,11 @@ private fun TvNextEpisode(state: WatchPlayerState, player: WatchPlayer) {
     ) {
         Column(Modifier.widthIn(max = 520.dp)) {
             val queued = state.target is PlayTarget.Item
-            Text((if (queued) "Next video in " else "Next episode in ") + "${(inMs + 999) / 1000} s", style = TvType.Label, color = TvGlass.Peach)
+            Text(if (asking) "Still watching?" else (if (queued) "Next video in " else "Next episode in ") + "${((inMs ?: 0) + 999) / 1000} s", style = TvType.Label, color = TvGlass.Peach)
             Text(if (queued) next.name else "S${next.season} E${next.number}, ${next.name}", style = TvType.Headline, color = TvGlass.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        TvButton("Play now", onClick = player::playNextEpisode, isPrimary = true, modifier = Modifier.focusRequester(playNow))
-        TvButton("Cancel", onClick = player::cancelNextEpisode)
+        TvButton(if (asking) "Keep watching" else "Play now", onClick = player::playNextEpisode, isPrimary = true, modifier = Modifier.focusRequester(playNow))
+        TvButton(if (asking) "Not now" else "Cancel", onClick = player::cancelNextEpisode)
     }
 }
 
