@@ -383,7 +383,6 @@ can be removed with `sudo apt remove cosmotune` or `sudo dnf remove cosmotune`; 
 | File | For |
 | :-- | :-- |
 | [Cosmotune-macos-arm64.dmg](https://github.com/Vijay-Janarthanan/cosmotune/releases/latest/download/Cosmotune-macos-arm64.dmg) | Apple Silicon (M1 and later) |
-| [Cosmotune-macos-x64.dmg](https://github.com/Vijay-Janarthanan/cosmotune/releases/latest/download/Cosmotune-macos-x64.dmg) | Intel |
 
 <details>
 <summary>Installing on macOS</summary>
@@ -456,7 +455,7 @@ download it for you; the desktop app opens the download in your browser. The new
 <summary>Which platforms does it run on?</summary>
 
 Android 8.0 or newer, Wear OS 3 or newer, Android TV or Google TV with Android 8.0 or newer, 64-bit Windows, Linux on x86_64
-(AppImage, deb or rpm), and macOS on Apple Silicon and Intel. The browser player runs in current Chromium browsers and Firefox 128
+(AppImage, deb or rpm), and macOS on Apple Silicon (Intel Macs get no new versions after 1.0.43). The browser player runs in current Chromium browsers and Firefox 128
 or newer with its helper extension. An iOS app is not available yet.
 
 </details>

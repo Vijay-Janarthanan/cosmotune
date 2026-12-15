@@ -79,6 +79,8 @@ internal object DesktopUpdateChecker {
         val url = release["html_url"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
         val latest = tag.removePrefix("v")
         if (!isNewer(latest, currentVersion)) return@runCatching null
+        val names = assetsOf(release).map { it.name }
+        if (!releaseHasBuildFor(names, DesktopPlatform.isMac, System.getProperty("os.arch").orEmpty())) return@runCatching null
         val installer = installerUrl(release)
         UpdateInfo(
             version = latest,
@@ -182,5 +184,14 @@ internal object DesktopUpdateChecker {
      * Numeric comparison, with a `-betaN` build counted as older than the plain release it leads up to; the rule
      * is shared with the phone's `AppUpdateChecker` and tested by `ReleaseVersionTest`.
      */
+    /**
+     * Whether the release carries a build for this machine. Releases stopped including an Intel Mac build after 1.0.43, so an
+     * Intel Mac is not offered one it cannot install; Apple silicon, Windows and Linux are offered every release.
+     */
+    internal fun releaseHasBuildFor(assetNames: List<String>, isMac: Boolean, osArch: String): Boolean {
+        val intelMac = isMac && osArch != "aarch64" && osArch != "arm64"
+        return !intelMac || assetNames.any { it.contains("-macos-x64", ignoreCase = true) }
+    }
+
     internal fun isNewer(latest: String, current: String): Boolean = com.cosmotune.ReleaseVersion.isNewer(latest, current)
 }

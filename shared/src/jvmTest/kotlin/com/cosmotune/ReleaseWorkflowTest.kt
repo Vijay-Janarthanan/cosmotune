@@ -51,13 +51,21 @@ class ReleaseWorkflowTest {
     }
 
     @Test
+    fun theReleaseNoLongerBuildsForIntelMacs() {
+        val published = published()
+        assertTrue(published.none { "macos-x64" in it }, "the release still publishes an Intel Mac build: $published")
+        assertTrue("macos-15-intel" !in read(".github/workflows/release.yml"))
+    }
+
+    @Test
     fun everyReadmeDownloadLinkIsAFileTheReleasePublishes() {
         val links = Regex("""releases/latest/download/([^)\s"]+)""").findAll(read("README.md"))
             .map { it.groupValues[1] }.toSet()
-        assertTrue(links.size >= 16, "expected the phone, watch, TV, desktop and browser links, found $links")
-        // One download per desktop platform: the installer, the disk images, the AppImage (the msi and the macOS zip are update files).
+        assertTrue(links.size >= 15, "expected the phone, watch, TV, desktop and browser links, found $links")
+        // One download per desktop platform: the installer, the Apple silicon disk image (no Intel Mac build after 1.0.43), the
+        // AppImage (the msi and the macOS zip are update files).
         assertEquals(
-            setOf("Cosmotune-windows-x64-setup.exe", "Cosmotune-macos-arm64.dmg", "Cosmotune-macos-x64.dmg", "Cosmotune-linux-x86_64.AppImage"),
+            setOf("Cosmotune-windows-x64-setup.exe", "Cosmotune-macos-arm64.dmg", "Cosmotune-linux-x86_64.AppImage"),
             links.filter { Regex("-(windows|macos|linux)-").containsMatchIn(it) }.toSet(),
         )
         val published = published()

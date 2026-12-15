@@ -43,7 +43,6 @@ patterns, where `<v>` is the version from section 1:
 | Windows | `Cosmotune-<v>-windows-x64.msi` (what the one-click update installs) |
 | Linux | `Cosmotune-<v>-linux-x86_64.AppImage` (the one Linux file; the update check's link) |
 | macOS | `Cosmotune-<v>-macos-arm64.dmg` and `.zip` (Apple Silicon; the update installs the `.zip`) |
-| macOS | `Cosmotune-<v>-macos-x64.dmg` and `.zip` (Intel; the update installs the `.zip`) |
 
 Rules:
 
