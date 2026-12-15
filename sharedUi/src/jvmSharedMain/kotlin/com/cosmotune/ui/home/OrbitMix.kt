@@ -28,6 +28,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -36,7 +37,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cosmotune.music.ui.components.contextClick
@@ -49,7 +49,6 @@ import com.cosmotune.ui.orbit.OrbitRing
 import com.cosmotune.ui.orbit.coverFill
 import com.cosmotune.ui.theme.LocalReducedMotion
 import kotlin.math.cos
-import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -123,11 +122,14 @@ internal fun OrbitMix(
             satellites.take(MAX_SATELLITES).forEachIndexed { i, it ->
                 val place = SATELLITE_PLACES[i]
                 val at = if (place.second) far else near
-                // Read while it is placed: a turn moves the covers and recomposes nothing.
+                // Read while it is drawn: a turn moves the covers and recomposes nothing. A whole turn takes two minutes, so a
+                // cover moves a few pixels a second; moved by whole pixels it stood still for frames and then jumped, so it moves
+                // by fractions of a pixel instead (the layer also moves where it is clicked).
                 Box(
-                    Modifier.offset {
+                    Modifier.graphicsLayer {
                         val a = Math.toRadians((place.first + angle.value).toDouble())
-                        IntOffset((at.width.toPx() * cos(a)).roundToInt(), (at.height.toPx() * sin(a)).roundToInt())
+                        translationX = (at.width.toPx() * cos(a)).toFloat()
+                        translationY = (at.height.toPx() * sin(a)).toFloat()
                     }.size(SATELLITE).clip(CircleShape).background(look.ground).padding(3.dp).clip(CircleShape)
                         .longPressMenuClickable(onClick = it.onClick, onLongClick = null).semantics { contentDescription = it.title },
                     contentAlignment = Alignment.Center,
