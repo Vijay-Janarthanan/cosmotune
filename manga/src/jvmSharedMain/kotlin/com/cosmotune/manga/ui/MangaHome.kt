@@ -73,6 +73,13 @@ internal fun MangaHome(scope: MangaScope) {
             item(key = "new") { ReadSection("New chapters", onSeeAll = { scope.navigation.select(MangaTabs.UPDATES) }) }
             items(fresh.take(HOME_CHAPTERS), key = { "new:${it.chapter.id}" }) { MangaUpdateRow(scope, it) }
         }
+        // The yearly recap, through December and the first week of January.
+        com.cosmotune.recap.YearRecaps.season()?.let { year -> mangaYearRecap(state, year).takeIf { !it.isEmpty } }?.let { recap ->
+            item(key = "recap") {
+                com.cosmotune.ui.recap.OrbitYearRecapCard("Your year in manga", recap, ::mangaDuration,
+                    Modifier.padding(horizontal = ReadMargin, vertical = 12.dp), topLabel = "Read most")
+            }
+        }
         if (discovery != null) item(key = "discover") { MangaDiscoverShelf(scope, discovery) }
     }
 }

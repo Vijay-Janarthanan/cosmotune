@@ -135,6 +135,22 @@ internal fun newEpisodes(m: PodioModel, env: PodioEnv): List<InboxEpisode> = m.i
                     items(going, key = { "go-" + it.episode.id }) { ContinueCard(m, env, it, Modifier.width(if (wide) 380.dp else pageWidth - side * 2 - 34.dp)) }
                 } }
             }
+            // The yearly recap, through December and the first week of January: time listened to shows each day, and the shows
+            // listened to longest.
+            com.cosmotune.recap.YearRecaps.season()?.let { year ->
+                val daily = env.saved.listened.mapValues { (_, shows) -> shows.values.sum() }
+                val byShow = env.saved.listened.filterKeys { it.startsWith("$year-") }.values.flatMap { it.entries }
+                    .groupBy({ it.key }, { it.value }).mapValues { it.value.sum() }
+                val top = byShow.entries.sortedByDescending { it.value }.take(3).mapNotNull { (id, ms) ->
+                    env.saved.shows.firstOrNull { it.id == id }?.title?.let { it to (ms / 60_000L).toInt() }
+                }
+                com.cosmotune.recap.YearRecaps.of(year, daily, top).takeIf { !it.isEmpty }
+            }?.let { recap ->
+                item(key = "recap") {
+                    com.cosmotune.ui.recap.OrbitYearRecapCard("Your year in Podio", recap, { ms -> com.cosmotune.ui.replay.recapListening(ms) },
+                        Modifier.padding(horizontal = side).padding(top = 24.dp), topLabel = "Listened most", topAmount = { "$it min" })
+                }
+            }
             val stations = (env.saved.stations + env.saved.recentStations).distinctBy { it.id }.take(14)
             if (stations.isNotEmpty()) item(key = "stations") {
                 Column {

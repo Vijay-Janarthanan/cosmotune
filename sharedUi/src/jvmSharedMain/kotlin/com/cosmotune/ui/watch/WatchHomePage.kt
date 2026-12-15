@@ -38,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -113,6 +114,10 @@ internal fun WatchHomePage(fixed: HomeFilter?, actions: WatchActions, fonts: Orb
     val guideDismissed by repository.setupGuideDismissed.collectAsState()
     val clock = LocalWatchClock.current
     val side = frame.side
+    val recapYear = remember { com.cosmotune.recap.YearRecaps.season() }
+    val yearRecap by produceState<com.cosmotune.recap.YearRecap?>(null, recapYear) {
+        value = recapYear?.let { year -> runCatching { com.cosmotune.ui.recap.watchYearRecap(repository.history(), year) }.getOrNull()?.takeIf { !it.isEmpty } }
+    }
     val data = cached.data
     val browse = frame.chrome && fixed != null
     val picks = remember(data, browse) { if (browse || data == null) emptyList() else stageTitles(data) }
@@ -143,6 +148,13 @@ internal fun WatchHomePage(fixed: HomeFilter?, actions: WatchActions, fonts: Orb
             }
             if (fixed == null && !guideDismissed) item(key = "watch:guide") {
                 WatchSetupCard(repository, fonts, look, Modifier.padding(horizontal = side).padding(top = 22.dp))
+            }
+            // The yearly recap, through December and the first week of January.
+            if (fixed == null) yearRecap?.let { recap ->
+                item(key = "watch:recap") {
+                    com.cosmotune.ui.recap.OrbitYearRecapCard("Your year in Watch", recap, { "$it ${if (it == 1L) "title" else "titles"}" },
+                        Modifier.padding(horizontal = side).padding(top = 22.dp), topLabel = "Watched most")
+                }
             }
             if (cached.refreshFailed) item(key = "watch:refresh-failed") {
                 RefreshFailedNote(onRetry = { entry.refresh() }, modifier = Modifier.padding(start = side + 6.dp, top = 14.dp))

@@ -285,6 +285,14 @@ fun mangaStats(state: MangaLibraryState, nowMs: Long = System.currentTimeMillis(
     )
 }
 
+/** The year's reading for the yearly recap: time read each day, and the series with the most chapters read that year. */
+fun mangaYearRecap(state: MangaLibraryState, year: Int, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): com.cosmotune.recap.YearRecap {
+    val readThatYear = state.readLog.filterValues { java.time.Instant.ofEpochMilli(it).atZone(zone).year == year }.keys
+    val top = state.books.map { book -> book.title to book.chapters.count { it.id in readThatYear } }
+        .filter { it.second > 0 }.sortedByDescending { it.second }.take(3)
+    return com.cosmotune.recap.YearRecaps.of(year, state.readingTime, top)
+}
+
 /** "3 h 20 min", "45 min", "under a minute": a reading time for Statistics. */
 fun mangaDuration(ms: Long): String {
     val minutes = ms / 60_000

@@ -29,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -242,9 +243,18 @@ fun OrbitReplayStats(
     modifier: Modifier = Modifier,
     /** Time per source, largest first (see [com.cosmotune.listening.ListeningActivity.bySource]). */
     sources: List<Pair<String, Long>> = emptyList(),
+    /** What was played most over the year, with its plays, for the year's card. */
+    yearTop: List<Pair<String, Int>> = emptyList(),
 ) {
     val fonts = orbitFonts()
     val look = orbitLook()
+    // A period longer than a month gets the whole year as well: the recap's year in December and the first week of January.
+    val year = remember(dailyMs) {
+        val dates = dailyMs.keys.mapNotNull { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+        val span = if (dates.isEmpty()) 0L else java.time.temporal.ChronoUnit.DAYS.between(dates.min(), dates.max())
+        val which = com.cosmotune.recap.YearRecaps.season() ?: java.time.LocalDate.now().year
+        com.cosmotune.recap.YearRecaps.of(which, dailyMs, yearTop).takeIf { span > 31 && !it.isEmpty }
+    }
     Column(modifier.fillMaxWidth().padding(horizontal = side)) {
         OrbitPageSection(title, Modifier.padding(top = 22.dp, bottom = 12.dp))
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -273,6 +283,10 @@ fun OrbitReplayStats(
             MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = look.ink), typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) {
                 ListeningActivityPanel(dailyMs, hourly, textColor = look.ink, sources = sources)
             }
+        }
+        year?.let { recap ->
+            com.cosmotune.ui.recap.OrbitYearRecapCard("Your year in music", recap, ::recapListening, Modifier.padding(top = 16.dp),
+                topLabel = "Played most")
         }
     }
 }
@@ -576,4 +590,10 @@ fun ColumnScope.OrbitStoryRecap(cover: String?, lines: List<Pair<String, String>
     }
     Spacer(Modifier.weight(1f))
     Text(footnote, style = fonts.body.copy(fontSize = 15.sp, lineHeight = 21.sp), color = colors.dim)
+}
+
+/** "12 h 5 min", "40 min": time listened on a year's card. */
+internal fun recapListening(ms: Long): String {
+    val minutes = ms / 60_000L
+    return if (minutes < 60) "$minutes min" else "${minutes / 60} h" + if (minutes % 60 > 0) " ${minutes % 60} min" else ""
 }

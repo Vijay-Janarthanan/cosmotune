@@ -196,6 +196,7 @@ private fun Habits(summary: DesktopReplaySummary) {
             summary.busiestDay?.let { "Your biggest day was ${formatDay(it)} — ${formatListening(summary.busiestDayMs)}." },
         ),
         dailyMs = summary.dailyMs,
+        yearTop = summary.artists.take(3).map { it.title to it.plays },
         hourly = summary.hourOfDay,
         side = GUTTER,
         sources = com.cosmotune.listening.ListeningActivity.bySource(summary.songs.map { it.song.videoId to it.listenedMs }, com.cosmotune.providers.SourceLibraryStore::ownsTrack),

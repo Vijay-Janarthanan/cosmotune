@@ -122,6 +122,13 @@ internal fun BookHome(scope: ReadScope) {
                 item(key = "shelf:title") { ReadSection("On your shelf", onSeeAll = { scope.navigation.select(BookTabs.SHELVES) }) }
                 item(key = "shelf") { Ledge(scope, shelf, state) }
             }
+            // The yearly recap, through December and the first week of January.
+            com.cosmotune.recap.YearRecaps.season(today)?.let { year -> com.cosmotune.recap.YearRecaps.of(year, state.readingDays).takeIf { !it.isEmpty } }?.let { recap ->
+                item(key = "recap") {
+                    com.cosmotune.ui.recap.OrbitYearRecapCard("Your year in reading", recap, { ms -> com.cosmotune.manga.data.mangaDuration(ms) },
+                        Modifier.padding(horizontal = ReadMargin, vertical = 12.dp))
+                }
+            }
             item(key = "more:title") { ReadSection("More") }
             item(key = "more:listen") { HomeRow(Icons.Outlined.Headphones, "Listen", "Audiobooks, yours and free ones") { scope.navigation.select(BookTabs.LISTEN) } }
             item(key = "more:history") { HomeRow(CosmoIcons.Clock, "History", "What you opened, by day") { history = true } }

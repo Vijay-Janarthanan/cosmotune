@@ -274,6 +274,7 @@ private fun Habits(summary: ReplaySummary, side: Dp) {
         stats = stats,
         notes = notes,
         dailyMs = summary.dailyMs,
+        yearTop = summary.artists.take(3).map { it.title to it.plays },
         hourly = summary.hourOfDay,
         side = side,
         sources = com.cosmotune.listening.ListeningActivity.bySource(summary.songs.map { it.song.videoId to it.ms }, com.cosmotune.providers.SourceLibraryStore::ownsTrack),
