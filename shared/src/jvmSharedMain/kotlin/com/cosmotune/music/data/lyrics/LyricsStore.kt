@@ -135,6 +135,16 @@ object LyricsStore {
             onSourceResult?.invoke(LyricsSource.OWN, result)
             return result
         }
+        // A song from the listener's own server: the lyrics kept with it there, when they are timed.
+        if (request.videoId.startsWith("subsonic:")) {
+            SubsonicLyrics.lyrics(request.videoId)?.takeIf { lines ->
+                lines.count { !it.isGap } >= 2 && LyricsRepository.timing(lines, 0L) != LyricsRepository.Timing.NONE
+            }?.let { lines ->
+                val result = LyricsRepository.Result(LyricsSource.SERVER, lines)
+                onSourceResult?.invoke(LyricsSource.SERVER, result)
+                return result
+            }
+        }
         kept(request)?.let { saved ->
             val result = saved.result
             if (result != null) onSourceResult?.invoke(result.source, result)

@@ -206,6 +206,7 @@ object LyricsRepository {
         LyricsSource.LRCLIB -> LrcLib.lyrics(title, artist, durationMs, credits)
         LyricsSource.YOUTUBE_CAPTIONS -> YouTubeCaptionLyrics.lyrics(videoId)
         LyricsSource.OWN -> OwnLyrics.lines(videoId)
+        LyricsSource.SERVER -> SubsonicLyrics.lyrics(videoId)
     }
 
     /**

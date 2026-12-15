@@ -44,6 +44,8 @@ class SubsonicClient(
     /** A stable, credential-free key for this server/account, used in source-qualified track IDs. */
     val serverKey: String = sha256("${base}|${username.lowercase()}").take(12)
 
+    init { KNOWN[serverKey] = this }
+
     suspend fun ping(): SubsonicServerInfo {
         val body = call("ping")
         val extensions = if (body["openSubsonic"]?.jsonPrimitive?.booleanOrNull == true)
@@ -106,6 +108,9 @@ class SubsonicClient(
     }
 
     /** The address a player opens for [songId]. Contains credentials: hand it to the decoder, never persist it. */
+    /** The song's lyrics as the server keeps them (OpenSubsonic's songLyrics), word timing included where it has it. */
+    suspend fun lyricsObject(songId: String): JsonObject = call("getLyricsBySongId", "id" to songId, "enhanced" to "true")
+
     fun streamUrl(songId: String): String = authenticated("stream", "id" to songId, "format" to "raw").toString()
 
     private fun JsonElement?.objects(): List<JsonObject> = when (this) {
@@ -177,6 +182,17 @@ class SubsonicClient(
 
     companion object {
         private const val MAX_BYTES = 4L * 1024 * 1024
+
+        /** Every server this run has made a client for, by its [serverKey], so a `subsonic:` song finds its own server. */
+        private val KNOWN = java.util.concurrent.ConcurrentHashMap<String, SubsonicClient>()
+
+        /** The client of the server a `subsonic:<key>:<id>` song belongs to, and the song's id there. */
+        fun owning(videoId: String): Pair<SubsonicClient, String>? {
+            if (!videoId.startsWith("subsonic:")) return null
+            val key = videoId.removePrefix("subsonic:").substringBefore(':')
+            val client = KNOWN[key] ?: return null
+            return client.ownsTrack(videoId)?.let { client to it }
+        }
 
         fun normalize(raw: String): HttpUrl? {
             val url = raw.trim().removeSuffix("/").toHttpUrlOrNull() ?: return null

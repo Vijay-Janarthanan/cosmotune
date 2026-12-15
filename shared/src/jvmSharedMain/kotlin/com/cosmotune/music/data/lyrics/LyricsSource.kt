@@ -72,6 +72,17 @@ enum class LyricsSource(
         wordSynced = true,
         hidden = true,
     ),
+
+    /**
+     * The listener's own OpenSubsonic server, for its own songs ([SubsonicLyrics]): asked before the providers by [LyricsStore]
+     * and not in the list, like [OWN].
+     */
+    SERVER(
+        label = "Your server",
+        detail = "Lyrics kept on your own music server",
+        wordSynced = true,
+        hidden = true,
+    ),
     ;
 
     companion object {
