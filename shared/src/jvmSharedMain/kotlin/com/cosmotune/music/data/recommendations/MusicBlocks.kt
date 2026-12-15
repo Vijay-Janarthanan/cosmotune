@@ -24,6 +24,7 @@ object MusicBlocks {
     /** Whether [song] may be played on the listener's behalf. */
     fun allows(song: Song): Boolean {
         if (hideExplicit && song.isExplicit == true) return false
+        if (AiArtists.isAiMade(song)) return false
         val names = blocked
         if (names.isEmpty()) return true
         return artistsOf(song).none { key(it) in names }

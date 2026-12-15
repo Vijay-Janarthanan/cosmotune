@@ -152,9 +152,10 @@ fun OrbitHome(
     // Songs by an artist the listener blocked, and explicit songs when hidden, are left off the shelves too.
     val blockedArtists = lookSettings?.blockedArtists?.collectAsState()?.value.orEmpty()
     val hideExplicit = lookSettings?.hideExplicit?.collectAsState()?.value ?: false
-    val shelves = remember(allShelves, hiddenHome, blockedArtists, hideExplicit) {
+    val hideAi = lookSettings?.hideAiArtists?.collectAsState()?.value ?: false
+    val shelves = remember(allShelves, hiddenHome, blockedArtists, hideExplicit, hideAi) {
         allShelves.filter { it.title !in hiddenHome }.map { shelf ->
-            if (blockedArtists.isEmpty() && !hideExplicit) shelf
+            if (blockedArtists.isEmpty() && !hideExplicit && !hideAi) shelf
             else shelf.copy(items = shelf.items.filter { item -> item.song?.let(com.cosmotune.music.data.recommendations.MusicBlocks::allows) ?: true })
         }
     }

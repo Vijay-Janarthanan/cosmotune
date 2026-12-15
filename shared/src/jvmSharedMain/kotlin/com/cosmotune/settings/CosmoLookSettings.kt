@@ -4,6 +4,7 @@ import com.cosmotune.design.AppMode
 import com.cosmotune.design.Intensity
 import com.cosmotune.design.VideoView
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -183,7 +184,30 @@ class CosmoLookSettings(private val store: KeyValueStore) {
     /** Whether explicit songs are kept out of AutoPlay, radio and Home. */
     val hideExplicit: StateFlow<Boolean> = hideExplicitFlow.asStateFlow()
 
-    init { publishBlocks() }
+    // Declared before the init block below, which may use it.
+    private val aiScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+    private val hideAiArtistsFlow = MutableStateFlow(store.getBoolean(KEY_HIDE_AI_ARTISTS, false))
+
+    /** Whether artists a community list marks as AI-made are kept out of AutoPlay, radio and Home (off by default). */
+    val hideAiArtists: StateFlow<Boolean> = hideAiArtistsFlow.asStateFlow()
+
+    init {
+        publishBlocks()
+        if (hideAiArtistsFlow.value) loadAiArtists(true)
+    }
+
+    fun setHideAiArtists(hide: Boolean) {
+        store.putBoolean(KEY_HIDE_AI_ARTISTS, hide)
+        hideAiArtistsFlow.value = hide
+        loadAiArtists(hide)
+    }
+
+    private fun loadAiArtists(on: Boolean) {
+        aiScope.launch {
+            com.cosmotune.music.data.recommendations.AiArtists.enable(on, java.io.File(System.getProperty("java.io.tmpdir") ?: "."))
+        }
+    }
+
 
     fun setArtistBlocked(name: String, blocked: Boolean) {
         val clean = name.replace('\n', ' ').trim().ifEmpty { return }
@@ -323,6 +347,7 @@ class CosmoLookSettings(private val store: KeyValueStore) {
         const val KEY_AUTO_BACKUP_FOLDER = "auto_backup_folder"
         const val KEY_AUTO_BACKUP_LAST = "auto_backup_last"
         const val KEY_HIDE_EXPLICIT = "hide_explicit"
+        const val KEY_HIDE_AI_ARTISTS = "hide_ai_artists"
         const val KEY_HOME_SEEN = "home_seen_shelves"
         const val HOME_PICK_UP = "@pick-up"
         const val HOME_CHIPS = "@chips"

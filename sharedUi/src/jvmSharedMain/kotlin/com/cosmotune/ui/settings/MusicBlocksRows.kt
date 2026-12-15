@@ -16,6 +16,8 @@ import com.cosmotune.ui.orbit.orbitLook
 
 const val HIDE_EXPLICIT_TITLE = "Hide explicit songs"
 const val HIDE_EXPLICIT_LINE = "AutoPlay, radio and Home leave out songs marked explicit"
+const val HIDE_AI_TITLE = "Leave out AI-made artists"
+const val HIDE_AI_LINE = "AutoPlay, radio and Home skip artists a community list marks as AI-made. The list downloads when you turn this on"
 const val BLOCKED_ARTISTS_TITLE = "Blocked artists"
 const val BLOCKED_ARTISTS_LINE = "Artists you chose not to hear: AutoPlay, radio and Home leave them out"
 
@@ -27,12 +29,20 @@ fun MusicBlocksRows() {
     val ink = orbitLook()
     val hideExplicit by look.hideExplicit.collectAsState()
     val blocked by look.blockedArtists.collectAsState()
+    val hideAi by look.hideAiArtists.collectAsState()
     OrbitSwitchRow(
         title = HIDE_EXPLICIT_TITLE,
         detail = HIDE_EXPLICIT_LINE,
         checked = hideExplicit,
         onChange = look::setHideExplicit,
         description = HIDE_EXPLICIT_TITLE,
+    )
+    OrbitSwitchRow(
+        title = HIDE_AI_TITLE,
+        detail = HIDE_AI_LINE,
+        checked = hideAi,
+        onChange = look::setHideAiArtists,
+        description = HIDE_AI_TITLE,
     )
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(BLOCKED_ARTISTS_TITLE, style = fonts.title, color = ink.ink)
