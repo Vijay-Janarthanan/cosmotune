@@ -131,6 +131,9 @@ internal data class DesktopQueue(
         return copy(songs = songs.filterIndexed { i, _ -> i !in drop })
     }
 
+    /** Clear's Undo: [before] again while this is still exactly what Clear left of it; null once the queue has moved on. */
+    fun undoingClear(before: DesktopQueue): DesktopQueue? = before.takeIf { it.withoutUserQueue() == this && it !== this }
+
     /**
      * Everything AutoPlay put after the current track, removed.
      *

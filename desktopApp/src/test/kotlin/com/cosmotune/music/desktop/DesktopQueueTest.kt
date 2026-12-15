@@ -324,4 +324,18 @@ class DesktopQueueTest {
         val withQueued = DesktopQueue(listOf(album("a").single(), songs("q").single().copy(queueTier = QueueTier.USER_QUEUE)) + album("b"), index = 0)
         assertFalse(withQueued.albumPlaysThrough("a", withQueued.songs[1], shuffled = false))
     }
+
+    @Test fun undoingAClearPutsTheHandQueuedSongsBack() {
+        val before = DesktopQueue(listOf(
+            Song("a", "A", "Artist", null, queueTier = QueueTier.CONTEXT),
+            Song("q", "Q", "Artist", null, queueTier = QueueTier.USER_QUEUE),
+            Song("b", "B", "Artist", null, queueTier = QueueTier.CONTEXT),
+        ), index = 0)
+        val cleared = before.withoutUserQueue()
+        assertEquals(listOf("a", "b"), cleared.songs.map { it.videoId })
+        assertEquals(before, cleared.undoingClear(before))
+        // Once the queue has moved on, the old one is not forced back over it.
+        assertEquals(null, cleared.next().undoingClear(before))
+        assertEquals(null, cleared.enqueue(Song("n", "N", "Artist", null), playNext = true).undoingClear(before))
+    }
 }

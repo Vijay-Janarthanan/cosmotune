@@ -195,6 +195,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -3877,13 +3878,21 @@ fun CosmotuneDesktopApp() {
 
     // Clears what the listener queued by hand, as the phone's Clear does; the album and AutoPlay
     // stay where they are.
-    fun clearQueue() {
+    fun clearQueue(undo: com.cosmotune.ui.orbit.OrbitUndoState? = null) {
         if (DesktopListenTogether.state.value.controlsLocked) return
-        val edited = liveQueue.withoutUserQueue()
-        if (edited === liveQueue) return
+        val before = liveQueue
+        val edited = before.withoutUserQueue()
+        if (edited === before) return
         liveQueue = edited
         saveQueue()
         partySyncHolder[0]?.onLocalIntent()
+        undo?.show("Queue cleared") {
+            liveQueue.undoingClear(before)?.let { restored ->
+                liveQueue = restored
+                saveQueue()
+                partySyncHolder[0]?.onLocalIntent()
+            }
+        }
     }
 
     fun seekPlayer(target: Long) {
@@ -4218,7 +4227,18 @@ fun CosmotuneDesktopApp() {
                 },
                 // The look's ambient ground, under the chrome and the page.
                 backdrop = { com.cosmotune.ui.theme.AmbientBackground(Modifier.fillMaxSize()) },
-                modifier = Modifier.onPreviewKeyEvent { event ->
+                modifier = Modifier.onKeyEvent { event ->
+                    // Ctrl (Command on a Mac) with Left or Right: the previous or the next song. Asked after the focused control, so a
+                    // text field still moves its cursor a word at a time and only a key nothing else wanted changes the song.
+                    if (event.type != KeyEventType.KeyDown || event.isShiftPressed || event.isAltPressed) return@onKeyEvent false
+                    if (com.cosmotune.video.host.DesktopModeHost.active.or(com.cosmotune.video.host.DesktopModeHost.mangaActive).or(com.cosmotune.video.host.DesktopModeHost.podioActive).or(com.cosmotune.video.host.DesktopModeHost.watchActive)) return@onKeyEvent false
+                    if (!(if (DesktopPlatform.isMac) event.isMetaPressed else event.isCtrlPressed)) return@onKeyEvent false
+                    when (event.key) {
+                        Key.DirectionRight -> { playNext(); true }
+                        Key.DirectionLeft -> { playPrevious(); true }
+                        else -> false
+                    }
+                }.onPreviewKeyEvent { event ->
                     if (com.cosmotune.video.host.DesktopModeHost.active.or(com.cosmotune.video.host.DesktopModeHost.mangaActive).or(com.cosmotune.video.host.DesktopModeHost.podioActive).or(com.cosmotune.video.host.DesktopModeHost.watchActive)) return@onPreviewKeyEvent false
                     if (event.type != KeyEventType.KeyUp) return@onPreviewKeyEvent false
                     when {
@@ -4428,7 +4448,7 @@ fun CosmotuneDesktopApp() {
                                 onJumpTo = ::playQueueIndex,
                                 onRemove = ::removeFromQueue,
                                 onMove = ::moveInQueue,
-                                onClear = ::clearQueue,
+                                onClear = com.cosmotune.ui.orbit.LocalOrbitUndo.current.let { undo -> { clearQueue(undo) } },
                                 modifier = Modifier.fillMaxSize(),
                                 // The playing row's orbit and AutoPlay, as the phone's Up next has them. The playhead is read while drawing.
                                 isPlaying = playback.isPlaying,
@@ -4583,7 +4603,7 @@ fun CosmotuneDesktopApp() {
                             onRemoveFromQueue = ::removeFromQueue,
                             onRestoreToQueue = ::restoreToQueue,
                             onMoveInQueue = ::moveInQueue,
-                            onClearQueue = ::clearQueue,
+                            onClearQueue = com.cosmotune.ui.orbit.LocalOrbitUndo.current.let { undo -> { clearQueue(undo) } },
                             onOpenMenu = { playerMenuOpen = true },
                             onOpenAlbum = { id ->
                                 overlays.nowPlaying = false
