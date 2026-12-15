@@ -1051,7 +1051,8 @@ class PlaybackService : MediaLibraryService() {
     private val sessionSongHistory = mutableListOf<Song>()
 
     private var serviceLyricsJob: Job? = null
-    private var serviceLyrics: List<LyricLine>? = null
+    /** The lines for the notification, lock screen and widget, kept with the song they are for. */
+    private val serviceLyrics = com.cosmotune.music.data.lyrics.SongLyrics()
     private var lastPublishedSubtitle: String? = null
     private var lyricsTickerJob: Job? = null
     private val statusBarLyrics by lazy { StatusBarLyrics(this) }
@@ -8198,7 +8199,7 @@ class PlaybackService : MediaLibraryService() {
         lyricsTickerJob = null
         serviceLyricsJob?.cancel()
         serviceLyricsJob = null
-        serviceLyrics = null
+        serviceLyrics.clear()
         statusBarLyrics.clear()
         lockScreenLyrics.show(null)
         floatingLyrics.clear()
@@ -8279,21 +8280,21 @@ class PlaybackService : MediaLibraryService() {
 
     private fun loadLyricsForCurrentTrack() {
         serviceLyricsJob?.cancel()
-        serviceLyrics = null
+        serviceLyrics.clear()
         if (com.cosmotune.podio.PodioPlaybackPolicy.isPodio(player?.currentMediaItem?.mediaId)) {
             serviceLyricsJob?.cancel()
-            serviceLyrics = null
+            serviceLyrics.clear()
             stopLyricsTicker()
             return
         }
         val currentSong = player?.currentMediaItem?.toSong() ?: run {
-            serviceLyrics = null
+            serviceLyrics.clear()
             stopLyricsTicker()
             return
         }
 
         if (!AppSettings.syncedLyrics.value) {
-            serviceLyrics = null
+            serviceLyrics.clear()
             stopLyricsTicker()
             return
         }
@@ -8327,7 +8328,7 @@ class PlaybackService : MediaLibraryService() {
             }
             withContext(Dispatchers.Main) { prefetchNextLyrics() }
             withContext(Dispatchers.Main) {
-                serviceLyrics = lines
+                serviceLyrics.set(currentSong.videoId, lines)
                 if (player?.isPlaying == true) {
                     updateLyricSubtitle()
                 }
@@ -8394,7 +8395,7 @@ class PlaybackService : MediaLibraryService() {
             floatingLyrics.clear()
             lockScreenLyrics.show(null)
         }
-        val lines = serviceLyrics
+        val lines = serviceLyrics.forSong(currentSong.videoId)
         val pos = exoPlayer.currentPosition
         // The lyrics widget follows the same line (it draws nothing unless one is placed).
         com.cosmotune.music.widget.LyricWidget.show(this, com.cosmotune.music.data.lyrics.LyricWidgetState.at(currentSong.title, currentSong.artist, lines, pos))
