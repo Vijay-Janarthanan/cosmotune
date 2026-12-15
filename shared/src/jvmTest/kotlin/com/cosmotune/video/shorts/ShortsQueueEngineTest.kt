@@ -126,6 +126,28 @@ class ShortsQueueEngineTest {
         assertNull(pages.last().next, "the channels run out")
     }
 
+    @Test fun aNewProfileWhoseKioskFailsGetsTheShortsOfAShortsSearch() = runTest {
+        // the charts refuse a new profile (HTTP 403): no kiosk, so no kiosk channels either
+        val inner = FakeVideoSource()
+        val source = object : VideoSource by inner {
+            override suspend fun kiosk(id: String, page: PageToken?): Page<VideoItem> {
+                inner.kiosk(id, page)  // recorded in inner.calls
+                throw VideoSourceError.Network("HTTP 403", null)
+            }
+        }
+        val pages = engine(source = source, feed = feedOf()).drain(ShortsOrigin.Home)
+        assertEquals(ids(FakeVideoSource.shorts), ids(pages.all()), "the search's Shorts, each once")
+        assertEquals(1, inner.calls.count { it.startsWith("kiosk(") }, "a kiosk that failed is not asked again for its channels")
+        assertTrue(inner.calls.any { it.startsWith("search(") && it.contains("${ShortsQueueEngine.FALLBACK_QUERY},SHORTS") })
+        assertNull(pages.last().next, "the search runs out")
+    }
+
+    @Test fun aHomeQueueThatFoundEnoughDoesNotSearch() = runTest {
+        val inner = FakeVideoSource()
+        engine(source = inner, feed = feedOf(s(1), s(2), s(3), s(4), s(5))).drain(ShortsOrigin.Home)
+        assertTrue(inner.calls.none { it.startsWith("search(") })
+    }
+
     @Test fun aHomeQueueThatFoundEnoughDoesNotReadTheKiosksChannels() = runTest {
         val inner = FakeVideoSource()
         val pages = engine(source = inner, feed = feedOf(s(1), s(2), s(3), s(4), s(5))).drain(ShortsOrigin.Home)

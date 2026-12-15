@@ -25,6 +25,8 @@ import kotlinx.coroutines.sync.withLock
  *   videos; the Shorts of the kiosk Home has selected (`VideoSettings.homeKiosk`); then the related Shorts of the queue's own Shorts,
  *   one after the other (the current one first), until none of them brings a new one; and when all that found fewer than
  *   [ENOUGH_SHORTS] (a new profile, whose kiosk rarely marks a Short), the Shorts tabs of the kiosk's first [POPULAR_CHANNELS] channels;
+ *   and when even those leave it short of [ENOUGH_SHORTS] (the charts can refuse a new profile, so there is no kiosk and no
+ *   channel to read), a Shorts search for [FALLBACK_QUERY], page after page, until a page brings no new Short;
  * - [ShortsOrigin.Subscriptions]: the feed's Shorts, newest first;
  * - [ShortsOrigin.Channel]: the channel's Shorts tab, page after page;
  * - [ShortsOrigin.Search]: the search's Shorts (`SearchFilter.SHORTS`), page after page;
@@ -35,9 +37,9 @@ import kotlinx.coroutines.sync.withLock
  * [PAGE_SIZE] Shorts and costs at most [CALLS_PER_PAGE] source calls (the pager asks for more three pages before its end, so a
  * page may come back short, with a token, when the calls ran out first).
  *
- * The related lists, the kiosk and the history's are a bonus: one that fails is skipped. The channel's tab and the search are the
- * queue itself: when one fails before anything else was found the call throws (the pager offers "Try again"); after the seed it
- * returns what it has with a token that asks for the same page again.
+ * The related lists, the kiosk, the history's and Home's fallback search are a bonus: one that fails is skipped. The channel's
+ * tab and the search are the queue itself: when one fails before anything else was found the call throws (the pager offers "Try
+ * again"); after the seed it returns what it has with a token that asks for the same page again.
  *
  * A token names the stage and the source's own page; what was handed out lives in a session of the engine (the [SESSIONS] most
  * recent are kept). A token whose session was forgotten still continues, without the memory of the earlier pages.
@@ -136,7 +138,8 @@ class ShortsQueueEngine(
         Stage.KIOSK -> {
             val kiosk = bonus { source.kiosk(settings.settings.value.homeKiosk) }?.items
             kiosk?.forEach { session.offer(it, out) }
-            session.kioskChannels = kiosk?.let(::channelsOf)
+            // a kiosk that failed has no channels: the channels stage does not ask for it a second time
+            session.kioskChannels = kiosk?.let(::channelsOf) ?: emptyList()
             Step(after(session, Stage.KIOSK), calls = 1)
         }
         Stage.SOURCE -> {
@@ -176,11 +179,22 @@ class ShortsQueueEngine(
                     ?: channelsOf(bonus { source.kiosk(settings.settings.value.homeKiosk) }?.items.orEmpty()).also { session.kioskChannels = it }
                 val index = at.inner?.toIntOrNull()?.coerceAtLeast(0) ?: 0
                 if (index >= channels.size) {
-                    Step(null, calls = 0)
+                    Step(after(session, Stage.CHANNELS), calls = 0)
                 } else {
                     bonus { source.channelTab(channels[index], ChannelTab.SHORTS, null) }?.items?.forEach { if (it is ListItem.Video) session.offer(it.item, out) }
                     Step(Cursor(Stage.CHANNELS, (index + 1).toString()), calls = 1)
                 }
+            }
+        }
+        Stage.SEARCH -> when {
+            at.inner == null && session.queued.size >= ENOUGH_SHORTS -> Step(null, calls = 0)
+            else -> {
+                val before = out.size
+                val page = bonus { source.search(FALLBACK_QUERY, SearchFilter.SHORTS, at.inner?.let(::PageToken)) }
+                page?.items?.forEach { if (it is ListItem.Video) session.offer(it.item, out) }
+                // a page with nothing new is the end (a search that only repeats itself would otherwise page forever)
+                val next = page?.next?.takeIf { out.size > before }
+                Step(next?.let { Cursor(Stage.SEARCH, it.value) }, calls = 1)
             }
         }
     }
@@ -229,7 +243,7 @@ class ShortsQueueEngine(
         return parts[0] to Cursor(stage, parts[2].ifEmpty { null })
     }
 
-    internal enum class Stage { FEED, HISTORY, KIOSK, SOURCE, RELATED, CHAIN, CHANNELS }
+    internal enum class Stage { FEED, HISTORY, KIOSK, SOURCE, RELATED, CHAIN, CHANNELS, SEARCH }
 
     companion object {
         /** About this many Shorts per page. */
@@ -247,6 +261,9 @@ class ShortsQueueEngine(
         /** How many of the kiosk's channels Home reads then. */
         const val POPULAR_CHANNELS = 8
 
+        /** What Home searches for (Shorts only) when the feed, the history and the kiosk found too few Shorts. */
+        const val FALLBACK_QUERY = "#shorts"
+
         /** The queues remembered at once. */
         const val SESSIONS = 8
 
@@ -254,7 +271,7 @@ class ShortsQueueEngine(
 
         /** The stages of each origin, in order (the seed always comes before them). */
         internal fun stagesOf(origin: ShortsOrigin): List<Stage> = when (origin) {
-            ShortsOrigin.Home -> listOf(Stage.FEED, Stage.HISTORY, Stage.KIOSK, Stage.CHAIN, Stage.CHANNELS)
+            ShortsOrigin.Home -> listOf(Stage.FEED, Stage.HISTORY, Stage.KIOSK, Stage.CHAIN, Stage.CHANNELS, Stage.SEARCH)
             ShortsOrigin.Subscriptions -> listOf(Stage.FEED)
             is ShortsOrigin.Channel -> listOf(Stage.SOURCE)
             is ShortsOrigin.Search -> listOf(Stage.SOURCE)
