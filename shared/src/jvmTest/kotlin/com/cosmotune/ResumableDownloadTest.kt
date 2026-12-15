@@ -73,4 +73,18 @@ class ResumableDownloadTest {
             assertEquals(true, File(folder, "app.apk.part").length() > 0)
         } finally { server.stop(0) }
     }
+
+    @Test fun aPartThatIsAlreadyWholeIsFinishedNotThrownAway() {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/app.apk") { exchange -> exchange.sendResponseHeaders(416, -1); exchange.close() }
+            start()
+        }
+        try {
+            val folder = createTempDirectory().toFile()
+            val target = File(folder, "app.apk")
+            File(folder, "app.apk.part").writeBytes(bytes)
+            ResumableDownload.fetch(OkHttpClient(), url(server), target, { }, { false })
+            assertContentEquals(bytes, target.readBytes())
+        } finally { server.stop(0) }
+    }
 }

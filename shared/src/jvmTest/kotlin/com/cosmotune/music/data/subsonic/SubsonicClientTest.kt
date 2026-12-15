@@ -94,4 +94,13 @@ class SubsonicClientTest {
         assertFailsWith<SubsonicException> { client.createShare(listOf("leaky"), null) }
         assertFailsWith<IllegalArgumentException> { client.createShare(emptyList(), null) }
     }
+
+    @Test
+    fun aConnectionTestDoesNotTakeOverTheServersSongs() {
+        // "Test connection" in the server dialog makes a throwaway client, perhaps with a wrong password.
+        val probe = SubsonicClient("http://music.example", "probe-user", SubsonicCredential.Password("wrong"), http)
+        assertNull(SubsonicClient.owning("subsonic:${probe.serverKey}:42"))
+        SubsonicClient.register(probe)
+        assertEquals("42", SubsonicClient.owning("subsonic:${probe.serverKey}:42")?.second)
+    }
 }

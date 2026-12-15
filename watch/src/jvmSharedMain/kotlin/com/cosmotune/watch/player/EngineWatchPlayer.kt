@@ -89,7 +89,10 @@ class EngineWatchPlayer(
     private var playbackLease: WatchPlaybackLease? = null
     private val tried = mutableSetOf<Pair<String, Int?>>()
     private var external = listOf<Subtitle>()
-    private val added = mutableSetOf<String>()
+    private val added = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+    /** Subtitles unpacked from ZIPs for the open title, deleted when another opens. */
+    private val unpacked = mutableListOf<java.io.File>()
     private var lastSavedAt = 0L
     private var countdownCancelled = false
     private var autoNextDone = false
@@ -141,6 +144,8 @@ class EngineWatchPlayer(
         job?.cancel(); ticker?.cancel(); releasePlayback()
         engine.unload()
         tried.clear(); external = emptyList(); added.clear(); countdownCancelled = false; autoNextDone = false
+        // The previous title's unpacked subtitles; Android never runs deleteOnExit, so they would pile up in its cache.
+        synchronized(unpacked) { unpacked.forEach { it.delete() }; unpacked.clear() }
         stallSince = 0L; resumedTorrent = null
         preloadJob?.cancel(); preloadJob = null
         val muted = state.value.muted
@@ -469,10 +474,13 @@ class EngineWatchPlayer(
         when {
             sub.trackId != null -> engine.selectTextTrack(sub.trackId)
             sub.url != null && SubtitleZip.looksZipped(sub.format, sub.url) -> if (added.add(sub.url)) scope.launch {
-                val (format, bytes) = runCatching { SubtitleZip.subtitleIn(readSubtitleBytes(sub.url)) }.getOrNull() ?: return@launch
+                // A failed download or unpack can be chosen again.
+                val (format, bytes) = runCatching { SubtitleZip.subtitleIn(readSubtitleBytes(sub.url)) }.getOrNull()
+                    ?: run { added.remove(sub.url); return@launch }
                 val file = runCatching {
                     java.io.File.createTempFile("cosmotune-sub-", ".$format").apply { deleteOnExit(); writeBytes(bytes) }
-                }.getOrNull() ?: return@launch
+                }.getOrNull() ?: run { added.remove(sub.url); return@launch }
+                synchronized(unpacked) { unpacked += file }
                 engine.addSubtitle(file.toURI().toString(), sub.language, sub.label, mimeOfSubtitle(sub.copy(format = format)))
             } else engine.tracks.value.firstOrNull { it.type == TrackType.TEXT && it.external && it.label == sub.label }?.let { engine.selectTextTrack(it.id) }
             sub.url != null -> if (added.add(sub.url)) engine.addSubtitle(sub.url, sub.language, sub.label, mimeOfSubtitle(sub))

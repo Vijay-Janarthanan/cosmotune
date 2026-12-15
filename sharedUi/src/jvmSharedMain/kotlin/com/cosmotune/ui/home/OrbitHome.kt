@@ -153,7 +153,9 @@ fun OrbitHome(
     val blockedArtists = lookSettings?.blockedArtists?.collectAsState()?.value.orEmpty()
     val hideExplicit = lookSettings?.hideExplicit?.collectAsState()?.value ?: false
     val hideAi = lookSettings?.hideAiArtists?.collectAsState()?.value ?: false
-    val shelves = remember(allShelves, hiddenHome, blockedArtists, hideExplicit, hideAi) {
+    // The AI list arrives after the switch is turned on (or after start): the shelves are filtered again when it does.
+    val aiList by com.cosmotune.music.data.recommendations.AiArtists.loaded.collectAsState()
+    val shelves = remember(allShelves, hiddenHome, blockedArtists, hideExplicit, hideAi, aiList) {
         allShelves.filter { it.title !in hiddenHome }.map { shelf ->
             if (blockedArtists.isEmpty() && !hideExplicit && !hideAi) shelf
             else shelf.copy(items = shelf.items.filter { item -> item.song?.let(com.cosmotune.music.data.recommendations.MusicBlocks::allows) ?: true })

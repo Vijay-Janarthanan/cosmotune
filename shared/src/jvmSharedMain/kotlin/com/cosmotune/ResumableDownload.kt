@@ -20,9 +20,10 @@ object ResumableDownload {
         val request = Request.Builder().url(url).apply { if (have > 0) header("Range", "bytes=$have-") }.build()
         http.newCall(request).execute().use { response ->
             if (response.code == 416 && have > 0) {
-                // The part is already the whole file (or more): start clean next time rather than loop on it.
-                part.delete()
-                error("Download failed: the saved part did not match. Try again.")
+                // Nothing is left past the part: it is the whole file, saved before the app could rename it. The caller's
+                // digest check still judges it; a wrong one is deleted there and fetched again from the start.
+                check(part.renameTo(target)) { "Download failed: could not finish the file" }
+                return target
             }
             check(response.isSuccessful) { "Download failed: HTTP ${response.code}" }
             val resuming = response.code == 206 && have > 0

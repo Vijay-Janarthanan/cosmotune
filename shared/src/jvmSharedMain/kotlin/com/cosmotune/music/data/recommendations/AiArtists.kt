@@ -24,6 +24,16 @@ object AiArtists {
 
     @Volatile private var channels: Set<String> = emptySet()
 
+    /** The latest [enable] call: an older one that finishes later (on, then quickly off) does not overwrite it. */
+    private val turn = java.util.concurrent.atomic.AtomicLong()
+
+    private val changes = kotlinx.coroutines.flow.MutableStateFlow(0L)
+
+    /** Changes each time the list is loaded or cleared, so screens filtered against it filter again. */
+    val loaded: kotlinx.coroutines.flow.StateFlow<Long> = changes
+
+    private fun set(ids: Set<String>) { channels = ids; changes.value += 1 }
+
     /** Whether [song] is credited to a listed channel. False while the switch is off or the list is not loaded. */
     fun isAiMade(song: Song): Boolean {
         val listed = channels
@@ -39,7 +49,8 @@ object AiArtists {
      * default), saved there. A failed fetch keeps the older copy if there is one, else leaves every song playable.
      */
     suspend fun enable(on: Boolean, folder: File, fetch: suspend () -> String = ::download) {
-        if (!on) { channels = emptySet(); return }
+        val mine = turn.incrementAndGet()
+        if (!on) { set(emptySet()); return }
         val saved = File(folder, FILE_NAME)
         val fresh = saved.isFile && System.currentTimeMillis() - saved.lastModified() < FRESH_MS
         val text = withContext(Dispatchers.IO) {
@@ -48,10 +59,10 @@ object AiArtists {
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { if (saved.isFile) saved.readText() else "" }
         }
-        channels = parse(text)
+        if (turn.get() == mine) set(parse(text))
     }
 
-    fun clear() { channels = emptySet() }
+    fun clear() { turn.incrementAndGet(); set(emptySet()) }
 
     private suspend fun download(): String = withContext(Dispatchers.IO) {
         val connection = URL(LIST_URL).openConnection() as HttpURLConnection

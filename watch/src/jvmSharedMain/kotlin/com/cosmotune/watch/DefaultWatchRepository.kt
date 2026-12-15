@@ -515,9 +515,12 @@ class DefaultWatchRepository(
             else -> error("This source has no sign-in")
         }
         val session = JellyfinPlugin.signIn(http, server, user.trim(), password, emby, store.state.value.deviceId,
-            expectedServerId = source.session?.serverId)
+            expectedServerId = source.session?.serverId ?: source.profileSessions.values.firstNotNullOfOrNull { it.session.serverId })
         val profile = store.state.value.activeProfile
-        source.profileSessions[profile]?.let { old -> signOutQuietly(source, old.session) }
+        source.profileSessions[profile]?.let { old ->
+            val others = listOfNotNull(source.session, session) + source.profileSessions.filterKeys { it != profile }.values.map { it.session }
+            JellyfinPlugin.sessionsToEnd(listOf(old.session), kept = others).forEach { signOutQuietly(source, it) }
+        }
         update { s -> s.copy(sources = s.sources.map { if (it.id == id) it.copy(profileSessions = it.profileSessions + (profile to ProfileSession(user.trim(), session)), updatedAtMs = config.now()) else it }) }
         userPlugins.remove(id); channelCache = null
         null
@@ -528,7 +531,10 @@ class DefaultWatchRepository(
     override suspend fun useSharedSignIn(id: String) {
         val profile = store.state.value.activeProfile
         store.state.value.sources.firstOrNull { it.id == id }?.let { source ->
-            source.profileSessions[profile]?.let { signOutQuietly(source, it.session) }
+            source.profileSessions[profile]?.let { mine ->
+                val others = listOfNotNull(source.session) + source.profileSessions.filterKeys { it != profile }.values.map { it.session }
+                JellyfinPlugin.sessionsToEnd(listOf(mine.session), kept = others).forEach { signOutQuietly(source, it) }
+            }
         }
         update { s -> s.copy(sources = s.sources.map { if (it.id == id) it.copy(profileSessions = it.profileSessions - profile, updatedAtMs = config.now()) else it }) }
         userPlugins.remove(id); channelCache = null
@@ -537,7 +543,8 @@ class DefaultWatchRepository(
     override suspend fun removeUserSource(id: String) {
         // A Jellyfin or Emby server forgets this app's sign-ins too, so the tokens stop working there.
         store.state.value.sources.firstOrNull { it.id == id }?.let { source ->
-            (listOfNotNull(source.session) + source.profileSessions.values.map { it.session }).forEach { signOutQuietly(source, it) }
+            JellyfinPlugin.sessionsToEnd(listOfNotNull(source.session) + source.profileSessions.values.map { it.session }, kept = emptyList())
+                .forEach { signOutQuietly(source, it) }
         }
         update { s -> s.copy(sources = s.sources.filterNot { it.id == id }, removed = s.removed + (id to config.now())) }
         userPlugins.remove(id); channelCache = null

@@ -44,7 +44,6 @@ class SubsonicClient(
     /** A stable, credential-free key for this server/account, used in source-qualified track IDs. */
     val serverKey: String = sha256("${base}|${username.lowercase()}").take(12)
 
-    init { KNOWN[serverKey] = this }
 
     suspend fun ping(): SubsonicServerInfo {
         val body = call("ping")
@@ -185,6 +184,9 @@ class SubsonicClient(
 
         /** Every server this run has made a client for, by its [serverKey], so a `subsonic:` song finds its own server. */
         private val KNOWN = java.util.concurrent.ConcurrentHashMap<String, SubsonicClient>()
+
+        /** Makes [client] the one that answers for its server's songs ([owning]): the client of a source in use, not a connection test. */
+        fun register(client: SubsonicClient) { KNOWN[client.serverKey] = client }
 
         /** The client of the server a `subsonic:<key>:<id>` song belongs to, and the song's id there. */
         fun owning(videoId: String): Pair<SubsonicClient, String>? {

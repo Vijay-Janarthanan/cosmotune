@@ -350,6 +350,7 @@ class JellyfinPlugin(
             val base = normalise(server)
             val info = runCatching { http.getJson("$base/System/Info/Public", ttlMs = 0) }.getOrNull()
             val serverId = info?.str("Id")
+            if (expectedServerId != null && info == null) error("Could not reach the server. Check the address and try again.")
             if (expectedServerId != null && serverId != expectedServerId) {
                 error("This address now answers as a different server. Remove it and add it again if that is right.")
             }
@@ -359,6 +360,15 @@ class JellyfinPlugin(
             val token = answer.str("AccessToken") ?: error("The server did not accept this sign-in")
             val userId = answer.child("User").str("Id") ?: error("The server did not say who signed in")
             return ServerSession(token, userId, info?.str("ServerName"), serverId)
+        }
+
+        /**
+         * Which of [ending] to sign out on the server: each token once, and never one in [kept]. Jellyfin gives a sign-in from
+         * the same device the same token back, and two profiles can share an account, so a token can still be in use.
+         */
+        fun sessionsToEnd(ending: List<ServerSession>, kept: List<ServerSession>): List<ServerSession> {
+            val inUse = kept.mapTo(HashSet()) { it.token }
+            return ending.filter { it.token !in inUse }.distinctBy { it.token }
         }
 
         /** Ends [session] on the server too, so its token stops working there; quiet when the server cannot be reached. */

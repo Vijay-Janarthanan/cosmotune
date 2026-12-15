@@ -9,6 +9,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 class AiArtistsTest {
@@ -58,5 +59,21 @@ class AiArtistsTest {
     @Test fun aFailedFetchLeavesEverythingPlayable() = runBlocking<Unit> {
         AiArtists.enable(true, File(createTempDirectory().toFile(), "missing")) { error("offline") }
         assertTrue(MusicBlocks.allows(song("UCaiMadeChannel000000000")))
+    }
+
+    @Test fun turningTheSwitchOffWhileTheListIsComingLeavesNothingOut() = runBlocking<Unit> {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val on = launch { AiArtists.enable(true, createTempDirectory().toFile()) { gate.await(); list } }
+        kotlinx.coroutines.yield()
+        AiArtists.enable(false, createTempDirectory().toFile()) { list }
+        gate.complete(Unit)
+        on.join()
+        assertTrue(MusicBlocks.allows(song("UCaiMadeChannel000000000")))
+    }
+
+    @Test fun screensHearWhenTheListArrives() = runBlocking<Unit> {
+        val before = AiArtists.loaded.value
+        AiArtists.enable(true, createTempDirectory().toFile()) { list }
+        assertTrue(AiArtists.loaded.value != before)
     }
 }

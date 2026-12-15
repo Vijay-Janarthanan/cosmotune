@@ -20,6 +20,8 @@ class SubsonicStream(val url: String, val codec: String?, val kbps: Int?, val sa
  * purpose: a Subsonic cover address carries the listener's credentials.
  */
 class SubsonicCatalogue(val sourceId: String, val client: SubsonicClient) {
+    // The server's songs ask this client for their lyrics; a connection test's client never takes its place.
+    init { SubsonicClient.register(client) }
 
     suspend fun load(resource: String, id: String): JsonObject = when (resource) {
         "manifest" -> buildJsonObject {

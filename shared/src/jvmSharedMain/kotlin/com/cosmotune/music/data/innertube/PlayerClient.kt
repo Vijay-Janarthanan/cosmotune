@@ -2,7 +2,6 @@ package com.cosmotune.music.data.innertube
 
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.schabi.newpipe.extractor.NewPipe
-import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper
 import java.util.Locale
 
 /**
@@ -140,8 +139,17 @@ data class PlayerClient(
         private fun visionOs(version: String?) = PlayerClient(
             clientName = "VISIONOS",
             clientVersion = version ?: "1.02",
-            userAgent = YoutubeParsingHelper.getVisionOsUserAgent(NewPipe.getPreferredLocalization()),
+            userAgent = visionOsUserAgent(version ?: "1.02"),
         )
+
+        /**
+         * The visionOS app's User-Agent for the version the address was issued to (InnerTubeX asks as 1.02). Kept here rather
+         * than taken from NewPipeExtractor: v0.27.1 moved its own to 1.04 on newer hardware, which no longer matches the
+         * address; this is v0.26.3's text, with the version the address names.
+         */
+        private fun visionOsUserAgent(version: String): String =
+            "com.google.visionos.youtube/$version(RealityDevice14,1; U; CPU visionOS 25_6_0 like Mac OS X; " +
+                "${NewPipe.getPreferredLocalization().countryCode})"
 
         /** Largest single range googlevideo reliably serves for [url]'s client; mirrors InnerTubeX's `mediaRangeChunkSize`. */
         fun rangeBytesFor(url: String): Long {
