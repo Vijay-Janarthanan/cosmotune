@@ -470,6 +470,37 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
         return (artwork?.decorate("provider:$name", track) ?: track).also { remember(it.song()) }
     }
 
+    /** Whether [name] can be asked for one recording by its ISRC ([byIsrc]). */
+    suspend fun looksUpByIsrc(name: String): Boolean =
+        store.state.value.installed.any { it.manifest.name == name && it.enabled && name !in revokedNames } &&
+            operation(name) { runtime -> "checkAvailability" in runtime.session.methods }
+
+    /**
+     * The recording with [isrc] in [name]'s catalogue, asked for by its code rather than searched for: some catalogues refuse
+     * every search from some regions but still answer this ([RecordingCodes]). Null when the package has no such lookup or
+     * does not hold the recording. Its details are read when the package gives them, and a recording whose own ISRC differs
+     * is never taken; [title] and [artist] are passed along only because the packages' lookup asks for them.
+     */
+    suspend fun byIsrc(name: String, isrc: String, title: String, artist: String): ProviderTrack? {
+        val code = com.cosmotune.music.data.sources.TrackMatcher.normalizeIsrc(isrc) ?: return null
+        if (store.state.value.installed.none { it.manifest.name == name && it.enabled && name !in revokedNames }) return null
+        val id = reportingAccess(name) { operation(name) { runtime ->
+            if ("checkAvailability" !in runtime.session.methods) return@operation null
+            val result = Json.parseToJsonElement(runtime.session.invoke("checkAvailability", buildJsonArray {
+                add(code); add(title.take(2_000)); add(artist.take(2_000)); addJsonObject { }
+            })) as? JsonObject ?: return@operation null
+            if ((result["available"] as? JsonPrimitive)?.booleanOrNull != true) return@operation null
+            ((result["track_id"] ?: result["id"]) as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() && it.length <= 8_192 }
+        } } ?: return null
+        val details = try { track(name, id) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { null }
+        if (details != null) {
+            val own = details.song().recordingIsrc
+            return details.takeIf { own == null || own == code }
+        }
+        return ProviderTrack(name, id, title, artist, listOf(com.cosmotune.music.data.model.ArtistRef(artist)), null, null, null, null, null,
+            buildJsonObject { put("isrc", code) })
+    }
+
     /**
      * A recording's audio. When the provider first needs verification and the app is in front, its verification page opens by
      * itself ([ProviderAutoVerification]); after a successful grant the request is made again, exactly once.
@@ -849,13 +880,17 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
         old.first.forEach { it.session.close() }
     }
     internal companion object {
-        const val MAX_RUNTIMES = 2
+        // Download-only packages fetch a whole lossless file before it plays, which can take a minute; with two slots, two
+        // of those left every other package's search waiting. Four keeps the slow ones from starving the rest.
+        const val MAX_RUNTIMES = 4
         /** How long a provider's search may wait for one of the [MAX_RUNTIMES] runtimes before it is left out. */
         const val SEARCH_QUEUE_TIMEOUT_MS = 60_000L
         const val HOME_TTL_MS = 5 * 60 * 1000L
         // Prepared context is passed between media-resolution methods; it has no metadata host API.
         // Metadata compatibility here does not enable the package's media/download capabilities.
-        private val METADATA_FEATURES = setOf("preparedContext@1", "signedSession@1", "signedSession@2", "signedSession@3", "sessionGrant@1", "patternedFileTransform@1", "downloadSegments@1")
+        // deferredPreview@1: search rows carry a placeholder sample link for the host to resolve; rows are never played from
+        // their sample here (the whole recording is streamed), so the placeholder is simply not read.
+        private val METADATA_FEATURES = setOf("deferredPreview@1", "preparedContext@1", "signedSession@1", "signedSession@2", "signedSession@3", "sessionGrant@1", "patternedFileTransform@1", "downloadSegments@1")
         fun compareVersions(left: String, right: String): Int {
             fun core(value: String) = value.substringBefore('+').substringBefore('-').split('.').map { it.toBigIntegerOrNull() ?: java.math.BigInteger.ZERO }
             val a = core(left); val b = core(right)

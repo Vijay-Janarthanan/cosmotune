@@ -63,7 +63,7 @@ class ProviderNetwork(private val permissions: ProviderPermissions, private val 
         var method = options["method"]?.jsonPrimitive?.contentOrNull?.uppercase(java.util.Locale.ROOT) ?: "GET"
         require(method in setOf("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")) { "Unsupported provider HTTP method" }
         var body = options["body"]?.jsonPrimitive?.contentOrNull.orEmpty()
-        require(body.toByteArray().size <= MAX_METADATA_BYTES) { "Provider request body exceeds 2 MB" }
+        require(body.toByteArray().size <= MAX_METADATA_BYTES) { "Provider request body exceeds 4 MB" }
         var headers = (options["headers"] as? JsonObject).orEmpty().mapValues { (_, value) -> value.jsonPrimitive.content }
         require(headers.size <= 100 && headers.entries.all { it.key.length <= 100 && it.value.length <= 8_192 })
         headers = headers.filterKeys { it.lowercase(java.util.Locale.ROOT) !in BLOCKED_HEADERS }
@@ -108,7 +108,7 @@ class ProviderNetwork(private val permissions: ProviderPermissions, private val 
     fun request(raw: String, options: JsonObject, followRedirects: Boolean = true, responseTimeoutSeconds: Long? = null): JsonObject =
         withResponse(raw, options, followRedirects = followRedirects, responseTimeoutSeconds = responseTimeoutSeconds) { reply ->
         val payload = reply.body
-        require(payload.contentLength() <= MAX_METADATA_BYTES) { "Provider metadata exceeds 2 MB" }
+        require(payload.contentLength() <= MAX_METADATA_BYTES) { "Provider metadata exceeds 4 MB" }
         val bytes = payload.byteStream().use { input ->
             val out = java.io.ByteArrayOutputStream()
             val buffer = ByteArray(16 * 1024)
@@ -116,7 +116,7 @@ class ProviderNetwork(private val permissions: ProviderPermissions, private val 
                 check(!cancelled) { "Provider request cancelled" }
                 val count = input.read(buffer)
                 if (count < 0) break
-                require(out.size() + count <= MAX_METADATA_BYTES) { "Provider metadata exceeds 2 MB" }
+                require(out.size() + count <= MAX_METADATA_BYTES) { "Provider metadata exceeds 4 MB" }
                 out.write(buffer, 0, count)
             }
             out.toByteArray()
@@ -130,7 +130,7 @@ class ProviderNetwork(private val permissions: ProviderPermissions, private val 
     }
 
     internal companion object {
-        const val MAX_METADATA_BYTES = 2 * 1024 * 1024
+        const val MAX_METADATA_BYTES = 4 * 1024 * 1024
         private val BLOCKED_HEADERS = setOf("host", "content-length", "connection", "transfer-encoding", "proxy-authorization", "accept-encoding")
         fun validateAddresses(addresses: List<InetAddress>, allowLocal: Boolean) {
             if (addresses.isEmpty() || !allowLocal && addresses.any(::privateAddress)) throw UnknownHostException("Provider DNS resolved to a private or unavailable address")

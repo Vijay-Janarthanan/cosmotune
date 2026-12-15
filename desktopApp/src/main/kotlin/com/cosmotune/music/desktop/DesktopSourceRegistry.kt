@@ -175,7 +175,11 @@ internal object DesktopSourceRegistry {
 
         override suspend fun standIns(song: Song): List<Song> = matches(song, { rows, wanted -> standInRank(rows, wanted) }, StandInMatcher.FILM_TOLERANCE_SEC)
 
-        private suspend fun matches(song: Song, rank: (List<Song>, Song) -> List<Song>, withinSec: Int, explain: Boolean = false): List<Song> {
+        /** A strict match for [song] found by searching alone, for reading its ISRC ([recordingIsrcOf]). */
+        suspend fun searchedMatches(song: Song): List<Song> = matches(song, DesktopTrackMatcher::ranked, SAME_RECORDING_SEC, byCode = false)
+
+        private suspend fun matches(song: Song, rank: (List<Song>, Song) -> List<Song>, withinSec: Int, explain: Boolean = false,
+            byCode: Boolean = true): List<Song> {
             fun skipped(why: String): List<Song> {
                 if (explain) DesktopTrackLog.log("  ${config.label}: not asked — $why")
                 return emptyList()
@@ -183,13 +187,16 @@ internal object DesktopSourceRegistry {
             if (song.title.isBlank()) return skipped("the song has no title")
             if (song.isVideo) return skipped("the queue's copy is a video upload, not a song")
             val manager = com.cosmotune.providers.ProviderHub.state.value.manager ?: return skipped("provider packages are not loaded yet")
+            var refused: Exception? = null
             for (query in DesktopTrackMatcher.queries(song)) {
                 val rows = try {
                     manager.search(install.manifest.name, query, 25).map { it.song() }
                 } catch (error: Exception) {
                     if (error is kotlinx.coroutines.CancellationException) throw error
-                    if (explain) DesktopTrackLog.log("  ${config.label}: '$query' failed: ${error.javaClass.simpleName}")
-                    throw error
+                    if (explain) DesktopTrackLog.log("  ${config.label}: '$query' failed: ${error.javaClass.simpleName}" +
+                        error.message?.take(160)?.let { ": $it" }.orEmpty())
+                    refused = error
+                    break
                 }
                 val ranked = rank(rows, song)
                 val tried = ranked.take(STREAM_ATTEMPTS).map { candidate ->
@@ -199,7 +206,10 @@ internal object DesktopSourceRegistry {
                     }
                 }
                 val matches = tried.filter { DesktopTrackMatcher.withinSeconds(it, song, withinSec) }
-                if (matches.isNotEmpty()) return matches
+                if (matches.isNotEmpty()) {
+                    matches.firstNotNullOfOrNull { it.recordingIsrc }?.let { com.cosmotune.providers.RecordingCodes.shared.remember(codeKey(song), it) }
+                    return matches
+                }
                 if (explain && currentCoroutineContext().isActive) {
                     val looked = tried.associateBy { it.videoId }
                     DesktopTrackLog.log(
@@ -210,9 +220,74 @@ internal object DesktopSourceRegistry {
                     )
                 }
             }
+            if (byCode) byIsrc(song, manager, withinSec, explain)?.let { return listOf(it) }
+            refused?.let { throw it }
             return emptyList()
         }
+
+        /**
+         * [song] asked for by its ISRC, when searching here found nothing: some catalogues refuse every search from some
+         * regions (Amazon Music, and Deezer where it is closed) but still find one recording by its code. The code comes from
+         * another source whose search works and whose row passed the same strict match ([recordingIsrcOf]); a recording that
+         * comes back with another length is not taken.
+         */
+        private suspend fun byIsrc(song: Song, manager: com.cosmotune.providers.ProviderManager, withinSec: Int, explain: Boolean): Song? {
+            val name = install.manifest.name
+            if (!manager.looksUpByIsrc(name)) return null
+            val isrc = song.recordingIsrc?.let(com.cosmotune.music.data.sources.TrackMatcher::normalizeIsrc)
+                ?: com.cosmotune.providers.RecordingCodes.shared.isrcFor(codeKey(song)) { recordingIsrcOf(song, except = name) }
+            if (isrc == null) {
+                if (explain) DesktopTrackLog.log("  ${config.label}: not asked by ISRC — no other source matched the song with one")
+                return null
+            }
+            val found = manager.byIsrc(name, isrc, song.title, song.artist)?.song()
+            if (found == null) {
+                if (explain) DesktopTrackLog.log("  ${config.label}: has no recording with ISRC $isrc")
+                return null
+            }
+            if (found.durationText != null && !DesktopTrackMatcher.withinSeconds(found, song, withinSec)) {
+                if (explain) DesktopTrackLog.log("  ${config.label}: ISRC $isrc is ${found.durationText} long, not the song's ${song.durationText}")
+                return null
+            }
+            if (explain) DesktopTrackLog.log("  ${config.label}: found by ISRC $isrc")
+            return found
+        }
     }
+
+    /** One song's key in [com.cosmotune.providers.RecordingCodes]. */
+    private fun codeKey(song: Song): String =
+        com.cosmotune.providers.RecordingCodes.key(song.title, song.artist, song.durationMillis().takeIf { it > 0L }?.div(1000)?.toInt())
+
+    /**
+     * [song]'s ISRC from the first package (other than [except]) whose search strictly matches it with a row that carries one.
+     * They are asked together, and the first answer wins; none takes longer than [ISRC_SEARCH_MS] in all.
+     */
+    private suspend fun recordingIsrcOf(song: Song, except: String): String? {
+        val manager = com.cosmotune.providers.ProviderHub.state.value.manager ?: return null
+        val finders = manager.store.state.value.installed.filter { it.enabled && it.manifest.searchable && it.manifest.name != except }
+        if (finders.isEmpty()) return null
+        return kotlinx.coroutines.withTimeoutOrNull(ISRC_SEARCH_MS) {
+            kotlinx.coroutines.coroutineScope {
+                val running = finders.map { install ->
+                    async {
+                        try { PackageAdapter(install).searchedMatches(song).firstNotNullOfOrNull { it.recordingIsrc } }
+                        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                        catch (_: Exception) { null }
+                    }
+                }.toMutableList()
+                var found: String? = null
+                while (found == null && running.isNotEmpty()) {
+                    val done = select { running.forEach { job -> job.onAwait { job } } }
+                    running -= done
+                    found = done.await()
+                }
+                running.forEach { it.cancel() }
+                found
+            }
+        }
+    }
+
+    private const val ISRC_SEARCH_MS = 25_000L
 
     /** Why [row]'s runtime keeps it from standing in for [song] at [withinSec], or null when it may. */
     private fun sameRecordingLength(row: Song, song: Song, withinSec: Int): String? {

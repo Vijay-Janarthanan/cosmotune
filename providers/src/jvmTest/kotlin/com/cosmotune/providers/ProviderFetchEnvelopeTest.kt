@@ -15,10 +15,10 @@ import kotlin.test.*
 class ProviderFetchEnvelopeTest {
     @get:Rule val temporary = TemporaryFolder()
 
-    @Test fun aLargeValidJsonFetchFitsTheBridgeWithoutIncreasingTheRawMetadataLimit() = runBlocking<Unit> {
+    @Test fun aPageOfSeveralMegabytesFitsTheBridge() = runBlocking<Unit> {
         MockWebServer().use { server ->
             server.start()
-            val payload = "{\"value\":\"" + "x".repeat(1_550_000) + "\"}"
+            val payload = "{\"value\":\"" + "x".repeat(3_000_000) + "\"}"
             server.enqueue(MockResponse().setBody(payload).setHeader("Content-Type", "application/json"))
             val manifest = ProviderManifest("fixture", "1.0.0", type = listOf("metadata_provider"),
                 permissions = ProviderPermissions(network = listOf("localhost"), allowHttp = true))
@@ -31,10 +31,11 @@ class ProviderFetchEnvelopeTest {
                 createProviderScriptSession(script, config, host::bridge, host::cancel).use { runtime ->
                     val result = Json.parseToJsonElement(runtime.invoke("probe", buildJsonArray { add(server.url("/large").toString()) })).jsonObject
                     assertEquals(JsonPrimitive(true), result["ok"])
-                    assertEquals(JsonPrimitive(1_550_000), result["length"])
+                    assertEquals(JsonPrimitive(3_000_000), result["length"])
                     assertEquals(JsonPrimitive(payload.length), result["textLength"])
                 }
-                assertEquals(2 * 1024 * 1024, ProviderNetwork.MAX_METADATA_BYTES)
+                // Apple Music's web page, which its package reads for its token, is about 2.5 MB.
+                assertEquals(4 * 1024 * 1024, ProviderNetwork.MAX_METADATA_BYTES)
             } finally { host.cancel() }
         }
     }

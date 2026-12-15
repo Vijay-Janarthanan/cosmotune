@@ -697,23 +697,28 @@ class DesktopPlaybackEngine(
         }
         upgradeJob = scope.launch {
             try {
-                take(song, runCatching { pending.await() }.getOrNull())
                 // The live race takes the first copy that beats YouTube, so a slower lossless
                 // source can still be searching when a lossy one wins — and a source that failed
                 // that minute may answer properly now. Android asks again; so does this, also after
-                // a lossy copy was swapped in (the checks below stop once the song is lossless,
-                // has moved on, or the ceiling is below lossless).
-                repeat(LOSSLESS_FOLLOW_UPS) {
-                    val current = _state.value
-                    if (current.song?.videoId != song.videoId) return@launch
-                    if (current.streamFormat?.isLossless == true) return@launch
-                    if (current.streamFormat?.isDolbyAtmos == true) return@launch
-                    if (DesktopMusicSources.ceiling(null) != DesktopAudioQuality.LOSSLESS) return@launch
-                    val playing = DesktopStream(url = "", format = current.streamFormat ?: DesktopStreamFormat(), sourceId = current.streamSourceId)
-                    val known = DesktopTrackMatcher.withKnownLength(song, current.durationMs)
-                    if (take(song, DesktopMusicSources.upgradeFor(known, playing))) return@launch
-                }
-                DesktopTrackLog.log("no better copy of '${song.title}' was found")
+                // a lossy copy was swapped in, until the song is lossless, has moved on, or the
+                // ceiling is below lossless.
+                val settled = LosslessFollowUp.run(
+                    rounds = LOSSLESS_FOLLOW_UPS,
+                    first = runCatching { pending.await() }.getOrNull(),
+                    playingNow = {
+                        val current = _state.value
+                        current.takeIf {
+                            it.song?.videoId == song.videoId && it.streamFormat?.isLossless != true &&
+                                it.streamFormat?.isDolbyAtmos != true &&
+                                DesktopMusicSources.ceiling(null) == DesktopAudioQuality.LOSSLESS
+                        }?.let { DesktopStream(url = "", format = it.streamFormat ?: DesktopStreamFormat(), sourceId = it.streamSourceId) }
+                    },
+                    ask = { playing ->
+                        DesktopMusicSources.upgradeFor(DesktopTrackMatcher.withKnownLength(song, _state.value.durationMs), playing)
+                    },
+                    take = { better -> take(song, better) },
+                )
+                if (!settled) DesktopTrackLog.log("no better copy of '${song.title}' was found")
             } finally {
                 // Settled either way: the badge stops saying "upgrading" the moment the search
                 // stops, never on a timer.

@@ -25,7 +25,15 @@ internal class PackageMusicSource(private val install: ProviderInstall) : MusicS
         return SourceStream(stream.url, StreamFormat(stream.codec, stream.kbps, stream.sampleRateHz, stream.bitDepth),
             durationSec = stream.durationMs?.div(1000)?.toInt(), sourceConfigId = configId)
     }
+    /** Whether this package can be asked for one recording by its ISRC. */
+    suspend fun looksUpByIsrc(): Boolean = ProviderHub.state.value.manager?.looksUpByIsrc(install.manifest.name) == true
+    /** The recording with [isrc] in this catalogue, or null when it is not held. */
+    suspend fun byIsrc(isrc: String, title: String, artist: String): Song? =
+        ProviderHub.state.value.manager?.byIsrc(install.manifest.name, isrc, title, artist)?.song()
     companion object {
+        /** Every enabled package with a track search, audio or metadata alike, for finding a song's ISRC. */
+        fun searchable(): List<PackageMusicSource> = ProviderHub.state.value.manager?.store?.state?.value?.installed.orEmpty()
+            .filter { it.enabled && it.manifest.searchable }.map(::PackageMusicSource)
         fun enabled(): List<MusicSource> = ProviderHub.state.value.manager?.store?.state?.value?.installed.orEmpty()
             .filter { it.enabled && "download_provider" in it.manifest.type }.map(::PackageMusicSource)
     }

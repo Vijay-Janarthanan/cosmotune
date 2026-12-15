@@ -980,7 +980,7 @@ object SourceResolver {
                     // them at the tier this is about to ask for.
                     request = request,
                 )
-            } ?: return null
+            } ?: if (source is PackageMusicSource && !standIn) break else return null
             if (standIn) {
                 // The rules below are for standing in while YouTube still has the song; StandInMatcher carries its
                 // own length, credit and ambiguity checks for when it does not.
@@ -1032,8 +1032,77 @@ object SourceResolver {
                 matches = matches.filter { TrackMatcher.withinSeconds(it, target, UPGRADE_DRIFT_SEC) }
             }
             if (matches.isEmpty()) continue
+            if (source is PackageMusicSource) matches.firstNotNullOfOrNull { it.recordingIsrc }
+                ?.let { com.cosmotune.providers.RecordingCodes.shared.remember(codeKey(target), it) }
             onMatched()
             return streamBest(source, matches, target, request, ticket)
+        }
+        // Some catalogues refuse every search from some regions (Amazon Music and Deezer from India) but still answer for
+        // one recording by its ISRC, which an exact match elsewhere gives. An ISRC names one recording, so this is no looser.
+        if (source is PackageMusicSource && !standIn) {
+            val found = recordedCopy(source, target, request) ?: return null
+            onMatched()
+            return streamBest(source, listOf(found), target, request, ticket)
+        }
+        return null
+    }
+
+    /** [target]'s recording in [source]'s catalogue, asked for by its ISRC; null when no ISRC is known or it is not held. */
+    private suspend fun recordedCopy(source: PackageMusicSource, target: TrackMatcher.Target, request: StreamRequest): Song? {
+        if (!source.looksUpByIsrc()) return null
+        val isrc = target.recordingIsrc
+            ?: com.cosmotune.providers.RecordingCodes.shared.isrcFor(codeKey(target)) { recordingIsrcOf(target, source, request) }
+        if (isrc == null) {
+            TrackLog.d(TAG, "${source.displayName}: not asked by ISRC for '${target.title}'; no other source matched it with one")
+            return null
+        }
+        val found = source.byIsrc(isrc, target.title, target.artist)
+        if (found == null) {
+            TrackLog.d(TAG, "${source.displayName} has no recording with ISRC $isrc")
+            return null
+        }
+        if (found.durationText != null && target.durationSec != null && !TrackMatcher.withinSeconds(found, target, UPGRADE_DRIFT_SEC)) {
+            TrackLog.d(TAG, "${source.displayName}: ISRC $isrc is ${found.durationText} long, not the song's length")
+            return null
+        }
+        TrackLog.d(TAG, "${source.displayName}: found '${target.title}' by ISRC $isrc")
+        return found
+    }
+
+    /** One song's key in [com.cosmotune.providers.RecordingCodes]. */
+    private fun codeKey(target: TrackMatcher.Target) =
+        com.cosmotune.providers.RecordingCodes.key(target.title, target.artist, target.durationSec)
+
+    /**
+     * [target]'s ISRC from the first package (other than [except]) whose search exactly matches it with a row carrying one.
+     * They are asked together and the first answer wins; none takes longer than [ISRC_SEARCH_MS] in all.
+     */
+    private suspend fun recordingIsrcOf(target: TrackMatcher.Target, except: PackageMusicSource, request: StreamRequest): String? {
+        if (target.durationSec == null) return null
+        val finders = PackageMusicSource.searchable().filter { it.configId != except.configId }
+        if (finders.isEmpty()) return null
+        return kotlinx.coroutines.withTimeoutOrNull(ISRC_SEARCH_MS) {
+            coroutineScope {
+                val running = finders.map { finder -> async { exactIsrc(finder, target, request) } }.toMutableList()
+                var found: String? = null
+                while (found == null && running.isNotEmpty()) {
+                    val done = select { running.forEach { job -> job.onAwait { job } } }
+                    running -= done
+                    found = done.await()
+                }
+                running.forEach { it.cancel() }
+                found
+            }
+        }
+    }
+
+    private suspend fun exactIsrc(source: PackageMusicSource, target: TrackMatcher.Target, request: StreamRequest): String? {
+        for (query in TrackMatcher.queries(target)) {
+            val rows = try { source.search(query, MATCH_CANDIDATES, false, request) }
+                catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { return null }
+            TrackMatcher.ranked(rows, target)
+                .filter { TrackMatcher.withinSeconds(it, target, UPGRADE_DRIFT_SEC) && TrackMatcher.sharesArtist(target.artist, it.artist) }
+                .firstNotNullOfOrNull { it.recordingIsrc }?.let { return it }
         }
         return null
     }
@@ -1226,6 +1295,7 @@ object SourceResolver {
      * somewhere, and the extra rows cost one response body, not one request.
      */
     private const val MATCH_CANDIDATES = 15
+    private const val ISRC_SEARCH_MS = 25_000L
 
     /**
      * How many of the matching rows are worth actually opening.
