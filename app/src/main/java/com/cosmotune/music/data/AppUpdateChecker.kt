@@ -207,10 +207,11 @@ object AppUpdateChecker {
      * Wipes any APK left over from a previous run. Called once at cold start
      * so a downloaded update is only ever "Install Now" for the session that
      * downloaded it — the next launch starts clean rather than trying to work
-     * out whether a leftover file is still good.
+     * out whether a leftover file is still good. An unfinished download's part stays, so the next try continues it (a part
+     * for another version is dropped when that download starts).
      */
     suspend fun clearCache(context: Context) = withContext(Dispatchers.IO) {
-        File(context.cacheDir, CACHE_SUBDIR).listFiles()?.forEach { it.delete() }
+        File(context.cacheDir, CACHE_SUBDIR).listFiles()?.filterNot { it.name.endsWith(".part") }?.forEach { it.delete() }
     }
 
     /**
@@ -253,36 +254,14 @@ object AppUpdateChecker {
 
         runCatching {
             val dir = File(context.cacheDir, CACHE_SUBDIR).apply { mkdirs() }
-            // Drop anything left over from an earlier attempt.
-            dir.listFiles()?.forEach { it.delete() }
             val target = File(dir, "cosmotune-${info.version}.apk")
-
-            val request = Request.Builder().url(url).build()
-            Http.client.newCall(request).execute().use { response ->
-                check(response.isSuccessful) { "Download failed: HTTP ${response.code}" }
-                val body = response.body ?: error("Empty download body")
-                val total = body.contentLength().takeIf { it > 0 }
-
-                body.byteStream().use { input ->
-                    target.outputStream().use { output ->
-                        val buffer = ByteArray(64 * 1024)
-                        var readTotal = 0L
-                        while (true) {
-                            if (downloadCancelled) {
-                                _download.value = DownloadState.Idle
-                                return@withContext
-                            }
-                            val read = input.read(buffer)
-                            if (read == -1) break
-                            output.write(buffer, 0, read)
-                            readTotal += read
-                            total?.let {
-                                _download.value =
-                                    DownloadState.Downloading((readTotal.toFloat() / it).coerceIn(0f, 1f))
-                            }
-                        }
-                    }
-                }
+            // Drop what an earlier version left; this version's part is continued where it stopped.
+            dir.listFiles()?.filter { it.name != target.name + ".part" }?.forEach { it.delete() }
+            val fetched = com.cosmotune.ResumableDownload.fetch(Http.client, url, target,
+                progress = { _download.value = DownloadState.Downloading(it) }, cancelled = { downloadCancelled })
+            if (fetched == null) {
+                _download.value = DownloadState.Idle
+                return@withContext
             }
             // A file that does not hash to GitHub's digest is deleted and never offered for install.
             if (!com.cosmotune.UpdateDigest.matches(target, info.apkDigest)) {
