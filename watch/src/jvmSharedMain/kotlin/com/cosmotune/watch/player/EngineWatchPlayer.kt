@@ -292,7 +292,8 @@ class EngineWatchPlayer(
         engine.load(PlaybackRequest(
             videoId = target.key.value,
             input = MediaInput.Url(url, kindOf(stream.protocol), mimeOf(stream)),
-            subtitles = stream.subtitles.filter { it.url != null }.map { SubtitleTrack(it.url!!, mimeOfSubtitle(it), it.language, it.label, false) },
+            // A ZIP is unpacked when it is chosen (selectSubtitle); handed to the player as it is, it would fail to load.
+            subtitles = stream.subtitles.filter { it.url != null && !SubtitleZip.looksZipped(it.format, it.url) }.map { SubtitleTrack(it.url!!, mimeOfSubtitle(it), it.language, it.label, false) },
             headers = stream.headers,
             startMs = if (live) 0 else startMs,
             live = live,
@@ -454,6 +455,13 @@ class EngineWatchPlayer(
         val sub = state.value.subtitles.firstOrNull { it.id == id } ?: return
         when {
             sub.trackId != null -> engine.selectTextTrack(sub.trackId)
+            sub.url != null && SubtitleZip.looksZipped(sub.format, sub.url) -> if (added.add(sub.url)) scope.launch {
+                val (format, bytes) = runCatching { SubtitleZip.subtitleIn(readSubtitleBytes(sub.url)) }.getOrNull() ?: return@launch
+                val file = runCatching {
+                    java.io.File.createTempFile("cosmotune-sub-", ".$format").apply { deleteOnExit(); writeBytes(bytes) }
+                }.getOrNull() ?: return@launch
+                engine.addSubtitle(file.toURI().toString(), sub.language, sub.label, mimeOfSubtitle(sub.copy(format = format)))
+            } else engine.tracks.value.firstOrNull { it.type == TrackType.TEXT && it.external && it.label == sub.label }?.let { engine.selectTextTrack(it.id) }
             sub.url != null -> if (added.add(sub.url)) engine.addSubtitle(sub.url, sub.language, sub.label, mimeOfSubtitle(sub))
                 else engine.tracks.value.firstOrNull { it.type == TrackType.TEXT && it.external && it.label == sub.label }?.let { engine.selectTextTrack(it.id) }
         }
@@ -676,10 +684,15 @@ class EngineWatchPlayer(
 }
 
 
-/** A subtitle file's text (web address or file on this device), gzip opened, at most 8 MB. */
-internal suspend fun readSubtitleText(url: String): String = kotlinx.coroutines.withContext(Dispatchers.IO) {
+/** A subtitle file's text (web address or file on this device), gzip and ZIP opened, at most 8 MB. */
+internal suspend fun readSubtitleText(url: String): String {
+    val bytes = readSubtitleBytes(url)
+    return String(SubtitleZip.subtitleIn(bytes)?.second ?: bytes, Charsets.UTF_8)
+}
+
+/** A subtitle file's bytes (web address or file on this device), gzip opened, at most 8 MB. */
+internal suspend fun readSubtitleBytes(url: String): ByteArray = kotlinx.coroutines.withContext(Dispatchers.IO) {
     val connection = java.net.URI(url).toURL().openConnection().apply { connectTimeout = 15_000; readTimeout = 20_000; setRequestProperty("User-Agent", "Cosmotune") }
     val bytes = connection.getInputStream().use { input -> input.readNBytes(8 * 1024 * 1024) }
-    val plain = if (bytes.size > 2 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()) java.util.zip.GZIPInputStream(bytes.inputStream()).use { it.readNBytes(16 * 1024 * 1024) } else bytes
-    String(plain, Charsets.UTF_8)
+    if (bytes.size > 2 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()) java.util.zip.GZIPInputStream(bytes.inputStream()).use { it.readNBytes(16 * 1024 * 1024) } else bytes
 }
