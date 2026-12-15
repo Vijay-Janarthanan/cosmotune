@@ -37,13 +37,42 @@ interface SleepTimerControl {
     val presets: List<Int> get() = listOf(15, 30, 45, 60)
     fun start(minutes: Int)
     fun startAfterTrack()
+    /** Songs still to play before the timer pauses, this one included; null unless counting songs. */
+    val songsLeft: StateFlow<Int?> get() = NOT_COUNTING
+    /** Pause once [count] songs (this one included) have played; hosts that cannot count songs offer none. */
+    fun startAfterSongs(count: Int) {}
+    val songCounts: List<Int> get() = emptyList()
     /** Adds [EXTEND_MINUTES] to what is left (or starts that long a timer). */
     fun extend()
     fun cancel()
 
     companion object {
         const val EXTEND_MINUTES = 15
+        private val NOT_COUNTING: StateFlow<Int?> = kotlinx.coroutines.flow.MutableStateFlow(null)
     }
+}
+
+/**
+ * "Pause after a number of songs" for a host's timer: counts songs as they start and, on the last one, arms the host's own
+ * "after this song" pause, so the player's end-of-song handling (and its crossfade rules) stay the one place a song ends.
+ */
+class SleepSongCount {
+    val left = kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
+
+    /** Counts [songs], the one playing included; one song is simply the end of this song. */
+    fun start(songs: Int, armAfterTrack: () -> Unit) {
+        if (songs <= 1) { left.value = null; armAfterTrack() } else left.value = songs
+    }
+
+    /** A new song began: one fewer to go, and the last one arms the pause at its end. */
+    fun songStarted(armAfterTrack: () -> Unit) {
+        val n = left.value ?: return
+        if (n - 1 <= 1) { left.value = null; armAfterTrack() } else left.value = n - 1
+    }
+
+    fun clear() { left.value = null }
+
+    companion object { val CHOICES = listOf(3, 5, 10) }
 }
 
 /** Where the shared screens find the host's timer; null where there is none (a test, a host without one). */
@@ -54,12 +83,13 @@ object SleepTimerUi {
 
 /** A running timer as the screens draw it: [remainingMs] for a timed one, or [afterTrack]. */
 @Immutable
-data class SleepTimerReading(val remainingMs: Long?, val afterTrack: Boolean) {
-    /** "23:41", or [afterLabel]: what the pill says. */
-    fun short(afterLabel: String = AFTER_THIS_SONG): String = remainingMs?.let(::sleepCountdown) ?: afterLabel
+data class SleepTimerReading(val remainingMs: Long?, val afterTrack: Boolean, val songsLeft: Int? = null) {
+    /** "23:41", "3 songs", or [afterLabel]: what the pill says. */
+    fun short(afterLabel: String = AFTER_THIS_SONG): String = remainingMs?.let(::sleepCountdown) ?: songsLeft?.let { "$it songs" } ?: afterLabel
 
-    /** "23:41 left", or [afterLabel]: what a menu row says after "Sleep timer". */
-    fun line(afterLabel: String = AFTER_THIS_SONG): String = remainingMs?.let { "${sleepCountdown(it)} left" } ?: afterLabel
+    /** "23:41 left", "3 songs left", or [afterLabel]: what a menu row says after "Sleep timer". */
+    fun line(afterLabel: String = AFTER_THIS_SONG): String =
+        remainingMs?.let { "${sleepCountdown(it)} left" } ?: songsLeft?.let { "$it songs left" } ?: afterLabel
 
     companion object {
         const val AFTER_THIS_SONG = "After this song"
@@ -84,6 +114,7 @@ fun rememberSleepTimer(control: SleepTimerControl? = SleepTimerUi.control): Slee
     if (control == null) return null
     val minutes by control.minutes.collectAsState()
     val afterTrack by control.afterTrack.collectAsState()
+    val songsLeft by control.songsLeft.collectAsState()
     val remaining by produceState(control.remainingMs(), control, minutes) {
         value = control.remainingMs()
         while (value != null) {
@@ -95,6 +126,7 @@ fun rememberSleepTimer(control: SleepTimerControl? = SleepTimerUi.control): Slee
     }
     return when {
         remaining != null -> SleepTimerReading(remaining, false)
+        songsLeft != null -> SleepTimerReading(null, false, songsLeft)
         afterTrack -> SleepTimerReading(null, true)
         else -> null
     }
@@ -135,6 +167,7 @@ fun sleepTimerMenuItems(
         add(OrbitMenuItem("Turn off timer", null, CosmoIcons.Close) { control.cancel() })
     }
     add(OrbitMenuItem(afterLabel, null, selected = reading?.afterTrack == true) { control.startAfterTrack() })
+    control.songCounts.forEach { songs -> add(OrbitMenuItem("After $songs songs", null) { control.startAfterSongs(songs) }) }
     control.presets.forEach { preset ->
         add(OrbitMenuItem(if (preset == 60) "1 hour" else "$preset minutes", null, selected = reading?.remainingMs != null && minutes == preset) { control.start(preset) })
     }

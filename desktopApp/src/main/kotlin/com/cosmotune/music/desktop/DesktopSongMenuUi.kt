@@ -317,12 +317,16 @@ internal fun DesktopSongMenu(
 
         val albumId = song.albumId
         val artistId = song.artistId
-        if ((albumId != null && onOpenAlbum != null) || (artistId != null && onOpenArtist != null)) {
+        // A song by several artists offers each of them by name.
+        val credited = com.cosmotune.music.data.model.CreditedArtists.openable(song)
+        if ((albumId != null && onOpenAlbum != null) || ((artistId != null || credited.isNotEmpty()) && onOpenArtist != null)) {
             DesktopMenuDivider()
             if (albumId != null && onOpenAlbum != null) {
                 DesktopMenuRow(Icons.Rounded.Album, DesktopStrings["open_album", "Open album"]) { onOpenAlbum(albumId) }
             }
-            if (artistId != null && onOpenArtist != null) {
+            if (onOpenArtist != null && credited.size > 1) {
+                credited.take(4).forEach { artist -> DesktopMenuRow(Icons.Rounded.Person, "Open ${artist.name}") { onOpenArtist(artist.browseId!!) } }
+            } else if (artistId != null && onOpenArtist != null) {
                 DesktopMenuRow(Icons.Rounded.Person, DesktopStrings["open_artist", "Open artist"]) { onOpenArtist(artistId) }
             }
         }

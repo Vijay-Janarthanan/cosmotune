@@ -359,7 +359,11 @@ fun SongActionsSheet(
                 accent = palette.accent,
             ) { onOpenAlbum(id) }
         }
-        when (val id = song.artistId) {
+        // A song by several artists offers each of them by name.
+        val credited = com.cosmotune.music.data.model.CreditedArtists.openable(song)
+        if (credited.size > 1) credited.take(4).forEach { artist ->
+            ActionRow(Icons.Rounded.Person, "Open ${artist.name}", accent = palette.accent) { onOpenArtist(artist.browseId!!) }
+        } else when (val id = song.artistId) {
             null -> if (resolvingLinks) {
                 LoadingActionRow(Icons.Rounded.Person, stringResource(R.string.open_artist), palette)
             }
@@ -676,6 +680,7 @@ private fun WebDavUploadRow(
 private fun SleepTimerPicker(palette: ArtworkPalette, onBack: () -> Unit) {
     val chosen by SleepTimer.minutes.collectAsStateWithLifecycle()
     val afterTrack by SleepTimer.afterTrack.collectAsStateWithLifecycle()
+    val songsLeft by SleepTimer.songCount.left.collectAsStateWithLifecycle()
     val countdown = sleepTimerCountdown()
 
     Column(Modifier.fillMaxWidth()) {
@@ -701,6 +706,7 @@ private fun SleepTimerPicker(palette: ArtworkPalette, onBack: () -> Unit) {
                 Text(
                     text = when {
                         countdown != null -> stringResource(R.string.pause_countdown, countdown)
+                        songsLeft != null -> "Pauses after $songsLeft more songs"
                         afterTrack -> stringResource(R.string.pause_after_song)
                         else -> stringResource(R.string.pause_after_a_while)
                     },
@@ -721,6 +727,12 @@ private fun SleepTimerPicker(palette: ArtworkPalette, onBack: () -> Unit) {
             SleepTimer.startAfterTrack()
             onBack()
         }
+        com.cosmotune.ui.sleep.SleepSongCount.CHOICES.forEach { songs ->
+            SleepOption(label = "After $songs songs", selected = false, accent = palette.accent) {
+                SleepTimer.startAfterSongs(songs)
+                onBack()
+            }
+        }
         SleepTimer.PRESETS.forEach { minutes ->
             SleepOption(
                 label = if (minutes == 60) {
@@ -735,7 +747,7 @@ private fun SleepTimerPicker(palette: ArtworkPalette, onBack: () -> Unit) {
                 onBack()
             }
         }
-        if (countdown != null || afterTrack) {
+        if (countdown != null || afterTrack || songsLeft != null) {
             ActionRow(Icons.Rounded.Add, stringResource(R.string.extend_sleep_timer, SleepTimer.EXTEND_MINUTES), accent = palette.accent) {
                 SleepTimer.extend()
             }

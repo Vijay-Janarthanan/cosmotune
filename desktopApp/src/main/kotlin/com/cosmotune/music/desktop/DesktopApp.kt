@@ -2205,6 +2205,8 @@ fun CosmotuneDesktopApp() {
     }
     // Topped up on every track change, the way Android does it, rather than only once the queue has
     // run dry.
+    // A sleep timer counting songs ("After 5 songs") counts each new song as it starts.
+    LaunchedEffect(selectedSong?.videoId) { if (selectedSong != null) DesktopSleepTimer.songStarted() }
     LaunchedEffect(selectedSong?.videoId, autoplay, repeatMode) {
         loadAutoplaySongs()
     }

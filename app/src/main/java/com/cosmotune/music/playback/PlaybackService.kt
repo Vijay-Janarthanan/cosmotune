@@ -3805,6 +3805,8 @@ class PlaybackService : MediaLibraryService() {
         reason: Int,
         alreadyAudible: Boolean = false,
     ) {
+        // A sleep timer counting songs ("After 5 songs") counts this one; a blended advance arrives here too.
+        if (mediaItem != null) SleepTimer.songStarted()
         loadShareCover(mediaItem)
         val exoPlayer = player ?: return
         bluetoothReconnect.cancel()

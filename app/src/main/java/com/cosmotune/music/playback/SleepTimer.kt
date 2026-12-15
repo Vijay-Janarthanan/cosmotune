@@ -39,6 +39,17 @@ object SleepTimer {
      */
     val afterTrack = MutableStateFlow(false)
 
+    /** "After a number of songs": counts songs as they start, then arms [afterTrack] for the last. */
+    val songCount = com.cosmotune.ui.sleep.SleepSongCount()
+
+    fun startAfterSongs(count: Int) {
+        cancel()
+        songCount.start(count, ::startAfterTrack)
+    }
+
+    /** A new song became the one playing. */
+    fun songStarted() = songCount.songStarted(::startAfterTrack)
+
     /** Durations offered in the picker. */
     val PRESETS = listOf(15, 30, 45, 60)
 
@@ -58,10 +69,11 @@ object SleepTimer {
     const val CHECK_EVERY_MS = 5_000L
 
     /** Whether any kind of timer is currently armed. */
-    val isRunning: Boolean get() = deadline.value != null || afterTrack.value
+    val isRunning: Boolean get() = deadline.value != null || afterTrack.value || songCount.left.value != null
 
     fun start(minutes: Int) {
         require(minutes > 0) { "Sleep timer duration must be positive" }
+        songCount.clear()
         afterTrack.value = false
         this.minutes.value = minutes
         deadline.value = clock() + minutes * 60_000L
@@ -77,6 +89,7 @@ object SleepTimer {
             start(by)
             return
         }
+        songCount.clear()
         afterTrack.value = false
         minutes.value = (minutes.value ?: 0) + by
         // From the later of the old deadline and now, so extending a timer
@@ -86,12 +99,14 @@ object SleepTimer {
 
     /** Pause once the track playing right now finishes. */
     fun startAfterTrack() {
+        songCount.clear()
         minutes.value = null
         deadline.value = null
         afterTrack.value = true
     }
 
     fun cancel() {
+        songCount.clear()
         minutes.value = null
         deadline.value = null
         afterTrack.value = false

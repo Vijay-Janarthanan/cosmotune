@@ -13,6 +13,17 @@ object DesktopSleepTimer {
     val minutes = MutableStateFlow<Int?>(null)
     val afterTrack = MutableStateFlow(false)
 
+    /** "After a number of songs": counts songs as they start, then arms [afterTrack] for the last. */
+    val songCount = com.cosmotune.ui.sleep.SleepSongCount()
+
+    fun startAfterSongs(count: Int) {
+        cancel()
+        songCount.start(count, ::startAfterTrack)
+    }
+
+    /** A new song began playing. */
+    fun songStarted() = songCount.songStarted(::startAfterTrack)
+
     val presets = listOf(15, 30, 45, 60)
 
     /** What Extend adds to a running timer. */
@@ -20,6 +31,7 @@ object DesktopSleepTimer {
 
     fun start(minutes: Int) {
         require(minutes > 0) { "Sleep timer duration must be positive" }
+        songCount.clear()
         afterTrack.value = false
         this.minutes.value = minutes
         deadlineNs.set(nanoTime() + minutes * 60L * 1_000_000_000L)
@@ -35,6 +47,7 @@ object DesktopSleepTimer {
             start(by)
             return
         }
+        songCount.clear()
         afterTrack.value = false
         minutes.value = (minutes.value ?: 0) + by
         val now = nanoTime()
@@ -43,12 +56,14 @@ object DesktopSleepTimer {
     }
 
     fun startAfterTrack() {
+        songCount.clear()
         minutes.value = null
         deadlineNs.set(0L)
         afterTrack.value = true
     }
 
     fun cancel() {
+        songCount.clear()
         minutes.value = null
         deadlineNs.set(0L)
         afterTrack.value = false
@@ -77,6 +92,9 @@ internal object DesktopSleepTimerControl : com.cosmotune.ui.sleep.SleepTimerCont
     override fun remainingMs(): Long? = DesktopSleepTimer.remainingMs()
     override fun start(minutes: Int) = DesktopSleepTimer.start(minutes)
     override fun startAfterTrack() = DesktopSleepTimer.startAfterTrack()
+    override val songsLeft: kotlinx.coroutines.flow.StateFlow<Int?> get() = DesktopSleepTimer.songCount.left
+    override fun startAfterSongs(count: Int) = DesktopSleepTimer.startAfterSongs(count)
+    override val songCounts: List<Int> get() = com.cosmotune.ui.sleep.SleepSongCount.CHOICES
     override fun extend() = DesktopSleepTimer.extend()
     override fun cancel() = DesktopSleepTimer.cancel()
 }

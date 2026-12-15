@@ -184,6 +184,9 @@ object AndroidSleepTimerControl : com.cosmotune.ui.sleep.SleepTimerControl {
     override fun remainingMs(): Long? = SleepTimer.remainingMs()
     override fun start(minutes: Int) = SleepTimer.start(minutes)
     override fun startAfterTrack() = SleepTimer.startAfterTrack()
+    override val songsLeft: kotlinx.coroutines.flow.StateFlow<Int?> get() = SleepTimer.songCount.left
+    override fun startAfterSongs(count: Int) = SleepTimer.startAfterSongs(count)
+    override val songCounts: List<Int> get() = com.cosmotune.ui.sleep.SleepSongCount.CHOICES
     override fun extend() = SleepTimer.extend()
     override fun cancel() = SleepTimer.cancel()
 }
