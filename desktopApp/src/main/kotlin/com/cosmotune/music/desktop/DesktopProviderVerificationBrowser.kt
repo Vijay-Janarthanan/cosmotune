@@ -28,6 +28,8 @@ internal class DesktopProviderVerificationBrowser private constructor(private va
     private val profile = Files.createTempDirectory(root.toPath(), "window-").toFile().also { ownerOnly(it) }
     private val server = ServerSocket(0, 2, InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))).also { it.soTimeout = 500 }
     private val token = UUID.randomUUID().toString() + UUID.randomUUID().toString()
+    /** What the helper writes on an error, so a failure is a line in the log instead of a bare launcher box. */
+    private val errors = File(profile, "helper.log")
     private val expectedHash = manager.store.state.value.installed.first { it.manifest.name == provider }.sha256
     @Volatile private var process: Process? = null
     @Volatile private var active: java.net.Socket? = null
@@ -56,7 +58,7 @@ internal class DesktopProviderVerificationBrowser private constructor(private va
                     listOf(rawCommand.first(), "@${arguments.absolutePath}")
                 } else rawCommand
                 val child = ProcessBuilder(command).redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                    .redirectError(ProcessBuilder.Redirect.DISCARD).start()
+                    .redirectError(errors).start()
                 process = child
                 if (closed.get()) { child.destroy(); return@launch }
                 child.outputStream.bufferedWriter(Charsets.UTF_8).use {
@@ -64,7 +66,10 @@ internal class DesktopProviderVerificationBrowser private constructor(private va
                 }
                 launch {
                     val exit = child.waitFor()
-                    if (exit != 0 && !closed.get()) SwingUtilities.invokeLater(onFailure)
+                    if (exit != 0 && !closed.get()) {
+                        DesktopTrackLog.log("sign-in window for $provider stopped: ${helperError(errors) ?: "exit $exit"}")
+                        SwingUtilities.invokeLater(onFailure)
+                    }
                     close()
                 }
                 while (isActive && current()) {
@@ -103,7 +108,7 @@ internal class DesktopProviderVerificationBrowser private constructor(private va
             return
         }
         runCatching { server.close() }; runCatching { active?.close() }
-        process?.destroy()
+        process?.let(::endHelper)
         // Completed, failed or closed by the listener: the automatic verification learns that the window has gone.
         runCatching { onClosed() }
         scope.cancel()
@@ -163,6 +168,26 @@ internal class DesktopProviderVerificationBrowser private constructor(private va
             return listOf(java.absolutePath, "-Xmx192m", "-cp", paths.joinToString(File.pathSeparator),
                 "com.cosmotune.music.desktop.MainKt", "--provider-auth-browser")
         }
+
+        /**
+         * Ends the helper and the browser window it started. Ending only the helper left its Chrome window open (a killed
+         * helper never reaches its own Browser.close), so the window is ended first, while the helper still owns it.
+         */
+        internal fun endHelper(helper: Process) {
+            val window = runCatching { helper.toHandle().descendants().toList() }.getOrDefault(emptyList())
+            window.forEach { runCatching { it.destroy() } }
+            helper.destroy()
+        }
+
+        /** The helper's error as one log line: the exception and the first place in Cosmotune it came from. */
+        internal fun helperError(output: File): String? = runCatching {
+            if (!output.isFile) return null
+            val lines = output.readLines().take(60)
+            val first = lines.firstOrNull { it.isNotBlank() && !it.startsWith("\t") && !it.startsWith(" ") }
+                ?.removePrefix("Exception in thread \"main\" ")?.trim()?.take(240) ?: return null
+            val place = lines.firstOrNull { "at com.cosmotune." in it }?.substringAfterLast('(')?.substringBefore(')')
+            if (place != null) "$first at $place" else first
+        }.getOrNull()
 
         private fun ownerOnly(file: File) {
             runCatching { Files.setPosixFilePermissions(file.toPath(), java.nio.file.attribute.PosixFilePermissions.fromString("rwx------")) }

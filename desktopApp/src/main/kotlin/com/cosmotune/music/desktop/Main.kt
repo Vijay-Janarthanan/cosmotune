@@ -61,7 +61,14 @@ private fun offerDesktopLink(link: String) {
 }
 
 fun main(args: Array<String>) {
-    if (args.contentEquals(arrayOf("--provider-auth-browser"))) { ProviderVerificationBrowserMain.run(); return }
+    if (args.contentEquals(arrayOf("--provider-auth-browser"))) {
+        // An error that left main used to reach the Windows launcher, which shows only "Failed to launch JVM". The helper
+        // now writes it to its error output, which the app reads into its log, and ends quietly.
+        val failure = runCatching { ProviderVerificationBrowserMain.run() }.exceptionOrNull() ?: return
+        failure.printStackTrace()
+        System.err.flush()
+        kotlin.system.exitProcess(1)
+    }
     com.cosmotune.podio.PodioFeedLogins.install(com.cosmotune.podio.PodioLibrary.desktopFile())
     // A client id typed in Watch settings serves Manga's AniList and MyAnimeList sign-in too, before Watch is opened.
     com.cosmotune.watch.tracking.ListSignIn.useSavedClientIds { com.cosmotune.desktop.DesktopWatch.store }

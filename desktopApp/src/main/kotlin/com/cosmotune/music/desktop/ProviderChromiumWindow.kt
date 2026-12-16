@@ -152,8 +152,10 @@ internal object ProviderChromiumWindow {
             }
             client.call("Target.setAutoAttach", buildJsonObject { put("autoAttach", true); put("waitForDebuggerOnStart", false); put("flatten", true) })
             client.call("Browser.setDownloadBehavior", buildJsonObject { put("behavior", "deny") })
-            client.call("Page.navigate", buildJsonObject { put("url", target.url) }, session)
-            client.call("Page.bringToFront", session = session)
+            // Page.navigate answers only once the page has started to arrive: a slow sign-in page took longer than a call's
+            // 10 seconds, and that timeout ended the helper with its window. The page loads on its own; nothing waits for it.
+            client.send("Page.navigate", buildJsonObject { put("url", target.url) }, session)
+            client.send("Page.bringToFront", session = session)
             while (!done.get() && System.currentTimeMillis() < target.expiresAt && browser.isAlive) {
                 if (!submitted.get()) runCatching {
                     val value = client.call("Runtime.evaluate", buildJsonObject {
@@ -207,6 +209,11 @@ internal object ProviderChromiumWindow {
                 synchronized(sendLock) { socket.sendText(message.toString(), true).get(5, TimeUnit.SECONDS) }
                 return result.get(10, TimeUnit.SECONDS)
             } finally { pending.remove(id) }
+        }
+        /** Sends without waiting for the answer, for steps whose answer can take as long as a page does. */
+        fun send(method: String, params: JsonObject = JsonObject(emptyMap()), session: String? = null) {
+            val message = buildJsonObject { put("id", sequence.incrementAndGet()); put("method", method); put("params", params); session?.let { put("sessionId", it) } }
+            synchronized(sendLock) { socket.sendText(message.toString(), true).get(5, TimeUnit.SECONDS) }
         }
         override fun close() { socket.abort(); events.shutdownNow(); pending.values.forEach { it.cancel(true) }; pending.clear() }
     }

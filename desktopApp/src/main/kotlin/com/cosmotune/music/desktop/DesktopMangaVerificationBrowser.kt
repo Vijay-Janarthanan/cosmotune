@@ -63,8 +63,9 @@ internal object DesktopMangaVerificationBrowser {
             val page = client.call("Target.getTargets").getValue("targetInfos").jsonArray.first { it.jsonObject["type"] == JsonPrimitive("page") }.jsonObject
             val session = client.call("Target.attachToTarget", buildJsonObject { put("targetId", page.getValue("targetId")); put("flatten", true) }).getValue("sessionId").jsonPrimitive.content
             client.call("Browser.setDownloadBehavior", buildJsonObject { put("behavior", "deny") })
-            client.call("Page.navigate", buildJsonObject { put("url", request.address) }, session)
-            client.call("Page.bringToFront", session = session)
+            // Not waited for: a slow page's navigation outlasts a call's 10 seconds (see ProviderChromiumWindow).
+            client.send("Page.navigate", buildJsonObject { put("url", request.address) }, session)
+            client.send("Page.bringToFront", session = session)
             expiry.schedule(object : java.util.TimerTask() { override fun run() { cleanup() } },
                 (request.expiresAt - System.currentTimeMillis()).coerceAtLeast(1))
             object : MangaVerificationBrowser {
