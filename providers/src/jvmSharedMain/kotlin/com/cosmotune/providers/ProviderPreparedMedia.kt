@@ -106,6 +106,8 @@ internal class ProviderPreparedMedia private constructor(private val files: Prov
                 at(4, "ftyp") -> "mp4"
                 at(0, "OggS") && at(28, "OpusHead") -> "opus"
                 at(0, "OggS") -> "ogg"
+                // YouTube's Opus audio: an EBML header whose DocType element (0x4282, four bytes long) says "webm".
+                at(0, "\u001AE\u00DF\u00A3") && (4 until bytes.size).any { at(it, "B\u0082\u0084webm") } -> "webm"
                 at(0, "ID3") -> "mp3"
                 at(0, "DSD ") -> "dsf"
                 at(0, "FRM8") && at(12, "DSD ") -> "dff"

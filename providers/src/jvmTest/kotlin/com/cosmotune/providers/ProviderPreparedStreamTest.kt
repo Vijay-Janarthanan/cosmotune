@@ -84,6 +84,16 @@ class ProviderPreparedStreamTest {
         }
     }
 
+    @Test fun youTubeOpusInWebMIsRecognisedButOtherMatroskaIsNot() {
+        fun ebml(docType: String) = byteArrayOf(0x1A, 0x45, 0xDF.toByte(), 0xA3.toByte(), 0x9F.toByte(),
+            0x42, 0x86.toByte(), 0x81.toByte(), 1, 0x42, 0xF7.toByte(), 0x81.toByte(), 1, 0x42, 0xF2.toByte(), 0x81.toByte(), 4,
+            0x42, 0xF3.toByte(), 0x81.toByte(), 8, 0x42, 0x82.toByte(), (0x80 + docType.length).toByte()) + docType.toByteArray() + ByteArray(40)
+        val folder = temporary.newFolder()
+        // YouTube Music's package names these bytes `.opus`; the bytes decide.
+        assertEquals("webm", ProviderPreparedMedia.container(java.io.File(folder, "song.opus").apply { writeBytes(ebml("webm")) }))
+        assertFailsWith<IllegalStateException> { ProviderPreparedMedia.container(java.io.File(folder, "film.mkv").apply { writeBytes(ebml("matroska")) }) }
+    }
+
     @Test fun aFileOnlyProviderIsServedWithRangesAndItsCopyIsReleasedOnDisable() = runBlocking<Unit> {
         val root = temporary.newFolder()
         ProviderManager(ProviderStore(root, UnsealedProviderFiles)).use { manager ->

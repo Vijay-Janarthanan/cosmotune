@@ -670,7 +670,7 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
                 throw ProviderResolutionException("duration_mismatch", null)
             val declared = ((raw["audio_codec"] ?: raw["codec"]) as? JsonPrimitive)?.contentOrNull
                 ?.lowercase(java.util.Locale.ROOT)?.takeIf { it.matches(Regex("[a-z0-9_-]{1,40}")) }
-            val codec = measured?.codec ?: when (container) { "flac" -> "flac"; "mp3" -> "mp3"; "opus" -> "opus"; "wav" -> "pcm"; "aac" -> "aac"; else -> declared }
+            val codec = measured?.codec ?: when (container) { "flac" -> "flac"; "mp3" -> "mp3"; "opus" -> "opus"; "webm" -> declared ?: "opus"; "wav" -> "pcm"; "aac" -> "aac"; else -> declared }
             val kbps = measured?.bitrate?.takeIf { it in 1..Int.MAX_VALUE }?.let { (it / 1000).toInt() }
                 ?: (raw["quality"] as? JsonPrimitive)?.contentOrNull?.let(ProviderAudioQuality::bitrate)
             require(maxKbps == null || kbps != null && kbps <= maxKbps) { "Provider stream does not confirm the requested bitrate limit" }

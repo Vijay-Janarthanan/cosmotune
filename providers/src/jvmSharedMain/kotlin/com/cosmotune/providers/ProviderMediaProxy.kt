@@ -204,7 +204,7 @@ internal class ProviderMediaProxy : AutoCloseable {
     }
     private fun contentType(file: java.io.File): String = when (runCatching { ProviderPreparedMedia.container(file) }.getOrNull()) {
         "flac" -> "audio/flac"; "mp4" -> "audio/mp4"; "mp3" -> "audio/mpeg"; "aac" -> "audio/aac"
-        "ogg", "opus" -> "audio/ogg"; "wav" -> "audio/wav"; "aiff" -> "audio/aiff"
+        "ogg", "opus" -> "audio/ogg"; "webm" -> "audio/webm"; "wav" -> "audio/wav"; "aiff" -> "audio/aiff"
         else -> "application/octet-stream"
     }
     private fun elapsed(lease: Lease) = (System.nanoTime() - lease.created) / 1_000_000

@@ -60,11 +60,13 @@ internal class ProviderFiles(directory: File, private val network: ProviderNetwo
         if (action == "download") {
             val target = path(text(1))
             val options = args.getOrNull(2) as? JsonObject ?: JsonObject(emptyMap())
-            require(options.keys.all { it in setOf("headers", "onProgress", "resume", "maxAttempts", "persistentCheckpoint", "directMedia") }) { "Unsupported provider transfer option" }
+            require(options.keys.all { it in setOf("headers", "onProgress", "resume", "maxAttempts", "persistentCheckpoint", "directMedia", "chunked", "chunkSize") }) { "Unsupported provider transfer option" }
+            val chunked = options["chunked"]?.let { requireNotNull((it as? JsonPrimitive)?.takeUnless { value -> value.isString }?.booleanOrNull) } ?: false
+            val chunkSize = options["chunkSize"]?.let { requireNotNull((it as? JsonPrimitive)?.longOrNull).also { size -> require(size in MIN_CHUNK_BYTES..MAX_CHUNK_BYTES) } }
             val available = remaining() + File(target.parentFile, target.name + ".part").takeIf { it.isFile }?.length().orZero()
             require(available > 0) { "Provider workspace is full" }
             ProviderMediaTransfer(network, minOf(available, MAX_FILE_BYTES)).download(text(0), target,
-                options["headers"] as? JsonObject ?: JsonObject(emptyMap()), progress)
+                options["headers"] as? JsonObject ?: JsonObject(emptyMap()), if (chunked) chunkSize ?: DEFAULT_CHUNK_BYTES else null, progress)
             return success { put("path", target.absolutePath); put("file_path", target.absolutePath); put("size", target.length()); put("file_size", target.length()) }
         }
         val file = path(text(0))
@@ -164,5 +166,9 @@ internal class ProviderFiles(directory: File, private val network: ProviderNetwo
         }
     }
     private fun success(block: JsonObjectBuilder.() -> Unit = {}) = buildJsonObject { put("success", true); block() }
-    private companion object { const val MAX_READ_BYTES = 256 * 1024; const val MAX_FILE_BYTES = 512L * 1024 * 1024 }
+    private companion object {
+        const val MAX_READ_BYTES = 256 * 1024; const val MAX_FILE_BYTES = 512L * 1024 * 1024
+        // Pieces small enough for hosts that throttle whole-file requests, large enough to keep the request count sane.
+        const val MIN_CHUNK_BYTES = 64L * 1024; const val MAX_CHUNK_BYTES = 16L * 1024 * 1024; const val DEFAULT_CHUNK_BYTES = 1024L * 1024
+    }
 }
