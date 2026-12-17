@@ -177,7 +177,7 @@ Visit the [Cosmotune website](https://cosmotune.shutterisland.in/), [official do
       Search, My list, Downloads and Plugins. It plays out of the box from built-in plugins, each with its own switch: free live
       channels (iptv-org, Free-TV/IPTV, Famelack, Pluto TV, Samsung TV Plus, Plex), free films and series (Plex, the Internet Archive, official free YouTube
       channels), and Stremio's Public Domain Movies, OpenSubtitles and WatchHub add-ons.</p>
-      <p><b>Make Watch yours.</b> Open the menu on a shelf to pin, hide or reorder it. Choose <b>See all</b> for a grid.
+      <p><b>Make Watch yours.</b> Open the menu on a shelf to pin, hide or reorder it. Choose <b>Show all</b> for a grid.
       Each viewer keeps a separate place in each catalogue. Search shows results as sources respond, with more results and
       retries for individual catalogues.</p>
       <p><b>Find a copy.</b> Play an episode directly or use <b>Choose source</b> to compare copies. A failed provider

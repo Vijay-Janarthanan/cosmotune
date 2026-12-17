@@ -83,7 +83,7 @@ internal fun HomeRowShelf(
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OrbitSectionHeader(row.title, row.subtitle.orEmpty(), fonts, look, Modifier.weight(1f))
             if (row.items.isNotEmpty()) {
-                WatchCardChip("See all", look.ink, fonts, {
+                WatchCardChip("Show all", look.ink, fonts, {
                     WatchNav.open(WatchRoute.Shelf(memory.filter, row.id))
                 }, Modifier.testTag("watch:all:${row.id}"))
             }

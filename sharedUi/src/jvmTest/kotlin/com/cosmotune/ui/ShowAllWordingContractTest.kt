@@ -11,7 +11,9 @@ class ShowAllWordingContractTest {
         val offenders = mutableListOf<String>()
         for (module in listOf("sharedUi", "video", "manga", "watch", "desktopApp", "app", "tv")) {
             File(SourceContract.root, module).walkTopDown()
-                .filter { it.isFile && "${File.separator}build${File.separator}" !in it.path && "${File.separator}src${File.separator}" in it.path }
+                // Only skip generated output within the module. A checkout may itself live under build/.
+                .onEnter { it.name != "build" }
+                .filter { it.isFile && "${File.separator}src${File.separator}" in it.path }
                 .filter { (it.extension == "kt" && "Test" !in it.name) || (it.name == "strings.xml" && it.parentFile.name == "values") || (it.name == "en.xml") }
                 .forEach { file ->
                     val text = if (file.extension == "kt") SourceContract.code(file.readText()) else file.readText()

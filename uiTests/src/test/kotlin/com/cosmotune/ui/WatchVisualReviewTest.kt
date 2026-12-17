@@ -517,6 +517,7 @@ class WatchVisualReviewTest {
         val list = compose.onNodeWithTag("watch:home:page")
         compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("watch:home:page")).fetchSemanticsNodes().isNotEmpty() }
         list.performScrollToNode(hasTestTag(shelf))
+        compose.onNode(hasTestTag(shelf) and hasText("Show all")).assertIsDisplayed()
         compose.onNodeWithTag(shelf).performSemanticsAction(SemanticsActions.RequestFocus)
             .assertIsFocused().performKeyInput { pressKey(Key.Enter) }
         compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("watch:grid:pluto:films")).fetchSemanticsNodes().isNotEmpty() }
