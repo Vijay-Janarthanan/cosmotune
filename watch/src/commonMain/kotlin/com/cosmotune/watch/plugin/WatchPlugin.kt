@@ -4,6 +4,7 @@ import com.cosmotune.watch.model.Channel
 import com.cosmotune.watch.model.EpgProgramme
 import com.cosmotune.watch.model.Episode
 import com.cosmotune.watch.model.PlayTarget
+import com.cosmotune.watch.model.ProviderRef
 import com.cosmotune.watch.model.Stream
 import com.cosmotune.watch.model.Subtitle
 import com.cosmotune.watch.model.Title
@@ -33,6 +34,9 @@ data class CatalogDef(
     val anyKind: Boolean = false,
     /** A folder of a source (an IPTV provider's "Action", "Kids"): a row of the Films or Series tab, never of Home. */
     val tabOnly: Boolean = false,
+    /** Only add-on options explicitly offered by this catalogue can be set in its grid. */
+    val options: Map<String, List<String>> = emptyMap(),
+    val extras: Map<String, String> = emptyMap(),
 )
 
 /**
@@ -53,6 +57,9 @@ interface WatchPlugin {
 
     suspend fun catalogs(): List<CatalogDef> = emptyList()
     suspend fun catalogPage(catalog: CatalogDef, skip: Int = 0): List<TitleSummary> = emptyList()
+    /** Providers that discard records while parsing must supply the raw count themselves. */
+    suspend fun catalogBatch(catalog: CatalogDef, position: com.cosmotune.watch.HomePosition): com.cosmotune.watch.HomePage =
+        com.cosmotune.watch.HomePage.offset(catalogPage(catalog, position.offset), position)
     suspend fun search(query: String, type: TitleType? = null): List<TitleSummary> = emptyList()
 
     /**
@@ -71,6 +78,12 @@ interface WatchPlugin {
     /** The page for [key], when this plugin is a metadata authority for it (TMDB, Cinemeta, a server's own items). */
     suspend fun title(key: WatchKey): Title? = null
     suspend fun episodes(series: WatchKey, season: Int): List<Episode> = emptyList()
+    /** A catalogue may name types and videos differently from its public metadata service. */
+    suspend fun title(key: WatchKey, ref: ProviderRef): Title? = title(key)
+    suspend fun episodes(series: WatchKey, season: Int, ref: ProviderRef): List<Episode> = episodes(series, season)
+
+    /** Can a request be routed for this target before contacting the source? */
+    fun supportsStreams(target: PlayTarget): Boolean = Capability.STREAMS in capabilities
 
     /** Every copy this plugin can play of [target]. Torrents and usenet never appear. */
     suspend fun streams(target: PlayTarget): List<Stream> = emptyList()
@@ -110,6 +123,8 @@ data class PluginInfo(
     val profileSignIn: String? = null,
     /** Whether this source takes a sign-in of each profile's own (Jellyfin, Emby). */
     val perProfileSignIn: Boolean = false,
+    val repositoryUrl: String? = null,
+    val previousScriptVersion: String? = null,
 )
 
 /** What the user adds on the Plugins page ("Yours"). Secrets are sealed by the store, never kept in plain settings. */
@@ -119,7 +134,16 @@ sealed interface UserSourceSpec {
 
     /** Any Stremio- or Nuvio-protocol add-on by its manifest URL (`https://.../manifest.json` or `stremio://...`). */
     @Serializable data class StremioAddon(val manifestUrl: String, override val label: String = "") : UserSourceSpec
-    @Serializable data class NuvioScript(val scriptUrl: String, val domains: List<String>, override val label: String = "", val sha256: String = "", val settings: kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.JsonObject(emptyMap())) : UserSourceSpec
+    @Serializable data class NuvioScript(
+        val scriptUrl: String, val domains: List<String>, override val label: String = "", val sha256: String = "",
+        val settings: kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.JsonObject(emptyMap()),
+        val repositoryUrl: String? = null,
+        val entry: com.cosmotune.watch.WatchScriptEntry? = null,
+        val previous: com.cosmotune.watch.WatchScriptRevision? = null,
+        /** A rollback stays pinned until the viewer explicitly installs another version. */
+        val pinned: Boolean = false,
+        val unavailable: String? = null,
+    ) : UserSourceSpec
     @Serializable data class Jellyfin(val server: String, val user: String, val password: String, override val label: String = "") : UserSourceSpec
     @Serializable data class Emby(val server: String, val user: String, val password: String, override val label: String = "") : UserSourceSpec
     /** A Plex Media Server; [token] from plex.tv sign-in (PIN link) or pasted. */

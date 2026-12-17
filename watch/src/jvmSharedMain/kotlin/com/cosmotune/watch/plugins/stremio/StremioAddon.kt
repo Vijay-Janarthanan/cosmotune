@@ -10,17 +10,22 @@ import com.cosmotune.watch.http.prim
 import com.cosmotune.watch.http.str
 import com.cosmotune.watch.http.strings
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.Serializable
+import com.cosmotune.watch.plugin.Capability
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
 /** One resource of a manifest (`stream`, `meta`, `catalog`, `subtitles`), optionally narrowed to types and id prefixes. */
+@Serializable
 data class StremioResource(val name: String, val types: List<String>?, val idPrefixes: List<String>?)
 
 /** A manifest catalogue: the extras it takes (`search`, `genre`, `skip`), those it needs, and each extra's allowed values when listed. */
+@Serializable
 data class StremioCatalog(val type: String, val id: String, val name: String, val extras: List<String>, val requiredExtras: List<String>,
     val options: Map<String, List<String>> = emptyMap())
 
+@Serializable
 data class StremioManifest(
     val id: String,
     val name: String,
@@ -44,12 +49,26 @@ data class StremioManifest(
         }
     }
 
+    private fun declares(resource: String) = resources.any { it.name == resource && (it.types ?: types).isNotEmpty() }
+
+    val capabilities: Set<Capability> get() = buildSet {
+        val titles = catalogs.filter { it.type != "tv" && it.type != "channel" }
+        if (titles.isNotEmpty()) add(Capability.CATALOG)
+        if (titles.any { "search" in it.extras }) add(Capability.SEARCH)
+        if (declares("meta")) add(Capability.META)
+        if (declares("stream")) add(Capability.STREAMS)
+        if (declares("subtitles")) add(Capability.SUBTITLES)
+        if (catalogs.size != titles.size) add(Capability.LIVE)
+        if (epgProvider) add(Capability.EPG)
+    }
+
     /** "Films", "Series", "Live TV", "Subtitles", "Catalogues", for the Install sheet. */
     val offers: List<String> get() = buildList {
-        val streams = resources.any { it.name == "stream" }
-        if (streams && "movie" in types) add("Films")
-        if (streams && "series" in types) add("Series")
-        if (streams && ("tv" in types || "channel" in types)) add("Live TV")
+        val streams = declares("stream")
+        if (supports("stream", "movie")) add("Films")
+        if (supports("stream", "series")) add("Series")
+        if (supports("stream", "tv") || supports("stream", "channel") || Capability.LIVE in capabilities) add("Live TV")
+        if (streams && isEmpty()) add("Streams")
         if (epgProvider) add("Programme guide")
         if (resources.any { it.name == "subtitles" }) add("Subtitles")
         if (catalogs.isNotEmpty()) add("Catalogues")
@@ -82,7 +101,7 @@ data class StremioManifest(
                 val extras = c.list("extra").mapNotNull { it.str("name") } + c.strings("extraSupported")
                 val required = c.list("extra").filter { it.bool("isRequired") == true }.mapNotNull { it.str("name") } + c.strings("extraRequired")
                 val options = c.list("extra").mapNotNull { x -> x.str("name")?.let { it to x.strings("options") } }.filter { it.second.isNotEmpty() }.toMap()
-                StremioCatalog(type, cid, c.str("name") ?: cid, extras.distinct(), required.distinct(), options)
+                StremioCatalog(type, cid, c.str("name") ?: cid, (extras + required).distinct(), required.distinct(), options)
             }
             val hints = e.child("behaviorHints")
             return StremioManifest(id, e.str("name") ?: id, e.str("version"), e.str("description"), e.str("logo"), e.strings("types"),
@@ -103,10 +122,13 @@ class StremioClient(private val http: WatchHttp, manifestUrl: String) {
     val base: String = manifestAddress.newBuilder().query(null).fragment(null).build().toString().removeSuffix("/manifest.json")
     private fun resource(path: String): String = (base + path).toHttpUrl().newBuilder().encodedQuery(manifestAddress.encodedQuery).build().toString()
 
-    suspend fun manifest(ttlMs: Long = 6 * WatchHttp.HOUR): StremioManifest = StremioManifest.parse(http.getJson(manifestUrl, ttlMs = ttlMs))
+    suspend fun manifest(ttlMs: Long = 6 * WatchHttp.HOUR): StremioManifest =
+        StremioManifest.parse(http.getJson(manifestUrl, headers = if (ttlMs > 0) emptyMap() else mapOf("Cache-Control" to "no-cache"),
+            ttlMs = ttlMs, staleOk = ttlMs > 0))
 
     suspend fun catalog(type: String, id: String, extra: Map<String, String> = emptyMap()): List<JsonElement> =
-        http.getJson(resource("/catalog/${seg(type)}/${seg(id)}${extraPath(extra)}.json"), ttlMs = WatchHttp.HOUR).list("metas")
+        http.getJson(resource("/catalog/${seg(type)}/${seg(id)}${extraPath(extra)}.json"), ttlMs = WatchHttp.HOUR)
+            .child("metas").arr ?: throw java.io.IOException("The add-on didn't return a catalogue")
 
     suspend fun guidePage(catalog: StremioCatalog, date: String, skip: Int): List<JsonElement> {
         val extras = buildMap {

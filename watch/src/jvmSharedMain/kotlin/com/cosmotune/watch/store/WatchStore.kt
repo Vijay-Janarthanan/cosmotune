@@ -33,6 +33,8 @@ data class StoredSource(
     val name: String? = null,
     /** A server's sign-ins of single profiles, by profile id, with the user each signed in as; the others use [session]. */
     val profileSessions: Map<String, ProfileSession> = emptyMap(),
+    /** Parsed capabilities and catalogue filters survive offline sessions. Credentials stay in the sealed spec. */
+    val manifest: com.cosmotune.watch.plugins.stremio.StremioManifest? = null,
 )
 
 /** One profile's own sign-in to a server. */
@@ -56,6 +58,7 @@ data class WatchState(
     val removed: Map<String, Long> = emptyMap(),
     val activeProfile: String = "default",
     val profiles: Map<String, com.cosmotune.watch.model.WatchProfile> = mapOf("default" to com.cosmotune.watch.model.WatchProfile("default", "Everyone")),
+    val scriptRepositories: List<com.cosmotune.watch.WatchScriptRepository> = emptyList(),
 )
 
 /** Legacy progress belongs to Everyone. The active lists stay in their old fields for backward compatibility. */

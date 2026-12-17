@@ -137,6 +137,17 @@ data class QueryAbility(
 /** One source of the Source chip and the "N sources on" line. */
 data class SearchSource(val id: String, val name: String)
 
+/** A continuation belongs to a catalogue, including the extras (e.g. year) used to select it. */
+data class SearchCatalogue(
+    val source: String,
+    val id: String,
+    val label: String,
+    val titles: List<TitleSummary> = emptyList(),
+    val next: Int? = null,
+    val problem: String? = null,
+    val answered: Boolean = false,
+)
+
 /** A search's answer: the titles (checked, merged and sorted), channels, and how many sources answered or were left out. */
 data class WatchFound(
     val query: WatchQuery,
@@ -148,6 +159,8 @@ data class WatchFound(
     val failed: Int = 0,
     /** Sources left out because they cannot apply a filter, by the first filter they cannot apply. */
     val leftOut: Map<WatchFilter, Int> = emptyMap(),
+    val catalogues: List<SearchCatalogue> = emptyList(),
+    val revision: Long = 0L,
 ) {
     val isEmpty: Boolean get() = titles.isEmpty() && channels.isEmpty()
     /** Every source asked failed: the page offers Try again. */
@@ -230,11 +243,10 @@ object WatchSearchRules {
      * answer does not push the rest down), each title once (the first source to give it keeps it).
      */
     fun merge(answers: List<List<TitleSummary>>): List<TitleSummary> {
-        val seen = HashSet<String>()
         val out = ArrayList<TitleSummary>()
         val longest = answers.maxOfOrNull { it.size } ?: 0
-        for (i in 0 until longest) for (list in answers) list.getOrNull(i)?.let { if (seen.add(it.key.value)) out += it }
-        return out
+        for (i in 0 until longest) for (list in answers) list.getOrNull(i)?.let(out::add)
+        return mergeWatchTitles(out)
     }
 
     /**

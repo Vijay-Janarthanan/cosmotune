@@ -71,6 +71,9 @@ import com.cosmotune.watch.InstallPreview
 import com.cosmotune.watch.MetadataSource
 import com.cosmotune.watch.PluginPackItem
 import com.cosmotune.watch.WatchRepository
+import com.cosmotune.watch.WatchRepositoryPreview
+import com.cosmotune.watch.ScriptChange
+import com.cosmotune.watch.plugin.PluginKind
 import com.cosmotune.watch.plugin.AddSourceResult
 import com.cosmotune.watch.plugin.PluginInfo
 import com.cosmotune.watch.plugin.UserSourceSpec
@@ -86,12 +89,15 @@ internal fun WatchPluginsPage(fonts: OrbitFonts, look: OrbitLook, frame: WatchFr
     val repository = watchRepository()
     val scope = rememberCoroutineScope()
     val plugins by repository.plugins.collectAsState()
+    val repositories by repository.scriptRepositories.collectAsState()
     val metadata by repository.metadataSource.collectAsState()
     val builtIn = plugins.filter { it.builtIn }
     val yours = plugins.filter { !it.builtIn }
     var adding by remember { mutableStateOf(false) }
     var guideSettings by remember { mutableStateOf(false) }
     var updating by remember { mutableStateOf<PluginInfo?>(null) }
+    var refreshing by remember { mutableStateOf<String?>(null) }
+    var rollingBack by remember { mutableStateOf<PluginInfo?>(null) }
     var signingIn by remember { mutableStateOf<PluginInfo?>(null) }
     var sharing by remember { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
@@ -119,11 +125,29 @@ internal fun WatchPluginsPage(fonts: OrbitFonts, look: OrbitLook, frame: WatchFr
                     menu = listOfNotNull(
                         OrbitMenuItem("Move up", "Its copies rank higher", enabled = i > 0) { scope.launch { repository.moveUserSource(p.id, i - 1) } },
                         OrbitMenuItem("Move down", null, enabled = i < yours.lastIndex) { scope.launch { repository.moveUserSource(p.id, i + 1) } },
-                        if (p.kind == com.cosmotune.watch.plugin.PluginKind.NUVIO_SCRIPT) OrbitMenuItem("Check for update", "Compare with its source before installing") { updating = p } else null,
+                        if (p.kind == PluginKind.STREMIO_ADDON) OrbitMenuItem("Refresh manifest", "Check catalogues and capabilities", enabled = p.enabled) {
+                            scope.launch { repository.retryPlugin(p.id) }
+                        } else null,
+                        if (p.kind == PluginKind.NUVIO_SCRIPT && p.repositoryUrl == null) OrbitMenuItem("Check for update", "Compare with its source before installing", enabled = p.enabled) { updating = p } else null,
+                        if (p.repositoryUrl != null) OrbitMenuItem("Refresh repository", "Review changes to its scripts") { refreshing = p.repositoryUrl } else null,
+                        if (p.previousScriptVersion != null) OrbitMenuItem("Restore previous version", p.previousScriptVersion) { rollingBack = p } else null,
                         if (p.perProfileSignIn) OrbitMenuItem("Sign in for this profile", p.profileSignIn ?: "See the server as your own user here") { signingIn = p } else null,
                         if (p.profileSignIn != null) OrbitMenuItem("Use the shared sign-in", "The account the server was added with") { scope.launch { repository.useSharedSignIn(p.id) } } else null,
                         OrbitMenuItem("Remove", "Forget it and its sign-in", CosmoIcons.Close) { scope.launch { repository.removeUserSource(p.id) } },
                     ), onRetry = { scope.launch { repository.retryPlugin(p.id) } })
+            }
+            if (repositories.isNotEmpty()) OrbitLabel("Script repositories", fonts, look.dim, Modifier.padding(start = 6.dp, top = 10.dp))
+            repositories.forEach { repo ->
+                val count = yours.count { it.repositoryUrl == repo.url }
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(look.row).padding(18.dp)) {
+                    Text(repo.name, style = fonts.title, color = look.ink)
+                    Text(listOfNotNull(repo.version?.let { "v$it" }, repo.url.substringAfter("://").substringBefore('/'),
+                        "$count installed").joinToString(" · "), style = fonts.body, color = look.dim)
+                    Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        WatchCardChip("Refresh", look.ink, fonts, onClick = { refreshing = repo.url })
+                        if (count == 0) WatchCardChip("Forget", look.ink, fonts, onClick = { scope.launch { repository.forgetScriptRepository(repo.url) } })
+                    }
+                }
             }
             AddCard(fonts, look, Modifier.padding(top = 6.dp)) { adding = true }
             PackCard(fonts, look, onShare = { sharing = true }, onImport = { importing = true })
@@ -164,6 +188,27 @@ internal fun WatchPluginsPage(fonts: OrbitFonts, look: OrbitLook, frame: WatchFr
         }
     }
     if (adding) AddSourceDialog(repository, fonts, look) { adding = false }
+    refreshing?.let { url -> AddSourceDialog(repository, fonts, look, url) { refreshing = null } }
+    rollingBack?.let { plugin ->
+        var failed by remember(plugin.id) { mutableStateOf(false) }
+        var working by remember(plugin.id) { mutableStateOf(false) }
+        WatchDialog("Watch script", "Restore ${plugin.name}?", { rollingBack = null }) {
+            Text(if (failed) "The saved copy could not be verified. The installed version was kept."
+                else "Restore ${plugin.previousScriptVersion} with your current settings and domains. Automatic updates pause until you install another version.",
+                style = fonts.body, color = look.dim)
+            com.cosmotune.ui.sheets.CosmoDialogActions(
+                confirmLabel = "Restore", confirmEnabled = !working && !failed,
+                onConfirm = {
+                    working = true
+                    scope.launch {
+                        if (runCatching { repository.rollbackScript(plugin.id) }.getOrDefault(false)) rollingBack = null else failed = true
+                        working = false
+                    }
+                },
+                dismissLabel = "Cancel", onDismiss = { rollingBack = null },
+            )
+        }
+    }
     if (guideSettings) LiveGuideDialog(repository, fonts, look) { guideSettings = false }
     updating?.let { plugin -> ScriptUpdateDialog(plugin, repository, fonts, look) { updating = null } }
     signingIn?.let { plugin -> ProfileSignInDialog(plugin, repository, fonts, look) { signingIn = null } }
@@ -508,30 +553,51 @@ private enum class SourceKind(val label: String) { ADDON("Add-on link"), SCRIPT(
 
 /** "Add a plugin or source": the kind as chips, its fields, and for an add-on link the preview of its manifest before installing. */
 @Composable
-private fun AddSourceDialog(repository: WatchRepository, fonts: OrbitFonts, look: OrbitLook, onDone: () -> Unit) {
+private fun AddSourceDialog(repository: WatchRepository, fonts: OrbitFonts, look: OrbitLook, initialRepository: String? = null, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var kind by remember { mutableStateOf(SourceKind.ADDON) }
-    var scripts by remember { mutableStateOf<List<com.cosmotune.watch.WatchScriptEntry>?>(null) }
-    var selectedScript by remember { mutableStateOf<com.cosmotune.watch.WatchScriptEntry?>(null) }
-    var a by remember { mutableStateOf("") }
+    var kind by remember { mutableStateOf(if (initialRepository == null) SourceKind.ADDON else SourceKind.REPOSITORY) }
+    var scripts by remember { mutableStateOf<WatchRepositoryPreview?>(null) }
+    var selected by remember { mutableStateOf(emptySet<String>()) }
+    var a by remember { mutableStateOf(initialRepository.orEmpty()) }
     var b by remember { mutableStateOf("") }
     var c by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var preview by remember { mutableStateOf<InstallPreview?>(null) }
-    WatchDialog("Add a plugin or source", "Plugin link, server or playlist", onDone) {
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SourceKind.entries.forEach { k -> OrbitSelectChip(k.label, k == kind, fonts, look, onClick = { kind = k; a = ""; b = ""; c = ""; preview = null; scripts = null; selectedScript = null; message = null }, haptic = false) }
+    val metadata by repository.metadataSource.collectAsState()
+    suspend fun previewScripts(url: String) {
+        busy = true
+        try {
+            val result = repository.previewScriptRepository(url)
+            if (kind == SourceKind.REPOSITORY && a.trim() == url) {
+                scripts = result
+                selected = result.changes.filter { it.installedId != null && it.selectable && !it.pinned && !it.linkExisting }.map { it.entry.id }.toSet()
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) { message = e.message ?: "Could not read that repository." }
+        finally { busy = false }
+    }
+    LaunchedEffect(initialRepository) { initialRepository?.let { previewScripts(it) } }
+    WatchDialog(if (initialRepository == null) "Add a plugin or source" else "Nuvio repository",
+        if (initialRepository == null) "Plugin link, server or playlist" else "Review script changes", onDone) {
+        if (initialRepository == null) Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SourceKind.entries.forEach { k -> OrbitSelectChip(k.label, k == kind, fonts, look, onClick = {
+                if (!busy) { kind = k; a = ""; b = ""; c = ""; name = ""; preview = null; scripts = null; selected = emptySet(); message = null }
+            }, haptic = false) }
         }
         when (kind) {
             SourceKind.ADDON -> WatchField("Add-on link", a, { a = it; preview = null }, fonts, look, "https://…/manifest.json or stremio://…")
             SourceKind.REPOSITORY -> {
-                WatchField("Nuvio manifest URL", a, { a = it; scripts = null; selectedScript = null }, fonts, look, "https://…/manifest.json")
-                scripts?.let { entries ->
-                    Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        entries.forEach { entry -> OrbitSelectChip(entry.name, entry.url == selectedScript?.url, fonts, look, onClick = { selectedScript = entry }, haptic = false) }
-                        if (entries.isEmpty()) Text("No available scripts in this repository", style = fonts.body, color = look.dim)
+                if (initialRepository == null) WatchField("Nuvio manifest URL", a, {
+                    if (!busy) { a = it; scripts = null; selected = emptySet(); message = null }
+                }, fonts, look, "https://…/manifest.json")
+                val catalogue = if (metadata == MetadataSource.TMDB) "TMDB" else "Cinemeta"
+                Text("These scripts find streams. $catalogue and your catalogue add-ons supply films and series.",
+                    style = fonts.body, color = look.dim, modifier = Modifier.padding(bottom = 10.dp))
+                scripts?.let { result ->
+                    ScriptChoices(result, selected, fonts, look) { id ->
+                        if (!busy) selected = if (id in selected) selected - id else selected + id
                     }
                 }
             }
@@ -547,18 +613,20 @@ private fun AddSourceDialog(repository: WatchRepository, fonts: OrbitFonts, look
             SourceKind.M3U -> { WatchField("Playlist link", a, { a = it }, fonts, look, "https://…/playlist.m3u"); WatchField("Guide link (XMLTV, optional)", b, { b = it }, fonts, look) }
             SourceKind.FOLDER -> WatchField("Folder", a, { a = it }, fonts, look, "A folder of films and series on this device")
         }
-        if (kind == SourceKind.SCRIPT || kind == SourceKind.REPOSITORY) {
+        if (kind == SourceKind.SCRIPT || kind == SourceKind.REPOSITORY &&
+            scripts?.changes?.any { it.installedId == null && it.entry.id in selected } == true) {
+            if (kind == SourceKind.REPOSITORY) Text("All newly selected scripts receive these permissions and settings.", style = fonts.body, color = look.ink)
             WatchField("Restrict domains (optional)", b, { b = it }, fonts, look, "example.com, *.example.com")
             WatchField("Script settings JSON (optional)", c, { c = it.take(16_384) }, fonts, look, "{}")
-            Text("Install scripts you trust. Blank domains allow public HTTPS access; local-network requests, device files and native code are blocked. Settings stay on this device. Browser-only APIs need a compatible script.", style = fonts.body, color = look.dim)
+            Text("Install scripts you trust. Blank domains allow public HTTPS access. Local networks, device files and native code are blocked. Settings stay on this device.", style = fonts.body, color = look.dim)
         }
-        if (kind != SourceKind.ADDON) WatchField("Name (optional)", name, { name = it }, fonts, look)
+        if (kind != SourceKind.ADDON && kind != SourceKind.REPOSITORY) WatchField("Name (optional)", name, { name = it }, fonts, look)
         preview?.let { InstallPreviewCard(it, fonts, look, Modifier.padding(bottom = 14.dp)) }
         message?.let { Text(it, style = fonts.body, color = look.dim, modifier = Modifier.padding(bottom = 12.dp)) }
         val previewing = kind == SourceKind.ADDON && preview == null || kind == SourceKind.REPOSITORY && scripts == null
         val ready = when (kind) {
             SourceKind.SCRIPT -> a.isNotBlank()
-            SourceKind.REPOSITORY -> selectedScript != null
+            SourceKind.REPOSITORY -> scripts != null && (initialRepository != null || selected.isNotEmpty())
             SourceKind.ADDON -> preview?.installable == true
             SourceKind.JELLYFIN, SourceKind.EMBY, SourceKind.XTREAM -> a.isNotBlank() && b.isNotBlank()
             SourceKind.PLEX -> a.isNotBlank() && b.isNotBlank()
@@ -569,13 +637,14 @@ private fun AddSourceDialog(repository: WatchRepository, fonts: OrbitFonts, look
                 previewing -> if (busy) "Reading…" else "Preview"
                 busy -> "Checking…"
                 kind == SourceKind.ADDON -> "Install"
+                kind == SourceKind.REPOSITORY -> if (initialRepository == null) "Install (${selected.size})" else "Apply changes"
                 else -> "Add"
             },
             onConfirm = {
                 busy = true; message = null
                 if (previewing) {
                     scope.launch {
-                        if (kind == SourceKind.REPOSITORY) scripts = runCatching { repository.scriptRepository(a.trim()) }.getOrElse { message = "Could not read that repository"; null }
+                        if (kind == SourceKind.REPOSITORY) previewScripts(a.trim())
                         else preview = runCatching { repository.previewInstallLink(a) }.getOrElse { e -> message = e.message ?: "Could not read that link."; null }
                         busy = false
                     }
@@ -585,10 +654,15 @@ private fun AddSourceDialog(repository: WatchRepository, fonts: OrbitFonts, look
                             when (kind) {
                                 SourceKind.ADDON -> repository.installFromLink(a)
                                 SourceKind.SCRIPT, SourceKind.REPOSITORY -> {
-                                    val settings = kotlinx.serialization.json.Json.parseToJsonElement(c.ifBlank { "{}" }) as? kotlinx.serialization.json.JsonObject ?: error("Use a JSON settings object")
-                                    val url = if (kind == SourceKind.REPOSITORY) requireNotNull(selectedScript).url else a.trim()
-                                    repository.addUserSource(UserSourceSpec.NuvioScript(url, b.split(',').map { it.trim() }.filter { it.isNotBlank() },
-                                        name.trim().ifBlank { selectedScript?.name.orEmpty() }, settings = settings))
+                                    val needsSettings = kind == SourceKind.SCRIPT || scripts?.changes?.any { it.installedId == null && it.entry.id in selected } == true
+                                    val settings = kotlinx.serialization.json.Json.parseToJsonElement(c.takeIf { needsSettings && it.isNotBlank() } ?: "{}") as? kotlinx.serialization.json.JsonObject ?: error("Use a JSON settings object")
+                                    val domains = b.split(',').map { it.trim() }.filter { it.isNotBlank() }
+                                    if (kind == SourceKind.REPOSITORY) {
+                                        repository.applyScriptRepository(requireNotNull(scripts), selected, domains, settings)
+                                        onDone()
+                                        return@launch
+                                    }
+                                    repository.addUserSource(UserSourceSpec.NuvioScript(a.trim(), domains, name.trim(), settings = settings))
                                 }
                                 SourceKind.JELLYFIN -> repository.addUserSource(UserSourceSpec.Jellyfin(a.trim(), b.trim(), c, name.trim()))
                                 SourceKind.EMBY -> repository.addUserSource(UserSourceSpec.Emby(a.trim(), b.trim(), c, name.trim()))
@@ -613,6 +687,47 @@ private fun AddSourceDialog(repository: WatchRepository, fonts: OrbitFonts, look
     }
 }
 
+@Composable
+private fun ScriptChoices(result: WatchRepositoryPreview, selected: Set<String>, fonts: OrbitFonts, look: OrbitLook, onSelect: (String) -> Unit) {
+    val repo = result.repository
+    Text(listOfNotNull(repo.name, repo.version?.let { "v$it" }).joinToString(" · "), style = fonts.title, color = look.ink)
+    Text(repo.url, style = fonts.body.copy(fontSize = 12.sp), color = look.dim)
+    if (result.changes.any { it.installedId != null }) {
+        Text("Select scripts to install or update. Existing switches, domains and settings stay in place. Removed or disabled scripts pause when you apply.",
+            style = fonts.body, color = look.dim, modifier = Modifier.padding(top = 8.dp))
+    }
+    val counts = result.changes.groupingBy { it.change }.eachCount()
+    Text("${counts[ScriptChange.ADDED] ?: 0} added · ${counts[ScriptChange.CHANGED] ?: 0} changed · " +
+        "${counts[ScriptChange.REMOVED] ?: 0} removed · ${counts[ScriptChange.DISABLED] ?: 0} disabled",
+        style = fonts.body, color = look.ink, modifier = Modifier.padding(vertical = 10.dp))
+    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val changes = result.changes.sortedBy { it.change.ordinal }
+        items(changes.size, key = { changes[it].entry.id }) { index ->
+            val change = changes[index]
+            val entry = change.entry
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(look.row).padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f)) {
+                    val previous = change.installedName?.takeIf { it != entry.name }
+                    Text(listOfNotNull(previous, entry.name).joinToString(" → "), style = fonts.title.copy(fontSize = 15.sp), color = look.ink)
+                    val details = listOfNotNull(
+                        change.change.name.lowercase().replaceFirstChar { it.uppercase() },
+                        entry.version?.let { "v$it" }, if (!change.enabled) "Switched off" else null,
+                        if (change.pinned) "Pinned" else null, if (change.linkExisting) "Link existing script" else null,
+                        entry.supportedTypes.joinToString().ifBlank { null },
+                        entry.idTypes.joinToString().ifBlank { null }, (entry.sha256 ?: change.reviewedSha256)?.let { "SHA-256 ${it.take(12)}" },
+                        if (change.checkFailed) "Check failed. Keeping the installed version." else null,
+                    )
+                    Text(details.joinToString(" · "), style = fonts.body.copy(fontSize = 12.5.sp), color = look.dim)
+                    if (entry.description.isNotBlank()) Text(entry.description, style = fonts.body.copy(fontSize = 12.5.sp),
+                        color = look.dim, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                }
+                if (change.selectable) OrbitSwitch(entry.id in selected, { onSelect(entry.id) }, look, label = "Select ${entry.name}")
+            }
+        }
+    }
+}
+
 /** What an add-on link offers, read from its manifest: its mark, name, version, description, what it brings, and any problem. */
 @Composable
 internal fun InstallPreviewCard(p: InstallPreview, fonts: OrbitFonts, look: OrbitLook, modifier: Modifier = Modifier) {
@@ -625,7 +740,7 @@ internal fun InstallPreviewCard(p: InstallPreview, fonts: OrbitFonts, look: Orbi
             }
         }
         p.description?.let { Text(it, style = fonts.body, color = look.dim, modifier = Modifier.padding(top = 10.dp)) }
-        if (p.offers.isNotEmpty()) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { p.offers.forEach { WatchBadge(it, fonts, look.ink) } }
+        if (p.offers.isNotEmpty()) Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { p.offers.forEach { WatchBadge(it, fonts, look.ink) } }
         val note = p.problem ?: if (p.alreadyInstalled) "Already installed." else null
         note?.let { Text(it, style = fonts.body, color = if (p.problem != null) (if (look.dark) WATCH_LIVE else WATCH_LIVE_INK) else look.dim, modifier = Modifier.padding(top = 10.dp)) }
         // Before installing: what the add-on will see of your watching (Stremio warns the same way).

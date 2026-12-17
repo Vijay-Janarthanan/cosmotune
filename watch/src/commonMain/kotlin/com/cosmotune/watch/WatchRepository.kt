@@ -41,13 +41,18 @@ data class HomeRow(
     val pluginId: String? = null,
     /** Posters (false) or wide stills (true). */
     val wide: Boolean = false,
-    /** More can be loaded with [WatchRepository.rowPage]. */
+    /** False for fixed lists such as daily top tens. */
     val pageable: Boolean = true,
-    /**
-     * Its titles are not loaded yet ([items] is empty): the page loads them with [WatchRepository.rowPage] from 0 when the row is
-     * scrolled to, so every catalogue of every add-on can be a row without the home waiting for all of them.
-     */
+    /** The UI owns the first request when this row scrolls into view. */
     val deferred: Boolean = false,
+    val next: HomePosition? = if (deferred) HomePosition() else null,
+    val consumed: Int = 0,
+    val error: String? = null,
+    val pending: Boolean = false,
+    /** Retry replaces the first page after a refresh failed. Appends retain their position. */
+    val retryRefresh: Boolean = false,
+    val ranked: Boolean = false,
+    val catalog: com.cosmotune.watch.plugin.CatalogDef? = null,
 )
 
 /** A Continue watching card: "Harbour Town · S2 E4 · 24 min left". */
@@ -80,6 +85,9 @@ data class WatchHome(
     val rows: List<HomeRow>,
     /** Shown on first run when nothing could load (every plugin off or offline). */
     val empty: Boolean = false,
+    /** Prevent handing a saved snapshot from another viewer or tab to a live refresh. */
+    val cacheScope: String? = null,
+    val filter: HomeFilter? = null,
 )
 
 /** An episode on the Calendar: its series, the episode, its date, and whether it is out and not watched yet. */
@@ -118,9 +126,17 @@ object WatchCalendar {
     }
 }
 
-/** "Next up" on a series page: the episode in progress, else the first unwatched one. */
-data class NextUp(val episode: Episode, val progress: WatchProgress?, val resume: Boolean) {
-    val label: String get() = if (resume) "Resume S${episode.season} E${episode.number}" else "Play S${episode.season} E${episode.number}"
+/** Upcoming and replay are display decisions. Neither can advance the player automatically. */
+data class NextUp(
+    val episode: Episode, val progress: WatchProgress?, val resume: Boolean,
+    val upcoming: Boolean = false, val watchAgain: Boolean = false,
+) {
+    val label: String get() = when {
+        upcoming -> "S${episode.season} E${episode.number} airs ${episode.airDate?.take(10)}"
+        watchAgain -> "Watch again"
+        resume -> "Resume S${episode.season} E${episode.number}"
+        else -> "Play S${episode.season} E${episode.number}"
+    }
 }
 
 /**
@@ -135,6 +151,8 @@ data class SourcesState(
     /** Where the title streams elsewhere (TMDB providers, WatchHub). Not playable here. */
     val whereToWatch: List<WatchProvider> = emptyList(),
     val timedOut: Set<String> = emptySet(),
+    val sourceNames: Map<String, String> = emptyMap(),
+    val incompatible: Set<String> = emptySet(),
 ) {
     val best: Stream? get() = streams.firstOrNull { it.isPlayable }
     val done: Boolean get() = pending.isEmpty()
@@ -235,6 +253,15 @@ class WatchPlaybackLease(val url: String, val close: () -> Unit) {
 
 interface WatchRepository {
     suspend fun scriptRepository(url: String): List<WatchScriptEntry> = emptyList()
+    val scriptRepositories: StateFlow<List<WatchScriptRepository>> get() = EMPTY_SCRIPT_REPOSITORIES
+    suspend fun previewScriptRepository(url: String): WatchRepositoryPreview = error("Repositories are unavailable")
+    /** Selected entries are installed or updated. Unselected installations keep their code and local choices. */
+    suspend fun applyScriptRepository(
+        preview: WatchRepositoryPreview, selected: Set<String>, domains: List<String> = emptyList(),
+        settings: kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.JsonObject(emptyMap()),
+    ) {}
+    suspend fun rollbackScript(id: String): Boolean = false
+    suspend fun forgetScriptRepository(url: String) {}
     /**
      * Downloads an installed Watch script's current source and compares it with the pinned one,
      * without changing anything. Null for anything that is not an installed script.
@@ -274,6 +301,10 @@ interface WatchRepository {
     val animeTracking: AnimeTracking? get() = null
     val profiles: StateFlow<List<com.cosmotune.watch.model.WatchProfile>> get() = DEFAULT_WATCH_PROFILES
     val activeProfile: StateFlow<String> get() = DEFAULT_WATCH_PROFILE
+    /** Changes even if a viewer signs in to a different account on an already enabled server. */
+    val sessionRevision: StateFlow<Long> get() = DEFAULT_WATCH_REVISION
+    /** An opaque, stable namespace for persisted pages. No account names or tokens. */
+    val homeCacheScope: String? get() = null
     val profileUnlocked: StateFlow<Boolean> get() = DEFAULT_WATCH_UNLOCKED
     suspend fun addProfile(name: String): String? = null
     suspend fun selectProfile(id: String, pin: String? = null): Boolean = false
@@ -284,6 +315,11 @@ interface WatchRepository {
     val setupGuideDismissed: StateFlow<Boolean> get() = DEFAULT_WATCH_UNLOCKED
     suspend fun dismissSetupGuide() {}
     suspend fun setPreferences(preferences: WatchPreferences) {}
+    suspend fun setShelfLayout(filter: HomeFilter, layout: ShelfLayout, revision: Long) {
+        checkSession(revision)
+        val current = preferences.value
+        setPreferences(current.copy(shelves = current.shelves + (filter to layout)))
+    }
     /** Opens a playback-only address and owns any resources it needs until the player closes it. */
     suspend fun openPlayback(stream: Stream): WatchPlaybackLease = WatchPlaybackLease(stream.url) {}
     suspend fun openLiveRewind(stream: Stream): WatchPlaybackLease? = null
@@ -291,6 +327,9 @@ interface WatchRepository {
     /** Every plugin, built in first (in the Plugins page order), then the user's own. */
     val plugins: StateFlow<List<PluginInfo>>
     val myList: StateFlow<List<MyListEntry>>
+    /** Invalidate episode decisions when even a completed or manually cleared entry changes. */
+    val progressRevision: StateFlow<Long> get() = DEFAULT_PROGRESS_REVISION
+    fun today(): String = kotlin.time.Clock.System.now().toString().take(10)
     /** Newest first; completed items drop out (a finished episode is replaced by the next one). */
     val continueWatching: StateFlow<List<ContinueItem>>
     val favouriteChannels: StateFlow<Set<WatchKey>>
@@ -298,15 +337,19 @@ interface WatchRepository {
 
     // Home and browsing
     suspend fun home(filter: HomeFilter = HomeFilter.ALL): WatchHome
-    /** The next page of a [HomeRow] (infinite scroll), [skip] items in. */
+    /** Compatibility for clients that already have the raw provider offset. */
     suspend fun rowPage(rowId: String, skip: Int): List<TitleSummary>
+    suspend fun homePage(row: HomeRow, filter: HomeFilter, position: HomePosition, revision: Long): HomePage =
+        HomePage.offset(rowPage(row.id, position.offset), position)
     suspend fun liveNow(limit: Int = 12): List<LiveNowItem>
 
     // Pages
     /** The film or series page; null when nothing knows the key. */
     suspend fun title(key: WatchKey): Title?
+    suspend fun title(summary: TitleSummary): Title? = title(summary.key)
     suspend fun episodes(series: WatchKey, season: Int): List<Episode>
     suspend fun nextUp(series: WatchKey): NextUp?
+    suspend fun nextUp(summary: TitleSummary): NextUp? = nextUp(summary.key)
     /** The target Play uses for a card, a page or an episode row. */
     fun targetOf(summary: TitleSummary): PlayTarget
     fun targetOf(series: Title, episode: Episode): PlayTarget
@@ -320,6 +363,8 @@ interface WatchRepository {
     fun sources(target: PlayTarget, hint: StreamHint? = null): Flow<SourcesState>
     /** The whole list once every plugin answered (or timed out). */
     suspend fun sourcesNow(target: PlayTarget, hint: StreamHint? = null): SourcesState
+    /** Retry a failed provider without dropping working copies or re-querying the rest. */
+    fun retrySources(previous: SourcesState, ids: Set<String>): Flow<SourcesState> = sources(previous.target)
     /** External subtitles (OpenSubtitles and other subtitle plugins), [languages] first. */
     suspend fun subtitles(target: PlayTarget, stream: Stream?, languages: List<String> = emptyList()): List<Subtitle>
 
@@ -396,6 +441,9 @@ interface WatchRepository {
      */
     fun findAsAnswered(query: WatchQuery, currentYear: Int): Flow<WatchFound> = kotlinx.coroutines.flow.flow { emit(find(query, currentYear)) }
 
+    /** Append or retry only the selected catalogue, keeping all successful answers. */
+    suspend fun moreSearch(previous: WatchFound, catalogue: SearchCatalogue, currentYear: Int): WatchFound = previous
+
     /** The sources Watch search asks (the Source chip, "7 sources on"): the metadata source, then every plugin that is on with titles or channels. */
     fun searchSources(): List<SearchSource> = plugins.value
         .filter { it.enabled && (Capability.CATALOG in it.capabilities || Capability.LIVE in it.capabilities) }.map { SearchSource(it.id, it.name) }
@@ -433,17 +481,15 @@ interface WatchRepository {
     suspend fun calendar(today: String, pastDays: Int = 7, days: Int = 60): List<CalendarEntry> {
         val from = WatchCalendar.shift(today, -pastDays)
         val to = WatchCalendar.shift(today, days)
-        val followed = (myList.value.map { it.summary } + continueWatching.value.map { it.summary })
-            .filter { it.type == com.cosmotune.watch.model.TitleType.SERIES }.distinctBy { it.key }.take(40)
-        return followed.flatMap { series ->
-            val page = runCatching { title(series.key) }.getOrNull() ?: return@flatMap emptyList()
+        return followedSeries().flatMap { series ->
+            val page = runCatching { title(series) }.getOrNull() ?: return@flatMap emptyList()
             page.seasons.filter { it.number > 0 }.sortedByDescending { it.number }.take(2).flatMap { season ->
-                runCatching { episodes(series.key, season.number) }.getOrDefault(emptyList())
+                runCatching { episodes(page.key, season.number) }.getOrDefault(emptyList())
             }.mapNotNull { e ->
                 val date = e.airDate?.take(10)?.takeIf { it.length == 10 && it in from..to } ?: return@mapNotNull null
-                CalendarEntry(page.summary, e, date, isNew = date <= today && progress(e.key)?.completed != true)
+                CalendarEntry(page.summary, e, date, isNew = e.isReleased(today) && progress(e.key)?.completed != true)
             }
-        }.sortedWith(compareBy({ it.date }, { it.summary.name }, { it.episode.season }, { it.episode.number }))
+        }.distinctBy { it.episode.key }.sortedWith(compareBy({ it.date }, { it.summary.name }, { it.episode.season }, { it.episode.number }))
     }
 
     // Torrents the listener opens themselves (never searched for)
@@ -498,7 +544,7 @@ interface WatchRepository {
 
     // My list and progress
     suspend fun setInMyList(summary: TitleSummary, inList: Boolean)
-    fun isInMyList(key: WatchKey): Boolean = myList.value.any { it.key == key }
+    fun isInMyList(key: WatchKey): Boolean = myList.value.any { key in it.summary.aliasKeys() }
     suspend fun progress(key: WatchKey): WatchProgress?
     /** Called by the player every few seconds and on stop. */
     suspend fun saveProgress(progress: WatchProgress)
@@ -513,7 +559,8 @@ interface WatchRepository {
         if (!watched) { clearProgress(key); return }
         val old = progress(key)
         val duration = old?.durationMs?.takeIf { it > 0 } ?: 0L
-        val done = WatchProgress(key, duration, duration, atMs, summary ?: old?.summary, episodeName ?: old?.episodeName, old?.lastHint, watched = true)
+        val done = WatchProgress(key, duration, duration, atMs, summary ?: old?.summary, episodeName ?: old?.episodeName, old?.lastHint,
+            watched = true, videoRefs = old?.videoRefs.orEmpty())
         saveProgress(done)
         runCatching { tracking?.report(done, "stop") }
     }
@@ -522,16 +569,16 @@ interface WatchRepository {
 }
 
 private val DEFAULT_TORRENT_SETTINGS: StateFlow<com.cosmotune.watch.torrent.TorrentSettings> = kotlinx.coroutines.flow.MutableStateFlow(com.cosmotune.watch.torrent.TorrentSettings())
+private val DEFAULT_PROGRESS_REVISION: StateFlow<Long> = kotlinx.coroutines.flow.MutableStateFlow(0L)
 private val DEFAULT_CACHE_LIMIT: StateFlow<Int> = kotlinx.coroutines.flow.MutableStateFlow(250)
 private val DEFAULT_RECENT_SEARCHES: StateFlow<List<String>> = kotlinx.coroutines.flow.MutableStateFlow(emptyList())
 private val DEFAULT_WATCH_PREFERENCES: StateFlow<WatchPreferences> = kotlinx.coroutines.flow.MutableStateFlow(WatchPreferences())
 private val DEFAULT_WATCH_PROFILES: StateFlow<List<com.cosmotune.watch.model.WatchProfile>> = kotlinx.coroutines.flow.MutableStateFlow(listOf(com.cosmotune.watch.model.WatchProfile("default", "Everyone")))
 private val DEFAULT_WATCH_PROFILE: StateFlow<String> = kotlinx.coroutines.flow.MutableStateFlow("default")
+private val DEFAULT_WATCH_REVISION: StateFlow<Long> = kotlinx.coroutines.flow.MutableStateFlow(0L)
 private val DEFAULT_WATCH_SERVICES: StateFlow<Set<String>> = kotlinx.coroutines.flow.MutableStateFlow(emptySet())
 private val DEFAULT_WATCH_UNLOCKED: StateFlow<Boolean> = kotlinx.coroutines.flow.MutableStateFlow(true)
 private val DEFAULT_WATCH_PLAYLISTS: StateFlow<List<com.cosmotune.watch.model.WatchPlaylist>> = kotlinx.coroutines.flow.MutableStateFlow(emptyList())
-
-data class WatchScriptEntry(val id: String, val name: String, val url: String, val description: String = "")
 
 /** An installed script's pinned fingerprint against the one its address serves now. */
 data class WatchScriptUpdate(val id: String, val name: String, val url: String, val installedSha256: String, val availableSha256: String, val sizeBytes: Int) {

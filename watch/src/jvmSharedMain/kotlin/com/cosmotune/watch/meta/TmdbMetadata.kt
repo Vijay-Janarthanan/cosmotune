@@ -1,6 +1,11 @@
 package com.cosmotune.watch.meta
 
 import com.cosmotune.watch.HomeRow
+import com.cosmotune.watch.SearchFeed
+import com.cosmotune.watch.SearchPage
+import com.cosmotune.watch.firstResults
+import com.cosmotune.watch.HomePage
+import com.cosmotune.watch.HomePosition
 import com.cosmotune.watch.MetadataSource
 import com.cosmotune.watch.http.WatchHttp
 import com.cosmotune.watch.http.child
@@ -150,40 +155,49 @@ class TmdbMetadata(
         return QueryAbility(true, genre = how, year = how, language = how, anime = how)
     }
 
-    override suspend fun find(query: WatchQuery, currentYear: Int): List<TitleSummary> = coroutineScope {
+    override suspend fun find(query: WatchQuery, currentYear: Int): List<TitleSummary> =
+        searchFeeds(query, currentYear).firstResults()
+
+    internal fun searchFeeds(query: WatchQuery, year: Int): List<SearchFeed> {
+        fun feed(path: String, type: TitleType?, params: Map<String, String>) =
+            SearchFeed(path, when (type) { TitleType.FILM -> "Films"; TitleType.SERIES -> "Series"; null -> "Titles" }, 1) { page ->
+                val response = get(path, params + ("page" to page.toString()), if (query.browsing) 6 * WatchHttp.HOUR else WatchHttp.HOUR)
+                require(response.child("results") is kotlinx.serialization.json.JsonArray) { "Missing TMDB results" }
+                val rows = response.list("results")
+                val end = response.int("total_pages") ?: if (rows.size >= 20) 500 else page
+                SearchPage(rows.mapNotNull { summaryOf(it, type) }, if (page < minOf(end, 500)) page + 1 else null)
+            }
         if (!query.browsing) {
             val path = when (query.kind.titleType) { TitleType.FILM -> "/search/movie"; TitleType.SERIES -> "/search/tv"; null -> "/search/multi" }
-            return@coroutineScope (1..2).map { page ->
-                async { runCatching { get(path, mapOf("query" to query.trimmed, "include_adult" to "false", "page" to page.toString()), WatchHttp.HOUR)
-                    .list("results").mapNotNull { summaryOf(it, query.kind.titleType) } }.getOrDefault(emptyList()) }
-            }.awaitAll().flatten().distinctBy { it.key }
+            return listOf(feed(path, query.kind.titleType, mapOf("query" to query.trimmed, "include_adult" to "false")))
         }
         val types = when (query.kind) {
             WatchKind.FILMS -> listOf(TitleType.FILM); WatchKind.SERIES -> listOf(TitleType.SERIES)
             WatchKind.ANIME -> listOf(TitleType.SERIES, TitleType.FILM); else -> listOf(TitleType.FILM, TitleType.SERIES)
         }
-        val answers = types.map { type ->
-            async {
-                val params = discoverParams(query, type, currentYear) ?: return@async emptyList()
-                runCatching { get("/discover/${if (type == TitleType.FILM) "movie" else "tv"}", params, 6 * WatchHttp.HOUR).list("results").mapNotNull { summaryOf(it, type) } }
-                    .getOrDefault(emptyList())
-            }
-        }.awaitAll()
-        WatchSearchRules.merge(answers)
+        return types.mapNotNull { type ->
+            val params = discoverParams(query, type, year) ?: return@mapNotNull null
+            feed(if (type == TitleType.FILM) "/discover/movie" else "/discover/tv", type, params)
+        }
     }
+    override fun shelves(type: TitleType?, languages: List<String>): List<HomeRow> =
+        rowDefs(type, languages).map { d ->
+            HomeRow(d.id, d.title, emptyList(), subtitle = if (d.topTen) "TMDB daily trending" else null,
+                pageable = !d.topTen, ranked = d.topTen || d.id.contains(":lang:"), deferred = true)
+        }
 
-    override suspend fun rows(type: TitleType?, languages: List<String>): List<HomeRow> = coroutineScope {
-        rowDefs(type, languages).map { d -> async { runCatching { HomeRow(d.id, d.title, rowPage(d.id, 0).let { if (d.topTen) it.take(10) else it },
-            subtitle = if (d.id.contains(":regional10:")) "Most watched in that language now" else if (d.topTen) "TMDB daily trending" else null, pageable = !d.topTen) }.getOrNull() } }
-            .awaitAll().filterNotNull().filter { it.items.isNotEmpty() }
-    }
-
-    override suspend fun rowPage(rowId: String, skip: Int): List<TitleSummary> {
-        val (path, params) = request(rowId, skip / 20 + 1, region) ?: return emptyList()
+    override suspend fun homeBatch(rowId: String, position: HomePosition): HomePage {
+        val (path, params) = request(rowId, position.page, region) ?: return HomePage(emptyList(), 0, null)
         val parts = rowId.split(':')
         val ttl = when (parts[1]) { "today", "trending" -> 3 * WatchHttp.HOUR; "top" -> WatchHttp.DAY; else -> 6 * WatchHttp.HOUR }
         val type = if (parts[2] == "series") TitleType.SERIES else TitleType.FILM
-        return get(path, params, ttl).list("results").mapNotNull { summaryOf(it, type) }
+        val result = get(path, params, ttl)
+        val raw = result.list("results")
+        val items = raw.mapNotNull { summaryOf(it, type) }
+        val daily = parts[1] == "today"
+        val last = (result.int("total_pages") ?: 500).coerceAtMost(500)
+        val next = position.after(raw.size).takeIf { !daily && raw.isNotEmpty() && position.page < last }
+        return HomePage(if (daily) items.take(10) else items, raw.size, next)
     }
 
     override suspend fun findByImdb(imdb: String, type: TitleType): TitleSummary? {
@@ -250,7 +264,7 @@ class TmdbMetadata(
 
         /**
          * Watch home's TMDB rows for [type] (null = both): the world's trending and popular, then for each of the viewer's home
-         * [languages] a Top 10 and a row of its films, and a Top 10, web series and daily soaps of its series, then genres.
+         * [languages] one ranked list of films or series, plus web series, daily soaps and genre rows.
          */
         fun rowDefs(type: TitleType?, languages: List<String>): List<RowDef> = buildList {
             val names = languages.distinct().map { it to (LANGUAGES[it] ?: it) }
@@ -259,8 +273,7 @@ class TmdbMetadata(
                 add(RowDef("tmdb:trending:film", "Trending films"))
                 add(RowDef("tmdb:popular:film", "Popular films"))
                 names.forEach { (code, name) ->
-                    add(RowDef("tmdb:regional10:film:$code", "Top 10 $name films", topTen = true))
-                    add(RowDef("tmdb:lang:film:$code", "$name films"))
+                    add(RowDef("tmdb:lang:film:$code", "Popular $name films"))
                 }
                 add(RowDef("tmdb:top:film", "Top rated films"))
                 listOf(18 to "Drama", 35 to "Comedy", 28 to "Action", 53 to "Thriller").forEach { (g, n) -> add(RowDef("tmdb:genre:film:$g", n)) }
@@ -270,7 +283,7 @@ class TmdbMetadata(
                 add(RowDef("tmdb:trending:series", "Trending series"))
                 add(RowDef("tmdb:popular:series", "Popular series"))
                 names.forEach { (code, name) ->
-                    add(RowDef("tmdb:regional10:series:$code", "Top 10 $name series", topTen = true))
+                    add(RowDef("tmdb:lang:series:$code", "Popular $name series"))
                     add(RowDef("tmdb:web:series:$code", "$name web series"))
                     add(RowDef("tmdb:soap:series:$code", "$name daily soaps"))
                 }

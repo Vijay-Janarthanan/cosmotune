@@ -266,7 +266,7 @@ fun WatchSettingsContent(onPlugins: () -> Unit) {
                         }, haptic = false)
                     }
                 }
-                Text("Each language gets Top 10 films and series, then its films, web series and daily soaps on Home. Pick up to $MAX_HOME_LANGUAGES; another one takes the place of the first.",
+                Text("Home shows popular films and series, web series and daily soaps in each language. Pick up to $MAX_HOME_LANGUAGES. Another language replaces the first.",
                     style = fonts.body, color = look.dim)
             }
         }

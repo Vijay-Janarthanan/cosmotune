@@ -9,9 +9,14 @@ import com.cosmotune.watch.http.long
 import com.cosmotune.watch.http.str
 import com.cosmotune.watch.http.urlEncode
 import com.cosmotune.watch.meta.NameMatch
+import com.cosmotune.watch.conflicts
 import com.cosmotune.watch.model.AudioTrack
+import com.cosmotune.watch.model.Episode
 import com.cosmotune.watch.model.ExternalIds
 import com.cosmotune.watch.model.PlayTarget
+import com.cosmotune.watch.model.ProviderRef
+import com.cosmotune.watch.model.Season
+import com.cosmotune.watch.model.Title
 import com.cosmotune.watch.model.Stream
 import com.cosmotune.watch.model.StreamSource
 import com.cosmotune.watch.model.TitleSummary
@@ -43,7 +48,7 @@ class PlexPlugin(
     private val clientId: String,
     private val free: Boolean = kind == PluginKind.PLEX_FREE,
 ) : WatchPlugin {
-    override val capabilities = setOf(Capability.CATALOG, Capability.SEARCH, Capability.STREAMS)
+    override val capabilities = setOf(Capability.CATALOG, Capability.SEARCH, Capability.META, Capability.STREAMS)
     private val source = StreamSource(id, displayName, badge)
     private val lock = Mutex()
     private var cachedToken: String? = null
@@ -69,10 +74,14 @@ class PlexPlugin(
         }
     }
 
-    override suspend fun catalogPage(catalog: CatalogDef, skip: Int): List<TitleSummary> {
+    override suspend fun catalogPage(catalog: CatalogDef, skip: Int): List<TitleSummary> =
+        catalogBatch(catalog, com.cosmotune.watch.HomePosition(skip)).items
+
+    override suspend fun catalogBatch(catalog: CatalogDef, position: com.cosmotune.watch.HomePosition): com.cosmotune.watch.HomePage {
         val sep = if ('?' in catalog.id) '&' else '?'
-        return get("${catalog.id}${sep}X-Plex-Container-Start=$skip&X-Plex-Container-Size=${catalog.pageSize}&includeGuids=1", WatchHttp.HOUR)
-            .list("Metadata").mapNotNull(::summaryOf)
+        val response = get("${catalog.id}${sep}X-Plex-Container-Start=${position.offset}&X-Plex-Container-Size=${catalog.pageSize}&includeGuids=1", WatchHttp.HOUR)
+        val raw = response.list("Metadata")
+        return com.cosmotune.watch.HomePage.offset(raw.mapNotNull(::summaryOf), position, raw.size, response.int("totalSize"))
     }
 
     override suspend fun search(query: String, type: TitleType?): List<TitleSummary> {
@@ -80,7 +89,7 @@ class PlexPlugin(
             else get("/hubs/search?query=${query.urlEncode()}&limit=20&includeGuids=1", 10 * 60_000L)
         val items = c.list("Metadata") + c.list("SearchResults").flatMap { it.list("SearchResult").mapNotNull { r -> r.child("Metadata") } } +
             c.list("Hub").flatMap { it.list("Metadata") }
-        return items.mapNotNull(::summaryOf).filter { type == null || it.type == type }.distinctBy { it.key }
+        return com.cosmotune.watch.mergeWatchTitles(items.mapNotNull(::summaryOf).filter { type == null || it.type == type })
     }
 
     fun summaryOf(m: JsonElement): TitleSummary? {
@@ -94,7 +103,40 @@ class PlexPlugin(
         }
         return TitleSummary(key, type, m.str("title") ?: return null, m.int("year"), posterUrl = image(m.str("thumb")), backdropUrl = image(m.str("art")),
             rating = m.double("audienceRating") ?: m.double("rating"), overview = m.str("summary"), genres = m.list("Genre").mapNotNull { it.str("tag") },
-            runtimeMin = m.long("duration")?.let { (it / 60_000).toInt() }, ids = ids, origin = id, badge = if (free) "FREE · PLEX" else null)
+            runtimeMin = m.long("duration")?.let { (it / 60_000).toInt() }, ids = ids, origin = id, badge = if (free) "FREE · PLEX" else null,
+            providerRefs = listOf(ProviderRef(id, rk, if (type == TitleType.SERIES) "show" else "movie")))
+    }
+
+    private suspend fun children(key: String): List<JsonElement> =
+        get("/library/metadata/${key.urlEncode()}/children?includeGuids=1", 10 * 60_000L).list("Metadata")
+
+    override suspend fun title(key: WatchKey): Title? {
+        if (key.namespace != id) return null
+        val item = get("/library/metadata/${key.id.urlEncode()}?includeGuids=1").list("Metadata").firstOrNull() ?: return null
+        val summary = summaryOf(item) ?: return null
+        val seasons = if (summary.type == TitleType.SERIES) children(key.id).mapNotNull { row ->
+            val n = row.int("index") ?: return@mapNotNull null
+            Season(summary.key, n, row.str("title") ?: if (n == 0) "Specials" else "Season $n", row.int("leafCount") ?: 0,
+                row.str("summary"), image(row.str("thumb")), row.str("originallyAvailableAt")?.take(10))
+        }.distinctBy { it.number }.sortedWith(compareBy({ it.number == 0 }, { it.number })) else emptyList()
+        return Title(summary, originalName = item.str("originalTitle"), certification = item.str("contentRating"),
+            firstYear = summary.year, seasons = seasons)
+    }
+
+    override suspend fun episodes(series: WatchKey, season: Int): List<Episode> {
+        if (series.namespace != id) return emptyList()
+        val seasonId = children(series.id).firstOrNull { it.int("index") == season }?.str("ratingKey")
+        val rows = seasonId?.let { children(it) }
+            ?: get("/library/metadata/${series.id.urlEncode()}/allLeaves", 10 * 60_000L).list("Metadata")
+        return rows.mapNotNull { row ->
+            if ((row.int("parentIndex") ?: season.takeIf { seasonId != null }) != season) return@mapNotNull null
+            val n = row.int("index") ?: return@mapNotNull null
+            val video = row.str("ratingKey") ?: return@mapNotNull null
+            Episode(WatchKey.episode(id, series.id, season, n), series, season, n, row.str("title") ?: "Episode $n",
+                row.str("summary"), image(row.str("thumb")), row.str("originallyAvailableAt")?.take(10),
+                row.long("duration")?.let { (it / 60_000).toInt() }, ids(row), rating = row.double("audienceRating") ?: row.double("rating"),
+                providerRefs = listOf(ProviderRef(id, series.id, "show", video)))
+        }.distinctBy { it.key }.sortedBy { it.number }
     }
 
     private fun image(path: String?): String? = when {
@@ -111,21 +153,28 @@ class PlexPlugin(
     }
 
     private suspend fun find(type: TitleType, name: String, year: Int?, wanted: ExternalIds, key: WatchKey?): JsonElement? {
-        if (key != null && key.namespace == id) return get("/library/metadata/${key.id}?includeGuids=1").list("Metadata").firstOrNull()
+        if (key != null && key.namespace == id) return get("/library/metadata/${key.id.urlEncode()}?includeGuids=1").list("Metadata").firstOrNull()
         val c = if (free) get("/library/search?query=${name.urlEncode()}&searchTypes=${if (type == TitleType.FILM) "movies" else "tv"}&limit=20&includeGuids=1", WatchHttp.HOUR)
             else get("/search?query=${name.urlEncode()}&type=${if (type == TitleType.FILM) 1 else 2}&includeGuids=1", WatchHttp.HOUR)
         val items = c.list("Metadata") + c.list("SearchResults").flatMap { it.list("SearchResult").mapNotNull { r -> r.child("Metadata") } }
-        items.firstOrNull { val i = ids(it); (wanted.tmdb != null && i.tmdb == wanted.tmdb) || (wanted.imdb != null && i.imdb == wanted.imdb) }?.let { return it }
-        return items.firstOrNull { NameMatch.same(it.str("title").orEmpty(), name) && (year == null || it.int("year") == null || kotlin.math.abs(it.int("year")!! - year) <= 1) }
+        val compatible = items.filter { it.str("type") == (if (type == TitleType.FILM) "movie" else "show") && !wanted.conflicts(ids(it)) }
+        compatible.firstOrNull { val i = ids(it); (wanted.tmdb != null && i.tmdb == wanted.tmdb) || (wanted.imdb != null && i.imdb == wanted.imdb) }?.let { return it }
+        return compatible.firstOrNull { year != null && it.int("year") == year && NameMatch.same(it.str("title").orEmpty(), name) }
     }
 
     override suspend fun streams(target: PlayTarget): List<Stream> = when (target) {
         is PlayTarget.Film -> find(TitleType.FILM, target.name, target.year, target.ids, target.key)?.let { detailStreams(it) }.orEmpty()
         is PlayTarget.EpisodeOf -> {
-            val show = find(TitleType.SERIES, target.seriesName, target.year, target.seriesIds, target.key.seriesKey)
-            val rk = show?.str("ratingKey")
-            if (rk == null) emptyList() else get("/library/metadata/$rk/allLeaves", 10 * 60_000L).list("Metadata")
-                .firstOrNull { it.int("parentIndex") == target.season && it.int("index") == target.episode }?.let { detailStreams(it) }.orEmpty()
+            val ref = target.providerRefs.firstOrNull { it.pluginId == id }
+            val rk = ref?.id ?: target.key.id.takeIf { target.key.namespace == id }
+                ?: find(TitleType.SERIES, target.seriesName, target.year, target.seriesIds, target.key.seriesKey)?.str("ratingKey")
+            val item = when {
+                ref?.videoId != null -> get("/library/metadata/${ref.videoId.urlEncode()}", 10 * 60_000L).list("Metadata").firstOrNull()
+                rk == null -> null
+                else -> get("/library/metadata/${rk.urlEncode()}/allLeaves", 10 * 60_000L).list("Metadata")
+                    .firstOrNull { it.int("parentIndex") == target.season && it.int("index") == target.episode }
+            }
+            item?.let { detailStreams(it) }.orEmpty()
         }
         else -> emptyList()
     }

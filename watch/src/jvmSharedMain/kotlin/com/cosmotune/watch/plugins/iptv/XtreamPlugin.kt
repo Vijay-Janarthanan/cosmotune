@@ -126,20 +126,26 @@ class XtreamPlugin(
             else -> WatchKey.series(id, sid.toString())
         }
         return TitleSummary(key, type, cleanName(name), yearOf(v.str("year") ?: v.str("releaseDate") ?: v.str("release_date")) ?: Regex("\\((\\d{4})\\)").find(name)?.groupValues?.get(1)?.toIntOrNull(),
-            posterUrl = v.str("stream_icon") ?: v.str("cover"), rating = v.double("rating")?.takeIf { it > 0 }, ids = ExternalIds(tmdb = tmdb), origin = id)
+            posterUrl = v.str("stream_icon") ?: v.str("cover"), rating = v.double("rating")?.takeIf { it > 0 }, ids = ExternalIds(tmdb = tmdb), origin = id,
+            providerRefs = listOf(com.cosmotune.watch.model.ProviderRef(id, sid.toString(), if (type == TitleType.FILM) "vod" else "series")))
     }
 
-    override suspend fun catalogPage(catalog: CatalogDef, skip: Int): List<TitleSummary> = when (catalog.id) {
-        "vod" -> vodList().sortedByDescending { it.long("added") ?: 0 }.drop(skip).take(catalog.pageSize).mapNotNull { vodSummary(it, TitleType.FILM) }
-        "series" -> seriesList().sortedByDescending { it.long("last_modified") ?: 0 }.drop(skip).take(catalog.pageSize).mapNotNull { vodSummary(it, TitleType.SERIES) }
-        else -> {
-            val (kind, cid) = catalog.id.substringBefore(':') to catalog.id.substringAfter(':')
-            when (kind) {
-                "vod" -> vodList().filter { it.str("category_id") == cid }.sortedByDescending { it.long("added") ?: 0 }.drop(skip).take(catalog.pageSize).mapNotNull { vodSummary(it, TitleType.FILM) }
-                "series" -> seriesList().filter { it.str("category_id") == cid }.sortedByDescending { it.long("last_modified") ?: 0 }.drop(skip).take(catalog.pageSize).mapNotNull { vodSummary(it, TitleType.SERIES) }
-                else -> emptyList()
-            }
+    override suspend fun catalogPage(catalog: CatalogDef, skip: Int): List<TitleSummary> =
+        catalogBatch(catalog, com.cosmotune.watch.HomePosition(skip)).items
+
+    override suspend fun catalogBatch(catalog: CatalogDef, position: com.cosmotune.watch.HomePosition): com.cosmotune.watch.HomePage {
+        val kind = catalog.id.substringBefore(':')
+        val category = catalog.id.substringAfter(':', "")
+        val type = if (kind == "vod") TitleType.FILM else TitleType.SERIES
+        val all = when (kind) {
+            "vod" -> vodList()
+            "series" -> seriesList()
+            else -> emptyList()
         }
+        val entries = if (category.isEmpty()) all else all.filter { it.str("category_id") == category }
+        val field = if (kind == "vod") "added" else "last_modified"
+        val raw = entries.sortedByDescending { it.long(field) ?: 0 }.drop(position.offset).take(catalog.pageSize)
+        return com.cosmotune.watch.HomePage.offset(raw.mapNotNull { vodSummary(it, type) }, position, raw.size, entries.size)
     }
 
     override suspend fun search(query: String, type: TitleType?): List<TitleSummary> {

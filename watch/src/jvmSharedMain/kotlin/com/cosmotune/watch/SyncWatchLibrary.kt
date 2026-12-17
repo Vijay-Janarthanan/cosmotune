@@ -16,7 +16,7 @@ object SyncWatchLibrary {
         state.allProfiles().values.forEach { profile ->
             put("profile:${profile.id}", buildJsonObject { put("name", profile.name); profile.preferences?.let { put("preferences", json.encodeToJsonElement(it)) } })
             profile.progress.values.filter { it.key.namespace in setOf("tmdb", "imdb") }.forEach { p ->
-                put("progress:${profile.id}:${p.key.value}", json.encodeToJsonElement(p.copy(lastHint = null, summary = p.summary?.portable())).jsonObject)
+                put("progress:${profile.id}:${p.key.value}", json.encodeToJsonElement(p.copy(lastHint = null, summary = p.summary?.portable(), videoRefs = emptyList())).jsonObject)
             }
             profile.myList.filter { it.key.namespace in setOf("tmdb", "imdb") }.forEach { put("list:${profile.id}:${it.key.value}", json.encodeToJsonElement(it.copy(summary = it.summary.portable())).jsonObject) }
             profile.playlists.forEach { playlist -> put("playlist:${profile.id}:${playlist.id}", json.encodeToJsonElement(playlist.copy(
@@ -39,6 +39,7 @@ object SyncWatchLibrary {
 
     private fun com.cosmotune.watch.model.TitleSummary.portable() = copy(
         posterUrl = publicImage(posterUrl), backdropUrl = publicImage(backdropUrl), logoUrl = publicImage(logoUrl),
+        providerRefs = emptyList(),
     )
     private fun publicImage(value: String?): String? = value?.takeIf {
         runCatching { java.net.URI(it).let { uri -> uri.scheme == "https" && uri.host != null && uri.userInfo == null && uri.query == null } }.getOrDefault(false)
@@ -78,7 +79,7 @@ object SyncWatchLibrary {
                 }
                 id.startsWith("progress:") && profile != null -> {
                     val decoded = json.decodeFromJsonElement<WatchProgress>(data)
-                    val p = decoded.copy(lastHint = null, summary = decoded.summary?.portable())
+                    val p = decoded.copy(lastHint = null, summary = decoded.summary?.portable(), videoRefs = emptyList())
                     if (id == "progress:$profileId:${p.key.value}" && p.positionMs >= 0 && p.durationMs >= 0 && p.updatedAtMs >= 0)
                         profiles[profileId] = profile.copy(progress = profile.progress + (p.key.value to p))
                 }

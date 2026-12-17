@@ -1,5 +1,7 @@
 package com.cosmotune.ui.watch
 
+import com.cosmotune.watch.isReleased
+
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -268,7 +270,10 @@ internal fun WatchPlayerPage(route: WatchRoute.Play, actions: WatchActions, font
                 value = runCatching { actions.repository.episodes(summary.key, episodeTarget.season) }.getOrDefault(emptyList())
             }
             OrbitMenu(open, dismiss, fonts = fonts, look = com.cosmotune.ui.videoplayer.PlayerLook, header = "Season ${episodeTarget.season}", width = 320.dp,
-                items = list.map { e -> OrbitMenuItem("E${e.number}, ${e.name}", e.runtimeMin?.let { "$it min" }, selected = e.number == episodeTarget.episode,
+                items = list.map { e ->
+                    val released = e.isReleased(actions.repository.today())
+                    OrbitMenuItem("E${e.number}, ${e.name}", if (released) e.runtimeMin?.let { "$it min" } else "Airs ${e.airDate?.take(10)}",
+                    enabled = released, selected = e.number == episodeTarget.episode,
                     testTag = "watch:episode") { actions.playEpisode(summary, e) } })
         }
     } else null

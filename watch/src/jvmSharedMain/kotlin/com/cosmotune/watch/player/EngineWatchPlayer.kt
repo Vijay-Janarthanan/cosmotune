@@ -16,6 +16,8 @@ import com.cosmotune.watch.WatchPlayerState
 import com.cosmotune.watch.WatchPlayerStatus
 import com.cosmotune.watch.WatchRepository
 import com.cosmotune.watch.SourcesState
+import com.cosmotune.watch.isReleased
+import com.cosmotune.watch.routesWith
 import com.cosmotune.watch.model.AudioTrack
 import com.cosmotune.watch.model.PlayTarget
 import com.cosmotune.watch.model.Stream
@@ -38,6 +40,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -143,14 +146,14 @@ class EngineWatchPlayer(
         queued = null
         remotePlayback = false
         skipLookupKey = null
-        saveNow(stopping = true)
+        if (!advancing) saveNow(stopping = true)
         job?.cancel(); ticker?.cancel(); releasePlayback()
         engine.unload()
         tried.clear(); external = emptyList(); added.clear(); countdownCancelled = false; autoNextDone = false
         // The previous title's unpacked subtitles; Android never runs deleteOnExit, so they would pile up in its cache.
         synchronized(unpacked) { unpacked.forEach { it.delete() }; unpacked.clear() }
         stallSince = 0L; resumedTorrent = null
-        preloadJob?.cancel(); preloadJob = null
+        preloadJob?.cancel(); preloadJob = null; preloaded = null
         val muted = state.value.muted
         mutable.value = WatchPlayerState(WatchPlayerStatus.RESOLVING, target, summary, subtitleLine(target), isLive = target is PlayTarget.Live, muted = muted)
         job = scope.launch {
@@ -163,8 +166,17 @@ class EngineWatchPlayer(
                 launch { collectSources(target, wanted, startWith = null) }
             } else collectSources(target, wanted, startWith = start)
             if (target is PlayTarget.EpisodeOf) {
-                val next = runCatching { repository.nextEpisode(target.key) }.getOrNull()
-                mutable.update { it.copy(nextEpisode = next) }
+                // A manual mark or a tracker update can invalidate a copy already preloaded for this episode.
+                repository.progressRevision.collectLatest {
+                    val next = runCatching { repository.nextEpisode(target.key) }.getOrNull()
+                        ?.takeIf { it.isReleased(repository.today()) }
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    if (state.value.target != target || state.value.nextEpisode == next) return@collectLatest
+                    preloadJob?.cancel()
+                    preloadJob = null
+                    preloaded = null
+                    mutable.update { if (it.target == target) it.copy(nextEpisode = next, nextEpisodeInMs = null) else it }
+                }
             } else if (target is PlayTarget.Item) {
                 // A torrent of several videos (a season, a course) plays straight through: the next one counts down like an episode.
                 val next = runCatching { repository.queueNext(target) }.getOrNull()
@@ -613,11 +625,12 @@ class EngineWatchPlayer(
         // The copy found while this one was ending starts at once; the full list still fills in behind it.
         val ready = preloaded?.takeIf { it.first == target.key }?.second
         preloaded = null
-        open(target, s.summary, stream = ready, startMs = 0, hint = hint)
+        open(target, s.summary, stream = ready, hint = hint)
     }
 
     private fun nextTarget(current: PlayTarget.EpisodeOf, next: com.cosmotune.watch.model.Episode) =
-        current.copy(key = next.key, season = next.season, episode = next.number, episodeIds = next.ids, episodeName = next.name)
+        current.copy(key = next.key, season = next.season, episode = next.number, episodeIds = next.ids, episodeName = next.name,
+            absoluteEpisode = null, providerRefs = next.routesWith(current.providerRefs.map { it.copy(videoId = null) }))
 
     private fun hintAfter(s: WatchPlayerState) = s.stream?.let { StreamHint(pluginId = it.source.pluginId, bingeGroup = it.bingeGroup) }
 
@@ -632,7 +645,7 @@ class EngineWatchPlayer(
         preloadJob = scope.launch {
             val best = runCatching { repository.sourcesNow(target, hint).best }.getOrNull()
             // Torrents are left to start when chosen: looking one up starts its engine.
-            if (best != null && best.isPlayable && !best.isTorrent) preloaded = target.key to best
+            if (isActive && state.value.nextEpisode?.key == target.key && best != null && best.isPlayable && !best.isTorrent) preloaded = target.key to best
         }
     }
 
@@ -643,6 +656,7 @@ class EngineWatchPlayer(
 
     override fun stop() {
         saveNow(stopping = true)
+        preloadJob?.cancel(); preloadJob = null; preloaded = null
         job?.cancel(); ticker?.cancel(); releasePlayback()
         engine.unload()
         if (state.value.muted) engine.setMuted(false)
@@ -669,7 +683,9 @@ class EngineWatchPlayer(
         val position = if (ended) duration else engine.positionMs().coerceIn(0, duration)
         if (position < 5_000 && !ended) return
         lastSavedAt = now()
-        val progress = WatchProgress(target.key, position, duration, now(), s.summary, (target as? PlayTarget.EpisodeOf)?.episodeName, stream.hint().copy(durationMs = duration))
+        val episode = target as? PlayTarget.EpisodeOf
+        val progress = WatchProgress(target.key, position, duration, now(), s.summary, episode?.episodeName, stream.hint().copy(durationMs = duration),
+            videoRefs = episode?.providerRefs.orEmpty().filter { it.videoId != null })
         val action = if (ended || stopping) "stop" else if (engine.snapshot.value.playing) "start" else "pause"
         if (action == "stop" && stream.serverItemId != null && stoppedReportedFor != stream.url) {
             // Moving to the next episode, closing the player or reaching the end: the server learns where this copy stopped.

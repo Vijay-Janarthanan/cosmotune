@@ -41,6 +41,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Density
 import com.cosmotune.music.data.model.Song
@@ -508,9 +509,115 @@ class WatchVisualReviewTest {
         assertEquals(1_500_000L, player.engine.positionMs())
     }
 
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test fun shelfGridOpensFromTheKeyboardAndBackReturnsToItsShelf() = hosts {
+        WatchNav.go(WatchTab.FILMS)
+        page(true, wide, FakeWatchRepository())
+        val shelf = "watch:all:pluto:films"
+        val list = compose.onNodeWithTag("watch:home:page")
+        compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("watch:home:page")).fetchSemanticsNodes().isNotEmpty() }
+        list.performScrollToNode(hasTestTag(shelf))
+        compose.onNodeWithTag(shelf).performSemanticsAction(SemanticsActions.RequestFocus)
+            .assertIsFocused().performKeyInput { pressKey(Key.Enter) }
+        compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("watch:grid:pluto:films")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("watch:grid:pluto:films").assertIsDisplayed()
+        val secondPoster = compose.onNode(hasText("Ember Road") and hasClickAction())
+        secondPoster.performScrollTo().performSemanticsAction(SemanticsActions.RequestFocus)
+            .assertIsFocused().performKeyInput { pressKey(Key.Enter) }
+        compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("watch:title:page")).fetchSemanticsNodes().isNotEmpty() }
+        compose.runOnIdle { WatchNav.back() }
+        compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("watch:grid:pluto:films")).fetchSemanticsNodes().isNotEmpty() }
+        secondPoster.assertIsFocused()
+        compose.runOnIdle { WatchNav.back() }
+        compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag(shelf)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag(shelf).assertIsDisplayed()
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test fun anEpisodeSourceCanBeRetriedWithTheRemoteWithoutStartingPlayback() = hosts {
+        var requested: PlayTarget? = null
+        var retried: Set<String> = emptySet()
+        val repository = object : WatchRepository by FakeWatchRepository() {
+            override fun sources(target: PlayTarget, hint: StreamHint?) = kotlinx.coroutines.flow.flow {
+                requested = target
+                emit(com.cosmotune.watch.SourcesState(target, emptyList(), emptySet(), timedOut = setOf("local"),
+                    sourceNames = mapOf("local" to "Local library")))
+            }
+            override fun retrySources(previous: com.cosmotune.watch.SourcesState, ids: Set<String>) = kotlinx.coroutines.flow.flow {
+                retried = ids
+                emit(previous.copy(timedOut = emptySet()))
+            }
+        }
+        WatchNav.go(WatchTab.SERIES)
+        WatchNav.openTitle(series)
+        page(true, wide, repository)
+        val list = compose.onNodeWithTag("watch:title:page")
+        list.performScrollToNode(hasText("Choose source"))
+        val button = compose.onAllNodes(hasText("Choose source"))[0]
+        button.performScrollTo().performSemanticsAction(SemanticsActions.RequestFocus)
+            .assertIsFocused().performKeyInput { pressKey(Key.Enter) }
+        compose.waitUntil(8_000) { compose.onAllNodes(hasTestTag("watch:source:retry:local")).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(true, requested is PlayTarget.EpisodeOf)
+        compose.onNodeWithTag("watch:source:retry:local").performScrollTo()
+            .performSemanticsAction(SemanticsActions.RequestFocus).performKeyInput { pressKey(Key.Enter) }
+        compose.waitUntil(5_000) { retried == setOf("local") }
+        compose.onNodeWithText("No matching streams").assertExists()
+        assertEquals(false, WatchNav.stack.value.lastOrNull() is WatchRoute.Play)
+    }
+
+    @Test fun aLargeTextPhoneShowsFailedSourcesEvenWithZeroResults() = hosts {
+        val repository = object : WatchRepository by FakeWatchRepository() {
+            override fun sources(target: PlayTarget, hint: StreamHint?) = kotlinx.coroutines.flow.flowOf(
+                com.cosmotune.watch.SourcesState(target, emptyList(), emptySet(), timedOut = setOf("slow"),
+                    sourceNames = mapOf("slow" to "Home library")))
+        }
+        WatchNav.go(WatchTab.FILMS)
+        WatchNav.openTitle(film)
+        page(true, Size("compact", 360, 800), repository, fontScale = 1.5f)
+        compose.onNodeWithTag("watch:title:page").performScrollToNode(hasTestTag("watch:source:retry:slow"))
+        compose.onNodeWithTag("watch:source:retry:slow").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Home library · Timed out").assertExists()
+    }
+
+    @Test fun shortLandscapeSearchLetsTheResultsScrollPastTheFilterRows() = hosts {
+        val repository = object : WatchRepository by FakeWatchRepository() {
+            override fun findAsAnswered(query: com.cosmotune.watch.WatchQuery, currentYear: Int) = kotlinx.coroutines.flow.flowOf(
+                com.cosmotune.watch.WatchFound(query, listOf(film), answered = 1))
+        }
+        WatchNav.go(WatchTab.SEARCH)
+        page(true, Size("short-landscape", 740, 300), repository, fontScale = 1.25f)
+        compose.onNode(hasSetTextAction()).performTextInput("ember")
+        compose.waitUntil(8_000) { compose.onAllNodes(hasTestTag("watch:search:results")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("watch:search").performTouchInput { swipeUp() }
+        compose.onNode(hasText(film.name, substring = true)).assertIsDisplayed()
+        compose.onNodeWithTag("search:field").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun searchKeepsResultsDuringAPartialFailureAndLoadsTheNextPage() = hosts {
+        val search = com.cosmotune.watch.SearchCatalogue("one", "films", "Film catalogue", listOf(film), next = 4, answered = true)
+        val broken = com.cosmotune.watch.SearchCatalogue("two", "movies", "Other source", next = 0, problem = "Timed out")
+        val repository = object : WatchRepository by FakeWatchRepository() {
+            override fun findAsAnswered(query: com.cosmotune.watch.WatchQuery, currentYear: Int) = kotlinx.coroutines.flow.flowOf(
+                com.cosmotune.watch.WatchFound(query, listOf(film), answered = 1, failed = 1, catalogues = listOf(search, broken)))
+            override suspend fun moreSearch(previous: com.cosmotune.watch.WatchFound, catalogue: com.cosmotune.watch.SearchCatalogue, currentYear: Int) =
+                if (catalogue == broken) previous.copy(failed = 0, catalogues = listOf(search))
+                else previous.copy(titles = previous.titles + series, catalogues = emptyList())
+        }
+        WatchNav.go(WatchTab.SEARCH)
+        page(true, wide, repository)
+        compose.onNode(hasSetTextAction()).performTextInput("item")
+        compose.waitUntil(8_000) { compose.onAllNodes(hasText("Other source · Timed out")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("watch:search:page:two:movies").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("Other source · Timed out")).fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithTag("watch:search:page:one:films").performScrollTo().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText(series.name, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(hasText(film.name, substring = true)).assertExists()
+    }
+
     @Test fun filmAndSeriesPagesShowDetailsBeforePlaybackEvenWithSparseProviderMetadata() = hosts {
         val fixture = FakeWatchRepository()
         val repository = object : WatchRepository by fixture {
+            override suspend fun title(summary: TitleSummary) = title(summary.key)
             override suspend fun title(key: WatchKey) = fixture.title(key)?.let {
                 if (key == film.key) it.copy(summary = it.summary.copy(overview = null, rating = null)) else it
             }

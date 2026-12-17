@@ -177,6 +177,12 @@ Visit the [Cosmotune website](https://cosmotune.shutterisland.in/), [official do
       Search, My list, Downloads and Plugins. It plays out of the box from built-in plugins, each with its own switch: free live
       channels (iptv-org, Free-TV/IPTV, Famelack, Pluto TV, Samsung TV Plus, Plex), free films and series (Plex, the Internet Archive, official free YouTube
       channels), and Stremio's Public Domain Movies, OpenSubtitles and WatchHub add-ons.</p>
+      <p><b>Make Watch yours.</b> Open the menu on a shelf to pin, hide or reorder it. Choose <b>See all</b> for a grid.
+      Each viewer keeps a separate place in each catalogue. Search shows results as sources respond, with more results and
+      retries for individual catalogues.</p>
+      <p><b>Find a copy.</b> Play an episode directly or use <b>Choose source</b> to compare copies. A failed provider
+      can be retried while working copies stay available. Next Up respects release dates and individual watched marks.
+      Jellyfin, Emby and Plex can supply seasons and episodes from your own library.</p>
       <p><b>Live TV and webcams.</b> Choose a country on the globe or in the list. Combine languages with a category,
       source or minimum resolution. With listings shows channels with a programme guide. Verified here uses recent playback
       on this device. To change the regional guide or add XMLTV feeds, open Plugins → iptv-org → Programme guide.
@@ -270,8 +276,8 @@ Cosmotune works with no account. If you want your playlists to follow you from p
 
 ## Download
 
-Version 1.0.47. The links below always fetch the newest release.
-[1.0.47 release notes](docs/releases/1.0.47.md) · [All releases](https://github.com/Vijay-Janarthanan/cosmotune/releases) · [Report a bug](https://github.com/Vijay-Janarthanan/cosmotune/issues)
+Version 1.0.48. The links below always fetch the newest release.
+[1.0.48 release notes](docs/releases/1.0.48.md) · [All releases](https://github.com/Vijay-Janarthanan/cosmotune/releases) · [Report a bug](https://github.com/Vijay-Janarthanan/cosmotune/issues)
 
 ### Android
 

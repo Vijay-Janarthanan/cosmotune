@@ -52,6 +52,10 @@ data class ExternalIds(val tmdb: Int? = null, val imdb: String? = null, val tvdb
 
 enum class TitleType { FILM, SERIES }
 
+/** A source's original title and optional episode id. [type] is the source's own type, including custom catalogue types. */
+@Serializable
+data class ProviderRef(val pluginId: String, val id: String, val type: String, val videoId: String? = null)
+
 /** What a poster card, a row or a search result needs. */
 @Serializable
 data class TitleSummary(
@@ -74,6 +78,7 @@ data class TitleSummary(
     val badge: String? = null,
     /** The language it was first made in (ISO 639-1 "ta"), where the source gives it; Watch search's Language chip checks it. */
     val originalLanguage: String? = null,
+    val providerRefs: List<ProviderRef> = emptyList(),
 )
 
 @Serializable data class Person(val name: String, val role: String? = null, val photoUrl: String? = null, val tmdbId: Int? = null)
@@ -140,6 +145,7 @@ data class Episode(
     val kind: EpisodeKind? = null,
     /** The episode's own score, 0..10 (TMDB's vote average), when enough people rated it. */
     val rating: Double? = null,
+    val providerRefs: List<ProviderRef> = emptyList(),
 )
 
 /** What MyAnimeList says an anime episode is, when it is not part of the story. */
@@ -331,6 +337,8 @@ data class WatchProgress(
     val lastHint: StreamHint? = null,
     /** A tracker can confirm a watch without supplying a runtime. Never invent a duration for it. */
     val watched: Boolean = false,
+    /** Only this episode's provider video IDs. Never carried over to the next episode. */
+    val videoRefs: List<ProviderRef> = emptyList(),
 ) {
     /** Watched to the credits: 92% or within 3 minutes of the end. */
     val completed: Boolean get() = watched || durationMs > 0 && (positionMs >= durationMs * 92 / 100 || durationMs - positionMs < 180_000)
@@ -346,7 +354,10 @@ sealed interface PlayTarget {
     val key: WatchKey
 
     @Serializable
-    data class Film(override val key: WatchKey, val ids: ExternalIds, val name: String, val year: Int? = null, val runtimeMin: Int? = null) : PlayTarget
+    data class Film(
+        override val key: WatchKey, val ids: ExternalIds, val name: String, val year: Int? = null, val runtimeMin: Int? = null,
+        val providerRefs: List<ProviderRef> = emptyList(),
+    ) : PlayTarget
 
     @Serializable
     data class EpisodeOf(
@@ -360,6 +371,7 @@ sealed interface PlayTarget {
         val year: Int? = null,
         /** The episode counted from the first of the series (S2 E3 after a 12-episode season is 15), for add-ons that number anime that way. */
         val absoluteEpisode: Int? = null,
+        val providerRefs: List<ProviderRef> = emptyList(),
     ) : PlayTarget
 
     companion object {

@@ -1,5 +1,7 @@
 package com.cosmotune.ui.watch
 
+import androidx.compose.runtime.collectAsState
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -56,7 +58,8 @@ import java.util.Locale
 internal fun WatchHistoryPage(actions: WatchActions, fonts: OrbitFonts, look: OrbitLook, frame: WatchFrame) {
     val repository = actions.repository
     var changes by remember { mutableIntStateOf(0) }
-    val history by produceState<List<WatchProgress>?>(null, changes) { value = runCatching { repository.history() }.getOrDefault(emptyList()) }
+    val revision by repository.progressRevision.collectAsState()
+    val history by produceState<List<WatchProgress>?>(null, changes, revision) { value = runCatching { repository.history() }.getOrDefault(emptyList()) }
     var filter by remember { mutableStateOf(HistoryFilter.ALL) }
     var selecting by remember { mutableStateOf(false) }
     val selected = remember { mutableStateListOf<String>() }

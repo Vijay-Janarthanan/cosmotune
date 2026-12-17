@@ -84,7 +84,11 @@ object WatchRoom {
         val ids = ExternalIds(tmdb = w.tmdb ?: key.id.toIntOrNull()?.takeIf { key.namespace == "tmdb" }, imdb = w.imdb ?: key.id.takeIf { key.namespace == "imdb" })
         return when (key.kind) {
             WatchKey.Kind.FILM, WatchKey.Kind.ITEM -> PlayTarget.Film(key, ids, track.title, w.year, w.runtimeMin)
-            WatchKey.Kind.SERIES -> PlayTarget.EpisodeOf(WatchKey.episode(key.namespace, key.id, 1, 1), ids, track.title, 1, 1, year = w.year)
+            WatchKey.Kind.SERIES -> {
+                val page = repository.title(summaryOf(track) ?: return null) ?: return null
+                val next = repository.nextUp(page.summary)?.takeUnless { it.upcoming } ?: return null
+                repository.targetOf(page, next.episode)
+            }
             WatchKey.Kind.EPISODE -> PlayTarget.EpisodeOf(key, ids, track.title, key.season ?: w.season ?: 1, key.episode ?: w.episode ?: 1,
                 episodeName = track.artist.substringAfter(" · E").substringAfter(" · ", "").ifBlank { null }, year = w.year)
             WatchKey.Kind.CHANNEL -> PlayTarget.Live(runCatching { repository.channel(key) }.getOrNull()

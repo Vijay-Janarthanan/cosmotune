@@ -54,6 +54,8 @@ import com.cosmotune.ui.orbit.OrbitLook
 import com.cosmotune.ui.orbit.orbitFonts
 import com.cosmotune.ui.orbit.orbitLook
 import com.cosmotune.watch.WatchRepository
+import com.cosmotune.watch.aliasKeys
+import com.cosmotune.watch.isReleased
 import com.cosmotune.watch.model.Episode
 import com.cosmotune.watch.model.PlayTarget
 import com.cosmotune.watch.model.Stream
@@ -96,11 +98,19 @@ fun WatchApp(
     val repository = watchRepository()
     val preferences by repository.preferences.collectAsState()
     val profileUnlocked by repository.profileUnlocked.collectAsState()
-    // A source added, removed or switched: Home's rows and Live TV's channels kept from before are fetched again when next shown
-    // (still showing what they had meanwhile), rather than leaving a new add-on's catalogues and channels out for minutes.
-    val sources by repository.plugins.collectAsState()
-    val switchedOn = sources.filter { it.enabled }.map { it.id }
-    LaunchedEffect(repository, switchedOn) { if (WatchHomeMemory.sourcesChanged(switchedOn)) watchPages(repository).markStale("watch:") }
+    val revision by repository.sessionRevision.collectAsState()
+    val profile by repository.activeProfile.collectAsState()
+    var previousViewer by remember(repository) { androidx.compose.runtime.mutableStateOf(profile to revision) }
+    LaunchedEffect(repository, profile, revision) {
+        if (previousViewer != (profile to revision)) {
+            if (previousViewer.second != revision) {
+                com.cosmotune.cache.PageCache.of(repository, persistent = false).forget("watch:home:${previousViewer.second}:")
+            }
+            previousViewer = profile to revision
+            watchPages(repository).forget("watch:live:")
+            if (WatchNav.stack.value.any { it is WatchRoute.Shelf || it is WatchRoute.Page }) WatchNav.go(WatchNav.tab.value)
+        }
+    }
     if (!profileUnlocked) { WatchProfileGate(repository, fonts, look); return }
     val scope = rememberCoroutineScope()
     val keptPlayback = LocalWatchPlayback.current
@@ -113,7 +123,17 @@ fun WatchApp(
     val downloads = LocalWatchDownloads.current
     val actions = remember(repository, scope, room, downloads) { WatchActions(repository, scope, room, downloads) }
     val myList by repository.myList.collectAsState()
-    val savedKeys = remember(myList) { myList.mapTo(HashSet()) { it.key.value } }
+    val savedKeys = remember(myList) { myList.flatMap { it.summary.aliasKeys() }.mapTo(HashSet()) { it.value } }
+    // A title stays on the back stack while playback covers it. Restore its season and scroll on return.
+    val titleStates = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    val titleKeys = fullStack.mapIndexedNotNull { index, route ->
+        (route as? WatchRoute.Page)?.let { "$profile:$revision:$index:${it.summary.key.value}" }
+    }
+    var retained by remember { androidx.compose.runtime.mutableStateOf(emptyList<String>()) }
+    LaunchedEffect(titleKeys) {
+        (retained - titleKeys.toSet()).forEach(titleStates::removeState)
+        retained = titleKeys
+    }
     androidx.compose.runtime.CompositionLocalProvider(
         com.cosmotune.ui.orbit.LocalWatchCardScale provides preferences.density.scale,
         com.cosmotune.ui.orbit.LocalWatchSaved provides savedKeys,
@@ -129,7 +149,7 @@ fun WatchApp(
         val header: (@Composable () -> Unit)? = when {
             // The back bar's small label names the kind of page or where Back goes, never the big heading under it again: the list of
             // playlists, Plugins and Watch settings carry their own name in their heading, so their bar has the back button alone.
-            top != null -> ({ WatchBackHeader(when { top is WatchRoute.Playlists -> if (top.id == null) "" else "Watch playlists"; top is WatchRoute.Torrent -> "Torrent"; top is WatchRoute.Calendar || top is WatchRoute.History -> ""; top is WatchRoute.Page && top.summary.type == TitleType.SERIES -> "Series"; else -> "Film" }, fonts, look) })
+            top != null -> ({ WatchBackHeader(when { top is WatchRoute.Playlists -> if (top.id == null) "" else "Watch playlists"; top is WatchRoute.Torrent -> "Torrent"; top is WatchRoute.Calendar || top is WatchRoute.History || top is WatchRoute.Shelf -> ""; top is WatchRoute.Page && top.summary.type == TitleType.SERIES -> "Series"; else -> "Film" }, fonts, look) })
             // Downloads, Plugins and Settings are reached from the profile menu on the phone: they come back with a back button.
             showNavigation && tab in WATCH_MENU_PAGES -> ({ WatchBackHeader("", fonts, look) })
             // A tab's own heading carries the live chip, the profile and the account; Search has no heading, so they stand over its field.
@@ -169,18 +189,21 @@ fun WatchApp(
                 if (showNavigation && top == null && tab !in WATCH_MENU_PAGES) ({ WatchHeadActions(fonts) }) else null
             androidx.compose.runtime.CompositionLocalProvider(LocalWatchKeepsPlaying provides keepsPlaying, com.cosmotune.ui.orbit.LocalOrbitHeadActions provides headActions) {
             when (top) {
+                is WatchRoute.Shelf -> WatchShelfGrid(top, actions, fonts, look, frame)
                 is WatchRoute.Playlists -> WatchPlaylistsPage(top.id, actions, fonts, look, frame)
                 is WatchRoute.Play -> WatchPlayerPage(top, actions, fonts, look, frame)
-                is WatchRoute.Page -> WatchTitlePage(top.summary, actions, fonts, look, frame)
+                is WatchRoute.Page -> androidx.compose.runtime.key(repository, profile, revision) {
+                    titleStates.SaveableStateProvider(titleKeys.last()) { WatchTitlePage(top.summary, actions, fonts, look, frame) }
+                }
                 is WatchRoute.Torrent -> WatchTorrentPage(top, actions, fonts, look, frame)
-                is WatchRoute.Calendar -> WatchCalendarPage(actions, fonts, look, frame)
+                is WatchRoute.Calendar -> androidx.compose.runtime.key(repository, profile, revision) { WatchCalendarPage(actions, fonts, look, frame) }
                 is WatchRoute.History -> WatchHistoryPage(actions, fonts, look, frame)
                 null -> when (tab) {
                     WatchTab.HOME -> WatchHomePage(null, actions, fonts, look, frame)
                     WatchTab.FILMS -> WatchHomePage(com.cosmotune.watch.HomeFilter.FILMS, actions, fonts, look, frame)
                     WatchTab.SERIES -> WatchHomePage(com.cosmotune.watch.HomeFilter.SERIES, actions, fonts, look, frame)
-                    WatchTab.LIVE -> WatchLivePage(actions, fonts, look, frame)
-                    WatchTab.SEARCH -> WatchSearchPage(actions, fonts, look, frame)
+                    WatchTab.LIVE -> androidx.compose.runtime.key(repository, profile, revision) { WatchLivePage(actions, fonts, look, frame) }
+                    WatchTab.SEARCH -> androidx.compose.runtime.key(repository, profile, revision) { WatchSearchPage(actions, fonts, look, frame) }
                     WatchTab.MY_LIST -> WatchMyListPage(actions, fonts, look, frame)
                     WatchTab.DOWNLOADS -> WatchDownloadsPage(actions, fonts, look, frame)
                     WatchTab.PLUGINS -> WatchPluginsPage(fonts, look, frame)
@@ -293,18 +316,19 @@ internal class WatchActions(
         if (summary.type == TitleType.FILM) {
             WatchNav.open(WatchRoute.Play(repository.targetOf(summary), summary))
         } else scope.launch {
-            val next = repository.nextUp(summary.key)
-            if (next == null) WatchNav.openTitle(summary) else playEpisode(summary, next.episode)
+            val revision = repository.sessionRevision.value
+            val next = repository.nextUp(summary)
+            if (revision != repository.sessionRevision.value) return@launch
+            if (next == null || next.upcoming) WatchNav.openTitle(summary) else playEpisode(summary, next.episode)
         }
     }
 
-    fun playEpisode(series: TitleSummary, episode: Episode) {
-        val target = PlayTarget.EpisodeOf(episode.key, series.ids, series.name, episode.season, episode.number, episode.ids, episode.name, series.year)
-        WatchNav.open(WatchRoute.Play(target, series, episode = episode))
-    }
+    fun playEpisode(series: TitleSummary, episode: Episode) = playEpisode(Title(series), episode)
 
-    fun playEpisode(series: Title, episode: Episode) =
+    fun playEpisode(series: Title, episode: Episode) {
+        if (!episode.isReleased(repository.today())) return
         WatchNav.open(WatchRoute.Play(repository.targetOf(series, episode), series.summary, episode = episode))
+    }
 
     fun playStream(summary: TitleSummary, target: PlayTarget, stream: Stream) = WatchNav.open(WatchRoute.Play(target, summary, stream))
 
@@ -332,14 +356,10 @@ internal class WatchActions(
     fun watchTogether(summary: TitleSummary, page: Title?, best: Stream?) {
         if (summary.type == TitleType.FILM) { watchTogether(repository.targetOf(summary), summary, best); return }
         scope.launch {
-            val episode = runCatching { repository.nextUp(summary.key)?.episode }.getOrNull()
-                ?: runCatching {
-                    val season = page?.seasons?.map { it.number }?.filter { it > 0 }?.minOrNull() ?: 1
-                    repository.episodes(summary.key, season).firstOrNull()
-                }.getOrNull()
-                ?: return@launch
-            val target = page?.let { repository.targetOf(it, episode) }
-                ?: PlayTarget.EpisodeOf(episode.key, summary.ids, summary.name, episode.season, episode.number, episode.ids, episode.name, summary.year)
+            val revision = repository.sessionRevision.value
+            val episode = repository.nextUp(summary)?.takeUnless { it.upcoming }?.episode ?: return@launch
+            if (revision != repository.sessionRevision.value) return@launch
+            val target = repository.targetOf(page ?: Title(summary), episode)
             watchTogether(target, summary)
         }
     }

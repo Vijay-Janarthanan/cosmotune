@@ -16,6 +16,8 @@
     "firebase-tools": "^15.36.0"
   },
   "overrides": {
+    "cross-spawn": "^7.1.0",
+    "websocket-driver": "^0.8.0",
     "@grpc/grpc-js": "^1.14.7",
     "glob": "^14.0.6",
     "gaxios@^6.0.0": {

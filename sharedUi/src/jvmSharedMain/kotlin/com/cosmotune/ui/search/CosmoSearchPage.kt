@@ -1,5 +1,12 @@
 package com.cosmotune.ui.search
 
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -196,6 +203,8 @@ fun CosmoSearchPage(
     browseTitle: String = "Browse",
     browse: (LazyListScope.(side: Dp) -> Unit)? = null,
     columnMaxWidth: Dp = Dp.Unspecified,
+    /** A short viewport can move the controls above the results. Keep its position with the query. */
+    headerScroll: ScrollState? = null,
     typing: (@Composable (modifier: Modifier, side: Dp) -> Unit)? = null,
     results: @Composable (modifier: Modifier, side: Dp) -> Unit = { _, _ -> },
 ) {
@@ -215,7 +224,22 @@ fun CosmoSearchPage(
         val bottom = contentPadding.calculateBottomPadding()
         val column = if (columnMaxWidth != Dp.Unspecified) Modifier.widthIn(max = columnMaxWidth).fillMaxWidth() else Modifier.fillMaxWidth()
         // The page ends where the keyboard begins; the dock rides on it with the box.
-        Column(column.fillMaxSize().padding(top = contentPadding.calculateTopPadding(), bottom = if (inDock) keyboardLift() else 0.dp)) {
+        val top = contentPadding.calculateTopPadding()
+        val lift = if (inDock) keyboardLift() else 0.dp
+        val available = (maxHeight - top - lift).coerceAtLeast(1.dp)
+        val scroll = headerScroll?.takeIf { available < 460.dp * LocalDensity.current.fontScale.coerceAtLeast(1f) }
+        // Keep the inner lazy list bounded. An upward gesture over a card first moves the
+        // header off screen. On the way back the grid reaches the top before the header returns.
+        val page = if (scroll == null) Modifier else Modifier.verticalScroll(scroll).nestedScroll(remember(scroll) {
+            object : NestedScrollConnection {
+                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                    if (available.y >= 0f || !scroll.canScrollForward) return Offset.Zero
+                    return Offset(0f, -scroll.dispatchRawDelta(-available.y))
+                }
+            }
+        })
+        Column(column.fillMaxSize().padding(top = top, bottom = lift).then(page)) {
+            val body = (if (scroll == null) Modifier.weight(1f) else Modifier.height(available)).fillMaxWidth()
             leading?.invoke()
             if (showHead) SearchHead(eyebrow, title, fonts, look, Modifier.padding(start = side + 4.dp, end = side, top = 8.dp))
             if (showField && !inDock) {
@@ -242,11 +266,11 @@ fun CosmoSearchPage(
                 }
             }
             when (status) {
-                CosmoSearchStatus.Idle -> IdleList(recents, browseTitle, browse, side, bottom, fonts, look, Modifier.weight(1f).fillMaxWidth())
-                CosmoSearchStatus.Typing -> (typing ?: results)(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp), side)
+                CosmoSearchStatus.Idle -> IdleList(recents, browseTitle, browse, side, bottom, fonts, look, body)
+                CosmoSearchStatus.Typing -> (typing ?: results)(body.padding(top = 8.dp), side)
                 CosmoSearchStatus.Searching, is CosmoSearchStatus.Results -> {
                     CountLine(status, sort, side, fonts, look)
-                    results(Modifier.weight(1f).fillMaxWidth(), side)
+                    results(body, side)
                 }
                 is CosmoSearchStatus.Empty -> Message(
                     title = status.message ?: if (query.isBlank()) "Nothing found" else "No results for “${query.trim()}”",

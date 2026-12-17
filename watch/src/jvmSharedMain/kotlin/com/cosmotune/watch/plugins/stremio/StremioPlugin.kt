@@ -13,6 +13,7 @@ import com.cosmotune.watch.model.EpgProgramme
 import com.cosmotune.watch.model.Episode
 import com.cosmotune.watch.model.ExternalIds
 import com.cosmotune.watch.model.PlayTarget
+import com.cosmotune.watch.model.ProviderRef
 import com.cosmotune.watch.model.Season
 import com.cosmotune.watch.model.Stream
 import com.cosmotune.watch.model.StreamProtocol
@@ -34,6 +35,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonElement
 import com.cosmotune.watch.FilterSupport
+import com.cosmotune.watch.SearchFeed
+import com.cosmotune.watch.SearchPage
+import com.cosmotune.watch.firstResults
 import com.cosmotune.watch.QueryAbility
 import com.cosmotune.watch.WatchKind
 import com.cosmotune.watch.WatchQuery
@@ -50,20 +54,49 @@ class StremioPlugin(
     override val displayName: String,
     override val badge: String,
     val client: StremioClient,
-    override val capabilities: Set<Capability>,
+    capabilities: Set<Capability>,
     override val kind: PluginKind = PluginKind.STREMIO_ADDON,
     /** WatchHub: streams are places a title streams elsewhere, never played. */
     private val whereToWatchOnly: Boolean = false,
     private val subtitleOrigin: SubtitleOrigin = SubtitleOrigin.ADDON,
     private val torrentsEnabled: () -> Boolean = { false },
+    initialManifest: StremioManifest? = null,
+    private val onManifest: (suspend (StremioManifest) -> Unit)? = null,
 ) : WatchPlugin {
     private val lock = Mutex()
-    private var cached: StremioManifest? = null
+    @Volatile private var cached: StremioManifest? = initialManifest
+    private val configured = capabilities
+    override val capabilities: Set<Capability>
+        get() = if (onManifest == null) configured else cached?.capabilities.orEmpty()
     private val source = StreamSource(id, displayName, badge)
+    // Key-only callers can still open a catalogue result. The durable reference travels with the card.
+    private val nativeRefs = java.util.Collections.synchronizedMap(object : LinkedHashMap<WatchKey, ProviderRef>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<WatchKey, ProviderRef>?) = size > 1024
+    })
+    // Signed URLs and headers do not belong in the title, library or sync payloads.
+    private data class VideoKey(val ref: ProviderRef, val season: Int?, val episode: Int?)
+    private data class InlineVideo(val fetched: Long, val streams: List<JsonElement>)
+    private val inline = java.util.Collections.synchronizedMap(object : LinkedHashMap<VideoKey, InlineVideo>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<VideoKey, InlineVideo>?) = size > 256
+    })
+    private fun embedded(ref: ProviderRef, key: WatchKey): List<JsonElement> =
+        inline[VideoKey(ref, key.season, key.episode)]?.takeIf { System.currentTimeMillis() - it.fetched in 0L until 600_000L }?.streams.orEmpty()
 
-    suspend fun manifest(): StremioManifest = lock.withLock { cached ?: client.manifest().also { cached = it } }
+    suspend fun manifest(): StremioManifest = lock.withLock {
+        cached ?: client.manifest().also { onManifest?.invoke(it); cached = it }
+    }
 
-    override suspend fun health(): String? = runCatching { manifest(); null }.getOrElse { it.message ?: "Not responding" }
+    override suspend fun health(): String? = try {
+        lock.withLock {
+            val fresh = client.manifest(ttlMs = 0)
+            onManifest?.invoke(fresh)
+            cached = fresh
+            nativeRefs.clear()
+            inline.clear()
+        }
+        null
+    } catch (e: CancellationException) { throw e }
+    catch (e: Exception) { e.message ?: "Not responding" }
 
     override suspend fun catalogs(): List<CatalogDef> {
         if (Capability.CATALOG !in capabilities) return emptyList()
@@ -72,43 +105,62 @@ class StremioPlugin(
         return manifest().catalogs.filter { c -> c.requiredExtras.all { it == "skip" } && c.type !in LIVE_TYPES }
             .map {
                 val kind = when (it.type) { "movie" -> TitleType.FILM; "series" -> TitleType.SERIES; else -> null }
-                CatalogDef(id, "${it.type}/${it.id}", it.name, kind, pageSize = 100, anyKind = kind == null)
+                CatalogDef(id, "${it.type}/${it.id}", it.name, kind, pageSize = 100, anyKind = kind == null,
+                    options = it.options.filterKeys { key -> key != "skip" && key != "search" && key in it.extras })
             }
     }
 
-    override suspend fun catalogPage(catalog: CatalogDef, skip: Int): List<TitleSummary> {
-        val (type, cid) = catalog.id.split('/', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] } ?: return emptyList()
-        val anyKind = type !in KNOWN_TYPES
-        return client.catalog(type, cid, if (skip > 0) mapOf("skip" to skip.toString()) else emptyMap()).mapNotNull { summaryOf(it, type, anyKind) }
+    override suspend fun catalogPage(catalog: CatalogDef, skip: Int): List<TitleSummary> =
+        catalogBatch(catalog, com.cosmotune.watch.HomePosition(skip)).items
+
+    override suspend fun catalogBatch(catalog: CatalogDef, position: com.cosmotune.watch.HomePosition): com.cosmotune.watch.HomePage {
+        val def = manifest().catalogs.firstOrNull { "${it.type}/${it.id}" == catalog.id }
+            ?: return com.cosmotune.watch.HomePage(emptyList(), 0, null)
+        if ("skip" !in def.extras && position.offset > 0) return com.cosmotune.watch.HomePage(emptyList(), 0, null)
+        val extra = if (position.offset > 0 || "skip" in def.requiredExtras)
+            catalog.extras + ("skip" to position.offset.toString()) else catalog.extras
+        require(accepts(def, extra)) { "Unsupported catalogue options" }
+        val raw = client.catalog(def.type, def.id, extra)
+        val items = raw.mapNotNull { summaryOf(it, def.type, def.type !in KNOWN_TYPES) }
+        val pageable = "skip" in def.extras && accepts(def, extra + ("skip" to (position.offset + raw.size).toString()))
+        return com.cosmotune.watch.HomePage.offset(items, position, raw.size, pageable = pageable)
     }
 
     override suspend fun search(query: String, type: TitleType?): List<TitleSummary> {
-        if (Capability.SEARCH !in capabilities && Capability.CATALOG !in capabilities) return emptyList()
-        val searchable = manifest().catalogs.filter { "search" in it.extras && it.type !in LIVE_TYPES &&
-            (type == null || it.type in KNOWN_TYPES && (it.type == "movie") == (type == TitleType.FILM)) }
-        return searchable.flatMap { c -> runCatching { client.catalog(c.type, c.id, mapOf("search" to query)) }.getOrDefault(emptyList())
-            .mapNotNull { summaryOf(it, c.type, c.type !in KNOWN_TYPES) } }.distinctBy { it.key }
+        val kind = when (type) { TitleType.FILM -> WatchKind.FILMS; TitleType.SERIES -> WatchKind.SERIES; null -> WatchKind.ALL }
+        return if (query.isBlank()) emptyList() else find(WatchQuery(query, kind), 0)
     }
 
     override suspend fun queryAbility(query: WatchQuery, currentYear: Int): QueryAbility =
         if (Capability.SEARCH !in capabilities && Capability.CATALOG !in capabilities) QueryAbility.SILENT
-        else runCatching { queryPlan(manifest(), query, currentYear).ability }.getOrDefault(QueryAbility.SILENT)
+        else queryPlan(manifest(), query, currentYear).ability
 
-    override suspend fun find(query: WatchQuery, currentYear: Int): List<TitleSummary> {
-        val plan = queryPlan(manifest(), query, currentYear)
-        val answers = plan.asks.map { ask ->
-            runCatching { client.catalog(ask.catalog.type, ask.catalog.id, ask.extra) }.getOrDefault(emptyList())
-                .mapNotNull { summaryOf(it, ask.catalog.type, ask.catalog.type !in KNOWN_TYPES) }
-        }
-        return com.cosmotune.watch.WatchSearchRules.merge(answers)
+    override suspend fun find(query: WatchQuery, currentYear: Int): List<TitleSummary> =
+        searchFeeds(query, currentYear).firstResults()
+
+    internal suspend fun searchFeeds(query: WatchQuery, year: Int): List<SearchFeed> {
+        if (Capability.CATALOG !in capabilities && Capability.SEARCH !in capabilities) return emptyList()
+        val plan = queryPlan(manifest(), query, year)
+        return plan.asks.distinct().map { ask ->
+            val c = ask.catalog
+            val title = listOfNotNull(c.name, c.type, ask.extra["genre"]).joinToString(" · ")
+            SearchFeed("${c.type.length}:${c.type}/${c.id.length}:${c.id}/${ask.extra["genre"].orEmpty()}", title) { offset ->
+                val extra = if (offset > 0 || "skip" in c.requiredExtras) ask.extra + ("skip" to offset.toString()) else ask.extra
+                require(accepts(c, extra)) { "Unsupported catalogue options" }
+                val raw = client.catalog(c.type, c.id, extra)
+                val next = (offset + raw.size).takeIf {
+                    raw.isNotEmpty() && "skip" in c.extras && accepts(c, extra + ("skip" to it.toString()))
+                }
+                SearchPage(raw.mapNotNull { summaryOf(it, c.type, c.type !in KNOWN_TYPES) }, next)
+            }
+        }.distinctBy { it.id }
     }
+    override suspend fun title(key: WatchKey): Title? = metaRef(key)?.let { title(key, it) }
 
-    override suspend fun title(key: WatchKey): Title? {
-        val (type, metaId) = metaRef(key) ?: return null
-        if (!manifest().supports("meta", type, metaId)) return null
-        val meta = client.meta(type, metaId) ?: return null
+    override suspend fun title(key: WatchKey, ref: ProviderRef): Title? {
+        val (type, meta) = metadata(key, ref) ?: return null
         // The add-on's own titles may be of a kind it names itself ("other"); a page shows whether it is a series.
-        val summary = summaryOf(meta, type, anyKind = key.namespace == id) ?: return null
+        val summary = summaryOf(meta, ref.type, anyKind = key.namespace == id || type !in KNOWN_TYPES) ?: return null
         val videos = meta.list("videos")
         val seasons = videos.mapNotNull { coordinates(it)?.first }.distinct().sortedWith(compareBy({ it == 0 }, { it }))
             .map { n -> Season(summary.key, n, if (n == 0) "Specials" else "Season $n", videos.count { coordinates(it)?.first == n }) }
@@ -121,35 +173,59 @@ class StremioPlugin(
             firstYear = summary.year)
     }
 
-    override suspend fun episodes(series: WatchKey, season: Int): List<Episode> {
-        val (type, metaId) = metaRef(series) ?: return emptyList()
-        if (!manifest().supports("meta", type, metaId)) return emptyList()
-        val meta = client.meta(type, metaId) ?: return emptyList()
+    override suspend fun episodes(series: WatchKey, season: Int): List<Episode> =
+        metaRef(series)?.let { episodes(series, season, it) }.orEmpty()
+
+    override suspend fun episodes(series: WatchKey, season: Int, ref: ProviderRef): List<Episode> {
+        val (type, meta) = metadata(series, ref) ?: return emptyList()
         return meta.list("videos").filter { coordinates(it)?.first == season }.mapNotNull { v ->
             val n = coordinates(v)?.second ?: return@mapNotNull null
-            Episode(WatchKey.episode(series.namespace, series.id, season, n), series, season, n, v.str("title") ?: v.str("name") ?: "Episode $n",
-                v.str("overview") ?: v.str("description"), v.str("thumbnail"), v.str("released")?.take(10))
+            val key = WatchKey.episode(series.namespace, series.id, season, n)
+            val video = ref.copy(type = type, videoId = v.str("id"))
+            rememberVideo(key, video, v)
+            Episode(key, series, season, n, v.str("title") ?: v.str("name") ?: "Episode $n",
+                v.str("overview") ?: v.str("description"), v.str("thumbnail"), v.str("released")?.take(10),
+                providerRefs = listOf(video))
         }.distinctBy { it.key }.sortedBy { it.number }
     }
 
+    override fun supportsStreams(target: PlayTarget): Boolean {
+        if (whereToWatchOnly) return false
+        val ref = reference(target) ?: return false
+        if (embedded(ref, target.key).isNotEmpty()) return true
+        val m = cached ?: return Capability.STREAMS in capabilities || Capability.META in capabilities && owns(target)
+        if (owns(target) && m.supports("meta", ref.type, ref.id)) return true
+        return Capability.STREAMS in capabilities && m.supports("stream", ref.type, ref.videoId ?: ref.id)
+    }
+
     override suspend fun streams(target: PlayTarget): List<Stream> {
-        if (whereToWatchOnly || Capability.STREAMS !in capabilities) return emptyList()
-        val (type, streamId) = streamRef(target) ?: return emptyList()
+        if (!supportsStreams(target)) return emptyList()
+        val ref = streamRef(target) ?: return emptyList()
+        val type = ref.type
+        val streamId = ref.videoId ?: ref.id
+        val embedded = embedded(ref, target.key)
+        if (embedded.isNotEmpty()) mapStreams(type, embedded).takeIf { it.isNotEmpty() }?.let { return it }
         if (!manifest().supports("stream", type, streamId)) return emptyList()
         // An anime add-on that numbers episodes from the series' first (S1 E15, not S2 E3) is asked again that way when it has nothing.
         val absolute = (target as? PlayTarget.EpisodeOf)?.absoluteEpisode?.takeIf { type == "series" && streamId.startsWith("tt") && streamId.count { it == ':' } == 2 }
         val raw = client.streams(type, streamId).ifEmpty {
             if (absolute == null) emptyList() else runCatching { client.streams(type, "${streamId.substringBefore(':')}:1:$absolute") }.getOrDefault(emptyList())
         }
-        val mapped = raw.mapNotNull { streamOf(it, type == "tv" || type == "channel") }
-        if (!torrentsEnabled() && mapped.none { it.isPlayable } && type in setOf("movie", "series") &&
+        return mapStreams(type, raw)
+    }
+
+    private fun mapStreams(type: String, raw: List<JsonElement>): List<Stream> {
+        val mapped = raw.mapNotNull { streamOf(it, type in LIVE_TYPES) }
+        if (!torrentsEnabled() && mapped.none { it.isPlayable } && type !in LIVE_TYPES &&
             raw.any { BundledTorrentPlayback.magnet(it.str("infoHash")) != null }) error(BundledTorrentPlayback.DISABLED)
         return mapped
     }
 
     override suspend fun whereToWatch(target: PlayTarget): List<WatchProvider> {
         if (!whereToWatchOnly) return emptyList()
-        val (type, streamId) = streamRef(target) ?: return emptyList()
+        val ref = streamRef(target) ?: return emptyList()
+        val type = ref.type
+        val streamId = ref.videoId ?: ref.id
         if (!manifest().supports("stream", type, streamId)) return emptyList()
         return client.streams(type, streamId).mapNotNull { s ->
             val link = s.str("externalUrl") ?: return@mapNotNull null
@@ -160,7 +236,9 @@ class StremioPlugin(
 
     override suspend fun subtitles(target: PlayTarget, stream: Stream?): List<Subtitle> {
         if (Capability.SUBTITLES !in capabilities) return emptyList()
-        val (type, subId) = streamRef(target) ?: return emptyList()
+        val ref = streamRef(target) ?: return emptyList()
+        val type = ref.type
+        val subId = ref.videoId ?: ref.id
         if (!manifest().supports("subtitles", type, subId)) return emptyList()
         val extra = buildMap {
             stream?.filename?.let { put("filename", it) }
@@ -263,15 +341,20 @@ class StremioPlugin(
                 anyKind && stated !in LIVE_TYPES -> TitleType.FILM
                 else -> return null
             }
-        val imdb = metaId.takeIf { it.startsWith("tt") } ?: meta.str("imdb_id")
-        val namespace = if (metaId.startsWith("tt")) "imdb" else id
+        val imdb = metaId.takeIf { IMDB.matches(it) } ?: meta.str("imdb_id")?.takeIf(IMDB::matches)
+        val namespace = if (IMDB.matches(metaId)) "imdb" else id
         val key = if (type == TitleType.FILM) WatchKey.film(namespace, metaId) else WatchKey.series(namespace, metaId)
-        return TitleSummary(key, type, meta.str("name") ?: return null, yearOf(meta.str("releaseInfo") ?: meta.str("year") ?: meta.str("released")),
+        val name = meta.str("name") ?: return null
+        val nativeType = expectedType ?: stated ?: if (type == TitleType.SERIES) "series" else "movie"
+        val video = if (type == TitleType.FILM) filmVideo(meta) else null
+        val ref = ProviderRef(id, metaId, nativeType, video?.str("id") ?: meta.child("behaviorHints").str("defaultVideoId").takeIf { type == TitleType.FILM })
+        rememberVideo(key, ref, video ?: meta)
+        return TitleSummary(key, type, name, yearOf(meta.str("releaseInfo") ?: meta.str("year") ?: meta.str("released")),
             posterUrl = meta.str("poster"), backdropUrl = meta.str("background"), logoUrl = meta.str("logo"),
             rating = meta.double("imdbRating"), overview = meta.str("description"),
             genres = meta.strings("genres").ifEmpty { meta.strings("genre") },
             runtimeMin = meta.str("runtime")?.let { Regex("(\\d+)").find(it)?.value?.toIntOrNull() },
-            ids = ExternalIds(imdb = imdb, tmdb = meta.int("moviedb_id")), origin = id)
+            ids = ExternalIds(imdb = imdb, tmdb = meta.int("moviedb_id")), origin = id, providerRefs = listOf(ref))
     }
 
     fun streamOf(s: JsonElement, live: Boolean = false): Stream? {
@@ -313,33 +396,101 @@ class StremioPlugin(
                 .map { it.removePrefix("tracker:") }.distinct().take(8).toList() else emptyList())
     }
 
-    private fun metaRef(key: WatchKey): Pair<String, String>? {
-        val type = when (key.kind) { WatchKey.Kind.FILM -> "movie"; WatchKey.Kind.SERIES -> "series"; else -> return null }
-        return when (key.namespace) { "imdb", id -> type to key.id; else -> null }
+    private fun filmVideo(meta: JsonElement): JsonElement? {
+        val videos = meta.list("videos")
+        val defaultId = meta.child("behaviorHints").str("defaultVideoId") ?: meta.str("defaultVideoId")
+        return if (defaultId != null) videos.firstOrNull { it.str("id") == defaultId }
+        else videos.firstOrNull { it.str("id") == meta.str("id") } ?: videos.firstOrNull()
     }
 
-    private suspend fun streamRef(target: PlayTarget): Pair<String, String>? = when (target) {
-        is PlayTarget.Film -> (target.ids.imdb ?: target.key.id.takeIf { target.key.namespace == id || target.key.namespace == "imdb" })?.let { "movie" to it }
-        is PlayTarget.EpisodeOf -> {
-            val series = target.seriesIds.imdb ?: target.key.id.takeIf { target.key.namespace == id || target.key.namespace == "imdb" }
-            if (series == null) null
-            else if (series.startsWith("tt")) "series" to "$series:${target.season}:${target.episode}"
-            else {
-                // An add-on's own series: its videos carry their own ids.
-                val meta = runCatching { client.meta("series", series) }.getOrNull()
-                meta.list("videos").firstOrNull { coordinates(it) == (target.season to target.episode) }
-                    ?.str("id")?.let { "series" to it }
+    private fun rememberVideo(key: WatchKey, ref: ProviderRef, video: JsonElement) {
+        nativeRefs[key] = ref
+        if (key.kind == WatchKey.Kind.SERIES) return
+        val streams = video.list("streams").ifEmpty { listOfNotNull(video.child("stream")) }
+        if (streams.isNotEmpty()) inline[VideoKey(ref, key.season, key.episode)] = InlineVideo(System.currentTimeMillis(), streams.take(100))
+    }
+
+    private fun metaRef(key: WatchKey): ProviderRef? {
+        nativeRefs[key]?.let { return it }
+        val type = when (key.kind) { WatchKey.Kind.FILM -> "movie"; WatchKey.Kind.SERIES -> "series"; else -> return null }
+        return when (key.namespace) { "imdb", id -> ProviderRef(id, key.id, type); else -> null }
+    }
+
+    private suspend fun metadata(key: WatchKey, ref: ProviderRef): Pair<String, JsonElement>? {
+        if (ref.pluginId != id) return null
+        val m = manifest()
+        // Some mixed lists declare a custom type but publish only movie/series detail routes.
+        val fallback = if (key.kind == WatchKey.Kind.FILM) "movie" else "series"
+        val types = listOf(ref.type, fallback).distinct().filter { m.supports("meta", it, ref.id) }
+        for (type in types) {
+            try {
+                client.meta(type, ref.id)?.let { return type to it }
+            } catch (e: com.cosmotune.watch.http.WatchHttpException) {
+                if (e.code != 404) throw e
             }
         }
-        is PlayTarget.Live -> if (target.channel.pluginId == id) "tv" to target.channel.key.id else null
-        is PlayTarget.Item -> if (target.pluginId == id) "movie" to target.itemId else null
+        return null
     }
+
+    private fun native(target: PlayTarget): ProviderRef? {
+        val refs = when (target) {
+            is PlayTarget.Film -> target.providerRefs
+            is PlayTarget.EpisodeOf -> target.providerRefs
+            else -> return null
+        }
+        return refs.firstOrNull { it.pluginId == id && it.videoId != null }
+            ?: refs.firstOrNull { it.pluginId == id } ?: nativeRefs[target.key]
+            ?: target.key.seriesKey?.let { nativeRefs[it] }
+    }
+
+    private fun owns(target: PlayTarget) = target.key.namespace == id || native(target) != null
+
+    private fun reference(target: PlayTarget): ProviderRef? {
+        native(target)?.let { return it }
+        return when (target) {
+            is PlayTarget.Film -> metaRef(target.key) ?: target.ids.imdb?.let { ProviderRef(id, it, "movie") }
+            is PlayTarget.EpisodeOf -> target.key.seriesKey?.let(::metaRef) ?: target.seriesIds.imdb?.let { ProviderRef(id, it, "series") }
+            is PlayTarget.Live -> if (target.channel.pluginId == id) ProviderRef(id, target.key.id, "tv") else null
+            is PlayTarget.Item -> if (target.pluginId == id) ProviderRef(id, target.itemId, "movie") else null
+        }
+    }
+
+    private suspend fun streamRef(target: PlayTarget): ProviderRef? {
+        val ref = reference(target) ?: return null
+        if (embedded(ref, target.key).isNotEmpty()) return ref
+        if (owns(target) && (target is PlayTarget.Film || target is PlayTarget.EpisodeOf)) {
+            val key = target.key.seriesKey ?: target.key
+            val (type, meta) = metadata(key, ref) ?: return ref.takeIf { target is PlayTarget.Film || it.videoId != null }
+                ?: standardEpisode(ref, target)
+            val video = when {
+                ref.videoId != null -> meta.list("videos").firstOrNull { it.str("id") == ref.videoId }
+                target is PlayTarget.EpisodeOf -> meta.list("videos").firstOrNull { coordinates(it) == (target.season to target.episode) }
+                else -> filmVideo(meta)
+            }
+            val resolved = ref.copy(type = type, videoId = ref.videoId ?: video?.str("id")
+                ?: meta.child("behaviorHints").str("defaultVideoId").takeIf { target is PlayTarget.Film })
+            if (target is PlayTarget.EpisodeOf && resolved.videoId == null && video == null) return standardEpisode(ref, target)
+            rememberVideo(target.key, resolved, video ?: meta)
+            if (target is PlayTarget.EpisodeOf && resolved.videoId == null && embedded(resolved, target.key).isEmpty())
+                return standardEpisode(resolved, target)
+            return resolved
+        }
+        return if (target is PlayTarget.EpisodeOf) standardEpisode(ref, target) else ref
+    }
+
+    private fun standardEpisode(ref: ProviderRef, target: PlayTarget): ProviderRef? =
+        if (target is PlayTarget.EpisodeOf && IMDB.matches(ref.id)) ref.copy(videoId = "${ref.id}:${target.season}:${target.episode}") else null
 
     /** One catalogue request of a search: the catalogue and the extras sent with it (`search`, `genre`). */
     data class StremioAsk(val catalog: StremioCatalog, val extra: Map<String, String>)
     data class StremioQueryPlan(val asks: List<StremioAsk>, val ability: QueryAbility)
 
     companion object {
+        private fun accepts(c: StremioCatalog, extras: Map<String, String>): Boolean =
+            c.requiredExtras.all { !extras[it].isNullOrBlank() } && extras.all { (name, value) ->
+                name in c.extras && c.options[name].orEmpty().let { it.isEmpty() || value in it }
+            }
+
         /**
          * How an add-on's manifest answers Watch search's [query]: the catalogues of its kind that take `search` (or, with a blank box,
          * that need nothing but `skip` or `genre`), with the genre sent in the add-on's own spelling where a catalogue declares a
@@ -353,7 +504,12 @@ class StremioPlugin(
             val ofKind = m.catalogs.filter { c ->
                 c.type !in LIVE_TYPES && when (query.kind) { WatchKind.FILMS -> c.type == "movie"; WatchKind.SERIES -> c.type == "series"; else -> true }
             }
-            val reachable = ofKind.filter { c -> if (text.isNotEmpty()) "search" in c.extras else c.requiredExtras.all { it == "skip" || it == "genre" } }
+            val reachable = ofKind.filter { c ->
+                (text.isEmpty() || "search" in c.extras) && c.requiredExtras.all {
+                    it == "skip" || it == "genre" || (it == "search" && text.isNotEmpty()) ||
+                        (it == "language" && query.language != null)
+                }
+            }
             if (reachable.isEmpty()) return StremioQueryPlan(emptyList(), QueryAbility.SILENT)
             fun animeOption(c: StremioCatalog) = c.options["genre"].orEmpty().firstOrNull { it.equals("anime", true) }
             fun extras(c: StremioCatalog): Map<String, String>? {
@@ -368,17 +524,25 @@ class StremioPlugin(
                     out["genre"] = animeOption(c) ?: return null
                 }
                 if (text.isNotEmpty()) out["search"] = text
-                if ("genre" in c.requiredExtras && "genre" !in out) return null
-                return out
+                if ("skip" in c.requiredExtras) out["skip"] = "0"
+                query.language?.let { lang ->
+                    if ("language" !in c.extras) return null
+                    val choices = c.options["language"].orEmpty()
+                    out["language"] = if (choices.isEmpty()) lang.code else choices.firstOrNull(lang::matches) ?: return null
+                }
+                return out.takeIf { accepts(c, it) }
             }
             val animeOk = query.kind != WatchKind.ANIME || reachable.any { it.type == "anime" || animeOption(it) != null }
             var asks = reachable.mapNotNull { c -> extras(c)?.let { StremioAsk(c, it) } }
             var year = FilterSupport.CHECKED
             val years = query.years
-            if (text.isEmpty() && years != null && query.genre == null && query.kind != WatchKind.ANIME) {
+            if (text.isEmpty() && years != null && query.genre == null && query.language == null && query.kind != WatchKind.ANIME) {
                 val range = years.range(currentYear)
                 val byYear = reachable.filter(::isYearCatalog).flatMap { c ->
-                    c.options["genre"].orEmpty().filter { it.toInt() in range }.sortedDescending().take(10).map { StremioAsk(c, mapOf("genre" to it)) }
+                    c.options["genre"].orEmpty().filter { it.toInt() in range }.sortedDescending().take(10).mapNotNull {
+                        val args = if ("skip" in c.requiredExtras) mapOf("genre" to it, "skip" to "0") else mapOf("genre" to it)
+                        if (accepts(c, args)) StremioAsk(c, args) else null
+                    }
                 }
                 if (byYear.isNotEmpty()) { asks = byYear; year = FilterSupport.SENT }
             }
@@ -389,7 +553,7 @@ class StremioPlugin(
                 anime = if (animeOk) FilterSupport.SENT else FilterSupport.NONE,
                 genre = if (query.genre == null || asks.isNotEmpty()) FilterSupport.SENT else FilterSupport.NONE,
                 year = year,
-                language = FilterSupport.NONE,
+                language = if (query.language != null && asks.isNotEmpty()) FilterSupport.SENT else FilterSupport.NONE,
             )
             return StremioQueryPlan(if (animeOk) asks else emptyList(), ability)
         }
@@ -399,6 +563,7 @@ class StremioPlugin(
             "genre" in c.requiredExtras && c.options["genre"].orEmpty().let { o -> o.isNotEmpty() && o.all { it.length == 4 && it.all(Char::isDigit) } }
 
         private val LIVE_TYPES = setOf("tv", "channel")
+        private val IMDB = Regex("tt[0-9]+")
         private val KNOWN_TYPES = setOf("movie", "series")
 
         internal fun coordinates(video: JsonElement): Pair<Int, Int>? {

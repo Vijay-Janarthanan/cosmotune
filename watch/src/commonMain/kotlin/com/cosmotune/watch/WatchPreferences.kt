@@ -10,7 +10,7 @@ data class WatchPreferences(val density: WatchDensity = WatchDensity.BALANCED, v
     val searchSort: WatchSort = WatchSort.BEST,
     /** How the player draws subtitles. */
     val subtitles: WatchSubtitleStyle = WatchSubtitleStyle(),
-    /** Original languages (codes of [WatchLanguage]) whose Top 10, films, web series and daily soaps get their own rows on Home. */
+    /** Original languages (codes of [WatchLanguage]) for popular films, series and daily soaps. */
     val homeLanguages: List<String> = listOf("ta", "hi"),
     /** How the player mixes the sound: as made, Night (loud and quiet evened out) or Clear voices. */
     val sound: com.cosmotune.video.player.AudioMix = com.cosmotune.video.player.AudioMix.NORMAL,
@@ -33,7 +33,9 @@ data class WatchPreferences(val density: WatchDensity = WatchDensity.BALANCED, v
     /** How the player draws the picture: as made, brighter, vivid, softer or sharper. */
     val picture: com.cosmotune.video.player.PictureFilter = com.cosmotune.video.player.PictureFilter.NORMAL,
     /** Cache a short rewind window for compatible live channels on this device. */
-    val localLiveRewind: Boolean = false)
+    val localLiveRewind: Boolean = false,
+    /** Home, Films and Series have independent layouts. Playback source order is unchanged. */
+    val shelves: Map<HomeFilter, ShelfLayout> = emptyMap())
 
 /** A picture look the player's Picture menu offers, in its words. */
 data class WatchPictureChoice(val filter: com.cosmotune.video.player.PictureFilter, val label: String, val detail: String?) {

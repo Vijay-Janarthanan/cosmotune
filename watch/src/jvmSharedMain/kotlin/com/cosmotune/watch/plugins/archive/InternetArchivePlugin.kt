@@ -1,6 +1,9 @@
 package com.cosmotune.watch.plugins.archive
 
 import com.cosmotune.watch.http.WatchHttp
+import com.cosmotune.watch.HomePage
+import com.cosmotune.watch.HomePosition
+import com.cosmotune.watch.http.int
 import com.cosmotune.watch.http.child
 import com.cosmotune.watch.http.list
 import com.cosmotune.watch.http.long
@@ -52,10 +55,13 @@ class InternetArchivePlugin(
 
     override suspend fun catalogs(): List<CatalogDef> = rows.map { CatalogDef(id, it.first, it.second, TitleType.FILM, pageSize = 30) }
 
-    override suspend fun catalogPage(catalog: CatalogDef, skip: Int): List<TitleSummary> {
-        val query = rows.firstOrNull { it.first == catalog.id }?.third ?: return emptyList()
+    override suspend fun catalogPage(catalog: CatalogDef, skip: Int): List<TitleSummary> =
+        catalogBatch(catalog, HomePosition(skip, 1 + skip / catalog.pageSize)).items
+
+    override suspend fun catalogBatch(catalog: CatalogDef, position: HomePosition): HomePage {
+        val query = rows.firstOrNull { it.first == catalog.id }?.third ?: return HomePage(emptyList(), 0, null)
         // The built-in rows leave out what the Archive or its uploader marks adult, and exploitation films by their titles.
-        return searchRaw("$query AND NOT ${ArchiveTitles.ADULT_QUERY}", rows = catalog.pageSize, page = skip / catalog.pageSize + 1, safe = true)
+        return searchRaw("$query AND NOT ${ArchiveTitles.ADULT_QUERY}", catalog.pageSize, position, safe = true)
     }
 
     /** Films only: a search for series or anime does not ask it. */
@@ -66,16 +72,19 @@ class InternetArchivePlugin(
     override suspend fun search(query: String, type: TitleType?): List<TitleSummary> {
         if (type == TitleType.SERIES) return emptyList()
         val q = query.replace("\"", "")
-        return searchRaw("title:(\"$q\") AND mediatype:(movies) AND collection:(feature_films OR silent_films OR film_noir OR SciFi_Horror OR classic_cartoons)", 20, 1)
+        return searchRaw("title:(\"$q\") AND mediatype:(movies) AND collection:(feature_films OR silent_films OR film_noir OR SciFi_Horror OR classic_cartoons)", 20, HomePosition()).items
     }
 
-    private suspend fun searchRaw(query: String, rows: Int, page: Int, safe: Boolean = false): List<TitleSummary> {
+    private suspend fun searchRaw(query: String, rows: Int, position: HomePosition, safe: Boolean = false): HomePage {
         val url = "$base/advancedsearch.php?q=${query.urlEncode()}&fl[]=identifier&fl[]=title&fl[]=year&fl[]=description&fl[]=runtime&fl[]=subject" +
-            "&fl[]=collection&fl[]=downloads&sort[]=downloads+desc&rows=$rows&page=$page&output=json"
-        val docs = http.getJson(url, ttlMs = 12 * WatchHttp.HOUR).child("response").list("docs")
+            "&fl[]=collection&fl[]=downloads&sort[]=downloads+desc&rows=$rows&page=${position.page}&output=json"
+        val response = http.getJson(url, ttlMs = 12 * WatchHttp.HOUR).child("response")
+        val raw = response.list("docs")
+        val docs = raw
             .filter { !safe || !ArchiveTitles.adult(text(it, "title").orEmpty(), strings(it, "subject") + strings(it, "collection")) }
         // Most downloaded first (the search already sorts so; kept when a page comes back in another order).
-        return docs.sortedByDescending { it.long("downloads") ?: it.str("downloads")?.toLongOrNull() ?: 0L }.mapNotNull(::summaryOf)
+        val cards = docs.sortedByDescending { it.long("downloads") ?: it.str("downloads")?.toLongOrNull() ?: 0L }.mapNotNull(::summaryOf)
+        return HomePage.offset(cards, position, raw.size, response.int("numFound"))
     }
 
     private fun strings(e: JsonElement, name: String): List<String> = when (val v = e.child(name)) {

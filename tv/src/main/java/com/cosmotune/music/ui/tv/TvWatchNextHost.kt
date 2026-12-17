@@ -53,7 +53,8 @@ internal fun TvWatchNextHost(openWatch: () -> Unit) {
 /** The player page for [item]: a film as it was, an episode at its place, either one resumed from its saved position. */
 private fun resumeRoute(item: ContinueItem): WatchRoute.Play {
     val s = item.summary
-    val ep = item.episode ?: return WatchRoute.Play(PlayTarget.Film(s.key, s.ids, s.name, s.year, s.runtimeMin), s)
-    val target = PlayTarget.EpisodeOf(ep.key, s.ids, s.name, ep.season, ep.number, ep.ids, ep.name, s.year)
+    val ep = item.episode ?: return WatchRoute.Play(PlayTarget.Film(s.key, s.ids, s.name, s.year, s.runtimeMin, s.providerRefs), s)
+    val target = PlayTarget.EpisodeOf(ep.key, s.ids, s.name, ep.season, ep.number, ep.ids, ep.name, s.year,
+        providerRefs = (ep.providerRefs + s.providerRefs).distinctBy { Triple(it.pluginId, it.id, it.type) })
     return WatchRoute.Play(target, s, episode = ep)
 }

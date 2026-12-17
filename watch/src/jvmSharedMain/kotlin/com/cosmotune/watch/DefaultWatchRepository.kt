@@ -10,6 +10,7 @@ import com.cosmotune.watch.model.EpgProgramme
 import com.cosmotune.watch.model.Episode
 import com.cosmotune.watch.model.MyListEntry
 import com.cosmotune.watch.model.PlayTarget
+import com.cosmotune.watch.model.ProviderRef
 import com.cosmotune.watch.model.Stream
 import com.cosmotune.watch.model.StreamHint
 import com.cosmotune.watch.model.Subtitle
@@ -44,6 +45,9 @@ import com.cosmotune.watch.plugins.servers.PlexPlugin
 import com.cosmotune.watch.plugins.servers.ServerSession
 import com.cosmotune.watch.store.ProfileSession
 import com.cosmotune.watch.plugins.stremio.StremioClient
+import com.cosmotune.watch.plugins.stremio.StremioManifest
+import com.cosmotune.watch.plugins.nuvio.WatchScriptManager
+import kotlinx.coroutines.flow.distinctUntilChanged
 import com.cosmotune.watch.plugins.stremio.StremioPlugin
 import com.cosmotune.watch.live.LiveChannelNow
 import com.cosmotune.watch.live.LiveEventsHub
@@ -76,6 +80,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
@@ -149,7 +154,7 @@ class DefaultWatchRepository(
     builtIns: ((WatchHttp, WatchState) -> List<WatchPlugin>)? = null,
     /** How Watch scripts are downloaded; tests answer it without the network. */
     private val scriptFetch: suspend (String) -> String = { com.cosmotune.watch.plugins.nuvio.NuvioPackages.fetch(it) },
-) : WatchRepository {
+) : WatchRepository, ProgressiveWatchHome {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val http = WatchHttp(config.client, config.cacheDir, config.now)
     private val torrentSettingsState = MutableStateFlow(torrentSettingsOf(store.state.value))
@@ -225,20 +230,72 @@ class DefaultWatchRepository(
 
     private val builtInPlugins: List<WatchPlugin> = builtIns?.invoke(http, store.state.value) ?: defaultBuiltIns()
     /** Built plugins, with the spec each was built from: a changed spec (a script update, a cloud restore) rebuilds it. */
-    private val userPlugins = ConcurrentHashMap<String, Pair<Pair<UserSourceSpec, ServerSession?>, WatchPlugin>>()
-    /** What [checkScriptUpdate] downloaded, held so [applyScriptUpdate] installs exactly those bytes. */
-    private val offeredScripts = ConcurrentHashMap<String, Pair<String, String>>()
+    private val userPlugins = ConcurrentHashMap<String, Pair<Triple<UserSourceSpec, ServerSession?, StremioManifest?>, WatchPlugin>>()
+    private val scripts = WatchScriptManager(store, config.dataDir, scriptFetch, config.now, ::update)
+    private val scriptRepositoryState = MutableStateFlow(store.state.value.scriptRepositories)
+    override val scriptRepositories = scriptRepositoryState.asStateFlow()
     private val status = MutableStateFlow<Map<String, Pair<String?, Boolean>>>(emptyMap())
     private data class TitleEntry(val title: Title, val fetched: Long)
     private val titles = java.util.Collections.synchronizedMap(object : LinkedHashMap<WatchKey, TitleEntry>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<WatchKey, TitleEntry>?) = size > 128
     })
     @Volatile private var titleGeneration = Any()
+    private data class SeasonKey(val series: WatchKey, val season: Int, val routes: List<ProviderRef>)
+    private data class SeasonEntry(val episodes: List<Episode>, val fetched: Long)
+    private val seasonLocks = Array(16) { Mutex() }
+    private val seasons = object : LinkedHashMap<SeasonKey, SeasonEntry>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<SeasonKey, SeasonEntry>?) = size > 64
+    }
+    private val recentCards = object : LinkedHashMap<WatchKey, TitleSummary>(128, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<WatchKey, TitleSummary>?) = size > 1024
+    }
+
+    /** Preserve the routes of the latest visible cards for key-only links and player requests. */
+    internal fun rememberCards(items: List<TitleSummary>) = synchronized(titles) {
+        for (item in items) {
+            val aliases = item.aliasKeys()
+            val linked = aliases.mapNotNull(recentCards::get).distinct().fold(item) { a, b -> a.linked(b) }
+            for (alias in linked.aliasKeys()) recentCards[alias] = linked
+        }
+    }
+
+    private fun knownCard(key: WatchKey): TitleSummary? {
+        val recent = synchronized(titles) { recentCards[key] }
+        return if (recent != null) library.linked(recent) else library.card(key)
+    }
+
+    private fun resolvedCard(summary: TitleSummary): TitleSummary =
+        library.linked(summary.linked(cachedTitle(summary.key)?.summary ?: knownCard(summary.key)))
     private var titleSources = store.state.value.let { Triple(it.activeProfile, it.sources, it.builtIn) }
+    private val sessionChanges = MutableStateFlow(0L)
+    override val sessionRevision: StateFlow<Long> = sessionChanges.asStateFlow()
+    @Volatile private var pageScope = cacheScope(store.state.value)
+    override val homeCacheScope: String get() = pageScope
+
+    /** Stable across a restart of this installation. Only the digest leaves the repository. */
+    private fun cacheScope(state: WatchState): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        fun part(value: String) {
+            digest.update(value.toByteArray())
+            digest.update(0.toByte())
+        }
+        part(state.deviceId)
+        part(state.activeProfile)
+        part(metadata.source.name)
+        part(config.language)
+        part(config.region)
+        part(preferencesOf(state).homeLanguages.joinToString(","))
+        part(state.builtIn.toSortedMap().toString())
+        state.sources.forEach { part(kotlinx.serialization.json.Json.encodeToString(StoredSource.serializer(), it)) }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
 
     private fun forgetTitles() = synchronized(titles) {
         titleGeneration = Any()
         titles.clear()
+        recentCards.clear()
+        seasons.clear()
+        animeSeasons.clear()
     }
 
     private fun cachedTitle(key: WatchKey) =
@@ -323,8 +380,12 @@ class DefaultWatchRepository(
         }
         val mine = state.sources.map { s ->
             val plugin = pluginFor(s)
-            PluginInfo(s.id, plugin?.kind ?: kindOf(s.spec), s.name ?: s.spec.label.ifBlank { describe(s.spec) }, describe(s.spec), plugin?.badge ?: "ADD",
+            val script = s.spec as? UserSourceSpec.NuvioScript
+            val description = s.manifest?.let { m -> (listOfNotNull(m.version?.let { "v$it" }) + m.offers).joinToString(" · ") }
+                ?.takeIf { it.isNotBlank() } ?: describe(s.spec)
+            PluginInfo(s.id, plugin?.kind ?: kindOf(s.spec), s.name ?: s.spec.label.ifBlank { describe(s.spec) }, description, plugin?.badge ?: "ADD",
                 builtIn = false, enabled = s.enabled, defaultEnabled = true, capabilities = plugin?.capabilities.orEmpty(),
+                repositoryUrl = script?.repositoryUrl, previousScriptVersion = script?.previous?.let { it.entry?.version ?: it.sha256.take(12) },
                 status = health[s.id]?.first, error = health[s.id]?.second == true,
                 profileSignIn = s.profileSessions[state.activeProfile]?.let { "Signed in as ${it.user} for this profile" },
                 perProfileSignIn = s.spec is UserSourceSpec.Jellyfin || s.spec is UserSourceSpec.Emby)
@@ -340,7 +401,8 @@ class DefaultWatchRepository(
     }
 
     private fun describe(spec: UserSourceSpec): String = when (spec) {
-        is UserSourceSpec.NuvioScript -> "Watch script, ${host(spec.scriptUrl)}"
+        is UserSourceSpec.NuvioScript -> listOfNotNull(spec.unavailable, spec.entry?.version?.let { "v$it" },
+            if (spec.pinned) "Pinned" else null, "Streams", host(spec.scriptUrl)).joinToString(" · ")
         is UserSourceSpec.StremioAddon -> "Add-on, ${host(spec.manifestUrl)}"
         is UserSourceSpec.Jellyfin -> "Jellyfin, ${host(spec.server)}"
         is UserSourceSpec.Emby -> "Emby, ${host(spec.server)}"
@@ -353,24 +415,31 @@ class DefaultWatchRepository(
     private fun host(url: String) = runCatching { java.net.URI(if ("://" in url) url else "http://$url").host }.getOrNull() ?: url
 
     /** Builds (once) the plugin of a stored source. */
-    private fun pluginFor(s: StoredSource): WatchPlugin? = (s.spec to sessionOf(s)).let { built ->
-        userPlugins[s.id]?.takeIf { it.first == built }?.second ?: runCatching { build(s) }.getOrNull()?.also { userPlugins[s.id] = built to it }
+    private fun pluginFor(s: StoredSource): WatchPlugin? = Triple(s.spec, sessionOf(s), s.manifest).let { built ->
+        userPlugins[s.id]?.takeIf { it.first == built }?.second ?: runCatching { build(s, built.second) }.getOrNull()?.also { userPlugins[s.id] = built to it }
     }
 
     /** The sign-in a server is used with: the profile in use's own, else the one it was added with. */
     private fun sessionOf(s: StoredSource): ServerSession? = s.profileSessions[store.state.value.activeProfile]?.session ?: s.session
 
-    private fun build(s: StoredSource): WatchPlugin = when (val spec = s.spec) {
-        is UserSourceSpec.NuvioScript -> com.cosmotune.watch.plugins.nuvio.NuvioScriptPlugin(s.id, s.name ?: spec.label.ifBlank { "Watch script" },
-            { com.cosmotune.watch.plugins.nuvio.NuvioPackages.load(File(config.dataDir, "scripts/${s.id}.js"), spec.scriptUrl, spec.sha256, scriptFetch) }, spec.domains, File(config.dataDir, "script-data/${s.id}"), spec.settings)
+    private fun build(s: StoredSource, session: ServerSession?): WatchPlugin = when (val spec = s.spec) {
+        is UserSourceSpec.NuvioScript -> scripts.plugin(s)
         is UserSourceSpec.StremioAddon -> {
             val name = s.name ?: spec.label.ifBlank { "Add-on" }
-            StremioPlugin(s.id, name, badgeOf(name), StremioClient(http, spec.manifestUrl),
-                setOf(Capability.CATALOG, Capability.SEARCH, Capability.META, Capability.STREAMS, Capability.SUBTITLES, Capability.LIVE, Capability.EPG),
-                torrentsEnabled = ::torrentsEnabled)
+            StremioPlugin(s.id, name, badgeOf(name), StremioClient(http, spec.manifestUrl), s.manifest?.capabilities.orEmpty(),
+                torrentsEnabled = ::torrentsEnabled, initialManifest = s.manifest, onManifest = { fresh ->
+                    problemOf(fresh)?.let { error(it) }
+                    require(s.manifest == null || s.manifest.id == fresh.id) { "The add-on identity changed. Review the link again." }
+                    update { state ->
+                        state.copy(sources = state.sources.map { current ->
+                            if (current.id != s.id || current.spec != spec || current.manifest != s.manifest) current
+                            else current.copy(manifest = fresh, name = spec.label.ifBlank { fresh.name })
+                        })
+                    }
+                })
         }
-        is UserSourceSpec.Jellyfin -> JellyfinPlugin(s.id, s.name ?: spec.label.ifBlank { "Jellyfin" }, http, spec.server, requireNotNull(sessionOf(s)))
-        is UserSourceSpec.Emby -> JellyfinPlugin(s.id, s.name ?: spec.label.ifBlank { "Emby" }, http, spec.server, requireNotNull(sessionOf(s)), emby = true)
+        is UserSourceSpec.Jellyfin -> JellyfinPlugin(s.id, s.name ?: spec.label.ifBlank { "Jellyfin" }, http, spec.server, requireNotNull(session))
+        is UserSourceSpec.Emby -> JellyfinPlugin(s.id, s.name ?: spec.label.ifBlank { "Emby" }, http, spec.server, requireNotNull(session), emby = true)
         is UserSourceSpec.Plex -> PlexPlugin(s.id, s.name ?: spec.label.ifBlank { "Plex" }, "PLEX", PluginKind.PLEX_SERVER, http,
             JellyfinPlugin.normalise(spec.server), { spec.token }, store.state.value.deviceId, free = false)
         is UserSourceSpec.M3u -> PlaylistPlugin(s.id, s.name ?: spec.label.ifBlank { "Playlist" }, "M3U", PluginKind.M3U, http, { listOf(spec.url) },
@@ -380,47 +449,24 @@ class DefaultWatchRepository(
     }
 
     private fun badgeOf(name: String) = name.filter { it.isLetterOrDigit() }.take(4).uppercase().ifBlank { "ADD" }
-    override suspend fun scriptRepository(url: String): List<WatchScriptEntry> = com.cosmotune.watch.plugins.nuvio.NuvioPackages.repository(url)
-
-    override suspend fun checkScriptUpdate(id: String): WatchScriptUpdate? {
-        val stored = store.state.value.sources.firstOrNull { it.id == id } ?: return null
-        val spec = stored.spec as? UserSourceSpec.NuvioScript ?: return null
-        val code = com.cosmotune.watch.plugins.nuvio.NuvioPackages.download(spec.scriptUrl, scriptFetch)
-        val sha = com.cosmotune.watch.plugins.nuvio.NuvioPackages.sha256(code)
-        if (sha != spec.sha256) offeredScripts[id] = sha to code else offeredScripts.remove(id)
-        return WatchScriptUpdate(id, stored.name ?: spec.label.ifBlank { "Watch script" }, spec.scriptUrl, spec.sha256, sha, code.toByteArray().size)
+    override suspend fun scriptRepository(url: String): List<WatchScriptEntry> =
+        scripts.preview(url, checkBytes = false).repository.entries.filter { it.enabled }
+    override suspend fun previewScriptRepository(url: String) = scripts.preview(url)
+    override suspend fun applyScriptRepository(
+        preview: WatchRepositoryPreview, selected: Set<String>, domains: List<String>, settings: kotlinx.serialization.json.JsonObject,
+    ) {
+        scripts.apply(preview, selected, domains, settings)
     }
-
-    override suspend fun applyScriptUpdate(id: String, sha256: String): Boolean {
-        val (sha, code) = offeredScripts[id]?.takeIf { it.first == sha256 } ?: return false
-        val stored = store.state.value.sources.firstOrNull { it.id == id } ?: return false
-        val spec = stored.spec as? UserSourceSpec.NuvioScript ?: return false
-        com.cosmotune.watch.plugins.nuvio.NuvioPackages.store(File(config.dataDir, "scripts/$id.js"), code)
-        update { s -> s.copy(sources = s.sources.map { if (it.id == id) it.copy(spec = spec.copy(sha256 = sha), updatedAtMs = config.now()) else it }) }
-        offeredScripts.remove(id)
-        userPlugins.remove(id)
-        return true
-    }
-
-    /**
-     * Takes each Watch script author's current copy, by itself: a script only ever reaches the websites it was added with, so a
-     * new copy cannot ask for more. The new pin travels to the account's other devices through `watchplugins` sync. Returns how
-     * many scripts changed; one that cannot be read is logged and left as it is.
-     */
-    suspend fun updateScripts(log: (String) -> Unit = {}): Int {
-        var changed = 0
-        for (source in store.state.value.sources.filter { it.spec is UserSourceSpec.NuvioScript }) {
-            try {
-                val offer = checkScriptUpdate(source.id) ?: continue
-                if (offer.available && applyScriptUpdate(source.id, offer.availableSha256)) {
-                    changed++
-                    log("watch script update: ${source.id} took its author's new copy")
-                }
-            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-            catch (error: Exception) { log("watch script update: ${source.id} failed (${error.javaClass.simpleName})") }
+    override suspend fun rollbackScript(id: String) = scripts.rollback(id)
+    override suspend fun forgetScriptRepository(url: String) {
+        update { state ->
+            if (state.sources.any { (it.spec as? UserSourceSpec.NuvioScript)?.repositoryUrl == url }) state
+            else state.copy(scriptRepositories = state.scriptRepositories.filterNot { it.url == url })
         }
-        return changed
     }
+    override suspend fun checkScriptUpdate(id: String) = scripts.check(id)
+    override suspend fun applyScriptUpdate(id: String, sha256: String) = scripts.accept(id, sha256)
+    suspend fun updateScripts(log: (String) -> Unit = {}): Int = scripts.updateAll(log)
 
     /** Plugins that are switched on, in rank order: built-ins in page order, then the user's sources. */
     fun activePlugins(): List<WatchPlugin> {
@@ -471,6 +517,7 @@ class DefaultWatchRepository(
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) { e.message ?: "Not responding" }
         status.value = if (problem == null) status.value - id else status.value + (id to (problem to true))
+        refresh()
     }
 
     override suspend fun setPluginEnabled(id: String, enabled: Boolean) {
@@ -490,24 +537,13 @@ class DefaultWatchRepository(
     override suspend fun addUserSource(spec: UserSourceSpec): AddSourceResult = try {
         val now = config.now()
         val stored: StoredSource = when (spec) {
-            is UserSourceSpec.NuvioScript -> {
-                val uri = com.cosmotune.watch.plugins.nuvio.NuvioPackages.scriptUri(spec.scriptUrl)
-                val id = "js-" + hash(uri.toString())
-                require(store.state.value.sources.none { it.id == id }) { "This script is already installed" }
-                val domains = spec.domains.map { it.trim().lowercase() }.filter { it.isNotBlank() }.distinct()
-                require(spec.settings.size <= 100 && spec.settings.toString().length <= 16_384 && spec.settings.values.all { it is kotlinx.serialization.json.JsonPrimitive })
-                val permissions = com.cosmotune.providers.ProviderPermissions(network = domains)
-                com.cosmotune.providers.ProviderManifest("watch-script", "1.0.0", type = listOf("metadata_provider"), permissions = permissions).validate()
-                // The same download, size limit and address rule as an update or a cloud restore.
-                val code = com.cosmotune.watch.plugins.nuvio.NuvioPackages.download(uri.toString(), scriptFetch)
-                com.cosmotune.watch.plugins.nuvio.NuvioPackages.store(File(config.dataDir, "scripts/$id.js"), code)
-                StoredSource(id, spec.copy(scriptUrl = uri.toString(), domains = domains, sha256 = com.cosmotune.watch.plugins.nuvio.NuvioPackages.sha256(code)), addedAtMs = now, name = spec.label.ifBlank { "Watch script" })
-            }
+            is UserSourceSpec.NuvioScript -> scripts.install(spec)
             is UserSourceSpec.StremioAddon -> {
                 val url = InstallLinks.manifestUrl(spec.manifestUrl) ?: error("This is not an add-on link")
                 val manifest = StremioClient(http, url).manifest(ttlMs = 0)
                 problemOf(manifest)?.let { error(it) }
-                StoredSource("st-" + hash(url), spec.copy(manifestUrl = url), addedAtMs = now, name = spec.label.ifBlank { manifest.name })
+                StoredSource("st-" + hash(url), spec.copy(manifestUrl = url), addedAtMs = now,
+                    name = spec.label.ifBlank { manifest.name }, manifest = manifest)
             }
             is UserSourceSpec.Jellyfin, is UserSourceSpec.Emby -> {
                 val emby = spec is UserSourceSpec.Emby
@@ -539,7 +575,10 @@ class DefaultWatchRepository(
         }
         require(store.state.value.sources.none { it.id == stored.id }) { "This is already added" }
         userPlugins.remove(stored.id)
-        update { s -> s.copy(sources = s.sources + stored, removed = s.removed - stored.id) }
+        update { s ->
+            require(s.sources.none { it.id == stored.id }) { "This is already added" }
+            s.copy(sources = s.sources + stored, removed = s.removed - stored.id)
+        }
         channelCache = null
         AddSourceResult.Added(plugins.value.first { it.id == stored.id })
     } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
@@ -550,12 +589,14 @@ class DefaultWatchRepository(
         m.p2p -> "Peer-to-peer add-ons are not supported"
         m.adult -> "Adult add-ons are not supported"
         m.configurationRequired -> "This add-on must be configured on its own page first; paste the configured link"
-        m.resources.none { it.name in setOf("stream", "subtitles", "catalog", "meta") } -> "This add-on offers nothing Watch can use"
+        m.capabilities.isEmpty() -> "This add-on offers nothing Watch can use"
         else -> null
     }
 
     override suspend fun signInForProfile(id: String, user: String, password: String): String? = try {
-        val source = store.state.value.sources.firstOrNull { it.id == id } ?: error("This server is no longer added")
+        val initial = store.state.value
+        val profile = initial.activeProfile
+        val source = initial.sources.firstOrNull { it.id == id } ?: error("This server is no longer added")
         val (server, emby) = when (val spec = source.spec) {
             is UserSourceSpec.Jellyfin -> spec.server to false
             is UserSourceSpec.Emby -> spec.server to true
@@ -563,12 +604,16 @@ class DefaultWatchRepository(
         }
         val session = JellyfinPlugin.signIn(http, server, user.trim(), password, emby, store.state.value.deviceId,
             expectedServerId = source.session?.serverId ?: source.profileSessions.values.firstNotNullOfOrNull { it.session.serverId })
-        val profile = store.state.value.activeProfile
+        update { state ->
+            check(state.activeProfile == profile && state.sources.any { it == source }) { "The viewer or server changed. Sign in again." }
+            state.copy(sources = state.sources.map {
+                if (it.id == id) it.copy(profileSessions = it.profileSessions + (profile to ProfileSession(user.trim(), session)), updatedAtMs = config.now()) else it
+            })
+        }
         source.profileSessions[profile]?.let { old ->
             val others = listOfNotNull(source.session, session) + source.profileSessions.filterKeys { it != profile }.values.map { it.session }
             JellyfinPlugin.sessionsToEnd(listOf(old.session), kept = others).forEach { signOutQuietly(source, it) }
         }
-        update { s -> s.copy(sources = s.sources.map { if (it.id == id) it.copy(profileSessions = it.profileSessions + (profile to ProfileSession(user.trim(), session)), updatedAtMs = config.now()) else it }) }
         userPlugins.remove(id); channelCache = null
         null
     } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
@@ -588,12 +633,14 @@ class DefaultWatchRepository(
     }
 
     override suspend fun removeUserSource(id: String) {
+        val script = store.state.value.sources.firstOrNull { it.id == id && it.spec is UserSourceSpec.NuvioScript }
         // A Jellyfin or Emby server forgets this app's sign-ins too, so the tokens stop working there.
         store.state.value.sources.firstOrNull { it.id == id }?.let { source ->
             JellyfinPlugin.sessionsToEnd(listOfNotNull(source.session) + source.profileSessions.values.map { it.session }, kept = emptyList())
                 .forEach { signOutQuietly(source, it) }
         }
         update { s -> s.copy(sources = s.sources.filterNot { it.id == id }, removed = s.removed + (id to config.now())) }
+        script?.let { scripts.forget(it) }
         userPlugins.remove(id); channelCache = null
     }
 
@@ -695,23 +742,16 @@ class DefaultWatchRepository(
 
     // ── Home ─────────────────────────────────────────────────────────────
 
-    override suspend fun home(filter: HomeFilter): WatchHome = coroutineScope {
-        val type = when (filter) { HomeFilter.FILMS -> TitleType.FILM; HomeFilter.SERIES -> TitleType.SERIES; else -> null }
-        val live = async { if (filter == HomeFilter.FILMS || filter == HomeFilter.SERIES) emptyList() else runCatching { liveNow(if (filter == HomeFilter.LIVE) 30 else 12) }.getOrDefault(emptyList()) }
-        if (filter == HomeFilter.LIVE) return@coroutineScope WatchHome(null, emptyList(), live.await(), emptyList(), empty = live.await().isEmpty())
-        val pluginRows = async { pluginRows(type) }
-        val metaRows = async { runCatching { withTimeoutOrNull(config.timeoutMs) { metadata.rows(type, preferences.value.homeLanguages) } }.getOrNull().orEmpty() }
-        // While the plugins' rows load, the free plugins are asked whether they can play the most popular films.
-        val probed = async { if (type == TitleType.SERIES) emptyMap() else probeFree(popularFilms(metaRows.await())) }
-        val free = pluginRows.await()
-        val rows = (free + metaRows.await()).distinctBy { it.id }.map { row -> row.copy(items = row.items.distinctBy { it.key }) }
-        val cw = continueWatching.value.filter { type == null || it.summary.type == type }
-        val featured = (featuredPopular(popularFilms(metaRows.await()), free, probed.await()) ?: bestFree(free, rows, ::playable))
-            ?.let { (s, badge) -> Featured(s, listOfNotNull(badge), store.state.value.progress[s.key.value]) }
-        val state = store.state.value
-        val picks = WatchDiscovery.picks(rows, state.progress.values, state.myList, featured?.summary)
-        WatchHome(featured, cw, live.await(), listOfNotNull(picks) + rows, empty = rows.none { it.items.isNotEmpty() } && live.await().isEmpty() && cw.isEmpty())
-    }
+    override suspend fun home(filter: HomeFilter): WatchHome = homeUpdates(filter).last()
+
+    override fun homeUpdates(filter: HomeFilter, previous: WatchHome?): Flow<WatchHome> =
+        loadHome(filter, previous, metadata, config.timeoutMs) { rows ->
+            val free = rows.filter { it.pluginId != null }
+            val films = popularFilms(rows)
+            val probed = if (filter == HomeFilter.SERIES) emptyMap() else probeFree(films)
+            (featuredPopular(films, free, probed) ?: bestFree(free, rows, ::playable))
+                ?.let { (summary, badge) -> Featured(summary, listOfNotNull(badge), store.state.value.progress[summary.key.value]) }
+        }
 
     /** The trending and popular films of the metadata rows, in their order, with a picture for the featured card. */
     private fun popularFilms(meta: List<HomeRow>): List<TitleSummary> =
@@ -769,34 +809,50 @@ class DefaultWatchRepository(
         return runCatching { plugin.streams(targetOf(item)).any { it.isPlayable } }.getOrNull()
     }
 
-    /**
-     * A row for every home catalogue of every switched-on plugin, in plugin order. The first [FIRST_ROWS_PER_PLUGIN] of each are
-     * loaded with the home; the others are [HomeRow.deferred], loaded by the page when it is scrolled to them, so an add-on with a
-     * dozen catalogues shows all of them without the home waiting for every one.
-     */
-    private suspend fun pluginRows(type: TitleType?): List<HomeRow> {
-        val catalogs = each(activePlugins().filter { Capability.CATALOG in it.capabilities }) { p -> p.catalogs().filter { it.home && (type != null || !it.tabOnly) && (type == null || !it.anyKind && (it.type == null || it.type == type)) } }
-        val defs = catalogs.flatMap { (p, list) -> list.orEmpty().mapIndexed { i, c -> Triple(p, c, i < FIRST_ROWS_PER_PLUGIN) } }
-        return coroutineScope {
-            defs.map { (p, c, first) ->
-                async {
-                    val id = "plugin:${p.id}:${c.id}"
-                    if (!first) return@async HomeRow(id, c.name, emptyList(), p.displayName, p.id, deferred = true)
-                    runCatching { withTimeoutOrNull(config.timeoutMs) { p.catalogPage(c, 0) } }.getOrNull()?.filter { type == null || it.type == type }
-                        ?.takeIf { it.isNotEmpty() }?.let { HomeRow(id, c.name, it, p.displayName, p.id) }
-                }
-            }.awaitAll().filterNotNull()
+    private val homeRequests = kotlinx.coroutines.sync.Semaphore(3)
+
+    override suspend fun homePage(row: HomeRow, filter: HomeFilter, position: HomePosition, revision: Long): HomePage =
+        homeRequests.withPermit {
+            checkSession(revision)
+            val batch = try {
+                withTimeoutOrNull(config.timeoutMs) {
+                    if (row.pluginId == null) metadata.homeBatch(row.id, position)
+                    else {
+                        val plugin = activePlugins().firstOrNull { it.id == row.pluginId } ?: error("Source unavailable")
+                        val catalog = row.catalog ?: plugin.catalogs().first { "plugin:${plugin.id}:${it.id}" == row.id }
+                        plugin.catalogBatch(catalog, position)
+                    }
+                } ?: HomePage.failed(position, "Source timed out")
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                HomePage.failed(position, "Couldn't load titles")
+            }
+            synchronized(titles) {
+                checkSession(revision)
+                if (batch.items.isNotEmpty()) rememberCards(batch.items)
+            }
+            batch
         }
-    }
 
     override suspend fun rowPage(rowId: String, skip: Int): List<TitleSummary> {
-        if (rowId.startsWith("plugin:")) {
-            val parts = rowId.split(':', limit = 3)
-            val plugin = activePlugins().firstOrNull { it.id == parts.getOrNull(1) } ?: return emptyList()
-            val catalog = plugin.catalogs().firstOrNull { it.id == parts.getOrNull(2) } ?: return emptyList()
-            return plugin.catalogPage(catalog, skip)
-        }
-        return metadata.rowPage(rowId, skip)
+        val plugin = if (rowId.startsWith("plugin:")) rowId.substringAfter(':').substringBefore(':') else null
+        val row = HomeRow(rowId, "", emptyList(), pluginId = plugin)
+        val position = HomePosition(skip, if (rowId.startsWith("tmdb:")) 1 + (skip + 19) / 20 else 1)
+        return homePage(row, HomeFilter.ALL, position, sessionRevision.value).items
+    }
+
+    override suspend fun discoverShelves(pluginId: String, filter: HomeFilter, revision: Long): List<HomeRow> {
+        checkSession(revision)
+        val plugin = activePlugins().first { it.id == pluginId }
+        val type = filter.titleType
+        val catalogs = withTimeoutOrNull(config.timeoutMs) { plugin.catalogs() } ?: error("Source timed out")
+        checkSession(revision)
+        return catalogs.filter { it.home && (type != null || !it.tabOnly) && (type == null || !it.anyKind && (it.type == null || it.type == type)) }
+            .distinctBy { it.id }.map { catalog ->
+                HomeRow("plugin:${plugin.id}:${catalog.id}", catalog.name, emptyList(), plugin.displayName,
+                    plugin.id, deferred = true, catalog = catalog)
+            }
     }
 
     override suspend fun liveNow(limit: Int): List<LiveNowItem> {
@@ -858,14 +914,47 @@ class DefaultWatchRepository(
 
     // ── Pages ────────────────────────────────────────────────────────────
 
-    override suspend fun title(key: WatchKey): Title? {
+    override suspend fun title(key: WatchKey): Title? = loadTitle(key, knownCard(key))
+    override suspend fun title(summary: TitleSummary): Title? = loadTitle(summary.key, summary.linked(knownCard(summary.key)))
+
+    private suspend fun <T> readPage(load: suspend () -> T): T? = try {
+        withTimeoutOrNull(config.timeoutMs) { load() }
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (_: Exception) { null }
+
+    private fun metadataKey(key: WatchKey, card: TitleSummary?): WatchKey? =
+        (listOfNotNull(card?.key, key) + card?.aliasKeys().orEmpty()).firstOrNull(metadata::owns)
+
+    /** Each provider is asked with its own key. Keep public artwork and text when only seasons were missing. */
+    private suspend fun fetchTitle(key: WatchKey, card: TitleSummary?): Title? {
+        val public = metadataKey(key, card)?.let { readPage { metadata.title(it) } }
+        if (public != null && (public.type != TitleType.SERIES || public.seasons.isNotEmpty())) return public
+        val providers = activePlugins().associateBy { it.id }
+        val type = card?.type ?: if (key.kind == WatchKey.Kind.SERIES) TitleType.SERIES else TitleType.FILM
+        for (ref in card?.routes().orEmpty()) {
+            val plugin = providers[ref.pluginId] ?: continue
+            val native = readPage { plugin.title(type.keyFor(ref.pluginId, ref.id), ref) } ?: continue
+            if (public == null) return native
+            if (native.type == public.type && native.seasons.isNotEmpty()) return public.copy(
+                seasons = native.seasons, summary = public.summary.linked(native.summary))
+        }
+        if (public != null) return public
+        if (card?.routes()?.any { it.pluginId == key.namespace } == true) return null
+        return (providers[key.namespace] ?: builtInPlugins.firstOrNull { it.id == key.namespace })?.let { readPage { it.title(key) } }
+    }
+
+    private suspend fun loadTitle(key: WatchKey, card: TitleSummary?): Title? {
         val generation = titleGeneration
-        cachedTitle(key)?.let { return it }
-        val base = when {
-            metadata.owns(key) -> runCatching { metadata.title(key) }.getOrNull()
-            else -> activePlugins().firstOrNull { it.id == key.namespace }?.let { runCatching { it.title(key) }.getOrNull() }
-                ?: builtInPlugins.firstOrNull { it.id == key.namespace }?.let { runCatching { it.title(key) }.getOrNull() }
-        } ?: return null
+        val cached = cachedTitle(key) ?: card?.aliasKeys()?.firstNotNullOfOrNull(::cachedTitle)
+        if (cached != null && (card == null || cached.summary.linked(card) == cached.summary)) return cached
+        val result = cached?.takeIf { it.type == TitleType.FILM || it.seasons.isNotEmpty() } ?: fetchTitle(key, card) ?: return null
+        // A TMDB /find response confirms the requested IMDb alias even when the detail response omits it.
+        val given = key.externalIds()
+        val raw = result.summary
+        val linked = if (given.isEmpty || raw.ids.conflicts(given)) raw else raw.copy(ids = raw.ids.merge(given))
+        val summary = library.linked(linked.linked(card))
+        val base = result.copy(summary = summary, seasons = result.seasons.map { it.copy(seriesKey = summary.key) })
         val ids = base.summary.ids
         val mdb = store.state.value.settings["watch.key.mdblist"]?.let { apiKey ->
             runCatching { com.cosmotune.watch.meta.MdbListRatings.fetch(http, ids.imdb, ids.tmdb, base.summary.type == TitleType.SERIES, apiKey) }.getOrNull()
@@ -876,13 +965,32 @@ class DefaultWatchRepository(
         val rated = if (ratings.isEmpty()) base else base.copy(ratings = (base.ratings + ratings).distinctBy { it.source })
         val enriched = simklPicks(rated) ?: rated
         synchronized(titles) {
-            if (generation === titleGeneration) {
-                val entry = TitleEntry(enriched, config.now())
-                titles[key] = entry
-                titles[base.key] = entry
-            }
+            if (generation !== titleGeneration) return null
+            val entry = TitleEntry(enriched, config.now())
+            for (alias in summary.aliasKeys() + key) titles[alias] = entry
         }
+        linkSavedAliases(summary, generation)
         return enriched
+    }
+
+    /** Persist newly learned links only for titles already saved in this viewer's library. */
+    private suspend fun linkSavedAliases(card: TitleSummary, generation: Any) {
+        val aliases = card.aliasKeys()
+        if (aliases.size < 2 || aliases.none { library.card(it) != null }) return
+        fun updated(summary: TitleSummary): TitleSummary = if (summary.sameTitleAs(card)) summary.linked(card) else summary
+        if (aliases.all { alias -> library.card(alias)?.let { updated(it) == it } == true }) return
+        update { state ->
+            if (generation !== titleGeneration || state.activeProfile != activeProfile.value) return@update state
+            val list = state.myList.map { item ->
+                val saved = updated(item.summary)
+                if (saved == item.summary) item else item.copy(key = saved.key, summary = saved)
+            }.distinctBy { it.key }
+            val progress = state.progress.values.map { p ->
+                val parent = p.key.seriesKey ?: p.key
+                if (parent !in aliases) p else p.copy(key = p.key.under(card.key), summary = p.summary?.let(::updated) ?: card)
+            }.sortedBy { it.updatedAtMs }.associateBy { it.key.value }
+            state.copy(myList = list, progress = progress)
+        }
     }
 
     /** The title with Simkl's More like this, when the listener chose it and Simkl is connected; null to keep TMDB's. */
@@ -898,9 +1006,43 @@ class DefaultWatchRepository(
     }
 
     override suspend fun episodes(series: WatchKey, season: Int): List<Episode> {
-        val listed = when {
-            metadata.owns(series) -> metadata.episodes(series, season)
-            else -> (activePlugins() + builtInPlugins).firstOrNull { it.id == series.namespace }?.episodes(series, season).orEmpty()
+        val generation = titleGeneration
+        val card = cachedTitle(series)?.summary ?: knownCard(series)
+        val key = SeasonKey(card?.key ?: series, season, card?.routes().orEmpty())
+        return seasonLocks[key.hashCode() and 15].withLock {
+            if (generation !== titleGeneration) return@withLock emptyList()
+            synchronized(titles) { seasons[key] }?.takeIf { config.now() - it.fetched in 0L until WatchHttp.DEFAULT_TTL }
+                ?.let { return@withLock it.episodes }
+            val result = loadSeason(series, season, card, generation)
+            synchronized(titles) {
+                if (generation !== titleGeneration) return@withLock emptyList()
+                if (result.isNotEmpty()) seasons[key] = SeasonEntry(result, config.now())
+            }
+            result
+        }
+    }
+
+    private suspend fun loadSeason(series: WatchKey, season: Int, card: TitleSummary?, generation: Any): List<Episode> {
+        val external = metadataKey(series, card)
+        var rows = external?.let { readPage { metadata.episodes(it, season) } }.orEmpty()
+        if (rows.isEmpty()) {
+            val providers = activePlugins().associateBy { it.id }
+            val routes = card?.routes().orEmpty()
+            for (ref in routes) {
+                val plugin = providers[ref.pluginId] ?: continue
+                rows = readPage { plugin.episodes(WatchKey.series(ref.pluginId, ref.id), season, ref) }.orEmpty()
+                if (rows.isNotEmpty()) break
+            }
+            if (rows.isEmpty() && routes.none { it.pluginId == series.namespace }) {
+                val own = providers[series.namespace] ?: builtInPlugins.firstOrNull { it.id == series.namespace }
+                rows = own?.let { readPage { it.episodes(series, season) } }.orEmpty()
+            }
+        }
+        if (generation !== titleGeneration) return emptyList()
+        val parent = card?.key ?: rows.firstOrNull()?.seriesKey ?: series
+        val listed = rows.filter { it.season == season }.distinctBy { it.number }.sortedBy { it.number }.map { e ->
+            e.copy(key = WatchKey.episode(parent.namespace, parent.id, season, e.number), seriesKey = parent,
+                providerRefs = e.routesWith(card?.routes().orEmpty()))
         }
         if (listed.isEmpty()) return listed
         // Anime: MyAnimeList's filler and recap marks, when the season is found there.
@@ -936,79 +1078,95 @@ class DefaultWatchRepository(
         return found
     }
 
-    override suspend fun nextUp(series: WatchKey): NextUp? {
-        val inSeries = store.state.value.progress.values.filter { it.key.seriesKey == series }.sortedByDescending { it.updatedAtMs }
-        val last = inSeries.firstOrNull()
-        if (last != null && !last.completed) {
-            val ep = episodes(series, last.key.season ?: 1).firstOrNull { it.key == last.key }
-            if (ep != null) return NextUp(ep, last, resume = true)
-        }
-        if (last != null) nextEpisode(last.key)?.let { return NextUp(it, store.state.value.progress[it.key.value], resume = false) }
-        val title = title(series) ?: return null
-        val first = title.seasons.firstOrNull { it.number > 0 }?.number ?: title.seasons.firstOrNull()?.number ?: 1
-        return episodes(series, first).firstOrNull()?.let { NextUp(it, null, resume = false) }
-    }
+    override suspend fun nextUp(series: WatchKey): NextUp? = resolveNext(series, title(series))
+    override suspend fun nextUp(summary: TitleSummary): NextUp? = resolveNext(summary.key, title(summary))
 
     override suspend fun nextEpisode(episode: WatchKey): Episode? {
         val series = episode.seriesKey ?: return null
-        val season = episode.season ?: return null
-        val number = episode.episode ?: return null
-        episodes(series, season).firstOrNull { it.number > number }?.let { return it }
-        val seasons = title(series)?.seasons?.map { it.number }?.filter { it > season }?.sorted().orEmpty()
-        for (s in seasons) episodes(series, s).firstOrNull()?.let { return it }
-        return null
+        return resolveNext(series, title(series), episode)?.episode
     }
 
-    override fun targetOf(summary: TitleSummary): PlayTarget = when (summary.type) {
-        TitleType.FILM -> PlayTarget.Film(summary.key, summary.ids, summary.name, summary.year, summary.runtimeMin)
-        TitleType.SERIES -> PlayTarget.EpisodeOf(WatchKey.episode(summary.key.namespace, summary.key.id, 1, 1), summary.ids, summary.name, 1, 1, year = summary.year)
+    private suspend fun resolveNext(series: WatchKey, page: Title?, after: WatchKey? = null): NextUp? {
+        val aliases = page?.summary?.aliasKeys().orEmpty() + series
+        val marks = library.positions.values.filter { it.key.seriesKey in aliases }
+        return resolveSeriesPlayback(page?.seasons.orEmpty(), marks, today(), after) { episodes(page?.key ?: series, it) }
     }
 
-    override fun targetOf(series: Title, episode: Episode): PlayTarget =
-        PlayTarget.EpisodeOf(episode.key, series.summary.ids, series.summary.name, episode.season, episode.number, episode.ids, episode.name, series.summary.year)
+    override fun targetOf(summary: TitleSummary): PlayTarget {
+        val card = resolvedCard(summary)
+        return when (card.type) {
+            TitleType.FILM -> PlayTarget.Film(card.key, card.ids, card.name, card.year, card.runtimeMin, card.routes())
+            // Catalogue availability probes only. Actual series playback always resolves a specific episode with nextUp.
+            TitleType.SERIES -> PlayTarget.EpisodeOf(WatchKey.episode(card.key.namespace, card.key.id, 1, 1), card.ids, card.name, 1, 1,
+                year = card.year, providerRefs = card.routes())
+        }
+    }
+
+    override fun targetOf(series: Title, episode: Episode): PlayTarget {
+        val card = resolvedCard(series.summary)
+        val key = if (episode.seriesKey in card.aliasKeys()) episode.key.under(card.key) else episode.key
+        return PlayTarget.EpisodeOf(key, card.ids, card.name, episode.season, episode.number, episode.ids, episode.name, card.year,
+            PlayTarget.absoluteOf(series.seasons, episode.season, episode.number), episode.routesWith(card.routes()))
+    }
 
     /** Fills ids a plugin will need (IMDb for add-ons) from the metadata page. */
     private suspend fun enrich(target: PlayTarget): PlayTarget = when (target) {
         is PlayTarget.Film -> if (target.ids.imdb != null && target.year != null) target else title(target.key)?.summary?.let {
-            target.copy(ids = target.ids.merge(it.ids), year = target.year ?: it.year, runtimeMin = target.runtimeMin ?: it.runtimeMin)
+            target.copy(ids = target.ids.merge(it.ids), year = target.year ?: it.year, runtimeMin = target.runtimeMin ?: it.runtimeMin,
+                providerRefs = (target.providerRefs + it.routes()).distinct())
         } ?: target
         is PlayTarget.EpisodeOf -> {
             val series = if (target.seriesIds.imdb != null && target.season <= 1) null else target.key.seriesKey?.let { title(it) }
             if (series == null) target else target.copy(seriesIds = target.seriesIds.merge(series.summary.ids), year = target.year ?: series.summary.year,
-                absoluteEpisode = target.absoluteEpisode ?: PlayTarget.absoluteOf(series.seasons, target.season, target.episode))
+                absoluteEpisode = target.absoluteEpisode ?: PlayTarget.absoluteOf(series.seasons, target.season, target.episode),
+                providerRefs = (target.providerRefs + series.summary.routes()).distinctBy { Triple(it.pluginId, it.id, it.type) })
         }
         else -> target
     }
 
     // ── Sources ──────────────────────────────────────────────────────────
 
-    override fun sources(target: PlayTarget, hint: StreamHint?): Flow<SourcesState> = channelFlow {
-        val full = enrich(target)
+    override fun sources(target: PlayTarget, hint: StreamHint?): Flow<SourcesState> =
+        resolveSources(target, hint)
+
+    override fun retrySources(previous: SourcesState, ids: Set<String>): Flow<SourcesState> =
+        if (ids.isEmpty()) sources(previous.target) else resolveSources(previous.target, null, previous, ids)
+
+    private fun resolveSources(
+        target: PlayTarget, hint: StreamHint?, previous: SourcesState? = null, only: Set<String>? = null,
+    ): Flow<SourcesState> = channelFlow {
+        val full = previous?.target ?: enrich(target)
         val live = (full as? PlayTarget.Live)?.channel
         val owners = live?.let { directoryCache?.owners(it) ?: (listOf(it) + it.also) }.orEmpty().groupBy { it.pluginId }
         val cooling = live?.let {
             liveHealth.failedUrls(store.state.value.activeProfile, directoryCache?.get(it.key)?.key ?: it.key, config.now())
         }.orEmpty()
-        val plugins = activePlugins().filter { p ->
+        val candidates = activePlugins()
+        val enabled = candidates.mapTo(mutableSetOf()) { it.id }
+        val incompatible = mutableSetOf<String>()
+        val plugins = candidates.filter { p ->
             if (live != null) Capability.LIVE in p.capabilities && p.id in owners
-            else Capability.STREAMS in p.capabilities || Capability.WHERE_TO_WATCH in p.capabilities
+            else if (p.supportsStreams(full.forProvider(p.id)) || Capability.WHERE_TO_WATCH in p.capabilities) true
+            else { if (Capability.STREAMS in p.capabilities) incompatible += p.id; false }
         }
+        val requested = plugins.filter { only == null || it.id in only }
+        val names = plugins.associate { it.id to it.displayName }
         val lock = Mutex()
-        val streams = mutableListOf<Stream>()
-        val pending = plugins.map { it.id }.toMutableSet()
-        val errors = mutableMapOf<String, String>()
-        val timedOut = mutableSetOf<String>()
-        val where = mutableListOf<WatchProvider>()
+        val streams = previous?.streams.orEmpty().filter { it.source.pluginId in enabled }.toMutableList()
+        val pending = requested.map { it.id }.toMutableSet()
+        val errors = previous?.errors.orEmpty().filterKeys { it in enabled && it !in pending }.toMutableMap()
+        val timedOut = previous?.timedOut.orEmpty().filter { it in enabled && it !in pending }.toMutableSet()
+        val where = previous?.whereToWatch.orEmpty().toMutableList()
         if (full !is PlayTarget.Live) cachedTitle(full.key.seriesKey ?: full.key)?.whereToWatch?.let(where::addAll)
         val ranker = ranker()
         suspend fun emitNow() {
             val ranked = ranker.rank(streams, hint)
             val ordered = if (cooling.isEmpty()) ranked else ranked.sortedBy { channelUrlHash(it.url) in cooling }
-            send(SourcesState(full, ordered, pending.toSet(), errors.toMap(), where.distinctBy { it.name }, timedOut.toSet()))
+            send(SourcesState(full, ordered, pending.toSet(), errors.toMap(), where.distinctBy { it.name }, timedOut.toSet(), names, incompatible))
         }
         lock.withLock { emitNow() }
         coroutineScope {
-            for (p in plugins) launch {
+            for (p in requested) launch {
                 // A channel several sources list is asked of each as that source lists it, so its copies are one channel's sources.
                 val result = runCatching {
                     withTimeoutOrNull(config.timeoutMs) {
@@ -1019,8 +1177,8 @@ class DefaultWatchRepository(
                             val streams = answers.flatMap { it.getOrNull().orEmpty() }
                             if (streams.isEmpty()) answers.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { throw it }
                             Pair(streams, emptyList<WatchProvider>())
-                        } else if (Capability.WHERE_TO_WATCH in p.capabilities && Capability.STREAMS !in p.capabilities) Pair(emptyList(), p.whereToWatch(full))
-                        else Pair(p.streams(full), emptyList<WatchProvider>())
+                        } else if (Capability.WHERE_TO_WATCH in p.capabilities && !p.supportsStreams(full.forProvider(p.id))) Pair(emptyList(), p.whereToWatch(full.forProvider(p.id)))
+                        else Pair(p.streams(full.forProvider(p.id)), emptyList<WatchProvider>())
                     }
                 }
                 lock.withLock {
@@ -1028,7 +1186,7 @@ class DefaultWatchRepository(
                     result.onSuccess { answer ->
                         if (answer == null) timedOut += p.id
                         else { streams += answer.first; where += answer.second }
-                    }.onFailure { if (it !is kotlinx.coroutines.CancellationException) errors[p.id] = it.message ?: "Not responding" }
+                    }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it else errors[p.id] = it.message ?: "Not responding" }
                     emitNow()
                 }
             }
@@ -1042,7 +1200,7 @@ class DefaultWatchRepository(
         val extra = store.state.value.settings["watch.key.subdl"]?.let { apiKey ->
             runCatching { com.cosmotune.watch.plugins.subtitles.SubDl.search(http, full, languages, apiKey) }.getOrNull()
         }.orEmpty()
-        val found = each(activePlugins().filter { Capability.SUBTITLES in it.capabilities }) { it.subtitles(full, stream) }.flatMap { it.second.orEmpty() } + extra
+        val found = each(activePlugins().filter { Capability.SUBTITLES in it.capabilities }) { it.subtitles(full.forProvider(it.id), stream) }.flatMap { it.second.orEmpty() } + extra
         val all = (stream?.subtitles.orEmpty() + found).distinctBy { it.url ?: it.id }
         if (languages.isEmpty()) return all
         return all.sortedBy { s -> languages.indexOfFirst { LanguageCodes.same(it, s.language) }.let { if (it < 0) languages.size else it } }
@@ -1068,6 +1226,7 @@ class DefaultWatchRepository(
     }
 
     private suspend fun loadChannels(): Map<WatchKey, List<Channel>> = channelLock.withLock {
+        val revision = sessionRevision.value
         val live = activePlugins().filter { Capability.LIVE in it.capabilities }
         // Kept half an hour, for the same live sources: an add-on that arrived by cloud sync (not through addUserSource, which
         // drops the copy) is asked at once too. A caller that waited for the lock finds the list the one before it fetched.
@@ -1079,19 +1238,26 @@ class DefaultWatchRepository(
         for ((_, list) in lists) for (c in list.orEmpty()) byKey.getOrPut(c.key) { mutableListOf() } += c
         val result: Map<WatchKey, List<Channel>> = byKey
         // Nothing from any plugin (offline, or each one still loading past its time) is not kept, so the next ask tries again.
-        missingLiveIds = lists.mapNotNull { (plugin, rows) -> plugin.id.takeIf { rows == null } }.toSet()
-        if (result.isNotEmpty()) { channelCache = config.now() to result; channelSources = liveIds }
+        synchronized(this) {
+            checkSession(revision)
+            missingLiveIds = lists.mapNotNull { (plugin, rows) -> plugin.id.takeIf { rows == null } }.toSet()
+            if (result.isNotEmpty()) { channelCache = config.now() to result; channelSources = liveIds }
+        }
         result
     }
 
     private suspend fun directory(): ChannelDirectory {
+        val revision = sessionRevision.value
         val raw = kotlinx.coroutines.withContext(Dispatchers.IO) { channelsByKey() }
         directoryCache?.takeIf { it.raw === raw }?.let { return it }
         return directoryLock.withLock {
             directoryCache?.takeIf { it.raw === raw }
                 ?: kotlinx.coroutines.withContext(Dispatchers.Default) { ChannelDirectory(raw, activePlugins()) }.also {
-                    directoryCache = it
-                    favouritesState.value = it.favouriteKeys(store.state.value.favourites)
+                    synchronized(this) {
+                        checkSession(revision)
+                        directoryCache = it
+                        favouritesState.value = it.favouriteKeys(store.state.value.favourites)
+                    }
                 }
         }
     }
@@ -1268,62 +1434,120 @@ class DefaultWatchRepository(
 
     override fun searchSources(): List<SearchSource> =
         listOf(SearchSource(WatchQuery.META_SOURCE, if (metadata.source == MetadataSource.TMDB) "TMDB" else "Cinemeta")) +
-            activePlugins().filter { p -> p.kind != PluginKind.YOUTUBE_FREE && (Capability.CATALOG in p.capabilities || Capability.LIVE in p.capabilities) }
+            activePlugins().filter { p -> p.kind != PluginKind.YOUTUBE_FREE && (Capability.CATALOG in p.capabilities || Capability.SEARCH in p.capabilities || Capability.LIVE in p.capabilities) }
                 .map { SearchSource(it.id, it.displayName) }
 
     override suspend fun find(query: WatchQuery, currentYear: Int): WatchFound = findAsAnswered(query, currentYear).last()
 
-    /**
-     * The search as it fills in: the channels from the list in memory first, then the answer so far each time one source answers
-     * (each has up to [WatchConfig.timeoutMs]), so the page never waits for the slowest add-on. The last one is complete.
-     */
-    override fun findAsAnswered(query: WatchQuery, currentYear: Int): Flow<WatchFound> = channelFlow {
-        val q = query.trimmed
-        if (!query.browsing && q.length < 2) { send(WatchFound(query, emptyList())); return@channelFlow }
-        val lock = Mutex()
-        var channels = emptyList<Channel>()
-        var leftOut = emptyMap<WatchFilter, Int>()
-        // In the planned order, so merging keeps the same source first as before; null until that source answers.
-        val lists = LinkedHashMap<String, List<TitleSummary>?>()
-        var answered = 0
-        var failed = 0
-        suspend fun publish() = lock.withLock {
-            send(WatchFound(query, WatchSearchRules.sort(WatchSearchRules.merge(lists.values.map { it.orEmpty() }), query.sort, q),
-                channels, answered, failed, leftOut))
+    private suspend fun searchPlan(id: String, query: WatchQuery, year: Int): SearchPlan {
+        val plugin = if (id == WatchQuery.META_SOURCE) null else {
+            activePlugins().firstOrNull { it.id == id } ?: return SearchPlan(QueryAbility.SILENT, emptyList())
         }
-        val channelsJob = launch {
-            val found = runCatching { findChannels(query) }.getOrDefault(emptyList())
-            lock.withLock { channels = found }
-            if (found.isNotEmpty()) publish()
+        val ability = plugin?.queryAbility(query, year) ?: metadata.queryAbility(query, year)
+        if (!ability.answers || query.filters.any { ability.support(it) == FilterSupport.NONE }) return SearchPlan(ability, emptyList())
+        val feeds = when (val source = plugin ?: metadata) {
+            is TmdbMetadata -> source.searchFeeds(query, year)
+            is CinemetaMetadata -> source.searchFeeds(query, year)
+            is StremioPlugin -> source.searchFeeds(query, year)
+            else -> listOf(SearchFeed("titles", "") { SearchPage(plugin?.find(query, year) ?: metadata.find(query, year)) })
         }
-        val plugins = activePlugins().filter { query.asks(it.id) }
-        val metaAbility = async {
-            if (!query.asks(WatchQuery.META_SOURCE)) QueryAbility.SILENT
-            else runCatching { withTimeoutOrNull(config.timeoutMs) { metadata.queryAbility(query, currentYear) } }.getOrNull() ?: QueryAbility.SILENT
-        }
-        val abilities = LinkedHashMap<String, QueryAbility>()
-        abilities[WatchQuery.META_SOURCE] = metaAbility.await()
-        each(plugins) { it.queryAbility(query, currentYear) }.forEach { (p, a) -> abilities[p.id] = a ?: QueryAbility.SILENT }
-        val (asked, out) = WatchSearchRules.plan(query, abilities)
-        lock.withLock { leftOut = out; asked.forEach { lists[it] = null } }
-        asked.map { id ->
-            launch {
-                val list = runCatching {
-                    withTimeoutOrNull(config.timeoutMs) {
-                        if (id == WatchQuery.META_SOURCE) metadata.find(query, currentYear) else plugins.first { it.id == id }.find(query, currentYear)
-                    }
-                }.onFailure { e -> if (e is kotlinx.coroutines.CancellationException) throw e; if (id != WatchQuery.META_SOURCE) report(id, e) }.getOrNull()
-                lock.withLock {
-                    if (list == null) failed++ else answered++
-                    lists[id] = list?.filter { WatchSearchRules.keeps(it, query, abilities.getValue(id), currentYear) }
-                }
-                publish()
-            }
-        }.forEach { it.join() }
-        channelsJob.join()
-        publish()
+        return SearchPlan(ability, feeds)
     }
 
+    private suspend fun searchPages(
+        source: SearchSource, query: WatchQuery, year: Int, permits: kotlinx.coroutines.sync.Semaphore,
+        retry: SearchCatalogue? = null, onPlan: suspend (QueryAbility) -> Unit = {},
+        onPage: suspend (SearchCatalogue) -> Unit,
+    ) {
+        val failed = retry ?: SearchCatalogue(source.id, "", source.name, next = 0)
+        fun reportError(error: Throwable) {
+            if (source.id != WatchQuery.META_SOURCE) report(source.id, error)
+        }
+        val plan = try {
+            withTimeoutOrNull(config.timeoutMs) { searchPlan(source.id, query, year) }
+                ?: return onPage(failed.copy(problem = "Timed out"))
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (e: Exception) {
+            reportError(e)
+            return onPage(failed.copy(problem = "Couldn’t connect"))
+        }
+        onPlan(plan.ability)
+        val feeds = plan.feeds.filter { retry == null || retry.id.isEmpty() || it.id == retry.id }
+        if (retry != null && feeds.isEmpty()) return onPage(retry.copy(next = null, problem = null))
+        coroutineScope {
+            for (feed in feeds) launch {
+                val previous = retry?.takeIf { it.id == feed.id } ?: SearchCatalogue(source.id, feed.id,
+                    listOf(source.name, feed.name).filter { it.isNotBlank() }.joinToString(" · "), next = feed.first)
+                val page = permits.withPermit {
+                    loadSearchPage(previous, feed, query, year, plan.ability, config.timeoutMs, ::reportError)
+                }
+                if (page.problem == null) answered(source.id)
+                onPage(page)
+            }
+        }
+    }
+
+    /** A slow manifest only delays its own source. The final emission includes legitimate empty replies. */
+    override fun findAsAnswered(query: WatchQuery, currentYear: Int): Flow<WatchFound> = channelFlow {
+        val revision = sessionRevision.value
+        var current = WatchFound(query, emptyList(), revision = revision)
+        if (!query.browsing && query.trimmed.length < 2) { send(current); return@channelFlow }
+        val lock = Mutex()
+        val abilities = mutableMapOf<String, QueryAbility>()
+        val eligible = searchSources().filter { query.kind != WatchKind.LIVE && query.asks(it.id) }
+        val pages = eligible.associate { it.id to mutableListOf<SearchCatalogue>() }
+        val permits = kotlinx.coroutines.sync.Semaphore(6)
+        suspend fun publish() {
+            if (sessionRevision.value == revision) {
+                rememberCards(current.titles)
+                send(current)
+            }
+        }
+        coroutineScope {
+            if (query.kind == WatchKind.LIVE || query.kind == WatchKind.ALL && !query.browsing) launch {
+                val found = try { findChannels(query) }
+                catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                catch (_: Exception) { null }
+                lock.withLock {
+                    current = current.copy(channels = found.orEmpty())
+                    if (found == null || query.kind == WatchKind.LIVE && found.isEmpty() && missingLiveSources().any(query::asks)) {
+                        current = current.copy(failed = current.failed + 1)
+                    }
+                    if (!found.isNullOrEmpty()) publish()
+                }
+            }
+            for (source in eligible) launch {
+                searchPages(source, query, currentYear, permits, onPlan = { ability ->
+                    lock.withLock {
+                        abilities[source.id] = ability
+                        current = current.copy(leftOut = WatchSearchRules.plan(query, abilities).second)
+                    }
+                }) { page ->
+                    lock.withLock {
+                        pages.getValue(source.id).add(page)
+                        current = current.withCatalogues(pages.values.flatten())
+                        if (!current.isEmpty) publish()
+                    }
+                }
+            }
+        }
+        if (sessionRevision.value == revision) publish() else send(WatchFound(query, emptyList(), failed = 1))
+    }
+
+    override suspend fun moreSearch(previous: WatchFound, catalogue: SearchCatalogue, currentYear: Int): WatchFound {
+        require(previous.revision == sessionRevision.value && catalogue in previous.catalogues && previous.query.asks(catalogue.source))
+        if (catalogue.next == null) return previous
+        val source = searchSources().firstOrNull { it.id == catalogue.source } ?: return previous
+        val loaded = mutableListOf<SearchCatalogue>()
+        val lock = Mutex()
+        searchPages(source, previous.query, currentYear, kotlinx.coroutines.sync.Semaphore(4), catalogue) {
+            lock.withLock { loaded.add(it) }
+        }
+        check(previous.revision == sessionRevision.value)
+        val answer = previous.withCatalogues(previous.catalogues.flatMap { if (it == catalogue) loaded else listOf(it) })
+        rememberCards(answer.titles)
+        return answer
+    }
     private fun recentKey(state: WatchState) = "watch.search.recent.${state.activeProfile}"
     private fun recentOf(state: WatchState) = state.settings[recentKey(state)]?.lines()?.filter { it.isNotBlank() }.orEmpty()
     private val recentState = MutableStateFlow(recentOf(store.state.value))
@@ -1336,7 +1560,11 @@ class DefaultWatchRepository(
 
     // ── My list and progress ─────────────────────────────────────────────
 
-    private val myListState = MutableStateFlow(store.state.value.myList)
+    @Volatile private var library = store.state.value.let { WatchLibrary(it.myList, it.progress) }
+    private val myListState = MutableStateFlow(library.list)
+    private val progressVersion = MutableStateFlow(0L)
+    override val progressRevision: StateFlow<Long> = progressVersion.asStateFlow()
+    override fun today(): String = java.time.Instant.ofEpochMilli(config.now()).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()
     private val playlistsState = MutableStateFlow(store.state.value.allProfiles()[store.state.value.activeProfile]?.playlists.orEmpty())
     override val playlists: StateFlow<List<com.cosmotune.watch.model.WatchPlaylist>> = playlistsState.asStateFlow()
     private suspend fun editPlaylists(change: (List<com.cosmotune.watch.model.WatchPlaylist>) -> List<com.cosmotune.watch.model.WatchPlaylist>) {
@@ -1377,7 +1605,7 @@ class DefaultWatchRepository(
     }
     override suspend fun setPlaylistItem(id: String, title: TitleSummary, included: Boolean) {
         editPlaylists { list -> list.map { playlist ->
-            if (playlist.id != id) playlist else playlist.copy(items = (playlist.items.filterNot { it.key == title.key } + if (included) listOf(title) else emptyList()), updatedAtMs = config.now())
+            if (playlist.id != id) playlist else playlist.copy(items = (playlist.items.filterNot { it.sameTitleAs(title) } + if (included) listOf(title) else emptyList()), updatedAtMs = config.now())
         } }
     }
     private val configuredServicesState = MutableStateFlow(store.state.value.settings.keys.filter { it.startsWith("watch.key.") }.map { it.removePrefix("watch.key.") }.toSet())
@@ -1498,6 +1726,18 @@ class DefaultWatchRepository(
             state.copy(profiles = all + (profile.id to profile.copy(preferences = preferences)))
         }
     }
+    override suspend fun setShelfLayout(filter: HomeFilter, layout: ShelfLayout, revision: Long) {
+        val viewer = activeProfile.value
+        update { state ->
+            checkSession(revision)
+            check(viewer == state.activeProfile)
+            val profiles = state.allProfiles()
+            val profile = profiles.getValue(viewer)
+            val preferences = preferencesOf(state)
+            val changed = preferences.copy(shelves = preferences.shelves + (filter to layout))
+            state.copy(profiles = profiles + (viewer to profile.copy(preferences = changed)))
+        }
+    }
     private fun preferencesOf(state: WatchState) = state.allProfiles()[state.activeProfile]?.preferences ?: if (state.activeProfile != "default") WatchPreferences() else WatchPreferences(
         density = WatchDensity.entries.firstOrNull { it.name == state.settings["watch.density"] } ?: WatchDensity.BALANCED,
         animeSkips = state.settings["watch.aniskip"]?.toBooleanStrictOrNull() ?: true,
@@ -1509,12 +1749,22 @@ class DefaultWatchRepository(
     override val continueWatching: StateFlow<List<ContinueItem>> = continueState.asStateFlow()
 
     /** Brings the derived flows up to date with the store at once (and again when a sync changes the store underneath). */
-    private fun refresh(state: WatchState = store.state.value) {
+    @Synchronized private fun refresh(state: WatchState = store.state.value) {
+        // The store collector and direct edits can race. Never restore a superseded snapshot.
+        if (state !== store.state.value) return
         val scopeKey = Triple(state.activeProfile, state.sources, state.builtIn)
-        synchronized(titles) {
-            if (scopeKey != titleSources) {
-                titleSources = scopeKey
-                forgetTitles()
+        val nextPreferences = preferencesOf(state)
+        val changed = scopeKey != titleSources || nextPreferences.homeLanguages != preferencesState.value.homeLanguages
+        if (changed) {
+            pageScope = cacheScope(state)
+            channelCache = null
+            directoryCache = null
+            synchronized(titles) {
+                if (scopeKey != titleSources) {
+                    titleSources = scopeKey
+                    forgetTitles()
+                }
+                sessionChanges.value++
             }
         }
         configuredServicesState.value = state.settings.keys.filter { it.startsWith("watch.key.") }.map { it.removePrefix("watch.key.") }.toSet()
@@ -1522,12 +1772,18 @@ class DefaultWatchRepository(
         activeProfileState.value = state.activeProfile
         playlistsState.value = state.allProfiles()[state.activeProfile]?.playlists.orEmpty()
         unlockedState.value = state.settings["profile.pin.${state.activeProfile}"] == null || unlockedProfileId == state.activeProfile
-        preferencesState.value = preferencesOf(state)
+        preferencesState.value = nextPreferences
         recentState.value = recentOf(state)
         guideDismissedState.value = state.settings[GUIDE_DISMISSED] == "1"
         torrentSettingsState.value = torrentSettingsOf(state)
         pluginsState.value = infos(state, status.value)
-        myListState.value = state.myList
+        scriptRepositoryState.value = state.scriptRepositories
+        if (library.stored !== state.progress || library.entries !== state.myList) {
+            val changed = library.stored != state.progress
+            library = WatchLibrary(state.myList, state.progress)
+            if (changed) progressVersion.value++
+        }
+        myListState.value = library.list
         favouritesState.value = directoryCache?.favouriteKeys(state.favourites) ?: state.favourites.map(::WatchKey).toSet()
         continueState.value = continueOf(state)
     }
@@ -1536,6 +1792,16 @@ class DefaultWatchRepository(
         // The client ids saved in Watch settings also serve Manga's AniList and MyAnimeList sign-in (one registered app).
         com.cosmotune.watch.tracking.ListSignIn.useSavedClientIds { store }
         scope.launch { combine(store.state, status) { state, _ -> state }.collect { refresh(it) } }
+        // Devices upgraded from a URL-only install and cloud restores learn each add-on independently.
+        scope.launch {
+            var previous = emptySet<String>()
+            store.state.map { state ->
+                state.sources.filter { it.enabled && it.spec is UserSourceSpec.StremioAddon && it.manifest == null }.map { it.id }.toSet()
+            }.distinctUntilChanged().collect { missing ->
+                (missing - previous).forEach { id -> launch { retryPlugin(id) } }
+                previous = missing
+            }
+        }
         // The cache is brought under its limit once a run, oldest files first.
         scope.launch { runCatching { WatchCacheFiles.trim(config.cacheDir, cacheLimitState.value * 1_000_000L) } }
     }
@@ -1544,31 +1810,54 @@ class DefaultWatchRepository(
 
     private fun continueOf(state: WatchState): List<ContinueItem> {
         // One card per series: its latest episode.
-        val latest = state.progress.values.sortedByDescending { it.updatedAtMs }.distinctBy { it.key.seriesKey ?: it.key }
+        val latest = library.positions.values.sortedByDescending { it.updatedAtMs }
+            .distinctBy { (it.key.seriesKey ?: it.key) to (it.key.season == 0) }
         return WatchContinueCutoff.keep(latest, config.now(), preferencesOf(state).continueDays).filter { !it.completed && it.positionMs > 30_000 && it.summary != null }.take(30).map { p ->
-            val ep = p.key.seriesKey?.let { s -> Episode(p.key, s, p.key.season ?: 1, p.key.episode ?: 1, p.episodeName ?: "Episode ${p.key.episode}") }
+            val ep = p.key.seriesKey?.let { s -> Episode(p.key, s, p.key.season ?: 1, p.key.episode ?: 1, p.episodeName ?: "Episode ${p.key.episode}", providerRefs = p.videoRefs) }
             ContinueItem(p, p.summary!!, ep)
         }
     }
 
     override suspend fun setInMyList(summary: TitleSummary, inList: Boolean) {
+        val card = resolvedCard(summary)
         update { s ->
-            val rest = s.myList.filterNot { it.key == summary.key }
-            s.copy(myList = if (inList) listOf(MyListEntry(summary.key, config.now(), summary)) + rest else rest)
+            val rest = s.myList.filterNot { it.summary.sameTitleAs(card) }
+            s.copy(myList = if (inList) listOf(MyListEntry(card.key, config.now(), card)) + rest else rest)
         }
     }
 
-    override suspend fun progress(key: WatchKey): WatchProgress? = store.state.value.progress[key.value]
+    override fun isInMyList(key: WatchKey): Boolean {
+        val title = cachedTitle(key)?.summary ?: knownCard(key)
+        return if (title == null) super.isInMyList(key) else myList.value.any { it.summary.sameTitleAs(title) }
+    }
+
+    private fun aliasesFor(key: WatchKey, card: TitleSummary? = null): Set<WatchKey> {
+        val title = key.seriesKey ?: key
+        val summary = card ?: cachedTitle(title)?.summary ?: knownCard(title)
+        return summary?.aliasKeys()?.mapTo(mutableSetOf(key)) { key.under(it) } ?: setOf(key)
+    }
+
+    override suspend fun progress(key: WatchKey): WatchProgress? =
+        library.progress(key) ?: aliasesFor(key).firstNotNullOfOrNull(library::progress)
 
     override suspend fun saveProgress(progress: WatchProgress) {
         // A trailer, or a video another device sent here (the sender keeps its own place), is not kept.
         if (progress.key.kind == WatchKey.Kind.CHANNEL || progress.key.namespace == "trailer" || progress.key.namespace == "received") return
-        update { s -> s.copy(progress = s.progress + (progress.key.value to progress)) }
-        pushAnime(progress)
+        val key = progress.key
+        val parent = key.seriesKey ?: key
+        val details = cachedTitle(parent)?.summary ?: knownCard(parent)
+        val card = (progress.summary?.linked(details) ?: details ?: library.card(key))?.let(library::linked)
+        val saved = if (card == null) progress else progress.copy(key = key.under(card.key), summary = card)
+        val aliases = aliasesFor(key, card).map { it.value }
+        update { s -> s.copy(progress = (s.progress - aliases) + (saved.key.value to saved)) }
+        pushAnime(saved)
     }
 
-    override suspend fun clearProgress(key: WatchKey) { update { s -> s.copy(progress = s.progress - key.value) } }
-    override suspend fun history(): List<WatchProgress> = store.state.value.progress.values.filter { it.summary != null }.sortedByDescending { it.updatedAtMs }
+    override suspend fun clearProgress(key: WatchKey) {
+        val aliases = aliasesFor(key).map { it.value }
+        update { s -> s.copy(progress = s.progress - aliases) }
+    }
+    override suspend fun history(): List<WatchProgress> = library.positions.values.filter { it.summary != null }.sortedByDescending { it.updatedAtMs }
 
     fun close() { scope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
 
@@ -1586,8 +1875,6 @@ class DefaultWatchRepository(
         /** A device setting, not synced: the torrent engine's sharing and connection choices. */
         private const val TORRENT_SETTINGS = "watch.torrent.settings"
         private const val FEATURED_PROBE_MS = 6_000L
-        /** Catalogues of each plugin loaded with the home; the rest load as the page is scrolled to them. */
-        private const val FIRST_ROWS_PER_PLUGIN = 4
         /** The plugins whose channels play a YouTube live, so have nothing to play when nothing is live. */
         private val LIVE_ON_YOUTUBE = setOf(BuiltInPlugins.PRASAR_BHARATI, BuiltInPlugins.YOUTUBE_LIVE)
         private const val LIVE_NOW_PAGES = 3

@@ -10,13 +10,14 @@ import kotlin.test.assertTrue
 class RegionalRowsTest {
     @Test fun eachHomeLanguageGetsFilmAndSeriesRows() {
         val titles = TmdbMetadata.rowDefs(null, listOf("ta", "te")).map { it.title }
-        listOf("Top 10 Tamil films", "Tamil films", "Top 10 Tamil series", "Tamil web series", "Tamil daily soaps",
-            "Top 10 Telugu films", "Telugu daily soaps").forEach { assertTrue(it in titles, "missing $it in $titles") }
+        listOf("Popular Tamil films", "Popular Tamil series", "Tamil web series", "Tamil daily soaps",
+            "Popular Telugu films", "Telugu daily soaps").forEach { assertTrue(it in titles, "missing $it in $titles") }
+        assertEquals(1, titles.count { it.contains("Tamil films") })
     }
 
     @Test fun filmsOnlyLeavesSeriesRowsOut() {
         val ids = TmdbMetadata.rowDefs(TitleType.FILM, listOf("ta")).map { it.id }
-        assertTrue("tmdb:regional10:film:ta" in ids)
+        assertTrue("tmdb:lang:film:ta" in ids)
         assertFalse(ids.any { it.contains(":series") })
     }
 
@@ -40,8 +41,8 @@ class RegionalRowsTest {
         assertEquals("4|2", scripted["with_type"])
     }
 
-    @Test fun regionalTopTenIsByPopularityInThatLanguage() {
-        val (path, top) = TmdbMetadata.request("tmdb:regional10:series:ta", 2, "IN")!!
+    @Test fun regionalShelfIsByPopularityInThatLanguage() {
+        val (path, top) = TmdbMetadata.request("tmdb:lang:series:ta", 2, "IN")!!
         assertEquals("/discover/tv", path)
         assertEquals("2", top["page"])
         assertEquals("ta", top["with_original_language"])

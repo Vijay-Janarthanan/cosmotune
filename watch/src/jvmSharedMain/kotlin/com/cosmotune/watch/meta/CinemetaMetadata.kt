@@ -12,9 +12,8 @@ import com.cosmotune.watch.plugin.Capability
 import com.cosmotune.watch.plugin.PluginKind
 import com.cosmotune.watch.plugins.stremio.StremioClient
 import com.cosmotune.watch.plugins.stremio.StremioPlugin
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
+import com.cosmotune.watch.HomePage
+import com.cosmotune.watch.HomePosition
 
 /** The no-key fallback: Stremio's Cinemeta (IMDb ids). Keys are `m:imdb:tt...` / `s:imdb:tt...`. */
 class CinemetaMetadata(http: WatchHttp, manifestUrl: String = "https://v3-cinemeta.strem.io/manifest.json") : MetadataProvider {
@@ -28,20 +27,17 @@ class CinemetaMetadata(http: WatchHttp, manifestUrl: String = "https://v3-cineme
     override suspend fun search(query: String): List<TitleSummary> = addon.search(query, null)
     override suspend fun queryAbility(query: com.cosmotune.watch.WatchQuery, currentYear: Int) = addon.queryAbility(query, currentYear)
     override suspend fun find(query: com.cosmotune.watch.WatchQuery, currentYear: Int) = addon.find(query, currentYear)
+    internal suspend fun searchFeeds(query: com.cosmotune.watch.WatchQuery, year: Int) = addon.searchFeeds(query, year)
 
-    override suspend fun rows(type: TitleType?, languages: List<String>): List<HomeRow> = coroutineScope {
-        val rows = buildList {
-            if (type != TitleType.SERIES) add(Triple("cinemeta:movie/top", "Popular films", TitleType.FILM))
-            if (type != TitleType.FILM) add(Triple("cinemeta:series/top", "Popular series", TitleType.SERIES))
-        }
-        rows.map { (id, name, _) -> async { runCatching { HomeRow(id, name, rowPage(id, 0)) }.getOrNull() } }.awaitAll().filterNotNull()
+    override fun shelves(type: TitleType?, languages: List<String>): List<HomeRow> = buildList {
+        if (type != TitleType.SERIES) add(HomeRow("cinemeta:movie/top", "Popular films", emptyList(), deferred = true))
+        if (type != TitleType.FILM) add(HomeRow("cinemeta:series/top", "Popular series", emptyList(), deferred = true))
     }
 
-    override suspend fun rowPage(rowId: String, skip: Int): List<TitleSummary> {
-        if (!rowId.startsWith("cinemeta:")) return emptyList()
-        val catalog = rowId.removePrefix("cinemeta:")
-        val type = if (catalog.startsWith("movie")) TitleType.FILM else TitleType.SERIES
-        return addon.catalogPage(com.cosmotune.watch.plugin.CatalogDef("cinemeta", catalog, "", type), skip)
+    override suspend fun homeBatch(rowId: String, position: HomePosition): HomePage {
+        val catalog = addon.catalogs().firstOrNull { it.id == rowId.removePrefix("cinemeta:") }
+            ?: return HomePage(emptyList(), 0, null)
+        return addon.catalogBatch(catalog, position)
     }
 
     override suspend fun findByImdb(imdb: String, type: TitleType): TitleSummary? =

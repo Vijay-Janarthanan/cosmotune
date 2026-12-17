@@ -15,9 +15,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -35,6 +35,15 @@ import com.cosmotune.ui.orbit.WatchPicture
 import com.cosmotune.ui.orbit.WatchRowFrame
 import com.cosmotune.ui.orbit.WatchSkeleton
 import com.cosmotune.watch.CalendarEntry
+import com.cosmotune.watch.NextUp
+import com.cosmotune.watch.followedSeries
+import com.cosmotune.watch.isReleased
+import com.cosmotune.watch.model.TitleSummary
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
@@ -57,7 +66,7 @@ internal fun calendarDay(date: String, today: String): String {
 
 /** What a Calendar row does: an episode that is out plays, one still to come opens its series. */
 private fun openEntry(entry: CalendarEntry, today: String, actions: WatchActions) {
-    if (entry.date <= today) actions.playEpisode(entry.summary, entry.episode) else actions.open(entry.summary)
+    if (entry.episode.isReleased(today)) actions.playEpisode(entry.summary, entry.episode) else actions.open(entry.summary)
 }
 
 /**
@@ -66,9 +75,12 @@ private fun openEntry(entry: CalendarEntry, today: String, actions: WatchActions
  */
 @Composable
 internal fun WatchCalendarPage(actions: WatchActions, fonts: OrbitFonts, look: OrbitLook, frame: WatchFrame) {
-    val clock = LocalWatchClock.current
-    val today = remember(clock) { watchToday(clock) }
-    val entries by produceState<List<CalendarEntry>?>(null, today) { value = runCatching { actions.repository.calendar(today) }.getOrDefault(emptyList()) }
+    val today = actions.repository.today()
+    val revision by actions.repository.progressRevision.collectAsState()
+    val saved by actions.repository.myList.collectAsState()
+    val entries by produceState<List<CalendarEntry>?>(null, today, revision, saved) {
+        value = runCatching { actions.repository.calendar(today) }.getOrDefault(emptyList())
+    }
     Box(Modifier.fillMaxSize()) {
         WatchWash(Color(0xFF1E3A5A), look)
         LazyColumn(Modifier.fillMaxSize().testTag("watch:calendar"), contentPadding = frame.padding) {
@@ -113,27 +125,54 @@ private fun CalendarRow(entry: CalendarEntry, fonts: OrbitFonts, look: OrbitLook
     }
 }
 
-/**
- * Home's "New episodes": the episodes of followed series out in the last week and not watched yet, as wide cards; Show all opens
- * the Calendar. Nothing is drawn when there are none.
- */
+/** Home uses the same series decisions as Play. Resume is already on Continue, and replay belongs on details. */
 @Composable
 internal fun WatchNewEpisodesRow(actions: WatchActions, fonts: OrbitFonts, look: OrbitLook, side: Dp, wide: Boolean) {
-    val clock = LocalWatchClock.current
-    val today = remember(clock) { watchToday(clock) }
-    val fresh by produceState(emptyList<CalendarEntry>(), today) {
-        value = runCatching { actions.repository.calendar(today, pastDays = 7, days = 0) }.getOrDefault(emptyList()).filter { it.isNew }.reversed()
+    val repository = actions.repository
+    val profile by repository.activeProfile.collectAsState()
+    val session by repository.sessionRevision.collectAsState()
+    val revision by repository.progressRevision.collectAsState()
+    val saved by repository.myList.collectAsState()
+    val today = repository.today()
+    val fresh by androidx.compose.runtime.key(repository, profile, session) {
+        produceState(emptyList<Pair<TitleSummary, NextUp>>(), today, revision, saved) {
+            val following = repository.followedSeries()
+            val ready = mutableMapOf<Int, Pair<TitleSummary, NextUp>>()
+            val limit = Semaphore(3)
+            value = emptyList()
+            coroutineScope {
+                following.forEachIndexed { index, card ->
+                    launch {
+                        val next = limit.withPermit { runCatching { repository.nextUp(card) }.getOrNull() } ?: return@launch
+                        ensureActive()
+                        if (next.resume || next.watchAgain) return@launch
+                        ready[index] = card to next
+                        value = ready.toSortedMap().values.distinctBy { it.second.episode.key }
+                    }
+                }
+            }
+        }
     }
-    if (fresh.isEmpty()) return
+    val (upcoming, released) = fresh.partition { it.second.upcoming }
+    if (released.isNotEmpty()) EpisodeShelf("Next Up", released, actions, fonts, look, side, wide)
+    if (upcoming.isNotEmpty()) EpisodeShelf("Upcoming", upcoming.sortedBy { it.second.episode.airDate }, actions, fonts, look, side, wide)
+}
+
+@Composable
+private fun EpisodeShelf(
+    title: String, entries: List<Pair<TitleSummary, NextUp>>, actions: WatchActions, fonts: OrbitFonts, look: OrbitLook, side: Dp, wide: Boolean,
+) {
     Column(Modifier.padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(horizontal = side + 4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text("New episodes", style = fonts.section, color = look.ink, modifier = Modifier.weight(1f))
+            Text(title, style = fonts.section, color = look.ink, modifier = Modifier.weight(1f))
             com.cosmotune.ui.orbit.WatchCardChip("Calendar", look.ink, fonts, onClick = { WatchNav.open(WatchRoute.Calendar) })
         }
         LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(fresh.take(20), key = { it.episode.key.value }) { entry ->
-                WatchCard(entry.summary.name, "S${entry.episode.season} E${entry.episode.number}, " + calendarDay(entry.date, today),
-                    entry.episode.stillUrl ?: entry.summary.backdropUrl, entry.episode.key.value, fonts, look, onClick = { openEntry(entry, today, actions) },
+            items(entries.take(20), key = { it.second.episode.key.value }) { (summary, decision) ->
+                val e = decision.episode
+                val label = if (decision.upcoming) decision.label else "S${e.season} E${e.number}, ${e.name}"
+                WatchCard(summary.name, label, e.stillUrl ?: summary.backdropUrl, e.key.value, fonts, look,
+                    onClick = { if (decision.upcoming) actions.open(summary) else actions.playEpisode(summary, e) },
                     width = if (wide) 250.dp else 212.dp, wide = true)
             }
         }

@@ -91,7 +91,7 @@ class WatchBatchDownloads internal constructor(private val downloads: WatchDownl
         val episodes = seasons.flatMap { repo.episodes(title.key, it) }.filter {
             it.seriesKey == title.key && it.key.seriesKey == title.key && it.key.season == it.season && it.key.episode == it.number
         }.distinctBy { it.key }.sortedWith(compareBy({ it.season }, { it.number })).filter {
-            (selection != WatchBatchSelection.CUSTOM || it.key in custom) &&
+            it.isReleased(repo.today()) && (selection != WatchBatchSelection.CUSTOM || it.key in custom) &&
                 (selection != WatchBatchSelection.UNWATCHED || repo.progress(it.key)?.completed != true)
         }.mapNotNull { repo.targetOf(title, it) as? PlayTarget.EpisodeOf }
         check(repo.activeProfile.value == profile && repo.profileUnlocked.value) { "The active profile changed. Choose episodes again." }

@@ -66,7 +66,13 @@ class PlutoVod(
     }
 
     suspend fun page(catalog: CatalogDef, skip: Int): List<TitleSummary> =
-        categories().firstOrNull { (it.str("_id") ?: it.str("id")) == catalog.id }?.list("items").orEmpty().drop(skip).take(catalog.pageSize).mapNotNull(::summaryOf)
+        batch(catalog, com.cosmotune.watch.HomePosition(skip)).items
+
+    suspend fun batch(catalog: CatalogDef, position: com.cosmotune.watch.HomePosition): com.cosmotune.watch.HomePage {
+        val items = categories().firstOrNull { (it.str("_id") ?: it.str("id")) == catalog.id }?.list("items").orEmpty()
+        val raw = items.drop(position.offset).take(catalog.pageSize)
+        return com.cosmotune.watch.HomePage.offset(raw.mapNotNull(::summaryOf), position, raw.size, items.size)
+    }
 
     suspend fun search(query: String): List<TitleSummary> {
         val q = NameMatch.normalise(query)

@@ -99,7 +99,9 @@ fun TvWatchScreen(modifier: Modifier = Modifier) {
     var reclaim by remember { mutableStateOf(false) }
     LaunchedEffect(stack, reclaim) {
         delay(120)
-        val wanted = reclaim || (chrome.pageFocused && !screenHasFocus)
+        // The shelf can already have put focus back on the chosen poster during the delay.
+        // Only supply a fallback when no control on the returning screen claimed it.
+        val wanted = !screenHasFocus && (reclaim || chrome.pageFocused)
         reclaim = false
         if (WatchNav.stack.value.lastOrNull() !is WatchRoute.Play && wanted) runCatching { pageFocus.requestFocus() }
     }

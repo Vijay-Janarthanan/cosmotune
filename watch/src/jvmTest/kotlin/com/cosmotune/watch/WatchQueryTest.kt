@@ -1,6 +1,8 @@
 package com.cosmotune.watch
 
 import com.cosmotune.watch.model.TitleSummary
+import com.cosmotune.watch.model.ExternalIds
+import com.cosmotune.watch.model.ProviderRef
 import com.cosmotune.watch.model.TitleType
 import com.cosmotune.watch.model.WatchKey
 import kotlin.test.Test
@@ -101,6 +103,22 @@ class WatchQueryTest {
         val a = listOf(t(1, "A1"), t(2, "A2"), t(3, "A3"))
         val b = listOf(t(2, "B dup"), t(4, "B2"))
         assertEquals(listOf("A1", "B dup", "B2", "A3"), WatchSearchRules.merge(listOf(a, b)).map { it.name })
+    }
+
+    @Test fun lateIdBridgeRetainsEveryRouteAndKeepsRemakesAndMediaTypesSeparate() {
+        val imdb = TitleSummary(WatchKey.film("imdb", "tt0010010"), TitleType.FILM, "Harbour", 1989,
+            providerRefs = listOf(ProviderRef("archive", "old", "feature")))
+        val tmdb = t(42, "Harbour (1989)")
+        val bridge = tmdb.copy(ids = ExternalIds(tmdb = 42, imdb = "tt0010010"),
+            providerRefs = listOf(ProviderRef("jf", "jf-42", "Movie"), ProviderRef("plex", "501", "movie")))
+        val remake = t(99, "Harbour", 2019)
+        val series = t(42, "Harbour", type = TitleType.SERIES)
+        val merged = WatchSearchRules.merge(listOf(listOf(imdb, remake), listOf(tmdb, series), listOf(bridge)))
+        assertEquals(listOf(tmdb.key, remake.key, series.key), merged.map { it.key })
+        assertEquals("Harbour", merged.first().name)
+        assertEquals(setOf("old", "jf-42", "501"), merged.first().providerRefs.map { it.id }.toSet())
+        assertFalse(remake.sameTitleAs(imdb))
+        assertFalse(series.sameTitleAs(tmdb))
     }
 
     @Test fun theCountSaysWhatWasFound() {

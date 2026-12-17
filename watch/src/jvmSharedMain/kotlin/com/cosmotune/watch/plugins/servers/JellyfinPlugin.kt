@@ -10,9 +10,14 @@ import com.cosmotune.watch.http.long
 import com.cosmotune.watch.http.str
 import com.cosmotune.watch.http.urlEncode
 import com.cosmotune.watch.meta.NameMatch
+import com.cosmotune.watch.conflicts
 import com.cosmotune.watch.model.AudioTrack
+import com.cosmotune.watch.model.Episode
 import com.cosmotune.watch.model.ExternalIds
 import com.cosmotune.watch.model.PlayTarget
+import com.cosmotune.watch.model.ProviderRef
+import com.cosmotune.watch.model.Season
+import com.cosmotune.watch.model.Title
 import com.cosmotune.watch.model.Stream
 import com.cosmotune.watch.model.StreamProtocol
 import com.cosmotune.watch.model.StreamSource
@@ -49,7 +54,7 @@ class JellyfinPlugin(
 ) : WatchPlugin {
     override val kind = if (emby) PluginKind.EMBY else PluginKind.JELLYFIN
     override val badge = if (emby) "EMBY" else "JF"
-    override val capabilities = setOf(Capability.CATALOG, Capability.SEARCH, Capability.STREAMS, Capability.SUBTITLES, Capability.LIVE, Capability.EPG)
+    override val capabilities = setOf(Capability.CATALOG, Capability.SEARCH, Capability.META, Capability.STREAMS, Capability.SUBTITLES, Capability.LIVE, Capability.EPG)
     private val server = normalise(server)
     private val auth = mapOf("X-Emby-Token" to session.token)
     private val source = StreamSource(id, displayName, badge)
@@ -62,9 +67,15 @@ class JellyfinPlugin(
         .filter { it.str("CollectionType") in setOf("movies", "tvshows") }
         .map { v -> CatalogDef(id, v.str("Id")!!, "${v.str("Name")} on $displayName", if (v.str("CollectionType") == "movies") TitleType.FILM else TitleType.SERIES, pageSize = 30) }
 
-    override suspend fun catalogPage(catalog: CatalogDef, skip: Int): List<TitleSummary> = items(
-        "ParentId=${catalog.id}&IncludeItemTypes=Movie,Series&Recursive=true&SortBy=DateCreated&SortOrder=Descending&StartIndex=$skip&Limit=${catalog.pageSize}")
-        .mapNotNull(::summaryOf)
+    override suspend fun catalogPage(catalog: CatalogDef, skip: Int): List<TitleSummary> =
+        catalogBatch(catalog, com.cosmotune.watch.HomePosition(skip)).items
+
+    override suspend fun catalogBatch(catalog: CatalogDef, position: com.cosmotune.watch.HomePosition): com.cosmotune.watch.HomePage {
+        val query = "ParentId=${catalog.id}&IncludeItemTypes=Movie,Series&Recursive=true&SortBy=DateCreated&SortOrder=Descending&StartIndex=${position.offset}&Limit=${catalog.pageSize}"
+        val response = http.getJson("$server/Users/${session.userId}/Items?$query&Fields=$fields", auth, 10 * 60_000L)
+        val raw = response.list("Items")
+        return com.cosmotune.watch.HomePage.offset(raw.mapNotNull(::summaryOf), position, raw.size, response.int("TotalRecordCount"))
+    }
 
     override suspend fun search(query: String, type: TitleType?): List<TitleSummary> {
         val types = when (type) { TitleType.FILM -> "Movie"; TitleType.SERIES -> "Series"; null -> "Movie,Series" }
@@ -95,7 +106,40 @@ class JellyfinPlugin(
             posterUrl = "$server/Items/$itemId/Images/Primary?maxHeight=600",
             backdropUrl = if (item.list("BackdropImageTags").isNotEmpty()) "$server/Items/$itemId/Images/Backdrop?maxWidth=1280" else null,
             rating = item.double("CommunityRating"), overview = item.str("Overview"), genres = item.list("Genres").mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content },
-            runtimeMin = item.long("RunTimeTicks")?.let { (it / 600_000_000L).toInt() }, ids = ids, origin = id)
+            runtimeMin = item.long("RunTimeTicks")?.let { (it / 600_000_000L).toInt() }, ids = ids, origin = id,
+            providerRefs = listOf(ProviderRef(id, itemId, if (type == TitleType.SERIES) "Series" else "Movie")))
+    }
+
+    override suspend fun title(key: WatchKey): Title? {
+        if (key.namespace != id) return null
+        val item = http.getJson("$server/Users/${session.userId}/Items/${key.id.urlEncode()}?Fields=$fields", auth, 10 * 60_000L)
+        val summary = summaryOf(item) ?: return null
+        val seasons = if (summary.type == TitleType.SERIES) {
+            http.getJson("$server/Shows/${key.id.urlEncode()}/Seasons?UserId=${session.userId}&Fields=Overview,ChildCount", auth, 10 * 60_000L)
+                .list("Items").mapNotNull { row ->
+                    val n = row.int("IndexNumber") ?: return@mapNotNull null
+                    Season(summary.key, n, row.str("Name") ?: if (n == 0) "Specials" else "Season $n", row.int("ChildCount") ?: 0,
+                        row.str("Overview"), row.str("Id")?.let { "$server/Items/$it/Images/Primary?maxHeight=600" }, row.str("PremiereDate")?.take(10))
+                }.distinctBy { it.number }.sortedWith(compareBy({ it.number == 0 }, { it.number }))
+        } else emptyList()
+        return Title(summary, originalName = item.str("OriginalTitle"), certification = item.str("OfficialRating"),
+            status = item.str("Status"), firstYear = summary.year, seasons = seasons)
+    }
+
+    private suspend fun seasonItems(sid: String, season: Int): List<JsonElement> =
+        http.getJson("$server/Shows/${sid.urlEncode()}/Episodes?UserId=${session.userId}&Season=$season&Fields=$fields", auth, 10 * 60_000L)
+            .list("Items").filter { (it.int("ParentIndexNumber") ?: season) == season }
+
+    override suspend fun episodes(series: WatchKey, season: Int): List<Episode> {
+        if (series.namespace != id) return emptyList()
+        return seasonItems(series.id, season).mapNotNull { row ->
+            val video = row.str("Id") ?: return@mapNotNull null
+            val n = row.int("IndexNumber") ?: return@mapNotNull null
+            Episode(WatchKey.episode(id, series.id, season, n), series, season, n, row.str("Name") ?: "Episode $n",
+                row.str("Overview"), "$server/Items/$video/Images/Primary?maxWidth=640", row.str("PremiereDate")?.take(10),
+                row.long("RunTimeTicks")?.let { (it / 600_000_000L).toInt() }, ids(row), rating = row.double("CommunityRating"),
+                providerRefs = listOf(ProviderRef(id, series.id, "Series", video)))
+        }.distinctBy { it.key }.sortedBy { it.number }
     }
 
     private fun ids(item: JsonElement): ExternalIds {
@@ -103,22 +147,25 @@ class JellyfinPlugin(
         return ExternalIds(tmdb = (p.str("Tmdb") ?: p.str("tmdb"))?.toIntOrNull(), imdb = p.str("Imdb") ?: p.str("imdb"), tvdb = (p.str("Tvdb") ?: p.str("tvdb"))?.toIntOrNull())
     }
 
-    /** The server item for a title: same TMDB or IMDb id, else same name within a year. */
+    /** A name can suggest a copy only with a matching year and no conflicting public IDs. */
     private suspend fun find(type: TitleType, name: String, year: Int?, wanted: ExternalIds, key: WatchKey?): JsonElement? {
-        if (key != null && key.namespace == id) return items("Ids=${key.id}").firstOrNull()
+        if (key != null && key.namespace == id) return items("Ids=${key.id.urlEncode()}").firstOrNull { it.str("Id") == key.id }
         val candidates = items("SearchTerm=${name.urlEncode()}&IncludeItemTypes=${if (type == TitleType.FILM) "Movie" else "Series"}&Recursive=true&Limit=20", WatchHttp.HOUR)
-        candidates.firstOrNull { val i = ids(it); (wanted.tmdb != null && i.tmdb == wanted.tmdb) || (wanted.imdb != null && i.imdb == wanted.imdb) }?.let { return it }
-        return candidates.firstOrNull { NameMatch.same(it.str("Name").orEmpty(), name) && (year == null || it.int("ProductionYear") == null || kotlin.math.abs(it.int("ProductionYear")!! - year) <= 1) }
+        val compatible = candidates.filterNot { wanted.conflicts(ids(it)) }
+        compatible.firstOrNull { val i = ids(it); (wanted.tmdb != null && i.tmdb == wanted.tmdb) || (wanted.imdb != null && i.imdb == wanted.imdb) }?.let { return it }
+        return compatible.firstOrNull { year != null && it.int("ProductionYear") == year && NameMatch.same(it.str("Name").orEmpty(), name) }
     }
 
     override suspend fun streams(target: PlayTarget): List<Stream> = when (target) {
         is PlayTarget.Film -> find(TitleType.FILM, target.name, target.year, target.ids, target.key)?.let { streamsOf(it) }.orEmpty()
         is PlayTarget.EpisodeOf -> {
-            val series = find(TitleType.SERIES, target.seriesName, target.year, target.seriesIds, target.key.seriesKey)
-            val sid = series?.str("Id")
+            val ref = target.providerRefs.firstOrNull { it.pluginId == id }
+            val sid = ref?.id ?: target.key.id.takeIf { target.key.namespace == id }
+                ?: find(TitleType.SERIES, target.seriesName, target.year, target.seriesIds, target.key.seriesKey)?.str("Id")
             if (sid == null) emptyList() else {
-                val episodes = http.getJson("$server/Shows/$sid/Episodes?UserId=${session.userId}&Season=${target.season}&Fields=$fields", auth, 10 * 60_000L).list("Items")
-                episodes.firstOrNull { it.int("IndexNumber") == target.episode && (it.int("ParentIndexNumber") ?: target.season) == target.season }?.let { streamsOf(it) }.orEmpty()
+                seasonItems(sid, target.season).firstOrNull {
+                    if (ref?.videoId != null) it.str("Id") == ref.videoId else it.int("IndexNumber") == target.episode
+                }?.let(::streamsOf).orEmpty()
             }
         }
         is PlayTarget.Item -> if (target.pluginId == id) items("Ids=${target.itemId}").firstOrNull()?.let { streamsOf(it) }.orEmpty() else emptyList()

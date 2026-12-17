@@ -147,10 +147,13 @@ class LiveAndVodPlugin(
     private val vodStreams: suspend (PlayTarget) -> List<Stream> = { emptyList() },
     /** Its titles carry their genre, so Watch search checks a genre on them rather than leaving the plugin out. */
     private val genresCarried: Boolean = false,
+    private val batchOf: (suspend (CatalogDef, com.cosmotune.watch.HomePosition) -> com.cosmotune.watch.HomePage)? = null,
 ) : WatchPlugin {
     override val capabilities: Set<Capability> = BuiltInPlugins.def(id)?.capabilities ?: setOf(Capability.LIVE)
     override suspend fun catalogs() = catalogsOf()
     override suspend fun catalogPage(catalog: CatalogDef, skip: Int) = pageOf(catalog, skip)
+    override suspend fun catalogBatch(catalog: CatalogDef, position: com.cosmotune.watch.HomePosition) =
+        batchOf?.invoke(catalog, position) ?: super.catalogBatch(catalog, position)
     override suspend fun search(query: String, type: TitleType?) = searchOf(query).filter { type == null || it.type == type }
     override suspend fun queryAbility(query: com.cosmotune.watch.WatchQuery, currentYear: Int): com.cosmotune.watch.QueryAbility =
         super.queryAbility(query, currentYear).let { if (genresCarried && it.answers) it.copy(genre = com.cosmotune.watch.FilterSupport.CHECKED) else it }
@@ -174,7 +177,7 @@ object FreeServices {
     fun pluto(http: WatchHttp, lists: FreeLiveLists, clientId: String, vod: PlutoVod = PlutoVod(http, BuiltInPlugins.PLUTO, clientId)): WatchPlugin =
         LiveAndVodPlugin(BuiltInPlugins.PLUTO, "Pluto TV", "PLUTO", PluginKind.PLUTO_TV,
             ServiceLive(BuiltInPlugins.PLUTO, "Pluto TV", "PLUTO", PluginKind.PLUTO_TV, http, lists, "PlutoTV") { cid, _ -> vod.channelStream(cid) to emptyMap() },
-            catalogsOf = vod::catalogs, pageOf = vod::page, searchOf = vod::search, titleOf = vod::title, episodesOf = vod::episodes, vodStreams = vod::streams, genresCarried = true)
+            catalogsOf = vod::catalogs, pageOf = vod::page, batchOf = vod::batch, searchOf = vod::search, titleOf = vod::title, episodesOf = vod::episodes, vodStreams = vod::streams, genresCarried = true)
 
     fun plex(http: WatchHttp, lists: FreeLiveLists, clientId: String, vodBase: String = "https://vod.provider.plex.tv",
         plexTv: String = "https://plex.tv", epgBase: String = "https://epg.provider.plex.tv"): WatchPlugin {
@@ -183,7 +186,7 @@ object FreeServices {
             ServiceLive(BuiltInPlugins.PLEX, "Plex", "PLEX", PluginKind.PLEX_FREE, http, lists, "Plex") { cid, _ ->
                 "$epgBase/library/parts/$cid.m3u8" to mapOf("X-Plex-Token" to vod.token(), "X-Plex-Client-Identifier" to clientId)
             },
-            catalogsOf = vod::catalogs, pageOf = vod::catalogPage, searchOf = { vod.search(it, null) }, titleOf = vod::title,
+            catalogsOf = vod::catalogs, pageOf = vod::catalogPage, batchOf = vod::catalogBatch, searchOf = { vod.search(it, null) }, titleOf = vod::title,
             vodStreams = vod::streams)
     }
 }

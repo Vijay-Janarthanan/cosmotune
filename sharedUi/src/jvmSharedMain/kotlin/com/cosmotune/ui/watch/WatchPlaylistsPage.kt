@@ -1,5 +1,7 @@
 package com.cosmotune.ui.watch
 
+import com.cosmotune.watch.sameTitleAs
+
 import androidx.compose.runtime.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -134,7 +136,7 @@ internal fun WatchPlaylistPicker(title: TitleSummary, actions: WatchActions, fon
     com.cosmotune.ui.sheets.CosmoAlertDialog(onDismissRequest = onDismiss, title = "Add to Watch playlist", message = title.name, dismissLabel = "Done") {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             playlists.forEach { playlist ->
-                val included = playlist.items.any { it.key == title.key }
+                val included = playlist.items.any { it.sameTitleAs(title) }
                 OrbitSelectChip(playlist.name, included, fonts, look, onClick = { actions.launch {
                     runCatching { actions.repository.setPlaylistItem(playlist.id, title, !included) }.onFailure { error = "The playlist could not be updated" }
                 } }, haptic = false)

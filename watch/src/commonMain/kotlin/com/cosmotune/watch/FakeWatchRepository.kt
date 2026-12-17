@@ -91,6 +91,9 @@ class FakeWatchRepository(
 
     private val myListState = MutableStateFlow(listOf(MyListEntry(films[3].key, now() - 86_400_000, films[3])))
     override val myList: StateFlow<List<MyListEntry>> = myListState.asStateFlow()
+    private val progressVersion = MutableStateFlow(0L)
+    override val progressRevision: StateFlow<Long> = progressVersion.asStateFlow()
+    override fun today(): String = WatchCalendar.shift("1970-01-01", (now() / 86_400_000L).toInt())
 
     private val progressState = MutableStateFlow(
         mapOf(
@@ -165,14 +168,12 @@ class FakeWatchRepository(
         }
     }
 
-    override suspend fun nextUp(series: WatchKey): NextUp? {
-        val inProgress = progressState.value.values.filter { it.key.seriesKey == series && !it.completed }.maxByOrNull { it.updatedAtMs }
-        if (inProgress != null) {
-            val ep = episodes(series, inProgress.key.season ?: 1).first { it.key == inProgress.key }
-            return NextUp(ep, inProgress, resume = true)
+    override suspend fun nextUp(series: WatchKey): NextUp? = resolveNext(series)
+
+    private suspend fun resolveNext(series: WatchKey, after: WatchKey? = null): NextUp? =
+        resolveSeriesPlayback(title(series)?.seasons.orEmpty(), progressState.value.values.filter { it.key.seriesKey == series }, today(), after) {
+            episodes(series, it)
         }
-        return episodes(series, 1).firstOrNull()?.let { NextUp(it, null, resume = false) }
-    }
 
     override fun targetOf(summary: TitleSummary): PlayTarget = PlayTarget.Film(summary.key, summary.ids, summary.name, summary.year, summary.runtimeMin)
     override fun targetOf(series: Title, episode: Episode): PlayTarget =
@@ -434,15 +435,20 @@ class FakeWatchRepository(
     }
 
     override suspend fun progress(key: WatchKey): WatchProgress? = progressState.value[key]
-    override suspend fun saveProgress(progress: WatchProgress) { progressState.value = progressState.value + (progress.key to progress); continueState.value = continueItems() }
-    override suspend fun clearProgress(key: WatchKey) { progressState.value = progressState.value - key; continueState.value = continueItems() }
+    override suspend fun saveProgress(progress: WatchProgress) {
+        progressState.value = progressState.value + (progress.key to progress)
+        continueState.value = continueItems()
+        progressVersion.value++
+    }
+    override suspend fun clearProgress(key: WatchKey) {
+        progressState.value = progressState.value - key
+        continueState.value = continueItems()
+        progressVersion.value++
+    }
 
     override suspend fun nextEpisode(episode: WatchKey): Episode? {
         val series = episode.seriesKey ?: return null
-        val season = episode.season ?: return null
-        val list = episodes(series, season)
-        val i = list.indexOfFirst { it.key == episode }
-        return list.getOrNull(i + 1) ?: episodes(series, season + 1).takeIf { season < (titles[series]?.runtimeMin ?: 1) }?.firstOrNull()
+        return resolveNext(series, episode)?.episode
     }
 
     private fun continueItems(): List<ContinueItem> = progressState.value.values.filter { !it.completed }.sortedByDescending { it.updatedAtMs }.map { p ->

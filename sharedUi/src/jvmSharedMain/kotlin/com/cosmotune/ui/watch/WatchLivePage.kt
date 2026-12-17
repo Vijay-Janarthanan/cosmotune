@@ -170,12 +170,13 @@ internal fun WatchLivePage(actions: WatchActions, fonts: OrbitFonts, look: Orbit
     val plugins by repository.plugins.collectAsState()
     val profile by repository.activeProfile.collectAsState()
     val favourites by repository.favouriteChannels.collectAsState()
-    val directory = remember(repository, profile) { LiveDirectory.of(repository, profile) }
+    val revision by repository.sessionRevision.collectAsState()
+    val directory = remember(repository, profile, revision) { LiveDirectory.of(repository, "$profile:$revision") }
     val filter = directory.filter
     val webcams = filter.webcams
     val base = filter.cleared()
     val sources = plugins.filter { it.enabled && Capability.LIVE in it.capabilities }
-    val sourceKey = "$profile:$webcams:${sources.map { it.id }.sorted().hashCode()}"
+    val sourceKey = "${repository.homeCacheScope ?: profile}:$revision:$webcams:${sources.map { it.id }.sorted().hashCode()}"
     val guideKey = "$sourceKey:${repository.liveGuideSettings().hashCode()}"
     val listState = directory.list
     val side = frame.side

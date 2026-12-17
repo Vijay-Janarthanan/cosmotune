@@ -23,6 +23,15 @@ class WatchDiscoveryTest {
         assertNull(WatchDiscovery.picks(rows, emptyList(), emptyList(), null))
     }
 
+    @Test fun relatedFallbackSkipsKnownAliasesAndRanksBySharedGenres() {
+        val shown = film(1, "Moon", genres = listOf("Drama", "Comedy"))
+        val alias = shown.copy(key = WatchKey.film("imdb", "tt1"))
+        val closer = film(3, "Sun", genres = listOf("Comedy", "Drama"))
+        val another = film(4, "Stars")
+        val inputs = sequenceOf(another, alias, closer, film(5, "Unrelated", genres = listOf("Sport")))
+        assertEquals(listOf(closer, another), WatchDiscovery.related(shown, inputs))
+    }
+
     @Test fun instantResultsRespectFiltersAndLeaveLiveAndScopedQueriesToProviders() {
         val a = film(1, "Blue Moon")
         val b = film(2, "Moon")

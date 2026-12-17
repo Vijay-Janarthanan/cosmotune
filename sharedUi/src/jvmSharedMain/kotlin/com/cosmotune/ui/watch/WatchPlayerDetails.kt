@@ -35,7 +35,7 @@ internal fun WatchPlayerDetails(
 ) {
     val title by key(summary.key) {
         produceState<Title?>(null, actions.repository) {
-            value = runCatching { actions.repository.title(summary.key) }.getOrNull()
+            value = runCatching { actions.repository.title(summary) }.getOrNull()
         }
     }
     val shown = summary.withTitleDetails(title)
@@ -79,7 +79,8 @@ internal fun TitleSummary.withTitleDetails(title: Title?): TitleSummary {
         posterUrl = detail.posterUrl ?: posterUrl,
         backdropUrl = detail.backdropUrl ?: backdropUrl,
         logoUrl = detail.logoUrl ?: logoUrl,
-        ids = ids.merge(detail.ids),
+        ids = detail.ids.merge(ids),
+        providerRefs = (detail.providerRefs + providerRefs).distinct(),
     )
 }
 

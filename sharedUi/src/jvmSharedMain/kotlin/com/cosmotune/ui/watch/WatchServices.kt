@@ -109,6 +109,7 @@ enum class WatchTab(val label: String) {
 
 /** A page opened over a tab: a film or series page, or the player. */
 sealed interface WatchRoute {
+    data class Shelf(val filter: com.cosmotune.watch.HomeFilter, val rowId: String) : WatchRoute
     data class Playlists(val id: String? = null) : WatchRoute
     data class Page(val summary: TitleSummary) : WatchRoute
     /** [attached]: the player already holds [target] (the room opened it), so the page shows it as it is. */
