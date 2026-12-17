@@ -178,6 +178,12 @@ data class Channel(
      * row in Live TV and search, and each source is asked for its own copy when it plays ([PlayTarget.Live]).
      */
     val also: List<Channel> = emptyList(),
+    /** Best declared resolution among this channel's copies, zero if it is unknown. */
+    val maxHeight: Int = 0,
+    /** A programme has been listed for the current guide window. A tvg-id alone is insufficient. */
+    val hasGuide: Boolean = false,
+    /** Recent local playback result. A channel with no such evidence stays unknown. */
+    val working: Boolean? = null,
 ) {
     /** This channel as [pluginId] lists it, when it is one of them. */
     fun asListedBy(pluginId: String): Channel? = if (this.pluginId == pluginId) this else also.firstOrNull { it.pluginId == pluginId }

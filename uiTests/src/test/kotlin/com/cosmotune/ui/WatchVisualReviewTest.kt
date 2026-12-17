@@ -24,6 +24,9 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasClickAction
@@ -151,6 +154,108 @@ class WatchVisualReviewTest {
         WatchNav.go(WatchTab.LIVE)
         page(true, Size("narrow", 360, 844), FakeWatchRepository(), fontScale = 2f)
         compose.onNode(hasNavTab("Live TV")).assertIsSelected().assertIsDisplayed()
+    }
+
+    @Test fun customGuideIsReachableFromTheBuiltInIptvPlugin() = hosts {
+        var submitted: com.cosmotune.watch.LiveGuideSettings? = null
+        val repository = object : WatchRepository by FakeWatchRepository() {
+            override suspend fun saveLiveGuideSettings(value: com.cosmotune.watch.LiveGuideSettings): String? {
+                submitted = value
+                return null
+            }
+        }
+        WatchNav.go(WatchTab.PLUGINS)
+        page(true, phone, repository)
+        compose.onNodeWithContentDescription("More for iptv-org free channels").performScrollTo().performClick()
+        compose.onNodeWithText("Programme guide").performClick()
+        val address = "https://guide.example.org/xmltv.xml.gz"
+        compose.onNode(hasSetTextAction()).performScrollTo().performTextInput(address)
+        compose.onNodeWithText("Save").performScrollTo().performClick()
+        compose.waitUntil(5_000) { submitted != null }
+        assertEquals(listOf(address), submitted?.xmltv)
+    }
+
+    @Test fun liveDirectoryAndListingsReachBeyondTheFirstSixty() = hosts {
+        val channels = (1..91).map { n -> Channel(WatchKey.channel("test", "$n"), "test", "Channel $n") }
+        val repository = object : WatchRepository by FakeWatchRepository() {
+            override suspend fun channels(filter: com.cosmotune.watch.ChannelFilter) = channels
+            override suspend fun guide(channels: List<Channel>, fromMs: Long, toMs: Long) =
+                com.cosmotune.watch.GuideWindow(fromMs, toMs, channels.map { c ->
+                    val listings = if (c.name == "Channel 91") listOf(
+                        com.cosmotune.watch.model.EpgProgramme(c.key.id, evening - 60_000, evening + 900_000, "Evening report"),
+                        com.cosmotune.watch.model.EpgProgramme(c.key.id, evening + 900_000, evening + 1_800_000, "Local weather"),
+                    ) else emptyList()
+                    com.cosmotune.watch.GuideRow(c, listings)
+                })
+        }
+        WatchNav.go(WatchTab.LIVE)
+        page(true, wide, repository)
+        compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag("live:count")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("List").performClick()
+        compose.onNodeWithTag("live:directory").performScrollToNode(hasContentDescription("Channel 91"))
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("Local weather", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(hasText("Evening report", substring = true)).performScrollTo().assertIsDisplayed().performClick()
+        assertEquals(channels.last().key, (WatchNav.stack.value.lastOrNull() as? WatchRoute.Play)?.target?.key)
+    }
+
+    @Test fun phoneLanguageChoicesCombineAndClearAtLargeText() = hosts {
+        WatchNav.go(WatchTab.LIVE)
+        page(true, phone, FakeWatchRepository(), fontScale = 1.5f)
+        compose.onNodeWithTag("live:Filters").performScrollTo().performClick()
+        compose.onNodeWithTag("live:open:Language").performScrollTo().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag("live:option:Language:tam")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("live:option:Language:tam").performScrollTo().performClick().assertIsOn()
+        compose.onNodeWithTag("live:option:Language:eng").performScrollTo().performClick().assertIsOn()
+        compose.onNodeWithTag("live:option:Language:tam").assertIsOn()
+        compose.onNodeWithTag("live:done").performClick()
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasTestTag("live:count") and hasText("7 channels")).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("live:clear").performScrollTo().performClick()
+        compose.onNodeWithTag("live:chosen:Language").assertDoesNotExist()
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test fun webcamsAreSeparateAndReachableWithTheRemote() = hosts {
+        val camera = Channel(WatchKey.channel("webcams", "beach"), "webcams", "Beach camera")
+        val channel = Channel(WatchKey.channel("test", "one"), "test", "One channel")
+        val repository = object : WatchRepository by FakeWatchRepository() {
+            override suspend fun channels(filter: com.cosmotune.watch.ChannelFilter) =
+                listOf(if (filter.webcams) camera else channel)
+        }
+        WatchNav.go(WatchTab.LIVE)
+        page(true, wide, repository)
+        compose.waitUntil(5_000) { compose.onAllNodes(hasContentDescription(channel.name)).fetchSemanticsNodes().isNotEmpty() }
+        val chip = compose.onNodeWithTag("live:webcams")
+        chip.performScrollTo().performSemanticsAction(SemanticsActions.RequestFocus)
+        chip.assertIsFocused().performKeyInput { pressKey(Key.Enter) }
+        compose.waitUntil(5_000) { compose.onAllNodes(hasContentDescription(camera.name)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription(channel.name).assertDoesNotExist()
+        compose.onNodeWithContentDescription(camera.name).performScrollTo().performClick()
+        assertEquals(camera.key, (WatchNav.stack.value.lastOrNull() as? WatchRoute.Play)?.target?.key)
+    }
+
+    @Test fun returningToWebcamsReadsTheRecoveredDirectory() = hosts {
+        var recovered = false
+        val tv = Channel(WatchKey.channel("iptv", "TV"), "iptv", "First channel")
+        val camera = Channel(WatchKey.channel("webcams", "sea"), "webcams", "Seaside camera")
+        val repository = object : WatchRepository by FakeWatchRepository() {
+            override suspend fun channels(filter: com.cosmotune.watch.ChannelFilter): List<Channel> = when {
+                !filter.webcams -> listOf(tv)
+                recovered -> listOf(camera)
+                else -> emptyList()
+            }
+        }
+        WatchNav.go(WatchTab.LIVE)
+        page(true, wide, repository)
+        fun choose(tag: String) = compose.onNodeWithTag("live:$tag").performScrollTo().performClick()
+        choose("webcams")
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("No matching webcams")).fetchSemanticsNodes().isNotEmpty() }
+        choose("channels")
+        compose.waitUntil(5_000) { compose.onAllNodes(hasContentDescription(tv.name)).fetchSemanticsNodes().isNotEmpty() }
+        compose.runOnIdle { recovered = true }
+        choose("webcams")
+        compose.waitUntil(5_000) { compose.onAllNodes(hasContentDescription(camera.name)).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test fun liveSearchCanScrollToEveryCountedChannel() = hosts {

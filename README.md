@@ -175,8 +175,15 @@ Visit the [Cosmotune website](https://cosmotune.shutterisland.in/), [official do
       <h3>Watch: films, series and live TV</h3>
       <p>A mode for films, series and live TV (Ctrl+3 on the desktop), with Home, Films, Series, Live TV with a programme guide,
       Search, My list, Downloads and Plugins. It plays out of the box from built-in plugins, each with its own switch: free live
-      channels (iptv-org, Free-TV/IPTV, Pluto TV, Samsung TV Plus, Plex), free films and series (Plex, the Internet Archive, official free YouTube
+      channels (iptv-org, Free-TV/IPTV, Famelack, Pluto TV, Samsung TV Plus, Plex), free films and series (Plex, the Internet Archive, official free YouTube
       channels), and Stremio's Public Domain Movies, OpenSubtitles and WatchHub add-ons.</p>
+      <p><b>Live TV and webcams.</b> Choose a country on the globe or in the list. Combine languages with a category,
+      source or minimum resolution. With listings shows channels with a programme guide. Verified here uses recent playback
+      on this device. To change the regional guide or add XMLTV feeds, open Plugins → iptv-org → Programme guide.
+      Webcams has its own list, separate from TV. Famelack TV and webcams can be switched off independently
+      in Plugins. Broadcasts may go offline or have regional restrictions.</p>
+      <p><b>Podio radio.</b> Search Radio Browser and Famelack together or choose one directory. Filter by country, language
+      and genre. Stations with approximate locations are grouped on the globe.</p>
       <p><b>Torrent playback</b> is on by default and can be turned off under Watch &gt; Plugins. Cosmotune starts its bundled
       engine when you play a P2P copy from an enabled add-on and releases it when you leave or switch copies.
       Live TV includes fullscreen, Fit and Fill, mute, retry, a channel picker and Jump to live.</p>
@@ -263,8 +270,8 @@ Cosmotune works with no account. If you want your playlists to follow you from p
 
 ## Download
 
-Version 1.0.46. The links below always fetch the newest release.
-[1.0.46 release notes](docs/releases/1.0.46.md) · [All releases](https://github.com/Vijay-Janarthanan/cosmotune/releases) · [Report a bug](https://github.com/Vijay-Janarthanan/cosmotune/issues)
+Version 1.0.47. The links below always fetch the newest release.
+[1.0.47 release notes](docs/releases/1.0.47.md) · [All releases](https://github.com/Vijay-Janarthanan/cosmotune/releases) · [Report a bug](https://github.com/Vijay-Janarthanan/cosmotune/issues)
 
 ### Android
 
@@ -522,8 +529,8 @@ services, including every one that 1.0.4 added; the paragraphs below it say what
 | New releases daily check | YouTube Music | Once a day (desktop: while the app is open; phone: also in the background) | Off | Listening tools > New releases |
 | Provider packages, repositories, HTTP add-ons, Subsonic | Only the ones you add, and the sites a package declares | When you use them | None added | Sources |
 | Manga sources and Komga | Official MANGA Plus on first Discover when no sources are configured, and sources/servers you add | When you browse, read or download | None added | Manga > Settings > Manage sources |
-| Podio radio and podcast discovery | Radio Browser mirrors, Apple/iTunes, fyyd; selected station/publisher media hosts; NASA GIBS (map imagery tiles), Open-Meteo (weather at a station) and Wikipedia (nearby articles and pictures), asked for when a station page or the map is open | When Podio is opened or used | No account | Podio > Radio / Podcasts |
-| Watch | `api.themoviedb.org` (TMDB) or `v3-cinemeta.strem.io` for film and series details; the built-in plugins you leave on (`iptv-org.github.io`, `raw.githubusercontent.com` for Free-TV/IPTV, `i.mjh.nz`, Pluto TV, Plex, `archive.org`, YouTube, the Stremio add-ons) and the sources you add | When you browse, search or play in Watch | Built-in plugins on | Watch > Plugins |
+| Podio radio and podcast discovery | Radio Browser mirrors, Famelack on `raw.githubusercontent.com`, Apple/iTunes, fyyd, selected station and publisher hosts, NASA GIBS, Open-Meteo and Wikipedia for station pages and maps | When Podio is opened or used | No account | Podio > Radio / Podcasts |
+| Watch | `api.themoviedb.org` (TMDB) or `v3-cinemeta.strem.io` for film and series details, enabled plugins (`iptv-org.github.io`, `raw.githubusercontent.com` for Free-TV/IPTV and Famelack, `epg.pw` for regional listings, `i.mjh.nz`, Pluto TV, Plex, `archive.org`, YouTube and Stremio add-ons) and the sources you add | When you browse, search or play in Watch | Built-in plugins on | Watch > Plugins |
 | Spotlight | `site.api.espn.com` and `site.web.api.espn.com` (scores), `api.openligadb.de` (Bundesliga backup), the BBC, Guardian, Al Jazeera, France 24 and DW world feeds, `en.wikipedia.org` (In the news), `query.wikidata.org` (coming elections and summits), Google News for your country | While Spotlight is visible and the app is in front | On | Settings > Spotlight |
 | Torrent playback | Cosmotune’s bundled engine connects to BitTorrent peers and public UDP trackers | When you play a torrent offer | On | Watch > Plugins |
 | Spotify podcast link lookup | Spotify public web-client endpoints, public bootstrap metadata at `git.gay`, Apple/iTunes and fyyd | When you look up a Spotify podcast link; playback uses matched publisher RSS | Anonymous session in memory | Podio > Podcasts > Add link |

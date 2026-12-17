@@ -184,7 +184,7 @@ fun PodioApp(storage: File, playback: PodioPlayback, onPlay: (PodioItem, Long) -
     LaunchedEffect(section) { m.browse(); m.query = ""; m.genre = ""; m.searching = false; m.globeFull = false; m.queueOpen = false }
     val stationsWanted = if (m.searching) !m.searchShows && !m.searchEpisodes else section == PodioSection.RADIO || section == PodioSection.GLOBE
     val showsWanted = if (m.searching) m.searchShows && !m.searchEpisodes else section == PodioSection.PODCASTS
-    LaunchedEffect(stationsWanted, showsWanted, m.searching, m.language, m.country, m.genre, m.tag, m.request) {
+    LaunchedEffect(stationsWanted, showsWanted, m.searching, m.language, m.country, m.genre, m.tag, m.radioDirectory, m.request) {
         // Network continuations can resume on a worker with an immediate effect dispatcher. Publish page state on the UI dispatcher.
         withContext(Dispatchers.Main.immediate) { if (stationsWanted || showsWanted) m.loadDirectory(stations = stationsWanted) }
     }
@@ -247,7 +247,11 @@ fun PodioApp(storage: File, playback: PodioPlayback, onPlay: (PodioItem, Long) -
     LaunchedEffect(section == PodioSection.RADIO, saved.stations.size) { if (section == PodioSection.RADIO) m.checkSavedStations() }
     LaunchedEffect(m.notice) { if (m.notice != null) { delay(5_000); m.notice = null } }
     fun openQueue() { m.playerSheet = false; m.queueOpen = true }
-    val playingStation = if (live) (m.radio + saved.stations + listOfNotNull(m.selected) + saved.recentStations).firstOrNull { it.item().id == playback.id } else null
+    val playingStation = remember(playback.id, m.selected, m.radio, saved.stations, saved.recentStations) {
+        val id = playback.id?.removePrefix("podio:radio:")
+        if (!live) null else m.selected?.takeIf { it.id == id } ?: saved.stations.firstOrNull { it.id == id }
+            ?: saved.recentStations.firstOrNull { it.id == id } ?: m.radio.firstOrNull { it.id == id }
+    }
     // What the station is playing now: as the player reads it from the stream when it does (the desktop), else asked of the
     // stream again every half minute while it plays.
     var song by remember(playback.id) { mutableStateOf<String?>(null) }
@@ -278,8 +282,12 @@ fun PodioApp(storage: File, playback: PodioPlayback, onPlay: (PodioItem, Long) -
     val nowArt = m.lastPlayed?.takeIf { it.id == playback.id }?.artwork
     // The episode on, as a bookmark keeps it.
     val playingItem = if (episodeOn) m.lastPlayed?.takeIf { it.id == playback.id } ?: playingEntry?.item() else null
-    val sequence = playingStation?.let { station -> if (m.nearby.any { it.id == station.id }) m.nearby else m.radio }.orEmpty()
-    val sequenceIndex = playingStation?.let { station -> sequence.indexOfFirst { it.id == station.id } } ?: -1
+    val sequence = remember(playingStation?.id, m.nearby, m.radio) {
+        playingStation?.let { station -> if (m.nearby.any { it.id == station.id }) m.nearby else m.radio }.orEmpty()
+    }
+    val sequenceIndex = remember(playingStation?.id, sequence) {
+        playingStation?.let { station -> sequence.indexOfFirst { it.id == station.id } } ?: -1
+    }
     val onAir = OnAir(playingStation, song,
         onPrevious = sequence.getOrNull(sequenceIndex - 1)?.takeIf { sequenceIndex > 0 }?.let { { m.playStation(it) } },
         onNext = sequence.getOrNull(sequenceIndex + 1)?.takeIf { sequenceIndex >= 0 }?.let { { m.playStation(it) } },
@@ -325,7 +333,13 @@ fun PodioApp(storage: File, playback: PodioPlayback, onPlay: (PodioItem, Long) -
             val station = playingStation
             when {
                 detailOpen && station != null -> {
-                    val here = remember(m.radio, station.id) { PodioPlaces.group(m.radio).firstOrNull { place -> place.stations.any { it.id == station.id } }?.stations.orEmpty().filter { it.id != station.id } }
+                    val here by produceState<List<RadioStation>>(emptyList(), m.radio, station.id) {
+                        val stations = m.radio
+                        value = withContext(Dispatchers.Default) {
+                            PodioPlaces.group(stations).firstOrNull { place -> place.stations.any { it.id == station.id } }
+                                ?.stations.orEmpty().filter { it.id != station.id }
+                        }
+                    }
                     RadioDetail(station, m, env, song, here, volume, onVolume, onPrevious = onAir.onPrevious, onNext = onAir.onNext, onBack = { setDetail(false) }, timer = timer, nextName = onAir.nextName)
                 }
                 m.queueOpen -> PodioQueuePage(m, env) { m.queueOpen = false }

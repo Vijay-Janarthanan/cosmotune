@@ -219,7 +219,10 @@ class FakeWatchRepository(
     override suspend fun channels(filter: ChannelFilter): List<Channel> {
         wait()
         return channelList.filter { c ->
-            (filter.country == null || filter.country in c.countries) && (filter.language == null || filter.language in c.languages) &&
+            !filter.webcams && (filter.country == null || filter.country in c.countries) &&
+                (filter.languages.isEmpty() && filter.language == null ||
+                    (filter.languages + listOfNotNull(filter.language)).any { l -> c.languages.any { LanguageCodes.same(l, it) } }) &&
+                c.maxHeight >= filter.minHeight && (!filter.workingOnly || c.working == true) && (!filter.guideOnly || c.epgId != null) &&
                 (filter.category == null || c.categories.any { it.equals(filter.category, true) }) &&
                 (!filter.favouritesOnly || c.key in favourites.value) && (filter.pluginId == null || c.pluginId == filter.pluginId) &&
                 (filter.query.isNullOrBlank() || c.name.contains(filter.query, true))
@@ -228,13 +231,15 @@ class FakeWatchRepository(
 
     override suspend fun channel(key: WatchKey): Channel? = channelList.firstOrNull { it.key == key }
 
-    override suspend fun channelFacets(): ChannelFacets {
+    override suspend fun channelFacets(): ChannelFacets = channelFacets(ChannelFilter())
+    override suspend fun channelFacets(filter: ChannelFilter): ChannelFacets {
         fun facets(values: List<String>, name: (String) -> String) = values.groupingBy { it }.eachCount().map { (id, n) -> Facet(id, name(id), n) }.sortedByDescending { it.count }
         return ChannelFacets(
-            facets(channelList.flatMap { it.countries }) { mapOf("in" to "India", "uk" to "United Kingdom", "us" to "United States")[it] ?: it },
-            facets(channelList.flatMap { it.languages }) { mapOf("eng" to "English", "tam" to "Tamil")[it] ?: it },
-            facets(channelList.flatMap { it.categories }) { it },
-            total = channelList.size,
+            facets(channels(filter.copy(country = null)).flatMap { it.countries }) { mapOf("in" to "India", "uk" to "United Kingdom", "us" to "United States")[it] ?: it },
+            facets(channels(filter.copy(language = null, languages = emptySet())).flatMap { it.languages }) { mapOf("eng" to "English", "tam" to "Tamil")[it] ?: it },
+            facets(channels(filter.copy(category = null)).flatMap { it.categories }) { it },
+            total = channels(filter).size,
+            providers = facets(channels(filter.copy(pluginId = null)).map { it.pluginId }) { it },
         )
     }
 

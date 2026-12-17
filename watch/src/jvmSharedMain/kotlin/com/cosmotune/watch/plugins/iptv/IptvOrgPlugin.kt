@@ -1,5 +1,9 @@
 package com.cosmotune.watch.plugins.iptv
 
+import com.cosmotune.watch.ChannelGuideIndex
+import com.cosmotune.watch.ChannelIdentities
+import com.cosmotune.watch.channelUrlHash
+
 import com.cosmotune.watch.http.WatchHttp
 import com.cosmotune.watch.model.Channel
 import com.cosmotune.watch.model.EpgProgramme
@@ -33,7 +37,10 @@ class IptvOrgPlugin(
     private val apiBase: String = "https://iptv-org.github.io/api",
     private val guides: () -> List<String> = { emptyList() },
     private val guideCache: GuideCache = GuideCache(http),
-) : WatchPlugin {
+    private val regional: RegionalGuide? = null,
+) : WatchPlugin, ChannelIdentities, ChannelGuideIndex {
+    override var urlHashes: Map<WatchKey, Set<Long>> = emptyMap()
+        private set
     override val id = BuiltInPlugins.IPTV_ORG
     override val kind = PluginKind.IPTV_ORG
     override val displayName = "iptv-org free channels"
@@ -43,10 +50,11 @@ class IptvOrgPlugin(
     private class Row(val url: String, val title: String?, val quality: String?, val headers: Map<String, String>, val labels: List<String>)
     private val lock = Mutex()
     private var channelList: List<Channel>? = null
+    private var loadedAt = 0L
     private var streamsByKey: Map<WatchKey, List<Row>> = emptyMap()
 
     private suspend fun load(): List<Channel> = lock.withLock {
-        channelList?.let { return it }
+        channelList?.takeIf { System.currentTimeMillis() - loadedAt < 6 * WatchHttp.HOUR }?.let { return it }
         val ttl = WatchHttp.DAY
         // The four lists are about 26 MB of JSON. Each is read as it streams in, straight into the few fields used here,
         // never held whole as text or as a tree of JSON objects (as trees they came to well over the 192 MB a TV gives an
@@ -76,6 +84,7 @@ class IptvOrgPlugin(
             rows.getOrPut(key) { mutableListOf() } += Row(url, s.title, s.quality, headers, s.labels)
         }
         streamsByKey = rows
+        urlHashes = rows.mapValues { (_, copies) -> copies.mapTo(mutableSetOf()) { channelUrlHash(it.url) } }
         val list = rows.map { (key, r) ->
             val ch = key.id
             val c = meta[ch]
@@ -83,9 +92,11 @@ class IptvOrgPlugin(
                 categories = c?.categories?.map { it.replaceFirstChar(Char::titlecase) }?.ifEmpty { null } ?: listOf("General"),
                 countries = listOfNotNull(c?.country?.lowercase()),
                 languages = (languages[ch]?.toList() ?: c?.languages.orEmpty()).map { it.lowercase() },
-                epgId = ch.takeIf { c != null }, tvgId = ch.takeIf { c != null }, labels = r.flatMap { it.labels }.distinct())
+                epgId = ch.takeIf { c != null }, tvgId = ch.takeIf { c != null }, labels = r.flatMap { it.labels }.distinct(),
+                maxHeight = r.maxOf { it.quality?.let { label -> StreamGuess.height(label) } ?: 0 })
         }.sortedBy { it.name.lowercase() }
         channelList = list
+        loadedAt = System.currentTimeMillis()
         list
     }
 
@@ -109,13 +120,18 @@ class IptvOrgPlugin(
     }
 
     override suspend fun guide(channels: List<Channel>, fromMs: Long, toMs: Long): List<EpgProgramme> {
+        val urls = guides()
+        if (urls.isEmpty()) return regional?.programmes(channels, fromMs, toMs).orEmpty()
         val ids = channels.mapNotNull { it.epgId }.toSet()
         if (ids.isEmpty()) return emptyList()
-        return guides().flatMap { url ->
+        return urls.flatMap { url ->
             val byChannel = runCatching { guideCache.programmes(url) }.getOrNull() ?: return@flatMap emptyList()
             ids.flatMap { byChannel[it].orEmpty() }.filter { it.stopMs > fromMs && it.startMs < toMs }
         }
     }
+
+    override suspend fun guideIds(fromMs: Long, toMs: Long): Set<String> =
+        guide(load(), fromMs, toMs).mapTo(mutableSetOf()) { it.epgId }
 
     override suspend fun health(): String? = runCatching { load(); null }.getOrElse { it.message ?: "iptv-org is unreachable" }
 

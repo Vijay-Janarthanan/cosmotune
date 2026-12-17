@@ -43,6 +43,7 @@ import com.cosmotune.watch.WatchDiscovery
 import com.cosmotune.watch.WatchFound
 import com.cosmotune.watch.WatchGenre
 import com.cosmotune.watch.WatchKind
+import com.cosmotune.watch.plugin.Capability
 import com.cosmotune.watch.WatchLanguage
 import com.cosmotune.watch.WatchQuery
 import com.cosmotune.watch.WatchSearchRules
@@ -97,14 +98,28 @@ internal fun WatchSearchPage(actions: WatchActions, fonts: OrbitFonts, look: Orb
     val clock = LocalWatchClock.current
     val profile by repository.activeProfile.collectAsState()
     val plugins by repository.plugins.collectAsState()
-    val sources = remember(repository, plugins) { repository.searchSources() }
-    val memory = remember(repository, profile, sources) { WatchSearchMemory.of(repository, profile, sources.map { it.id }) }
+    val allSources = remember(repository, plugins) { repository.searchSources() }
+    val memory = remember(repository, profile, allSources) { WatchSearchMemory.of(repository, profile, allSources.map { it.id }) }
     var text by memory.text
     var kind by memory.kind
     var genre by memory.genre
     var years by memory.years
     var language by memory.language
     var source by memory.source
+    val liveSources = remember(plugins, allSources) {
+        val enabled = plugins.filter { it.enabled && Capability.LIVE in it.capabilities }.mapTo(mutableSetOf()) { it.id }
+        allSources.filter { it.id in enabled }
+    }
+    val sources = if (kind == WatchKind.LIVE) liveSources else allSources
+    fun chooseKind(value: WatchKind) {
+        kind = value
+        if (value == WatchKind.LIVE) {
+            genre = null
+            years = null
+            // A title-only provider (for example TMDB) must not silently exclude every channel.
+            if (liveSources.none { it.id == source }) source = null
+        }
+    }
     val preferences by repository.preferences.collectAsState()
     val recent by repository.recentSearches.collectAsState()
     val year = remember(clock) { java.time.Instant.ofEpochMilli(clock()).atZone(java.time.ZoneId.systemDefault()).year }
@@ -206,11 +221,7 @@ internal fun WatchSearchPage(actions: WatchActions, fonts: OrbitFonts, look: Orb
         leading = frame.header,
         kinds = WatchKind.entries.map { CosmoSearchChoice(it.name, it.label) },
         kind = kind.name,
-        onKind = { id ->
-            kind = WatchKind.valueOf(id)
-            // Channels have no genre or year: Live TV drops them rather than finding nothing.
-            if (kind == WatchKind.LIVE) { genre = null; years = null }
-        },
+        onKind = { id -> chooseKind(WatchKind.valueOf(id)) },
         filters = filters,
         sort = if (kind == WatchKind.LIVE) null else sort,
         onClearFilters = if (query.hasFilters) ({ clearFilters() }) else null,
@@ -266,6 +277,13 @@ internal fun WatchSearchPage(actions: WatchActions, fonts: OrbitFonts, look: Orb
                 r.leftOutNote?.let { note ->
                     item(key = "search:left-out", span = { GridItemSpan(maxLineSpan) }) {
                         Text(note, style = fonts.body, color = look.dim, modifier = Modifier.padding(start = 4.dp).testTag("watch:search:left-out"))
+                    }
+                }
+                if (r.channels.isNotEmpty() && r.titles.isNotEmpty()) {
+                    item(key = "search:channel-shortcut", span = { GridItemSpan(maxLineSpan) }) {
+                        val label = if (r.channels.size == 1) "Show 1 channel" else "Show ${r.channels.size} channels"
+                        OrbitSelectChip(label, false, fonts, look, onClick = { chooseKind(WatchKind.LIVE) },
+                            modifier = Modifier.testTag("watch:search:show-channels"), haptic = false)
                     }
                 }
                 items(r.titles, key = { "t:" + it.key.value }) { s ->

@@ -30,6 +30,9 @@ import com.cosmotune.watch.plugin.WatchPlugin
 import com.cosmotune.watch.plugins.archive.InternetArchivePlugin
 import com.cosmotune.watch.plugins.free.FreeLiveLists
 import com.cosmotune.watch.plugins.free.FreeServices
+import com.cosmotune.watch.plugins.famelack.FamelackPlugin
+import com.cosmotune.watch.plugins.iptv.RegionalGuide
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import com.cosmotune.watch.plugins.free.YouTubeFreePlugin
 import com.cosmotune.watch.plugins.iptv.GuideCache
 import com.cosmotune.watch.plugins.iptv.IptvOrgPlugin
@@ -131,6 +134,8 @@ data class Endpoints(
     val espnCricket: String = com.cosmotune.watch.live.EspnCricket.BASE,
     val openLigaDb: String = "https://api.openligadb.de",
     val freeTvPlaylist: String = "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8",
+    val famelack: String = "https://raw.githubusercontent.com/famelack/famelack-data/main",
+    val regionalGuide: String = "https://epg.pw/xmltv",
 )
 
 /**
@@ -242,9 +247,13 @@ class DefaultWatchRepository(
     @Volatile private var channelCache: Pair<Long, Map<WatchKey, List<Channel>>>? = null
     @Volatile private var channelRefreshing = false
     /** Whether a live source failed (or ran out of time) while [channelCache] was made, so its channels are missing from it. */
-    @Volatile private var channelMissing = false
+    @Volatile private var missingLiveIds: Set<String> = emptySet()
+    private val channelMissing get() = missingLiveIds.isNotEmpty()
     /** The merged, name-joined list of every channel, kept for the [channelCache] map it was made from. */
-    @Volatile private var mergedChannels: Pair<Map<WatchKey, List<Channel>>, List<Channel>>? = null
+    @Volatile private var directoryCache: ChannelDirectory? = null
+    private val directoryLock = Mutex()
+    private val guideLock = Mutex()
+    private val liveHealth = LivePlaybackHealth()
     @Volatile private var channelSources: List<String> = emptyList()
 
     private fun defaultBuiltIns(): List<WatchPlugin> {
@@ -254,7 +263,10 @@ class DefaultWatchRepository(
         val device = store.state.value.deviceId
         val freeTv = BuiltInPlugins.def(BuiltInPlugins.FREE_TV)!!
         return listOf(
-            IptvOrgPlugin(http, e.iptvOrg, { guideUrls() }, guideCache),
+            IptvOrgPlugin(http, e.iptvOrg, { guideUrls() }, guideCache,
+                regional = RegionalGuide(http, e.regionalGuide, {
+                    if (liveGuideSettings().regional) config.place().country.ifBlank { config.region } else ""
+                }, config.now)),
             PlaylistPlugin(freeTv.id, freeTv.name, freeTv.badge, freeTv.kind, http, { listOf(e.freeTvPlaylist) },
                 guideCache = guideCache, directStreamsOnly = true, includePlaylistGuides = false),
             FreeServices.pluto(http, lists, device, com.cosmotune.watch.plugins.free.PlutoVod(http, BuiltInPlugins.PLUTO, device, e.plutoBoot, e.plutoVod, config.now)),
@@ -262,6 +274,8 @@ class DefaultWatchRepository(
             PrasarBharatiPlugin(config.videoSource, config.now),
             YouTubeLivePlugin(config.videoSource, config.now),
             FreeServices.plex(http, lists, device, e.plexVod, e.plexTv, e.plexEpg),
+            FamelackPlugin(http, e.famelack, webcams = false, now = config.now),
+            FamelackPlugin(http, e.famelack, webcams = true, now = config.now),
             InternetArchivePlugin(http, e.archive),
             YouTubeFreePlugin(config.videoSource),
             stremio(BuiltInPlugins.PUBLIC_DOMAIN, e.publicDomain),
@@ -277,6 +291,26 @@ class DefaultWatchRepository(
     }
 
     private fun guideUrls(): List<String> = store.state.value.settings["iptv.guides"]?.lines()?.map { it.trim() }?.filter { it.startsWith("http") }.orEmpty()
+
+    override fun liveGuideSettings() = LiveGuideSettings(store.state.value.settings["iptv.regional"] != "off", guideUrls())
+
+    override suspend fun saveLiveGuideSettings(value: LiveGuideSettings): String? {
+        val feeds = value.xmltv.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (feeds.size > 5) return "You can add up to five XMLTV guides."
+        for (feed in feeds) {
+            val url = feed.takeIf { it.length <= 2048 && it.none(Char::isISOControl) }?.toHttpUrlOrNull()
+            if (url == null || !url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty() ||
+                com.cosmotune.music.data.NetworkPolicy.isLocalHost(url.host)) return "Enter a public HTTPS guide address without a sign-in."
+        }
+        update { state ->
+            val settings = state.settings.toMutableMap()
+            if (feeds.isEmpty()) settings.remove("iptv.guides") else settings["iptv.guides"] = feeds.joinToString("\n")
+            if (value.regional) settings.remove("iptv.regional") else settings["iptv.regional"] = "off"
+            state.copy(settings = settings)
+        }
+        channelCache = null
+        return null
+    }
 
     // ── Plugins ──────────────────────────────────────────────────────────
 
@@ -766,9 +800,7 @@ class DefaultWatchRepository(
     }
 
     override suspend fun liveNow(limit: Int): List<LiveNowItem> {
-        val all = channelsByKey()
-        val order = ChannelRank.order(store.state.value.favourites, config.place()) { all[it.key].orEmpty() }
-        val ranked = all.values.map(::merged).sortedWith(order)
+        val ranked = channels()
         val t = config.now()
         // A channel played from a YouTube live (DD, Live on YouTube) is only "live now" while it has something live; the row
         // looks a little further down the ranking (a few pages at most) to stay full.
@@ -952,8 +984,14 @@ class DefaultWatchRepository(
 
     override fun sources(target: PlayTarget, hint: StreamHint?): Flow<SourcesState> = channelFlow {
         val full = enrich(target)
+        val live = (full as? PlayTarget.Live)?.channel
+        val owners = live?.let { directoryCache?.owners(it) ?: (listOf(it) + it.also) }.orEmpty().groupBy { it.pluginId }
+        val cooling = live?.let {
+            liveHealth.failedUrls(store.state.value.activeProfile, directoryCache?.get(it.key)?.key ?: it.key, config.now())
+        }.orEmpty()
         val plugins = activePlugins().filter { p ->
-            if (full is PlayTarget.Live) Capability.LIVE in p.capabilities else Capability.STREAMS in p.capabilities || Capability.WHERE_TO_WATCH in p.capabilities
+            if (live != null) Capability.LIVE in p.capabilities && p.id in owners
+            else Capability.STREAMS in p.capabilities || Capability.WHERE_TO_WATCH in p.capabilities
         }
         val lock = Mutex()
         val streams = mutableListOf<Stream>()
@@ -963,16 +1001,26 @@ class DefaultWatchRepository(
         val where = mutableListOf<WatchProvider>()
         if (full !is PlayTarget.Live) cachedTitle(full.key.seriesKey ?: full.key)?.whereToWatch?.let(where::addAll)
         val ranker = ranker()
-        suspend fun emitNow() = send(SourcesState(full, ranker.rank(streams, hint), pending.toSet(), errors.toMap(), where.distinctBy { it.name }, timedOut.toSet()))
+        suspend fun emitNow() {
+            val ranked = ranker.rank(streams, hint)
+            val ordered = if (cooling.isEmpty()) ranked else ranked.sortedBy { channelUrlHash(it.url) in cooling }
+            send(SourcesState(full, ordered, pending.toSet(), errors.toMap(), where.distinctBy { it.name }, timedOut.toSet()))
+        }
         lock.withLock { emitNow() }
         coroutineScope {
             for (p in plugins) launch {
                 // A channel several sources list is asked of each as that source lists it, so its copies are one channel's sources.
-                val asked = if (full is PlayTarget.Live) full.channel.asListedBy(p.id)?.let { PlayTarget.Live(it) } ?: full else full
                 val result = runCatching {
                     withTimeoutOrNull(config.timeoutMs) {
-                        if (Capability.WHERE_TO_WATCH in p.capabilities && Capability.STREAMS !in p.capabilities) Pair(emptyList(), p.whereToWatch(asked))
-                        else Pair(p.streams(asked), emptyList<WatchProvider>())
+                        if (live != null) {
+                            // Xtream variants can share the canonical IPTV key but have separate provider stream numbers.
+                            val copies = owners.getValue(p.id).distinctBy { Triple(it.key, it.tvgId, it.epgId) }
+                            val answers = copies.map { copy -> runCatching { p.streams(PlayTarget.Live(copy)) } }
+                            val streams = answers.flatMap { it.getOrNull().orEmpty() }
+                            if (streams.isEmpty()) answers.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { throw it }
+                            Pair(streams, emptyList<WatchProvider>())
+                        } else if (Capability.WHERE_TO_WATCH in p.capabilities && Capability.STREAMS !in p.capabilities) Pair(emptyList(), p.whereToWatch(full))
+                        else Pair(p.streams(full), emptyList<WatchProvider>())
                     }
                 }
                 lock.withLock {
@@ -1031,62 +1079,117 @@ class DefaultWatchRepository(
         for ((_, list) in lists) for (c in list.orEmpty()) byKey.getOrPut(c.key) { mutableListOf() } += c
         val result: Map<WatchKey, List<Channel>> = byKey
         // Nothing from any plugin (offline, or each one still loading past its time) is not kept, so the next ask tries again.
-        if (result.isNotEmpty()) { channelCache = config.now() to result; channelSources = liveIds; channelMissing = lists.any { it.second == null } }
+        missingLiveIds = lists.mapNotNull { (plugin, rows) -> plugin.id.takeIf { rows == null } }.toSet()
+        if (result.isNotEmpty()) { channelCache = config.now() to result; channelSources = liveIds }
         result
     }
 
-    private fun merged(list: List<Channel>): Channel {
-        val first = list.first()
-        if (list.size == 1) return first
-        return first.copy(logoUrl = first.logoUrl ?: list.firstNotNullOfOrNull { it.logoUrl },
-            categories = list.flatMap { it.categories }.distinct().filter { it != "General" || list.all { c -> c.categories == listOf("General") } },
-            countries = list.flatMap { it.countries }.distinct(), languages = list.flatMap { it.languages }.distinct(), number = first.number ?: list.firstNotNullOfOrNull { it.number })
+    private suspend fun directory(): ChannelDirectory {
+        val raw = kotlinx.coroutines.withContext(Dispatchers.IO) { channelsByKey() }
+        directoryCache?.takeIf { it.raw === raw }?.let { return it }
+        return directoryLock.withLock {
+            directoryCache?.takeIf { it.raw === raw }
+                ?: kotlinx.coroutines.withContext(Dispatchers.Default) { ChannelDirectory(raw, activePlugins()) }.also {
+                    directoryCache = it
+                    favouritesState.value = it.favouriteKeys(store.state.value.favourites)
+                }
+        }
     }
 
-    override suspend fun channels(filter: ChannelFilter): List<Channel> {
-        val favourites = store.state.value.favourites
-        val q = filter.query?.trim()?.lowercase()
-        val byKey = channelsByKey()
-        val each = if (filter.pluginId != null) byKey.values.mapNotNull { list -> list.firstOrNull { it.pluginId == filter.pluginId } }
-            else mergedChannels?.takeIf { it.first === byKey }?.second
-                ?: ChannelMerge.byName(byKey.values.map(::merged)).also { mergedChannels = byKey to it }
-        return each
-            .filter { c ->
-                (filter.country == null || filter.country.lowercase() in c.countries) &&
-                    (filter.language == null || c.languages.any { LanguageCodes.same(it, filter.language) }) &&
-                    (filter.category == null || c.categories.any { it.equals(filter.category, true) }) &&
-                    (!filter.favouritesOnly || c.key.value in favourites) && (q.isNullOrEmpty() || c.name.lowercase().contains(q))
-            }.sortedWith(ChannelRank.order(favourites, config.place()) { byKey[it.key].orEmpty() })
+    private suspend fun browse(filter: ChannelFilter, counts: Boolean): Pair<List<Channel>, ChannelFacets> =
+        kotlinx.coroutines.withContext(Dispatchers.Default) {
+            val directory = directory()
+            val now = config.now()
+            // The guide filter uses bulk schedules only. Never probe each channel, video or stream.
+            if (filter.guideOnly && now >= directory.guideIndexUntil) guideLock.withLock {
+                if (now >= directory.guideIndexUntil) {
+                    val sources = activePlugins().filter { it is ChannelGuideIndex }
+                    val ids = each(sources) { (it as ChannelGuideIndex).guideIds(now, now + 12 * WatchHttp.HOUR) }
+                    val ttl = if (ids.any { it.second == null }) MISSING_SOURCE_MS else 10 * 60_000L
+                    directory.indexGuides(ids.associate { it.first.id to it.second.orEmpty() }, now + ttl)
+                }
+            }
+            val state = store.state.value
+            directory.browse(filter, state.favourites, config.place(), liveHealth.results(state.activeProfile, now), now, counts)
+        }
+
+    override suspend fun channels(filter: ChannelFilter): List<Channel> = browse(filter, counts = false).first
+
+    override fun missingLiveSources(): Set<String> = missingLiveIds
+
+    override suspend fun refreshChannels(filter: ChannelFilter): List<Channel> {
+        // A plugin keeps its successful feeds. Rebuild just the aggregate, including any timed-out sources.
+        channelCache = null
+        return channels(filter)
     }
 
-    override suspend fun channel(key: WatchKey): Channel? = channelsByKey()[key]?.let(::merged)
+    override suspend fun channel(key: WatchKey): Channel? = directory()[key]
 
-    override suspend fun channelFacets(): ChannelFacets {
-        val all = channelsByKey().values.map(::merged)
-        val place = config.place()
-        // The viewer's own country and language first, then by how many channels each has.
-        fun facets(values: List<String>, yours: (String) -> Boolean, name: (String) -> String) = values.groupingBy { it }.eachCount()
-            .map { (id, n) -> Facet(id, name(id), n, yours(id)) }.sortedWith(compareBy({ !it.yours }, { -it.count }))
-        return ChannelFacets(
-            facets(all.flatMap { it.countries.distinct() }, place::isCountry) { Locale("", it.uppercase().let { c -> if (c == "UK") "GB" else c }).getDisplayCountry(Locale.ENGLISH).ifBlank { it.uppercase() } },
-            facets(all.flatMap { it.languages.map(LanguageCodes::normalise).distinct() }, place::isLanguage) { Locale(it).getDisplayLanguage(Locale.ENGLISH).ifBlank { it } },
-            facets(all.flatMap { it.categories }, { false }) { it }, all.size)
+    override suspend fun channelFacets(): ChannelFacets = channelFacets(ChannelFilter())
+
+    override suspend fun channelFacets(filter: ChannelFilter): ChannelFacets = browse(filter, counts = true).second
+
+    private fun recentLiveKey(profile: String, webcams: Boolean) = "watch.live.recent.$profile.$webcams"
+
+    override fun livePlayback(channel: Channel, stream: Stream, working: Boolean) {
+        val profile = store.state.value.activeProfile
+        val key = directoryCache?.get(channel.key)?.key ?: channel.key
+        liveHealth.record(profile, key, stream, working, config.now())
+        // A channel joins Recents only after the decoder starts, never on selection or failed resolution.
+        if (!working || key.value.contains("://") || key.value.any { it.isISOControl() }) return
+        val setting = recentLiveKey(profile, channel.pluginId == BuiltInPlugins.WEBCAMS)
+        scope.launch {
+            update { state ->
+                val previous = state.settings[setting]?.lines().orEmpty()
+                if (state.activeProfile != profile || previous.firstOrNull() == key.value) state else {
+                    val recent = (listOf(key.value) + previous).distinct().take(24).joinToString("\n")
+                    state.copy(settings = state.settings + (setting to recent))
+                }
+            }
+        }
+    }
+
+    override suspend fun recentChannels(webcams: Boolean): List<Channel> {
+        val state = store.state.value
+        val ids = state.settings[recentLiveKey(state.activeProfile, webcams)]?.lines() ?: return emptyList()
+        val directory = directory()
+        val health = liveHealth.results(state.activeProfile, config.now())
+        return ids.mapNotNull { directory[WatchKey(it)] }.distinctBy { it.key }
+            .filter { (it.pluginId == BuiltInPlugins.WEBCAMS) == webcams }
+            .map { it.copy(working = health[it.key] ?: it.working) }
     }
 
     override suspend fun guide(channels: List<Channel>, fromMs: Long, toMs: Long): GuideWindow {
-        val byKey = channelsByKey()
-        val owners = channels.flatMap { c -> (byKey[c.key] ?: listOf(c)).map { it.pluginId to it } }.groupBy({ it.first }, { it.second })
-        val plugins = activePlugins().associateBy { it.id }
-        val programmes = each(owners.keys.mapNotNull { plugins[it] }.filter { Capability.EPG in it.capabilities }) { p -> p.guide(owners[p.id].orEmpty(), fromMs, toMs) }
+        if (channels.isEmpty()) return GuideWindow(fromMs, toMs, emptyList())
+        val directory = directory()
+        val owners = channels.flatMap(directory::owners).groupBy { it.pluginId }
+        val plugins = activePlugins().filter { it.id in owners && Capability.EPG in it.capabilities }
+        val programmes = each(plugins) { p ->
+            val listings = owners.getValue(p.id)
+            val minShift = listings.minOf { it.epgShiftMinutes } * 60_000L
+            val maxShift = listings.maxOf { it.epgShiftMinutes } * 60_000L
+            p.guide(listings, fromMs - maxShift, toMs - minShift)
+        }
         val byEpg = HashMap<Pair<String, String>, MutableList<EpgProgramme>>()
         for ((p, list) in programmes) for (prog in list.orEmpty()) byEpg.getOrPut(p.id to prog.epgId) { mutableListOf() } += prog
         return GuideWindow(fromMs, toMs, channels.map { c ->
-            val list = (byKey[c.key] ?: listOf(c)).flatMap { own ->
+            // Prefer an actual programme schedule over an approximate YouTube live interval.
+            val timeline = mutableListOf<EpgProgramme>()
+            for (own in directory.owners(c).sortedBy { it.pluginId in LIVE_ON_YOUTUBE }) {
                 val shift = own.epgShiftMinutes * 60_000L
-                listOfNotNull(own.epgId, own.tvgId).distinct().flatMap { byEpg[own.pluginId to it].orEmpty() }
-                    .map { if (shift == 0L) it else it.copy(startMs = it.startMs + shift, stopMs = it.stopMs + shift) }
+                for (id in listOfNotNull(own.epgId, own.tvgId).distinct()) {
+                    for (entry in byEpg[own.pluginId to id].orEmpty()) {
+                        val start = entry.startMs + shift
+                        val stop = entry.stopMs + shift
+                        if (stop <= fromMs || start >= toMs || stop <= start) continue
+                        if (timeline.none { it.startMs < stop && it.stopMs > start })
+                            timeline += if (shift == 0L) entry else entry.copy(startMs = start, stopMs = stop)
+                    }
+                }
             }
-            GuideRow(c, list.distinctBy { it.startMs }.sortedBy { it.startMs })
+            timeline.sortBy { it.startMs }
+            timeline.lastOrNull()?.let { directory.noteGuide(c, it.stopMs) }
+            GuideRow(c, timeline)
         })
     }
 
@@ -1135,7 +1238,9 @@ class DefaultWatchRepository(
     }
 
     override suspend fun setFavouriteChannel(key: WatchKey, favourite: Boolean) {
-        update { s -> s.copy(favourites = if (favourite) s.favourites + key.value else s.favourites - key.value) }
+        val merged = directoryCache?.get(key)
+        val aliases = merged?.also.orEmpty().map { it.key.value } + (merged?.key ?: key).value
+        update { s -> s.copy(favourites = if (favourite) s.favourites + key.value else s.favourites - aliases.toSet()) }
     }
 
     // ── Search ───────────────────────────────────────────────────────────
@@ -1145,7 +1250,7 @@ class DefaultWatchRepository(
         if (q.length < 2) return@coroutineScope SearchResults(query, emptyList(), emptyList(), emptyList())
         val meta = async { runCatching { withTimeoutOrNull(config.timeoutMs) { metadata.search(q) } }.getOrNull().orEmpty() }
         val fromPlugins = async { each(activePlugins().filter { Capability.SEARCH in it.capabilities || Capability.CATALOG in it.capabilities }) { it.search(q, null) }.flatMap { it.second.orEmpty() } }
-        val channels = async { runCatching { channels(ChannelFilter(query = q)).take(30) }.getOrDefault(emptyList()) }
+        val channels = async { runCatching { channels(ChannelFilter(query = q)) }.getOrDefault(emptyList()) }
         val all = (meta.await() + fromPlugins.await()).distinctBy { it.key }
         SearchResults(query, all.filter { it.type == TitleType.FILM }, all.filter { it.type == TitleType.SERIES }, channels.await())
     }
@@ -1155,7 +1260,10 @@ class DefaultWatchRepository(
         val q = query.trimmed
         val wantChannels = query.kind == WatchKind.LIVE || (!query.browsing && query.kind == WatchKind.ALL)
         if (!wantChannels || (!query.browsing && q.length < 2)) return emptyList()
-        return WatchSearchRules.channelsFor(query, channels(ChannelFilter(query = q.ifEmpty { null }, language = query.language?.code))).take(30)
+        val filter = ChannelFilter(query = q.ifEmpty { null }, language = query.language?.code)
+        val tv = if (query.sources == setOf(BuiltInPlugins.WEBCAMS)) emptyList() else channels(filter)
+        val cameras = if (BuiltInPlugins.WEBCAMS in query.sources) channels(filter.copy(webcams = true)) else emptyList()
+        return WatchSearchRules.channelsFor(query, tv + cameras)
     }
 
     override fun searchSources(): List<SearchSource> =
@@ -1420,7 +1528,7 @@ class DefaultWatchRepository(
         torrentSettingsState.value = torrentSettingsOf(state)
         pluginsState.value = infos(state, status.value)
         myListState.value = state.myList
-        favouritesState.value = state.favourites.map(::WatchKey).toSet()
+        favouritesState.value = directoryCache?.favouriteKeys(state.favourites) ?: state.favourites.map(::WatchKey).toSet()
         continueState.value = continueOf(state)
     }
 

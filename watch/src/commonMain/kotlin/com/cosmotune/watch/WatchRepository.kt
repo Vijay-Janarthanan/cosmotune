@@ -148,7 +148,12 @@ data class Facet(val id: String, val name: String, val count: Int, val yours: Bo
 
 /** The chips of Live TV. Countries are ISO codes ("in"), languages ISO 639-3 ("tam"), categories as sources name them. */
 @Serializable
-data class ChannelFacets(val countries: List<Facet>, val languages: List<Facet>, val categories: List<Facet>, val total: Int)
+data class ChannelFacets(
+    val countries: List<Facet>, val languages: List<Facet>, val categories: List<Facet>, val total: Int,
+    val providers: List<Facet> = emptyList(),
+)
+
+data class LiveGuideSettings(val regional: Boolean = true, val xmltv: List<String> = emptyList())
 
 data class ChannelFilter(
     val country: String? = null,
@@ -158,6 +163,12 @@ data class ChannelFilter(
     val query: String? = null,
     /** Only channels of one plugin (a user's playlist). */
     val pluginId: String? = null,
+    /** Match any selected language, including the legacy [language] selection. */
+    val languages: Set<String> = emptySet(),
+    val minHeight: Int = 0,
+    val workingOnly: Boolean = false,
+    val guideOnly: Boolean = false,
+    val webcams: Boolean = false,
 )
 
 @Serializable
@@ -320,8 +331,16 @@ interface WatchRepository {
 
     // Live TV
     suspend fun channels(filter: ChannelFilter = ChannelFilter()): List<Channel>
+    /** Includes sources whose catalogue timed out, even if another request to that source succeeded. */
+    fun missingLiveSources(): Set<String> = emptySet()
+    suspend fun refreshChannels(filter: ChannelFilter): List<Channel> = channels(filter)
     suspend fun channel(key: WatchKey): Channel?
     suspend fun channelFacets(): ChannelFacets
+    /** Each option reflects the other filters. Total is the actual number of merged rows. */
+    suspend fun channelFacets(filter: ChannelFilter): ChannelFacets = channelFacets()
+    suspend fun recentChannels(webcams: Boolean = false): List<Channel> = emptyList()
+    /** Called by the engine when a live copy starts playing or fails. Never a network probe. */
+    fun livePlayback(channel: Channel, stream: Stream, working: Boolean) {}
     suspend fun guide(channels: List<Channel>, fromMs: Long, toMs: Long): GuideWindow
     suspend fun nowNext(channel: Channel): LiveNowItem
     suspend fun setFavouriteChannel(key: WatchKey, favourite: Boolean)
@@ -364,7 +383,7 @@ interface WatchRepository {
      */
     suspend fun find(query: WatchQuery, currentYear: Int): WatchFound {
         if (query.browsing && query.kind != WatchKind.LIVE) return WatchFound(query, emptyList())
-        val found = if (query.browsing) SearchResults("", emptyList(), emptyList(), channels(ChannelFilter()).take(30)) else search(query.trimmed)
+        val found = if (query.browsing) SearchResults("", emptyList(), emptyList(), channels(ChannelFilter())) else search(query.trimmed)
         val checked = QueryAbility(true, genre = FilterSupport.CHECKED, language = FilterSupport.CHECKED, anime = FilterSupport.CHECKED)
         val titles = if (query.kind == WatchKind.LIVE) emptyList()
             else WatchSearchRules.sort((found.films + found.series).filter { WatchSearchRules.keeps(it, query, checked, currentYear) }, query.sort, query.trimmed)
@@ -445,6 +464,9 @@ interface WatchRepository {
 
     // Plugins
     suspend fun setPluginEnabled(id: String, enabled: Boolean)
+    fun liveGuideSettings(): LiveGuideSettings = LiveGuideSettings()
+    /** Null on success, otherwise a safe error for the settings dialog. */
+    suspend fun saveLiveGuideSettings(value: LiveGuideSettings): String? = "This device cannot change guide settings."
     /** Checks the source (manifest, sign-in, playlist) before adding it; nothing is stored when it fails. */
     suspend fun addUserSource(spec: UserSourceSpec): AddSourceResult
     suspend fun removeUserSource(id: String)

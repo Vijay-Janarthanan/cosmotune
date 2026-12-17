@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -40,6 +41,8 @@ import com.cosmotune.music.playback.playSongs
 import com.cosmotune.music.ui.tv.components.ProvideTvComfortScrolling
 import com.cosmotune.music.ui.tv.components.TvActivityIndicator
 import com.cosmotune.music.ui.tv.components.TvButton
+import com.cosmotune.music.ui.tv.components.TvDialog
+import com.cosmotune.music.ui.tv.components.TvDialogButton
 import com.cosmotune.music.ui.tv.components.TvChromeScrollEffect
 import com.cosmotune.music.ui.tv.components.TvColourCard
 import com.cosmotune.music.ui.tv.components.TvLockup
@@ -56,9 +59,13 @@ import com.cosmotune.podio.PodioCatalogue
 import com.cosmotune.podio.PodioItem
 import com.cosmotune.podio.PodioLibrary
 import com.cosmotune.podio.RadioStation
+import com.cosmotune.podio.RadioDirectories
+import com.cosmotune.podio.PodioStationCheck
 import com.cosmotune.podio.YouTubePodcasts
 import com.cosmotune.podio.item
 import com.cosmotune.podio.ui.PodioLocal
+import com.cosmotune.podio.ui.radioLanguages
+import com.cosmotune.podio.ui.radioRegions
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -89,6 +96,8 @@ fun TvPodioScreen(controller: MediaController?, playerState: PlayerState, onNowP
     val scope = rememberCoroutineScope()
     var tab by remember { mutableStateOf("Radio") }
     var query by remember { mutableStateOf("") }
+    var radioFilter by remember { mutableStateOf(TvRadioFilter()) }
+    var lastRadioKey by remember { mutableStateOf<String?>(null) }
     var stations by remember { mutableStateOf<List<RadioStation>>(emptyList()) }
     var shows by remember { mutableStateOf<List<PodcastShow>>(emptyList()) }
     var feed by remember { mutableStateOf<PodcastFeed?>(null) }
@@ -124,21 +133,32 @@ fun TvPodioScreen(controller: MediaController?, playerState: PlayerState, onNowP
         feed = null
         val typed = query.trim()
         // Stations near the listener first (their country in their language, then their country, then their language).
-        if (tab == "Radio") cached(com.cosmotune.cache.PageCache.shared.entry("podio:tv:stations:$query", com.cosmotune.cache.SLOW_FRESH_MS,
-            com.cosmotune.cache.CacheCodec.json(kotlinx.serialization.builtins.ListSerializer(RadioStation.serializer()))) {
-            PodioLocal.rank(catalogue.stations(query), PodioLocal.current())
-        }) { stations = it }
+        if (tab == "Radio") {
+            val filter = radioFilter
+            val key = "podio:tv:stations:v2:$typed|$filter"
+            if (lastRadioKey != key) { lastRadioKey = key; stations = emptyList() }
+            val worldwide = typed.isBlank() && filter.country.isBlank() && filter.language.isBlank() && filter.genre.isBlank() && filter.source != RadioDirectories.BROWSER
+            val codec = com.cosmotune.cache.CacheCodec.json(kotlinx.serialization.builtins.ListSerializer(RadioStation.serializer()))
+            cached(com.cosmotune.cache.PageCache.shared.entry(key, com.cosmotune.cache.SLOW_FRESH_MS,
+                codec.takeUnless { worldwide }) {
+                withContext(Dispatchers.Default) {
+                    val list = catalogue.stations(typed, filter.country, filter.language, tag = filter.genre, source = filter.source)
+                    PodioLocal.rank(list, PodioLocal.current())
+                }
+            }) { stations = it }
+        }
         else if (tab == "Podcasts" && PodioCatalogue.httpUrl(typed) != null) feed = catalogue.feed(typed)
         else if (tab == "Podcasts") cached(com.cosmotune.cache.PageCache.shared.entry("podio:tv:shows:$query", com.cosmotune.cache.SLOW_FRESH_MS,
             com.cosmotune.cache.CacheCodec.json(kotlinx.serialization.builtins.ListSerializer(PodcastShow.serializer()))) {
             catalogue.podcasts(query)
         }) { shows = it }
     }
-    fun play(item: PodioItem) {
+    fun play(item: PodioItem, station: RadioStation? = null) {
         val player = controller ?: return
         run {
             val position = withContext(Dispatchers.IO) { store.resumePosition(item.id, item.durationSeconds * 1000) }
-            player.playSongs(listOf(item.song()), 0)
+            val resolved = station?.let { catalogue.playableStation(it).item() } ?: item
+            player.playSongs(listOf(resolved.song()), 0)
             if (position > 0) player.seekTo(position)
             if (item.live) scope.launch { catalogue.stationPlayed(item.id.removePrefix("podio:radio:")) }
             onNowPlaying()
@@ -153,7 +173,7 @@ fun TvPodioScreen(controller: MediaController?, playerState: PlayerState, onNowP
             false -> old.skipSilenceByShow - show.id
         }) }
     } }
-    LaunchedEffect(tab) { if (tab != "Saved") search() }
+    LaunchedEffect(tab, radioFilter) { if (tab != "Saved") search() }
     fun back() { work?.cancel(); ++serial; loading = false; feed = null }
     BackHandler(feed != null, ::back)
 
@@ -182,7 +202,7 @@ fun TvPodioScreen(controller: MediaController?, playerState: PlayerState, onNowP
                         title = opened.show.title,
                         subtitle = opened.show.author,
                         playing = first != null && playing?.videoId == first.id && playerState.isPlaying,
-                        onPlay = { first?.let(::play) },
+                        onPlay = { first?.let { play(it) } },
                         playEnabled = first != null && controller != null,
                         ring = false,
                         height = 232.dp,
@@ -289,6 +309,14 @@ fun TvPodioScreen(controller: MediaController?, playerState: PlayerState, onNowP
                         TvButton("Search", ::search, enabled = !loading)
                     }
                 }
+                if (tab == "Radio") item(key = "radioFilters") {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = side, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TvRadioChoice("Region", radioRegions, radioFilter.country, Modifier.weight(1f)) { radioFilter = radioFilter.copy(country = it) }
+                        TvRadioChoice("Language", radioLanguages, radioFilter.language, Modifier.weight(1f)) { radioFilter = radioFilter.copy(language = it) }
+                        TvRadioChoice("Genre", RadioDirectories.tags, radioFilter.genre, Modifier.weight(1f)) { radioFilter = radioFilter.copy(genre = it) }
+                        TvRadioChoice("Directory", RadioDirectories.choices, radioFilter.source, Modifier.weight(1f)) { radioFilter = radioFilter.copy(source = it) }
+                    }
+                }
                 if (loading) item(key = "loading") { PodioLoading() }
                 error?.let { message -> item(key = "error") { PodioNote(message) } }
 
@@ -297,7 +325,8 @@ fun TvPodioScreen(controller: MediaController?, playerState: PlayerState, onNowP
                     item(key = "stationsTitle") {
                         TvShelfTitle(title = "Stations", subtitle = "Select to play, hold select to save or unsave", modifier = Modifier.padding(top = 10.dp))
                     }
-                    items(radio.chunked(StationsPerRow), key = { row -> "stations:" + row.first().id }) { row ->
+                    items((radio.size + StationsPerRow - 1) / StationsPerRow, key = { "stations:" + radio[it * StationsPerRow].id }) { index ->
+                        val row = radio.subList(index * StationsPerRow, minOf((index + 1) * StationsPerRow, radio.size))
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(TvDimensions.CardSpacing),
                             modifier = Modifier.padding(horizontal = side).padding(top = 10.dp, bottom = 6.dp),
@@ -307,11 +336,12 @@ fun TvPodioScreen(controller: MediaController?, playerState: PlayerState, onNowP
                                 val isSaved = saved.stations.any { it.id == station.id }
                                 TvLockup(
                                     title = station.name,
-                                    subtitle = listOfNotNull("Saved".takeIf { isSaved }, station.country.takeIf { it.isNotBlank() }).joinToString(", ").ifBlank { "Live" },
+                                    subtitle = PodioStationCheck.status(station) ?: listOfNotNull("Saved".takeIf { isSaved },
+                                        station.country.takeIf { it.isNotBlank() }, "Famelack".takeIf { station.fromFamelack }).joinToString(" · ").ifBlank { "Live" },
                                     artworkUrl = station.artwork.takeIf { it.isNotBlank() },
                                     width = 112.dp,
                                     now = playing?.videoId == item.id,
-                                    onClick = { if (controller != null) play(item) },
+                                    onClick = { if (controller != null) play(item, station) },
                                     onLongClick = { favorite(station) },
                                     overlay = if (station.artwork.isBlank()) ({ StationMark(station.name) }) else null,
                                 )
@@ -333,6 +363,25 @@ fun TvPodioScreen(controller: MediaController?, playerState: PlayerState, onNowP
                 if (!loading && radio.isEmpty() && podcasts.isEmpty()) item(key = "empty") {
                     PodioNote(if (tab == "Saved") "Save a station or follow a podcast to find it here." else "No results. Try another search.")
                 }
+            }
+        }
+    }
+}
+
+private data class TvRadioFilter(val country: String = "", val language: String = "", val genre: String = "", val source: String = "")
+
+/** The same choices as Orbit with the TV's own remote-focusable buttons and dialog. */
+@Composable
+private fun TvRadioChoice(title: String, choices: List<Pair<String, String>>, value: String, modifier: Modifier, select: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val index = choices.indexOfFirst { it.first == value }.coerceAtLeast(0)
+    TvButton(if (index == 0) title else choices[index].second, { open = true }, modifier, isPrimary = index > 0)
+    if (open) TvDialog({ open = false }, title) {
+        val list = rememberLazyListState(initialFirstVisibleItemIndex = index)
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp), state = list, contentPadding = PaddingValues(8.dp)) {
+            items(choices.size, key = { choices[it].first }) { position ->
+                val (id, name) = choices[position]
+                TvDialogButton(name, { open = false; select(id) }, initialFocus = position == index)
             }
         }
     }

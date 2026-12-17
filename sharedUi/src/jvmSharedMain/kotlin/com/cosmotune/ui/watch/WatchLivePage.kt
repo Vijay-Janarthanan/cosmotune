@@ -2,12 +2,22 @@ package com.cosmotune.ui.watch
 
 import com.cosmotune.cache.CacheCodec
 import com.cosmotune.cache.LIVE_FRESH_MS
-import com.cosmotune.cache.SLOW_FRESH_MS
-import com.cosmotune.ui.collectAsUiState
+import com.cosmotune.watch.WatchRepository
+import com.cosmotune.watch.plugin.BuiltInPlugins
+import com.cosmotune.watch.model.WatchKey
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import com.cosmotune.ui.states.RefreshFailedNote
-import com.cosmotune.ui.states.collectOnPage
 import com.cosmotune.watch.GuideRow
-import kotlinx.serialization.builtins.ListSerializer
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -43,8 +53,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.testTag
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,25 +68,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cosmotune.ui.components.CosmoIcons
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import com.cosmotune.ui.orbit.OrbitMenu
-import com.cosmotune.ui.orbit.OrbitMenuItem
 import com.cosmotune.ui.orbit.OrbitRoundButton
 import com.cosmotune.ui.components.cosmoFocusRing
-import com.cosmotune.ui.orbit.WatchLiveLine
-import com.cosmotune.ui.orbit.OrbitChipRow
 import com.cosmotune.ui.orbit.OrbitFonts
 import com.cosmotune.ui.orbit.OrbitLabel
 import com.cosmotune.ui.orbit.OrbitLook
 import com.cosmotune.ui.orbit.OrbitPageHeading
-import com.cosmotune.ui.orbit.OrbitSelectChip
 import com.cosmotune.ui.orbit.WatchCardChip
 import com.cosmotune.ui.orbit.WatchLogoTile
 import com.cosmotune.ui.orbit.WatchMessage
@@ -91,7 +90,6 @@ import com.cosmotune.watch.GuideWindow
 import com.cosmotune.watch.model.Channel
 import com.cosmotune.watch.model.EpgProgramme
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import com.cosmotune.watch.plugin.Capability
 import java.time.Instant
 import java.time.ZoneId
@@ -106,81 +104,85 @@ private const val GUIDE_HOURS = 3
 /** How far back the guide starts, so what is on now shows how much of it has gone. */
 private const val GUIDE_PAST_MS = 15 * 60_000L
 
-/**
- * Live TV and the guide: what is on your channel over its picture at the top (the one last played, a favourite, or the first with
- * listings), the filters, then the guide: channels down, time across, each channel's blocks in its own colour with what has gone of
- * the programme on now drawn brighter, and a line through them all at now. A channel (or a programme on now) plays when chosen; the
- * star, or holding a channel, keeps it in Favourites.
- */
+/** Keep the viewer's search, filters and scroll position while a player occupies the page. */
+private class LiveDirectory(val profile: String) {
+    var filter by mutableStateOf(ChannelFilter())
+    var compact by mutableStateOf(false)
+    val list = androidx.compose.foundation.lazy.LazyListState()
+    var played: String? by mutableStateOf(null)
+
+    companion object {
+        private val directories = java.util.WeakHashMap<WatchRepository, LiveDirectory>()
+        fun of(repository: WatchRepository, profile: String) = synchronized(directories) {
+            directories[repository]?.takeIf { it.profile == profile }
+                ?: LiveDirectory(profile).also { directories[repository] = it }
+        }
+    }
+}
+
+private const val GUIDE_BATCH = 40
+private fun rowKey(channel: Channel) = "live:channel:${channel.key.value}"
+
+/** A directory can have thousands of channels. Only ask for programmes around the visible rows. */
+@Composable
+private fun liveListings(
+    repository: WatchRepository, list: androidx.compose.foundation.lazy.LazyListState,
+    channels: List<Channel>, from: Long, to: Long, cache: String?,
+): Map<Int, Map<WatchKey, GuideRow>> {
+    val batches = remember(repository, channels, from, cache) { mutableStateMapOf<Int, Map<WatchKey, GuideRow>>() }
+    LaunchedEffect(batches, repository, list, channels, from, cache) {
+        if (channels.isEmpty()) return@LaunchedEffect
+        val visible = withContext(Dispatchers.Default) {
+            channels.indices.associate { rowKey(channels[it]) to it / GUIDE_BATCH }
+        }
+        snapshotFlow {
+            list.layoutInfo.visibleItemsInfo.mapNotNull { visible[it.key as? String ?: return@mapNotNull null] }.toSet() + 0
+        }.collect { needed ->
+            for (batch in needed) {
+                if (batch in batches) continue
+                val start = batch * GUIDE_BATCH
+                val slice = channels.subList(start, minOf(channels.size, start + GUIDE_BATCH)).toList()
+                val rows = try {
+                    withContext(Dispatchers.Default) {
+                        if (batch == 0 && cache != null) {
+                            val entry = watchPages(repository).entry("watch:live:guide:v2:$cache:$from", LIVE_FRESH_MS,
+                                CacheCodec.json(GuideWindow.serializer())) { repository.guide(slice, from, to) }
+                            entry.restore()
+                            val held = entry.state.value.data?.rows?.takeIf { old -> old.map { it.channel.key } == slice.map { it.key } }
+                            if (held != null) batches[batch] = held.associateBy { it.channel.key }
+                            if (held == null) entry.refresh().join() else entry.load()?.join()
+                            entry.state.value.data?.rows.orEmpty()
+                        } else repository.guide(slice, from, to).rows
+                    }
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { emptyList() }
+                batches[batch] = rows.associateBy { it.channel.key }
+            }
+        }
+    }
+    return batches
+}
+
 @Composable
 internal fun WatchLivePage(actions: WatchActions, fonts: OrbitFonts, look: OrbitLook, frame: WatchFrame) {
     val repository = actions.repository
     val clock = LocalWatchClock.current
-    // The chips, the channel list and the guide stay for the process (and on the disk): coming back shows them at once while
-    // they refresh in the background.
-    val pages = remember(repository) { watchPages(repository) }
-    val facetsEntry = remember(pages) {
-        pages.entry("watch:live:facets", SLOW_FRESH_MS, CacheCodec.json(ChannelFacets.serializer())) { repository.channelFacets() }
-    }
-    val facets = facetsEntry.collectOnPage().value.data
     val plugins by repository.plugins.collectAsState()
-    val scope = rememberCoroutineScope()
+    val profile by repository.activeProfile.collectAsState()
     val favourites by repository.favouriteChannels.collectAsState()
-    var country by rememberSaveable { mutableStateOf<String?>(null) }
-    var language by rememberSaveable { mutableStateOf<String?>(null) }
-    var category by rememberSaveable { mutableStateOf<String?>(null) }
-    var favouritesOnly by rememberSaveable { mutableStateOf(false) }
-    var shown by rememberSaveable { mutableIntStateOf(60) }
-    // The phone can show the guide as a plain list of what is on now instead of the grid.
-    var asList by rememberSaveable { mutableStateOf(false) }
-    fun showAllChannels() {
-        country = null
-        language = null
-        category = null
-        favouritesOnly = false
-    }
-    val filter = ChannelFilter(country, language, category, favouritesOnly)
-    val filterKey = listOf(country, language, category, if (favouritesOnly) favourites.map { it.value }.sorted().hashCode() else null).joinToString("|")
-    val channelsEntry = remember(pages, filterKey) {
-        pages.entry("watch:live:channels:$filterKey", SLOW_FRESH_MS, CacheCodec.json(ListSerializer(Channel.serializer()))) { repository.channels(filter) }
-    }
-    val channelsState by channelsEntry.collectOnPage()
-    // A list that could not load at all reads as empty, as before; one that loaded once stays.
-    val channels = channelsState.data ?: if (channelsState.failedEmpty) emptyList() else null
-    val now by produceState(clock(), clock) { while (true) { value = clock(); delay(30_000) } }
-    val from = now / GUIDE_REFRESH_MS * GUIDE_REFRESH_MS - GUIDE_PAST_MS
-    val to = from + GUIDE_HOURS * 3_600_000L
-    val guideEntry = remember(pages, filterKey, shown, from) {
-        pages.entry<GuideWindow>("watch:live:guide:$filterKey:$shown:$from", LIVE_FRESH_MS, CacheCodec.json(GuideWindow.serializer())) {
-            val list = channelsEntry.state.value.data.orEmpty()
-            runCatching { repository.guide(list.take(shown), from, to) }.getOrNull() ?: GuideWindow(from, to, emptyList())
-        }
-    }
-    val guideState by guideEntry.state.collectAsUiState()
-    val channelKeys = channels?.take(shown)?.map { it.key.value }
-    LaunchedEffect(guideEntry, channelKeys) {
-        if (channelKeys.isNullOrEmpty()) return@LaunchedEffect
-        guideEntry.restore()
-        // A guide kept for another list (the channels refreshed since) is fetched again at once.
-        val held = guideEntry.state.value.data?.rows?.map { it.channel.key.value }
-        if (held != null && held != channelKeys) guideEntry.refresh() else guideEntry.load()
-    }
-    // The guide as it was (if it still reaches past now), else the channels alone until their programmes arrive: the list never
-    // waits on the guide.
-    val guide = guideState.data?.takeIf { it.toMs > now && it.rows.isNotEmpty() }
-        ?: channels?.let { list -> GuideWindow(from, to, list.take(shown).map { GuideRow(it, emptyList()) }) }
-    val (scheduled, unscheduled) = remember(guide) {
-        guide?.rows.orEmpty().partition { it.programmes.isNotEmpty() || alwaysLiveLine(it.channel) != null }
-    }
-    val yours = plugins.count { !it.builtIn && it.enabled && Capability.LIVE in it.capabilities }
+    val directory = remember(repository, profile) { LiveDirectory.of(repository, profile) }
+    val filter = directory.filter
+    val webcams = filter.webcams
+    val base = filter.cleared()
+    val sources = plugins.filter { it.enabled && Capability.LIVE in it.capabilities }
+    val sourceKey = "$profile:$webcams:${sources.map { it.id }.sorted().hashCode()}"
+    val guideKey = "$sourceKey:${repository.liveGuideSettings().hashCode()}"
+    val listState = directory.list
     val side = frame.side
     val scroll = rememberScrollState()
-    // The channel last played from the guide: when a host keeps this page under its player (the TV), Back from the player
-    // puts focus back on that channel's cell rather than on the top of the page.
-    var played by rememberSaveable { mutableStateOf<String?>(null) }
-    val playedFocus = remember { FocusRequester() }
     val playing = WatchNav.stack.collectAsState().value.lastOrNull() is WatchRoute.Play
     var wasPlaying by remember { mutableStateOf(false) }
+    val playedFocus = remember { FocusRequester() }
     LaunchedEffect(playing) {
         if (playing) wasPlaying = true
         else if (wasPlaying) {
@@ -190,109 +192,213 @@ internal fun WatchLivePage(actions: WatchActions, fonts: OrbitFonts, look: Orbit
         }
     }
     val playChannel: (Channel) -> Unit = { channel ->
-        played = channel.key.value
+        directory.played = channel.key.value
         actions.playChannel(channel)
     }
-    // The page opens on your channel: the one last played here, else a favourite, else the first that says what is on.
-    val lead = remember(guide, played, favourites, now) {
-        val on = guide?.rows.orEmpty().filter { row -> row.programmes.any { it.isOnAt(now) } }
-        on.firstOrNull { it.channel.key.value == played } ?: on.firstOrNull { it.channel.key in favourites } ?: on.firstOrNull()
+
+    // The repository caches the directory and persists individual feeds. A second cache of the merged
+    // list pinned partial results for 15 minutes, including empty webcams after a successful TV retry.
+    var retry by remember(repository, sourceKey) { mutableIntStateOf(0) }
+    var failed by remember(repository, sourceKey) { mutableStateOf(false) }
+    var missing by remember(repository, sourceKey) { mutableStateOf(emptySet<String>()) }
+    var refreshing by remember(repository, sourceKey) { mutableStateOf(false) }
+    var lastRetry by remember(repository, sourceKey) { mutableIntStateOf(0) }
+    val all = key(repository, sourceKey) {
+        produceState<List<Channel>?>(null, retry, playing) {
+            if (playing) return@produceState
+            val requested = retry
+            val forced = requested > lastRetry
+            try {
+                refreshing = true
+                val next = withContext(Dispatchers.Default) {
+                    if (forced) repository.refreshChannels(base) else repository.channels(base)
+                }
+                missing = repository.missingLiveSources()
+                lastRetry = requested
+                failed = false
+                value = next
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { failed = true }
+            finally { refreshing = false }
+        }
+    }.value
+    val failing = sources.filter { it.id in missing && (it.id == BuiltInPlugins.WEBCAMS) == webcams }
+    LaunchedEffect(sourceKey, missing, playing, retry) {
+        // One background recovery after a slow cold start. Persistent outages stay manually retryable.
+        if (!playing && retry == 0 && failing.isNotEmpty()) {
+            delay(4_000)
+            retry++
+        }
     }
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val relevantStars = favourites.takeIf { filter.favouritesOnly }
+    val channels = if (filter.atHome()) all else key(sourceKey, filter, relevantStars, retry) {
+        produceState<List<Channel>?>(null, all, playing) {
+            if (playing || all == null) return@produceState
+            if (!filter.query.isNullOrBlank()) delay(160)
+            value = try { withContext(Dispatchers.Default) { repository.channels(filter) } }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { emptyList() }
+        }.value
+    }
+    val facets by key(sourceKey) {
+        produceState<ChannelFacets?>(null, all, filter, relevantStars, playing) {
+            if (playing || all == null) return@produceState
+            if (!filter.query.isNullOrBlank()) delay(160)
+            try { value = withContext(Dispatchers.Default) { repository.channelFacets(filter) } }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { value = null }
+        }
+    }
+    val recent by key(sourceKey) {
+        produceState<List<Channel>>(emptyList(), all, playing) {
+            if (playing || all == null) return@produceState
+            try { value = withContext(Dispatchers.Default) { repository.recentChannels(webcams) } }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { value = emptyList() }
+        }
+    }
+    val saved = remember(all, favourites) {
+        if (favourites.isEmpty()) emptyList() else all.orEmpty().filter { it.key in favourites }
+    }
+    val now by produceState(clock(), clock) { while (true) { value = clock(); delay(30_000) } }
+    val from = now / GUIDE_REFRESH_MS * GUIDE_REFRESH_MS - GUIDE_PAST_MS
+    val to = from + GUIDE_HOURS * 3_600_000L
+    val guide = liveListings(repository, listState, if (webcams) emptyList() else channels.orEmpty(), from, to,
+        guideKey.takeIf { filter.atHome() })
+    val first = guide[0].orEmpty()
+    val lead = remember(first, directory.played, favourites, now) {
+        val on = first.values.filter { row -> row.programmes.any { it.isOnAt(now) } }
+        on.firstOrNull { it.channel.key.value == directory.played } ?: on.firstOrNull { it.channel.key in favourites } ?: on.firstOrNull()
+    }
+    // Split once for known schedules. Scrolling in fresh data must not shuffle rows under a remote's focus.
+    val (scheduled, other) = remember(channels, first) {
+        channels.orEmpty().withIndex().partition { it.value.hasGuide || !first[it.value.key]?.programmes.isNullOrEmpty() }
+    }
+    val title = if (webcams) "Webcams" else "Live TV"
+    val noun = if (webcams) "webcams" else "channels"
+    val compact = directory.compact
     StageUnderBars(listState)
     Box(Modifier.fillMaxSize()) {
         WatchWash(lead?.let { channelFill(it.channel) } ?: LIVE_WASH, look)
-        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = frame.padding) {
-            if (lead != null) {
+        LazyColumn(Modifier.fillMaxSize().testTag("live:directory"), state = listState, contentPadding = frame.padding) {
+            if (lead != null && filter.atHome()) {
                 frame.mark?.let { mark -> item(key = "live:header") { mark() } }
                 item(key = STAGE_KEY) {
-                    val view: @Composable () -> Unit = { GuideOrList(asList, { asList = it }, ON_ART) }
-                    LiveStage(lead.channel, lead.programmes.first { it.isOnAt(now) }, now, fonts, frame, if (frame.wide) null else view) { playChannel(lead.channel) }
+                    LiveStage(lead.channel, lead.programmes.first { it.isOnAt(now) }, now, fonts, frame) { playChannel(lead.channel) }
                 }
             } else {
                 frame.header?.let { header -> item(key = "live:header") { header() } }
                 item(key = "live:heading") {
-                    val total = facets?.total
-                    val label = listOfNotNull(total?.let { "%,d free channels".format(it) }, yours.takeIf { it > 0 }?.let { if (it == 1) "1 playlist of yours" else "$it playlists of yours" })
-                        .joinToString(", ")
-                    OrbitPageHeading("Live TV", label, fonts, look, Modifier.padding(start = side + 6.dp, end = side, top = if (frame.wide) 24.dp else 10.dp),
-                        trailing = if (frame.wide) null else ({ GuideOrList(asList, { asList = it }, look) }))
+                    val label = when {
+                        all == null -> ""
+                        filter.atHome() && facets != null -> listOfNotNull(
+                            facets?.countries?.size?.takeIf { it > 0 }?.let { if (it == 1) "1 country" else "$it countries" },
+                            facets?.categories?.size?.takeIf { it > 0 }?.let { if (it == 1) "1 category" else "$it categories" },
+                        ).joinToString(" · ")
+                        else -> "%,d $noun".format(all.size)
+                    }
+                    OrbitPageHeading(title, label, fonts, look, Modifier.padding(start = side + 6.dp, end = side, top = if (frame.wide) 24.dp else 10.dp))
                 }
             }
-            if (!frame.wide) item(key = "live:filters") {
-                // The phone: three dropdowns and Favourites rather than one long row of mixed chips.
-                val f = facets
-                OrbitChipRow(side, Modifier.padding(top = if (lead != null) 2.dp else 18.dp)) {
-                    FacetChip("Country", Icons.Rounded.Public, country, f?.countries.orEmpty().sortedByDescending { it.yours }, { it }, fonts, look) { country = it }
-                    FacetChip("Language", Icons.Rounded.Translate, language, f?.languages.orEmpty().sortedByDescending { it.yours }, { it }, fonts, look) { language = it }
-                    FacetChip("Category", Icons.Rounded.Category, category, f?.categories.orEmpty(), ::categoryName, fonts, look) { category = it }
-                    OrbitSelectChip("Favourites", favouritesOnly, fonts, look, onClick = { favouritesOnly = !favouritesOnly }, icon = Icons.Rounded.Star, haptic = false)
+            item(key = "live:filters") {
+                Box(Modifier.padding(top = if (lead != null && filter.atHome()) 2.dp else 16.dp)) {
+                    LiveControls(filter, facets, frame, fonts, look) { directory.filter = it }
                 }
             }
-            if (frame.wide) item(key = "live:chips") {
-                val f = facets
-                OrbitChipRow(side, Modifier.padding(top = if (lead != null) 2.dp else 18.dp)) {
-                    OrbitSelectChip("All channels", country == null && language == null && category == null && !favouritesOnly,
-                        fonts, look, onClick = ::showAllChannels, haptic = false)
-                    // The viewer's own country and language first (India, Tamil), then the countries and languages with most channels.
-                    val countryChip: @Composable (com.cosmotune.watch.Facet) -> Unit = { c -> OrbitSelectChip(c.name, country == c.id, fonts, look, onClick = { country = c.id.takeIf { country != it } }, haptic = false) }
-                    val languageChip: @Composable (com.cosmotune.watch.Facet) -> Unit = { l -> OrbitSelectChip(l.name, language == l.id, fonts, look, onClick = { language = l.id.takeIf { language != it } }, haptic = false) }
-                    f?.countries?.filter { it.yours }?.forEach { countryChip(it) }
-                    f?.languages?.filter { it.yours }?.forEach { languageChip(it) }
-                    f?.countries?.filterNot { it.yours }?.take(3 - (f.countries.count { it.yours }).coerceAtMost(1))?.forEach { countryChip(it) }
-                    f?.languages?.filterNot { it.yours }?.take(3 - (f.languages.count { it.yours }).coerceAtMost(1))?.forEach { languageChip(it) }
-                    if (f != null && f.languages.isNotEmpty()) OrbitSelectChip("All languages", language == null, fonts, look, onClick = { language = null }, haptic = false)
-                    f?.categories?.take(6)?.forEach { c -> OrbitSelectChip(categoryName(c.name), category == c.id, fonts, look, onClick = { category = c.id.takeIf { category != it } }, haptic = false) }
-                    OrbitSelectChip("Favourites", favouritesOnly, fonts, look, onClick = { favouritesOnly = !favouritesOnly }, icon = CosmoIcons.Pin, haptic = false)
-                }
+            if (failed && all != null) item(key = "live:refresh-failed") {
+                RefreshFailedNote(onRetry = { if (!refreshing) retry++ }, modifier = Modifier.padding(start = side + 6.dp, top = 14.dp))
             }
-            if (channelsState.refreshFailed) item(key = "live:refresh-failed") {
-                RefreshFailedNote(onRetry = { channelsEntry.refresh() }, modifier = Modifier.padding(start = side + 6.dp, top = 14.dp))
-            }
-            val failing = plugins.filter { it.enabled && it.error && Capability.LIVE in it.capabilities }
-            if (failing.isNotEmpty()) item(key = "live:source-failed") {
+            if (failing.isNotEmpty() && !refreshing) item(key = "live:source-failed") {
                 MissingSourcesNote(failing.map { it.name }, fonts, look, Modifier.padding(start = side + 6.dp, end = side, top = 14.dp)) {
-                    scope.launch {
-                        failing.forEach { repository.retryPlugin(it.id) }
-                        channelsEntry.refresh(); facetsEntry.refresh()
-                    }
+                    retry++
                 }
             }
-            item(key = "live:guide") {
-                val list = channels
-                val window = guide
-                Box(Modifier.padding(start = side, end = if (asList && !frame.wide || window == null || scheduled.isEmpty()) side else 0.dp).padding(top = 14.dp)) {
-                    when {
-                        list == null -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            repeat(6) { WatchSkeleton(look, Modifier.fillMaxWidth().height(64.dp), radius = 18.dp) }
+            if (filter.atHome()) {
+                if (recent.isNotEmpty()) item(key = "live:recent") {
+                    ChannelShelf("Watch again", recent, side, fonts, look, playChannel)
+                }
+                if (saved.isNotEmpty()) item(key = "live:saved") {
+                    ChannelShelf("Favourites", saved, side, fonts, look, playChannel)
+                }
+            }
+            when {
+                failed && all == null -> item(key = "live:error") {
+                    Box(Modifier.padding(horizontal = side, vertical = 18.dp)) {
+                        WatchMessage(title, "Couldn’t load $noun", "Check your connection and try again.", fonts, look,
+                            action = "Retry", onAction = { if (!refreshing) retry++ })
+                    }
+                }
+                channels == null || (channels.isEmpty() && refreshing) -> item(key = "live:loading") {
+                    Column(Modifier.padding(horizontal = side, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        repeat(6) { WatchSkeleton(look, Modifier.fillMaxWidth().height(64.dp), radius = 18.dp) }
+                    }
+                }
+                channels.isEmpty() -> item(key = "live:empty") {
+                    Box(Modifier.padding(horizontal = side, vertical = 18.dp)) {
+                        val noStars = filter.favouritesOnly && saved.isEmpty()
+                        WatchMessage(title, if (noStars) "No favourites yet" else "No matching $noun",
+                            when {
+                                noStars -> "Use the star to keep a favourite here."
+                                filter.atHome() -> "Check your enabled sources and try again."
+                                else -> "Try a different search or clear some filters."
+                            }, fonts, look, action = if (filter.atHome()) "Manage sources" else "Clear filters",
+                            onAction = { if (filter.atHome()) WatchNav.go(WatchTab.PLUGINS) else directory.filter = base })
+                    }
+                }
+                else -> {
+                    item(key = "live:guide") {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = side).padding(top = 16.dp, bottom = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            val unit = if (channels.size == 1) noun.dropLast(1) else noun
+                            Text("%,d $unit".format(channels.size), style = fonts.title, color = look.ink,
+                                modifier = Modifier.weight(1f).testTag("live:count").semantics { heading() })
+                            if (channels.size > 1) OrbitRoundButton(CosmoIcons.Shuffle, "Play a random ${noun.dropLast(1)}", look.ink,
+                                { playChannel(channels.random()) }, size = 46.dp)
+                            if (!webcams) GuideOrList(compact, { directory.compact = it }, look)
                         }
-                        list.isEmpty() -> WatchMessage("No channels", if (favouritesOnly) "No favourites yet" else "No channels here",
-                            if (favouritesOnly) "Star a channel in the guide to keep it here." else "Try another country, language or category, or switch on more plugins.", fonts, look,
-                            action = "Show every channel", onAction = ::showAllChannels)
-                        window != null && asList && !frame.wide -> GuideList(window, now, fonts, look, clock, playChannel)
-                        window != null && scheduled.isNotEmpty() ->
-                            GuideGrid(window.copy(rows = scheduled), now, favourites, frame.wide, scroll, fonts, look, actions, played, playedFocus, playChannel)
                     }
-                }
-            }
-            if ((!asList || frame.wide) && unscheduled.isNotEmpty()) {
-                item(key = "live:channels-heading") {
-                    Text("Channels without listings", style = fonts.section, color = look.ink,
-                        modifier = Modifier.padding(horizontal = side).padding(top = 18.dp, bottom = 6.dp))
-                }
-                items(unscheduled, key = { "live:channel:${it.channel.key.value}" }) { row ->
-                    ChannelCell(row.channel, row.channel.key in favourites, Dp.Unspecified, true, fonts, look,
-                        onPlay = { playChannel(row.channel) }, onStar = { actions.favourite(row.channel, it) },
-                        modifier = Modifier.padding(horizontal = side).fillMaxWidth().height(channelRowHeight())
-                            .then(if (row.channel.key.value == played) Modifier.focusRequester(playedFocus) else Modifier))
-                }
-            }
-            if ((channels?.size ?: 0) > shown) item(key = "live:more") {
-                Box(Modifier.fillMaxWidth().padding(top = 14.dp), contentAlignment = Alignment.Center) {
-                    WatchCardChip("Show ${minOf(60, channels!!.size - shown)} more channels", look.ink, fonts, onClick = { shown += 60 })
+                    fun group(rows: List<IndexedValue<Channel>>) {
+                        items(rows, key = { rowKey(it.value) }) { (index, channel) ->
+                            val row = guide[index / GUIDE_BATCH]?.get(channel.key)
+                            val focus = if (directory.played == channel.key.value) Modifier.focusRequester(playedFocus) else Modifier
+                            if (row == null || row.programmes.none { it.stopMs > now && it.startMs < to }) {
+                                ChannelCell(channel, channel.key in favourites, Dp.Unspecified, true, fonts, look,
+                                    onPlay = { playChannel(channel) }, onStar = { actions.favourite(channel, it) },
+                                    modifier = Modifier.padding(horizontal = side).fillMaxWidth().height(channelRowHeight()).then(focus))
+                            } else if (compact) {
+                                Box(Modifier.padding(horizontal = side, vertical = 3.dp)) {
+                                    GuideList(row, now, fonts, look, clock, actions, channel.key in favourites, focus, playChannel)
+                                }
+                            } else Box(Modifier.padding(start = side)) {
+                                GuideGrid(GuideWindow(from, to, listOf(row)), now, favourites, frame.wide, scroll, fonts, look,
+                                    actions, directory.played, playedFocus, playChannel, showHeader = index == rows.first().index)
+                            }
+                        }
+                    }
+                    group(scheduled)
+                    if (scheduled.isNotEmpty() && other.isNotEmpty()) item(key = "live:channels-heading") {
+                        OrbitLabel("More channels", fonts, look.dim, Modifier.padding(horizontal = side).padding(top = 18.dp, bottom = 6.dp))
+                    }
+                    group(other)
                 }
             }
             item(key = "live:end") { Spacer(Modifier.height(40.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun ChannelShelf(label: String, channels: List<Channel>, side: Dp, fonts: OrbitFonts, look: OrbitLook, onPlay: (Channel) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OrbitLabel(label, fonts, look.dim, Modifier.padding(horizontal = side).semantics { heading() })
+        LazyRow(contentPadding = PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(channels, key = { it.key.value }) { c ->
+                WatchRowFrame(look, Modifier.width(190.dp + 48.dp * (LocalDensity.current.fontScale - 1f).coerceAtLeast(0f)),
+                    height = channelRowHeight(), card = true, onClick = { onPlay(c) }) {
+                    WatchLogoTile(channelMark(c.name), channelFill(c), fonts, logoUrl = c.logoUrl)
+                    Text(c.name, style = fonts.title, color = look.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
     }
 }
@@ -303,14 +409,6 @@ private fun liveTag(channel: Channel): String? = when (channel.pluginId) {
     com.cosmotune.watch.plugin.BuiltInPlugins.YOUTUBE_LIVE -> "YouTube"
     else -> null
 }
-
-/** What an official YouTube live channel with no guide is showing all day: "Live news 24×7" for news, "Live 24×7" otherwise. */
-private fun alwaysLiveLine(channel: Channel): String? =
-    if (channel.pluginId != com.cosmotune.watch.plugin.BuiltInPlugins.YOUTUBE_LIVE) null
-    else if (channel.categories.any { it.equals("news", ignoreCase = true) }) "Live news 24×7" else "Live 24×7"
-
-/** The board's names for the categories sources give: Movies are Films, Sports is Sport. */
-private fun categoryName(name: String): String = when (name.lowercase()) { "movies" -> "Films"; "sports" -> "Sport"; else -> name }
 
 private val TIME = DateTimeFormatter.ofPattern("HH:mm")
 internal fun hm(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(TIME)
@@ -324,23 +422,22 @@ private const val GUIDE_REFRESH_MS = 15 * 60_000L
 @Composable
 private fun GuideGrid(
     window: GuideWindow, now: Long, favourites: Set<com.cosmotune.watch.model.WatchKey>, wide: Boolean, scroll: ScrollState, fonts: OrbitFonts, look: OrbitLook,
-    actions: WatchActions, played: String?, playedFocus: FocusRequester, playChannel: (Channel) -> Unit,
+    actions: WatchActions, played: String?, playedFocus: FocusRequester, playChannel: (Channel) -> Unit, showHeader: Boolean,
 ) {
     // A channel that keeps a catch-up archive: its programme on now opens the choice of live, from the start, or earlier today.
-    val reminders = com.cosmotune.ui.live.LocalLiveNow.current
     var remind by remember { mutableStateOf<com.cosmotune.watch.model.LiveEvent?>(null) }
     remind?.let { ProgrammeReminderDialog(it) { remind = null } }
     var archive by remember { mutableStateOf<Channel?>(null) }
     archive?.let { channel -> WatchCatchupDialog(channel, now, actions, fonts, look, onLive = { archive = null; playChannel(channel) }) { archive = null } }
     val perMinute = if (wide) 8.dp else 4.6.dp
-    // The phone's channel column is the logo alone (its name is the button's), so about two programmes show beside it.
-    val channelWidth = if (wide) 220.dp else 62.dp
+    // Keep the phone’s logo and favourite button fixed while the timeline scrolls.
+    val channelWidth = if (wide) 228.dp else 104.dp
     val span = ((window.toMs - window.fromMs) / 60_000).toInt()
     val gridWidth = perMinute * span
     val rowHeight = guideRowHeight(wide)
     val nowX = perMinute * ((now - window.fromMs) / 60_000f).coerceAtLeast(0f)
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (showHeader) Row(Modifier.fillMaxWidth().height(30.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.width(channelWidth))
             Box(Modifier.weight(1f).fillMaxHeight().horizontalScroll(scroll)) {
                 Box(Modifier.width(gridWidth).fillMaxHeight()) {
@@ -367,23 +464,18 @@ private fun GuideGrid(
                         // Behind the blocks, so the line shows between them and through the empty hours, never over a name.
                         Box(Modifier.offset(x = nowX - 0.75.dp).width(1.5.dp).fillMaxHeight().background(look.accent))
                         val chosen = row.channel.key.value == played
-                        val always = alwaysLiveLine(row.channel)
-                        if (row.programmes.isEmpty() && always != null) {
-                            // An official YouTube live stream has no guide but is on all day: one block on now across the window.
-                            ProgrammeCell(null, always, "On air now", 0f, gridWidth, 0.dp, fill, chosen, fonts, look) { playChannel(row.channel) }
-                        }
                         row.programmes.forEach { p ->
                             val start = maxOf(p.startMs, window.fromMs)
                             val stop = minOf(p.stopMs, window.toMs)
                             if (stop > start) {
-                                val x = perMinute * ((start - window.fromMs) / 60_000).toInt()
-                                val w = perMinute * ((stop - start) / 60_000).toInt()
+                                val x = perMinute * ((start - window.fromMs) / 60_000f)
+                                val w = perMinute * ((stop - start) / 60_000f)
                                 val on = p.isOnAt(now)
                                 val gone = if (on) (nowX - x).coerceAtLeast(0.dp) / w else null
-                                ProgrammeCell(p, p.title.substringAfter(": "), if (on) leftText(p.stopMs - now) else hm(p.startMs), gone, w, x, fill, chosen && on, fonts, look) {
+                                ProgrammeCell(p, p.title.substringAfter(": "), "${hm(p.startMs)}–${hm(p.stopMs)}", gone, w, x, fill, chosen && on, fonts, look) {
                                     if (on && row.channel.keepsArchive) archive = row.channel
                                     else if (on || p.startMs <= now) playChannel(row.channel)
-                                    else if (reminders != null) remind = programmeReminder(row.channel, p)
+                                    else remind = programmeReminder(row.channel, p)
                                 }
                             }
                         }
@@ -403,16 +495,20 @@ private fun guideRowHeight(wide: Boolean): Dp = ((if (wide) 56 else 52) + (Local
 
 /** The top of Live TV: the picture of what is on (its channel's colour and mark until there is one), how long it has left, and Play. */
 @Composable
-private fun LiveStage(channel: Channel, on: EpgProgramme, now: Long, fonts: OrbitFonts, frame: WatchFrame, view: (@Composable () -> Unit)?, onPlay: () -> Unit) {
-    val height = if (frame.wide) 250.dp else 216.dp
+private fun LiveStage(channel: Channel, on: EpgProgramme, now: Long, fonts: OrbitFonts, frame: WatchFrame, onPlay: () -> Unit) {
+    val height = (if (frame.wide) 250.dp else 216.dp) + 72.dp * (LocalDensity.current.fontScale - 1f).coerceAtLeast(0f)
     val fill = channelFill(channel)
     WatchStage(height, frame, art = {
-        if (!on.iconUrl.isNullOrBlank()) StageArt(on.iconUrl, channel.key.value, frame.wide)
+        if (!on.iconUrl.isNullOrBlank()) Box(Modifier.fillMaxSize()) {
+            StageArt(on.iconUrl, channel.key.value, frame.wide)
+            if (frame.chrome) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
+                0f to Color.Black.copy(alpha = .48f), .42f to Color.Black.copy(alpha = .62f), .74f to Color.Transparent)))
+        }
         else Box(Modifier.fillMaxSize()) {
             StageArt(null, channel.key.value, frame.wide, ground = androidx.compose.ui.graphics.Brush.linearGradient(listOf(androidx.compose.ui.graphics.lerp(fill, Color.White, 0.14f), androidx.compose.ui.graphics.lerp(fill, Color.Black, 0.5f))))
             WatchLogoTile(channelMark(channel.name), fill.copy(alpha = 0f), fonts, Modifier.align(Alignment.Center).padding(bottom = 20.dp), logoUrl = channel.logoUrl, size = 112.dp)
         }
-    }, top = if (frame.chrome) ({ StageHead("Live TV", fonts, frame, view) }) else null) {
+    }, top = if (frame.chrome) ({ StageHead("Live TV", fonts, frame, null) }) else null) {
         Row(
             Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = frame.side + 4.dp, end = frame.side).padding(top = 84.dp, bottom = 34.dp),
             verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -449,22 +545,40 @@ private fun ChannelCell(channel: Channel, favourite: Boolean, width: Dp, wide: B
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             WatchLogoTile(channelMark(channel.name), channelFill(channel), fonts, logoUrl = channel.logoUrl, size = if (wide) 46.dp else 50.dp)
-            val live = liveTag(channel)
+            val live = remember(channel, width) { if (width == Dp.Unspecified) channel.detail() else liveTag(channel) }
             if (wide) Column(Modifier.weight(1f)) {
                 Text(channel.name, style = fonts.title.copy(fontSize = 13.5.sp, lineHeight = 17.sp), color = look.ink, maxLines = if (live != null) 1 else 2, overflow = TextOverflow.Ellipsis)
-                if (live != null) WatchLiveLine(live, fonts, look, Modifier.padding(top = 2.dp))
+                if (live != null) Text(live, style = fonts.label, color = look.dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
             }
         }
-        if (wide) {
-            val star = remember { MutableInteractionSource() }
-            Box(
-                Modifier.size(42.dp).cosmoFocusRing(star, 14.dp).clip(RoundedCornerShape(14.dp))
-                    .clickable(interactionSource = star, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Checkbox,
-                        onClickLabel = if (favourite) "Remove from Favourites" else "Add to Favourites") { onStar(!favourite) },
-                contentAlignment = Alignment.Center,
-            ) { Text(if (favourite) "★" else "☆", style = fonts.title.copy(fontSize = 16.sp), color = if (favourite) look.accent else look.dim) }
-        }
+        ChannelStar(channel, favourite, fonts, look, onStar)
     }
+}
+
+private fun Channel.detail(): String? = listOfNotNull(
+    when (working) { true -> "Played"; false -> "Last try failed"; null -> null },
+    labels.firstOrNull { it.contains("geo", ignoreCase = true) },
+    maxHeight.takeIf { it > 0 }?.let { "${it}p" },
+    countries.firstOrNull()?.let { java.util.Locale("", if (it == "uk") "GB" else it.uppercase()).getDisplayCountry(java.util.Locale.ENGLISH) },
+    languages.firstOrNull()?.let { languageName(it) },
+    categories.firstOrNull(),
+    liveTag(this),
+    also.size.takeIf { it > 0 }?.let { "${it + 1} sources" },
+).joinToString(" · ").takeIf { it.isNotBlank() }
+
+@Composable
+private fun ChannelStar(channel: Channel, favourite: Boolean, fonts: OrbitFonts, look: OrbitLook, onStar: (Boolean) -> Unit) {
+    val star = remember { MutableInteractionSource() }
+    Box(
+        Modifier.size(48.dp).cosmoFocusRing(star, 14.dp).clip(RoundedCornerShape(14.dp))
+            .clickable(interactionSource = star, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Checkbox,
+                onClickLabel = if (favourite) "Remove from Favourites" else "Add to Favourites") { onStar(!favourite) }
+            .semantics {
+                contentDescription = "Favourite ${channel.name}"
+                toggleableState = ToggleableState(favourite)
+            },
+        contentAlignment = Alignment.Center,
+    ) { Text(if (favourite) "★" else "☆", style = fonts.title.copy(fontSize = 20.sp), color = if (favourite) look.accent else look.dim) }
 }
 
 /**
@@ -484,6 +598,7 @@ private fun ProgrammeCell(p: EpgProgramme?, title: String, time: String?, gone: 
             .drawBehind { if (gone != null && gone > 0f) drawRect(fill.copy(alpha = if (look.dark) 0.75f else 0.30f), size = size.copy(width = size.width * gone.coerceAtMost(1f))) }
             .then(if (chosen) Modifier.border(2.dp, look.accent, shape) else Modifier)
             .clickable(interactionSource = interaction, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = listOfNotNull(title, time).joinToString(", ") }
             .padding(horizontal = 11.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
@@ -495,51 +610,40 @@ private fun ProgrammeCell(p: EpgProgramme?, title: String, time: String?, gone: 
     }
 }
 
-/**
- * A dropdown chip of the phone's filters (board frame 9): its [title] (or the chosen value's name), lit while a value is chosen; a
- * tap opens a menu of every value with how many channels it has, the viewer's own first, and "Any" to clear it.
- */
-@Composable
-private fun FacetChip(
-    title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, chosen: String?, facets: List<com.cosmotune.watch.Facet>, name: (String) -> String,
-    fonts: OrbitFonts, look: OrbitLook, onChoose: (String?) -> Unit,
-) {
-    var open by remember { mutableStateOf(false) }
-    val current = facets.firstOrNull { it.id == chosen }
-    Box {
-        OrbitSelectChip(current?.let { name(it.name) } ?: title, chosen != null, fonts, look, onClick = { open = true }, icon = icon, haptic = false, opens = true)
-        OrbitMenu(open, { open = false }, fonts = fonts, look = look, header = title, items =
-            listOf(OrbitMenuItem("Any ${title.lowercase()}", selected = chosen == null) { onChoose(null) }) +
-                facets.map { f -> OrbitMenuItem(name(f.name), "%,d channels".format(f.count), selected = f.id == chosen) { onChoose(f.id) } })
-    }
-}
-
-/** The Guide / List switch beside the phone's heading: the grid of programmes, or a list of what is on now. */
+/** The full guide and the compact now and next view. */
 @Composable
 private fun GuideOrList(asList: Boolean, onChange: (Boolean) -> Unit, look: OrbitLook) {
     Row(Modifier.clip(RoundedCornerShape(20.dp)).background(look.row).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        OrbitRoundButton(Icons.Rounded.GridView, "Guide", look.ink, onClick = { onChange(false) }, size = 36.dp, on = !asList, onInk = look.ground)
-        OrbitRoundButton(Icons.Rounded.ViewList, "List", look.ink, onClick = { onChange(true) }, size = 36.dp, on = asList, onInk = look.ground)
+        OrbitRoundButton(Icons.Rounded.GridView, "Guide", look.ink, onClick = { onChange(false) }, size = 44.dp, on = !asList, toggled = !asList, onInk = look.ground)
+        OrbitRoundButton(Icons.Rounded.ViewList, "List", look.ink, onClick = { onChange(true) }, size = 44.dp, on = asList, toggled = asList, onInk = look.ground)
     }
 }
 
-/** The guide as a list (the phone's List): each channel with what is on now and how far through it is; a tap plays it. */
+/** Compact mode keeps the same favourite, catch-up and programme reminder actions as the grid. */
 @Composable
-private fun GuideList(window: GuideWindow, now: Long, fonts: OrbitFonts, look: OrbitLook, clock: () -> Long, playChannel: (Channel) -> Unit) {
+private fun GuideList(row: GuideRow, now: Long, fonts: OrbitFonts, look: OrbitLook, clock: () -> Long, actions: WatchActions,
+    favourite: Boolean, focus: Modifier, playChannel: (Channel) -> Unit) {
     val host = com.cosmotune.ui.live.LocalLiveNow.current
     val reminders = host?.settings?.reminders?.collectAsState()?.value.orEmpty()
     var remind by remember { mutableStateOf<com.cosmotune.watch.model.LiveEvent?>(null) }
     remind?.let { ProgrammeReminderDialog(it) { remind = null } }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        window.rows.forEach { row ->
-            val on = row.programmes.firstOrNull { it.isOnAt(now) }
-            val next = row.programmes.firstOrNull { it.startMs >= (on?.stopMs ?: now) }
-            LiveRow(com.cosmotune.watch.LiveNowItem(row.channel, on, next), fonts, look, clock) { playChannel(row.channel) }
-            if (next != null && host != null) {
-                val event = programmeReminder(row.channel, next)
-                val label = if (reminders.any { it.id == event.id }) "Reminder set" else "Remind me at ${hm(next.startMs)}"
-                WatchCardChip(label, look.ink, fonts, onClick = { remind = event }, icon = CosmoIcons.Clock)
+    var archive by remember { mutableStateOf(false) }
+    val channel = row.channel
+    if (archive) WatchCatchupDialog(channel, now, actions, fonts, look, onLive = { archive = false; playChannel(channel) }) { archive = false }
+    val on = row.programmes.firstOrNull { it.isOnAt(now) }
+    val next = row.programmes.firstOrNull { it.startMs >= (on?.stopMs ?: now) }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            LiveRow(com.cosmotune.watch.LiveNowItem(channel, on, next), fonts, look, clock,
+                Modifier.weight(1f).then(focus).semantics { contentDescription = channel.name }) {
+                if (channel.keepsArchive && on != null) archive = true else playChannel(channel)
             }
+            ChannelStar(channel, favourite, fonts, look) { actions.favourite(channel, it) }
+        }
+        if (next != null && host != null) {
+            val event = programmeReminder(channel, next)
+            val label = if (reminders.any { it.id == event.id }) "Reminder set" else "Remind me at ${hm(next.startMs)}"
+            WatchCardChip(label, look.ink, fonts, onClick = { remind = event }, icon = CosmoIcons.Clock)
         }
     }
 }
@@ -555,7 +659,14 @@ private fun programmeReminder(channel: Channel, programme: EpgProgramme) = com.c
 
 @Composable
 private fun ProgrammeReminderDialog(event: com.cosmotune.watch.model.LiveEvent, close: () -> Unit) {
-    val host = com.cosmotune.ui.live.LocalLiveNow.current ?: return
+    val host = com.cosmotune.ui.live.LocalLiveNow.current
+    if (host == null) {
+        com.cosmotune.ui.sheets.CosmoAlertDialog(
+            onDismissRequest = close, title = event.title,
+            message = event.startMs?.let { "Starts at ${hm(it)} on ${event.source}." }, dismissLabel = "Close",
+        )
+        return
+    }
     val saved = host.settings.isReminded(event.id)
     val delivery = if (host.scheduleProgramme != null) "Delivery depends on your notification settings."
         else "Reminders appear while Cosmotune is running."

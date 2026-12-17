@@ -74,8 +74,7 @@ private class ServiceLive(
         val programmes = HashMap<String, List<EpgProgramme>>()
         for ((cid, pair) in entries) {
             val (c, region) = pair
-            channels += Channel(WatchKey.channel(id, cid), id, c.name ?: continue, c.chno?.content?.toDoubleOrNull()?.toInt(), c.logo,
-                listOf(c.group ?: "General"), listOf(region), epgId = cid)
+            val name = c.name ?: continue
             val starts = c.programs.mapNotNull { p ->
                 val a = p as? JsonArray ?: return@mapNotNull null
                 val start = (a.getOrNull(0) as? JsonPrimitive)?.content?.toLongOrNull() ?: return@mapNotNull null
@@ -84,6 +83,8 @@ private class ServiceLive(
             programmes[cid] = starts.mapIndexed { i, (start, title) ->
                 EpgProgramme(cid, start, starts.getOrNull(i + 1)?.first ?: (start + WatchHttp.HOUR), title)
             }
+            channels += Channel(WatchKey.channel(id, cid), id, name, c.chno?.content?.toDoubleOrNull()?.toInt(), c.logo,
+                listOf(c.group ?: "General"), listOf(region), epgId = cid, hasGuide = programmes[cid].orEmpty().any { it.stopMs > System.currentTimeMillis() })
         }
         Loaded(channels.sortedBy { it.number ?: Int.MAX_VALUE }, programmes, root.slug, root.headers["user-agent"])
             .also { loaded = System.currentTimeMillis() to it }

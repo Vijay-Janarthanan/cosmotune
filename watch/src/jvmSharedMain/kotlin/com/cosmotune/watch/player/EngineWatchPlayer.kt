@@ -77,6 +77,8 @@ class EngineWatchPlayer(
     private val frames: com.cosmotune.watch.WatchFrameGrabber? = null,
     /** Where those thumbnails are kept (they are drawn once per file). */
     private val previewDir: java.io.File? = null,
+    /** Live channels sometimes never leave LOADING, especially when the playlist has expired. */
+    private val liveStallMs: Long = 15_000,
 ) : WatchPlayer {
     private val mutable = MutableStateFlow(WatchPlayerState())
     override val state: StateFlow<WatchPlayerState> = mutable.asStateFlow()
@@ -88,6 +90,7 @@ class EngineWatchPlayer(
     private var playbackId = 0L
     private var playbackLease: WatchPlaybackLease? = null
     private val tried = mutableSetOf<Pair<String, Int?>>()
+    private var liveStarted = false
     private var external = listOf<Subtitle>()
     private val added = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
@@ -193,6 +196,11 @@ class EngineWatchPlayer(
                 timer.onAwait { null }
                 updates.onReceiveCatching { it }
             }
+            ensureActive()
+            if (state.value.target?.key != target.key) {
+                updates.cancel()
+                return@coroutineScope
+            }
             if (state.value.stream != null) {
                 started = true
                 settle?.cancel()
@@ -245,6 +253,7 @@ class EngineWatchPlayer(
         ticker?.cancel()
         stallSince = 0L
         tried += stream.url to stream.torrentFileIndex
+        liveStarted = false
         serverSubtitleApplied = false
         stoppedReportedFor = null
         lastSavedAt = now()
@@ -362,7 +371,13 @@ class EngineWatchPlayer(
         // A torrent that stalls (it has been buffering a long while, or its engine gave up) is picked up again once where it stopped,
         // with its peers looked for afresh, before another copy is tried.
         val torrent = s.stream?.takeIf { it.isTorrent }
-        val buffering = status == WatchPlayerStatus.BUFFERING && s.stream?.protocol != StreamProtocol.YOUTUBE
+        val live = s.target as? PlayTarget.Live
+        val buffering = if (live != null) status == WatchPlayerStatus.BUFFERING || status == WatchPlayerStatus.LOADING
+            else status == WatchPlayerStatus.BUFFERING && s.stream?.protocol != StreamProtocol.YOUTUBE
+        if (!liveStarted && live != null && status == WatchPlayerStatus.PLAYING && s.stream != null) {
+            liveStarted = true
+            repository.livePlayback(live.channel, s.stream, working = true)
+        }
         if (buffering) {
             if (stallSince == 0L || snap.bufferedMs > stallBufferedMs) stallSince = now()
             stallBufferedMs = snap.bufferedMs
@@ -391,7 +406,8 @@ class EngineWatchPlayer(
             failover(error)
             return
         }
-        if (buffering && stallSince > 0 && now() - stallSince >= torrentStallMs) {
+        val timeout = if (live != null) liveStallMs else torrentStallMs
+        if (buffering && stallSince > 0 && now() - stallSince >= timeout) {
             failover("This stream stopped buffering. Retry or try another source.")
             return
         }
@@ -441,6 +457,8 @@ class EngineWatchPlayer(
             play(s.stream, 0, directLive = true)
             return@synchronized
         }
+        if (s.target is PlayTarget.Live && s.stream != null && s.status != WatchPlayerStatus.ERROR)
+            repository.livePlayback(s.target.channel, s.stream, working = false)
         val next = s.streams.firstOrNull { it.isPlayable && (it.url to it.torrentFileIndex) !in tried }
         if (next == null) {
             ticker?.cancel()

@@ -1,5 +1,7 @@
 package com.cosmotune.podio.ui
 
+import com.cosmotune.podio.RadioDirectories
+
 import androidx.compose.material.icons.outlined.BarChart
 
 import androidx.compose.foundation.background
@@ -694,12 +696,15 @@ private const val PODIO_RECENT = "podio"
         if (kind == PodioSearchKind.EPISODES && searched != null) withContext(Dispatchers.Main.immediate) { m.loadEpisodes() }
     }
     val filters = buildList {
-        add(CosmoSearchFilter("country", "Region", REGIONS.map { (id, name) -> CosmoSearchChoice(id, name) }, m.country) { m.browse(); m.country = it })
+        val regions = if (kind == PodioSearchKind.STATIONS) radioRegions else REGIONS
+        add(CosmoSearchFilter("country", "Region", regions.map { (id, name) -> CosmoSearchChoice(id, name) }, m.country) { m.browse(); m.country = it })
         if (kind == PodioSearchKind.STATIONS) {
-            add(CosmoSearchFilter("language", "Language", LANGUAGES.map { (id, name) -> CosmoSearchChoice(id, name) }, m.language) { m.browse(); m.language = it })
+            add(CosmoSearchFilter("language", "Language", radioLanguages.map { (id, name) -> CosmoSearchChoice(id, name) }, m.language) { m.browse(); m.language = it })
+            add(CosmoSearchFilter("tag", "Genre", RadioDirectories.tags.map { (id, name) -> CosmoSearchChoice(id, name) }, m.tag) { m.browse(); m.tag = it })
+            add(CosmoSearchFilter("directory", "Directory", RadioDirectories.choices.map { (id, name) -> CosmoSearchChoice(id, name) }, m.radioDirectory) { m.browse(); m.radioDirectory = it })
         }
     }
-    val filtered = m.country.isNotBlank() || (kind == PodioSearchKind.STATIONS && m.language.isNotBlank())
+    val filtered = m.country.isNotBlank() || (kind == PodioSearchKind.STATIONS && (m.language.isNotBlank() || m.tag.isNotBlank() || m.radioDirectory.isNotBlank()))
     val status = when {
         searched == null -> CosmoSearchStatus.Idle
         kind == PodioSearchKind.STATIONS -> when {
@@ -737,7 +742,7 @@ private const val PODIO_RECENT = "podio"
         kind = kind.id,
         onKind = { choose(PodioSearchKind.of(it)) },
         filters = filters,
-        onClearFilters = if (filtered) ({ m.browse(); m.country = ""; m.language = ""; m.request++ }) else null,
+        onClearFilters = if (filtered) ({ m.browse(); m.country = ""; m.language = ""; m.tag = ""; m.radioDirectory = ""; m.request++ }) else null,
         recents = CosmoSearchRecents(
             recent.map { CosmoRecent(it, it) },
             onPick = { run(it.title) },
@@ -770,12 +775,12 @@ private const val PODIO_RECENT = "podio"
         LazyColumn(listModifier, contentPadding = PaddingValues(top = 4.dp, bottom = env.bottom + 16.dp)) {
             when (kind) {
                 PodioSearchKind.STATIONS -> {
-                    items(m.radio.take(400), key = { it.id }) { station ->
+                    items(m.radio, key = { it.id }) { station ->
                         val current = env.playback.id == station.item().id
                         StationRow(station, env.saved.stations.any { it.id == station.id }, current, current && env.playback.playing, { m.playStation(station) },
                             { m.toggleFavourite(station) }, fonts, look, Modifier.padding(horizontal = side))
                     }
-                    item(key = "credit") { PodioCredit("Stations: Radio Browser. Imagery: NASA GIBS.", fonts, look, side) }
+                    item(key = "credit") { PodioCredit("Stations from Radio Browser and Famelack. Imagery by NASA GIBS.", fonts, look, side) }
                 }
                 PodioSearchKind.PODCASTS -> items(m.shows, key = { it.id }) { show ->
                     OrbitSongRow(show.title.ifBlank { "Podcast" }, show.author, show.artwork.takeIf(String::isNotBlank), fonts, look, { m.open(show) },

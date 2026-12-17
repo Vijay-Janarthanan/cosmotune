@@ -76,7 +76,7 @@ internal fun RadioDetail(station: RadioStation, m: PodioModel, env: PodioEnv, so
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = env.bottom + 16.dp)) {
             PodioBackHead("Station", onBack, fonts, look, side, backLabel = "Back to the map") {
                 // A saved station can be renamed, given a picture or pointed at another stream.
-                if (!com.cosmotune.podio.PodioStationLinks.isCustom(station)) OrbitPageButton(Icons.Outlined.ThumbUp, "Vote for this station", { m.vote(station) })
+                if (!station.fromFamelack && !com.cosmotune.podio.PodioStationLinks.isCustom(station)) OrbitPageButton(Icons.Outlined.ThumbUp, "Vote for this station", { m.vote(station) })
                 if (env.saved.stations.any { it.id == station.id }) OrbitPageButton(Icons.Outlined.Edit, "Edit station", { m.editStation(env.saved.stations.first { it.id == station.id }) })
             }
             StationCard(station, env, m, live = true, song, onPrevious, onNext, Modifier.padding(horizontal = side).padding(top = 16.dp).fillMaxWidth(), large = true,
@@ -93,7 +93,9 @@ internal fun RadioDetail(station: RadioStation, m: PodioModel, env: PodioEnv, so
             }
             val tags = station.tags.split(',').map(String::trim).filter(String::isNotBlank).take(6)
             val stream = PodioFormat.stationMeta("", station.language, station.codec, station.bitrate)
-            if (tags.isNotEmpty() || stream.isNotBlank()) OrbitChipRow(side, Modifier.padding(top = 16.dp)) {
+            OrbitChipRow(side, Modifier.padding(top = 16.dp)) {
+                PlaceChip(null, com.cosmotune.podio.podioSourceName(station.item().id), fonts, look)
+                if (station.geoRestricted) PlaceChip(null, "Region restrictions may apply", fonts, look)
                 if (stream.isNotBlank()) PlaceChip(Icons.Outlined.GraphicEq, stream, fonts, look)
                 tags.forEach { PlaceChip(null, it, fonts, look) }
             }
@@ -151,7 +153,7 @@ internal fun RadioDetail(station: RadioStation, m: PodioModel, env: PodioEnv, so
                 OrbitPageSection("More stations here", Modifier.padding(horizontal = side + 4.dp).padding(top = 32.dp, bottom = 14.dp), subtitle = placeName)
                 OrbitShelfRow(side, 8.dp) { items(neighbours.take(12), key = { "here-" + it.id }) { other -> StationTile(other, env, m, fonts, look, 96.dp) } }
             }
-            PodioCredit("Weather: Open-Meteo.com (CC BY 4.0). Imagery: NASA GIBS. Stations: Radio Browser.", fonts, look, side)
+            PodioCredit("Weather by Open-Meteo.com (CC BY 4.0). Imagery by NASA GIBS. Stations from Radio Browser and Famelack.", fonts, look, side)
         }
     }
 }

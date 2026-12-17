@@ -33,6 +33,16 @@ internal val LANGUAGES = listOf("" to "All languages", "Tamil" to "Tamil", "Telu
     "Arabic" to "Arabic", "Spanish" to "Spanish", "French" to "French", "German" to "German", "Portuguese" to "Portuguese", "Italian" to "Italian", "Russian" to "Russian",
     "Japanese" to "Japanese", "Korean" to "Korean", "Chinese" to "Chinese", "Turkish" to "Turkish", "Indonesian" to "Indonesian")
 
+/** Keep Podio's familiar choices first, then expose the rest of the radio directories to every host. */
+val radioRegions by lazy {
+    (REGIONS + java.util.Locale.getISOCountries().map { it to java.util.Locale("", it).getDisplayCountry(java.util.Locale.ENGLISH) }
+        .sortedBy { it.second }).distinctBy { it.first }
+}
+val radioLanguages by lazy {
+    (LANGUAGES + java.util.Locale.getISOLanguages().map { java.util.Locale(it).getDisplayLanguage(java.util.Locale.ENGLISH) }
+        .sorted().map { it to it }).distinctBy { it.first }
+}
+
 /** An episode of a followed show, for Following and the Podcasts home (AntennaPod's inbox): the episode and the show it came from. */
 @kotlinx.serialization.Serializable
 internal data class InboxEpisode(val episode: PodcastEpisode, val show: PodcastShow) {
@@ -203,6 +213,7 @@ internal class PodioModel(
 
     /** The genre the station lists are narrowed to (a Radio Browser tag: "jazz", "news"); empty for all. */
     var tag by mutableStateOf("")
+    var radioDirectory by mutableStateOf("")
 
     /** Checks the saved stations against the directory once a day ([PodioStationCheck]). */
     suspend fun checkSavedStations() {
@@ -437,16 +448,33 @@ internal class PodioModel(
     fun setRefreshInBackground(on: Boolean) = save { it.copy(refreshInBackground = on) }
     fun setAutoDownloadNew(on: Boolean) = save { it.copy(autoDownloadNew = on) }
 
+    private var tuning: Job? = null
+
     fun play(item: PodioItem) {
+        tuning?.cancel()
+        startPlayback(item)
+    }
+
+    private fun startPlayback(item: PodioItem) {
         val resume = if (item.live) 0 else library.resumePosition(item.id, item.durationSeconds * 1000)
         lastPlayed = item
         host.onPlay(item, resume)
     }
 
     fun playStation(station: RadioStation) {
-        selected = station; PodioRecorder.playing(station); play(station.item())
-        save { PodioHistory.played(it, station) }
-        scope.launch { catalogue.stationPlayed(station.id) }
+        tuning?.cancel()
+        tuning = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val resolved = try {
+                catalogue.playableStation(station)
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { notice = "Couldn't open this station. Try another stream."; return@launch }
+            ensureActive()
+            selected = resolved
+            PodioRecorder.playing(resolved)
+            startPlayback(resolved.item())
+            save { PodioHistory.played(it, resolved) }
+            catalogue.stationPlayed(resolved.id)
+        }
     }
 
     fun open(show: PodcastShow) {
@@ -629,11 +657,28 @@ internal class PodioModel(
         servedRequest = request
         val storefront = country.ifBlank { java.util.Locale.getDefault().country.ifBlank { "US" } }
         val typed = query.trim()
-        val key = if (stations) "podio:stations:$query|$country|$language|$tag" else "podio:shows:$storefront|$genre|$language|$typed"
-        val asked = listOf(query, country, language, genre)
+        val key = if (stations) "podio:stations:v2:$query|$country|$language|$tag|$radioDirectory" else "podio:shows:$storefront|$genre|$language|$typed"
+        val requestedCountry = country
+        val requestedLanguage = language
+        val requestedGenre = genre
+        val requestedTag = tag
+        val requestedDirectory = radioDirectory
+        if (stations && lastStationKey != key) {
+            lastStationKey = key
+            radio = emptyList()
+            nearby = emptyList()
+        }
         // What this request showed last comes back at once (from memory, or the disk after a restart) and stays while it refreshes;
         // inside the freshness window it is not asked for again.
-        val entry = pages.entry(key, SLOW_FRESH_MS, DIRECTORY_CODEC) { fetchDirectory(stations, asked[0], asked[1], asked[2], asked[3], storefront, typed) }
+        // Keep the worldwide page in memory. Encoding the full catalogue as another JSON document
+        // can exceed the disk cache's per-page cap on phones and TVs.
+        val worldwide = stations && typed.isBlank() && country.isBlank() && language.isBlank() && tag.isBlank() && radioDirectory != RadioDirectories.BROWSER
+        val entry = pages.entry(key, SLOW_FRESH_MS, DIRECTORY_CODEC.takeUnless { worldwide }) {
+            if (stations) withContext(Dispatchers.Default) {
+                val list = catalogue.stations(typed, requestedCountry, requestedLanguage, tag = requestedTag, source = requestedDirectory)
+                DirectoryPage(stations = PodioLocal.rank(list, PodioLocal.current()))
+            } else fetchShows(requestedCountry, requestedLanguage, requestedGenre, storefront, typed)
+        }
         entry.restore()
         entry.state.value.data?.let { publish(it, stations) }
         if (!force && entry.isFresh) { if (requestedFeed == null) error = null; return }
@@ -648,13 +693,13 @@ internal class PodioModel(
     }
 
     private var servedRequest = 0
+    private var lastStationKey: String? = null
 
     private fun publish(page: DirectoryPage, stations: Boolean) {
         if (stations) radio = page.stations else { shows = page.shows; showsTitle = page.title }
     }
 
-    private suspend fun fetchDirectory(stations: Boolean, query: String, country: String, language: String, genre: String, storefront: String, typed: String): DirectoryPage {
-        if (stations) return DirectoryPage(stations = PodioLocal.rank(catalogue.stations(query, country, language, tag = tag), PodioLocal.current()))
+    private suspend fun fetchShows(country: String, language: String, genre: String, storefront: String, typed: String): DirectoryPage {
         val genreName = PODCAST_GENRES.firstOrNull { it.first == genre }?.second
         return if (typed.isNotBlank()) DirectoryPage("Results for \"$typed\"", shows = catalogue.podcasts(listOf(typed, language).filter(String::isNotBlank).joinToString(" "), storefront))
         else if (language.isBlank()) {
@@ -665,13 +710,13 @@ internal class PodioModel(
     }
 
     /** Clears the search and both filters, and asks again. */
-    fun clearFilters() { browse(); country = ""; language = ""; query = ""; genre = ""; tag = ""; request++ }
+    fun clearFilters() { browse(); country = ""; language = ""; query = ""; genre = ""; tag = ""; radioDirectory = ""; request++ }
 
-    val filtered: Boolean get() = country.isNotBlank() || language.isNotBlank() || query.isNotBlank() || genre.isNotBlank() || tag.isNotBlank()
+    val filtered: Boolean get() = country.isNotBlank() || language.isNotBlank() || query.isNotBlank() || genre.isNotBlank() || tag.isNotBlank() || radioDirectory.isNotBlank()
 
     /** "2 stations, Worldwide", "40 stations · India". */
     fun stationCount(): String = "${radio.size} ${if (radio.size == 1) "station" else "stations"}" +
-        if (country.isBlank()) ", Worldwide" else ", " + (REGIONS.firstOrNull { it.first == country }?.second ?: country)
+        if (country.isBlank()) ", Worldwide" else ", " + (radioRegions.firstOrNull { it.first == country }?.second ?: country)
 
     /** Downloads taken off the lists while their Undo runs; each is deleted once its 10 s are up ([removeDownload]). */
     var removingDownloads by mutableStateOf(emptySet<String>())
@@ -805,7 +850,11 @@ object PodioLocal {
 
     /** [stations] (most listened first, as the directory gives them) with the listener's own first, each group keeping its order. */
     fun rank(stations: List<com.cosmotune.podio.RadioStation>, place: PodioPlace): List<com.cosmotune.podio.RadioStation> =
-        if (place.country.isEmpty() && place.language.isEmpty()) stations else stations.sortedBy { closeness(it, place) }
+        if (place.country.isEmpty() && place.language.isEmpty()) stations else {
+            val groups = List(4) { mutableListOf<RadioStation>() }
+            stations.forEach { groups[closeness(it, place)].add(it) }
+            groups.flatten()
+        }
 }
 
 /**

@@ -88,7 +88,7 @@ internal class GlobeView(latitude: MutableState<Float>, longitude: MutableState<
     }
     /** Jumps to a random place among [stations]. */
     fun random(stations: List<RadioStation>) {
-        PodioPlaces.group(stations).randomOrNull()?.let {
+        stations.randomOrNull()?.let { station -> PodioPlaces.group(listOf(station)).firstOrNull() }?.let {
             latitude = it.latitude.toFloat().coerceIn(-75f, 75f); longitude = it.longitude.toFloat(); zoomTo(max(zoom, if (it.approximate) 4f else 8f))
         }
     }
@@ -126,10 +126,12 @@ internal class GlobeView(latitude: MutableState<Float>, longitude: MutableState<
             } }
         }.getOrDefault(emptyList()) }
     } }
-    val places = remember(stations) { PodioPlaces.group(stations) }
+    val places by produceState<List<PodioPlace>>(emptyList(), stations) {
+        value = withContext(Dispatchers.Default) { PodioPlaces.group(stations) }
+    }
     val selectedPlace = remember(places, selected) { places.firstOrNull { place -> place.stations.any { it.id == selected } } }
     // Bring the chosen station into view when the list (not the map) chose it.
-    LaunchedEffect(focus?.id) {
+    LaunchedEffect(focus?.id, places) {
         val place = focus?.let { target -> places.firstOrNull { p -> p.stations.any { it.id == target.id } } } ?: return@LaunchedEffect
         latitude = place.latitude.toFloat().coerceIn(-75f, 75f); longitude = place.longitude.toFloat()
         zoom = if (locked) (if (place.approximate) 5f else 14f) else max(zoom, if (place.approximate) 4f else 9f)

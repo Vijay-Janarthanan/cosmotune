@@ -94,6 +94,7 @@ import com.cosmotune.ui.watch.WatchRoute
 import com.cosmotune.ui.watch.WatchSurfaceScale
 import com.cosmotune.ui.watch.WatchTab
 import com.cosmotune.watch.LiveNowItem
+import com.cosmotune.watch.liveAlternatives
 import com.cosmotune.watch.WATCH_SKIP_MS
 import com.cosmotune.watch.detail
 import com.cosmotune.watch.WatchPlayer
@@ -180,8 +181,9 @@ internal fun TvWatchPlayer(route: WatchRoute.Play, playback: WatchPlayback?, mod
     rememberWatchPip(pip, player, state, playing, snapshot.videoWidth, snapshot.videoHeight, local = true,
         nextChannel = nextChannel?.let { next -> { WatchNav.playChannel(next) } }, surface = playback.surface)
     val channels by produceState(emptyList<LiveNowItem>(), route.target.key, menu) {
-        if (menu == TvWatchMenu.CHANNELS) {
-            value = runCatching { repository.liveNow(20) }.getOrDefault(emptyList()).filter { it.channel.key != route.target.key }
+        value = emptyList()
+        if (menu == TvWatchMenu.CHANNELS && liveChannel != null) {
+            value = runCatching { repository.liveAlternatives(liveChannel, 20) }.getOrDefault(emptyList())
         }
     }
     val seekBy: (Long) -> Unit = { delta ->
@@ -447,7 +449,8 @@ internal fun TvWatchPlayer(route: WatchRoute.Play, playback: WatchPlayback?, mod
                 }
             }
         }
-        TvWatchMenu.CHANNELS -> TvDialog(onDismissRequest = { menu = null }, title = "Channels", width = 560.dp) {
+        TvWatchMenu.CHANNELS -> TvDialog(onDismissRequest = { menu = null },
+            title = if (liveChannel?.pluginId == com.cosmotune.watch.plugin.BuiltInPlugins.WEBCAMS) "Webcams" else "Channels", width = 560.dp) {
             TvDialogList {
                 if (channels.isEmpty()) TvListRow(title = "Open the live guide", modifier = Modifier.tvInitialFocus(true),
                     onClick = { menu = null; WatchNav.back(); WatchNav.go(WatchTab.LIVE) })
@@ -508,7 +511,8 @@ private fun TvFilmCard(
     val channel = (route.target as? PlayTarget.Live)?.channel
     val repository = LocalWatchRepository.current ?: WatchBackend.repository
     val onAir by produceState<LiveNowItem?>(null, channel, repository) {
-        if (channel == null) return@produceState
+        value = null
+        if (channel == null || channel.pluginId == com.cosmotune.watch.plugin.BuiltInPlugins.WEBCAMS) return@produceState
         while (true) {
             val now = runCatching { repository.nowNext(channel) }.getOrNull()
             value = now

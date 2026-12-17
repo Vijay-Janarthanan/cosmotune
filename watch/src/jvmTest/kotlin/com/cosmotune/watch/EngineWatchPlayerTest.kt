@@ -153,6 +153,27 @@ class EngineWatchPlayerTest {
         }
     }
 
+    @Test fun stalledLiveStartReportsTheFailedCopyAndOnlyTheWorkingAlternateAsPlaying() = runBlocking<Unit> {
+        val engine = FakeVideoPlayerEngine().apply { statusOnLoad = PlayerStatus.LOADING }
+        val first = stream("one", "https://one/live.m3u8", StreamProtocol.HLS)
+        val second = stream("two", "https://two/live.m3u8", StreamProtocol.HLS)
+        val target = PlayTarget.Live(Channel(WatchKey.channel("one", "news"), "one", "News"))
+        val events = java.util.concurrent.CopyOnWriteArrayList<Pair<String, Boolean>>()
+        val repo = object : WatchRepository by Repo(listOf(first, second)) {
+            override fun livePlayback(channel: Channel, stream: Stream, working: Boolean) {
+                events += stream.url to working
+                if (!working) engine.statusOnLoad = PlayerStatus.READY
+            }
+        }
+        val player = EngineWatchPlayer(repo, engine, settleMs = 0, tickMs = 10, liveStallMs = 60)
+        try {
+            player.open(target)
+            until("working copy reached") { events.size >= 2 }
+            assertEquals(listOf(first.url to false, second.url to true), events.toList())
+            assertEquals(0, engine.lastRequest!!.startMs)
+        } finally { player.stop() }
+    }
+
     @Test fun aLiveStreamThatEndsSwitchesSourceAtTheLiveEdge() = runBlocking<Unit> {
         val engine = FakeVideoPlayerEngine()
         val first = stream("one", "https://one/live.m3u8", StreamProtocol.HLS)

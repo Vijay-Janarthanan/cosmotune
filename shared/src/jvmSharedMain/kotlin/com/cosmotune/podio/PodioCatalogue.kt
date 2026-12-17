@@ -28,7 +28,11 @@ import kotlin.coroutines.resumeWithException
     /** The directory's last check could not reach the stream ([PodioStationCheck]). */
     val offline: Boolean = false,
     /** The directory no longer lists the station. */
-    val removed: Boolean = false)
+    val removed: Boolean = false,
+    val alternateUrls: List<String> = emptyList(),
+    val geoRestricted: Boolean = false) {
+    val fromFamelack: Boolean get() = id.startsWith(RadioDirectories.PREFIX)
+}
 @Serializable data class PodcastShow(val id: String, val title: String, val author: String,
     val feed: String, val artwork: String = "", val website: String = "", val source: String = "Publisher feed",
     /** Podcasting 2.0's "podcast:funding": where to support the show (a web page; nothing is paid in the app). */
@@ -89,6 +93,8 @@ fun Song.offlinePodioItem(): PodioItem? {
 }
 val Song.isPodio: Boolean get() = videoId.startsWith("podio:radio:") || videoId.startsWith("podio:episode:")
 fun podioSourceName(id: String): String = when {
+    id.startsWith("podio:radio:" + RadioDirectories.PREFIX) -> "Famelack"
+    id.startsWith("podio:radio:" + PodioStationLinks.CUSTOM_PREFIX) -> "Custom radio"
     id.startsWith("podio:radio") -> "Radio Browser"
     id.startsWith("podio:youtube") || YouTubePodcasts.videoId(id) != null -> "YouTube Music podcast"
     else -> "Podcast publisher"
@@ -107,7 +113,9 @@ class PodioCatalogue(private val client: OkHttpClient = OkHttpClient.Builder().c
      * other directories (a test's server) leaves them out unless it names them too.
      */
     private val gpodderBase: String? = "https://gpodder.net".takeIf { fyydBase == "https://api.fyyd.de" },
-    private val podverseBase: String? = "https://api.podverse.fm".takeIf { fyydBase == "https://api.fyyd.de" }) {
+    private val podverseBase: String? = "https://api.podverse.fm".takeIf { fyydBase == "https://api.fyyd.de" },
+    famelackBase: String? = "https://raw.githubusercontent.com/famelack/famelack-data/main/radio".takeIf { radioMirrors == null }) {
+    private val famelack = famelackBase?.let { FamelackRadio(client, it) }
     private val json = Json { ignoreUnknownKeys = true }
     private val spotify by lazy { SpotifyPublicPodcasts(::readRequest) }
     private var mirrors: List<String>? = null
@@ -125,7 +133,7 @@ class PodioCatalogue(private val client: OkHttpClient = OkHttpClient.Builder().c
         error("The radio directory is unavailable. Please retry.")
     }
     suspend fun stations(query: String = "", countryCode: String = "", language: String = "", globe: Boolean = false,
-        limit: Int? = null, tag: String = ""): List<RadioStation> = withContext(Dispatchers.Default) {
+        limit: Int? = null, tag: String = "", source: String = ""): List<RadioStation> = withContext(Dispatchers.Default) {
         val count = limit?.coerceIn(1, 3000) ?: if (globe) 1200 else 3000
         val params = linkedMapOf("hidebroken" to "true", "order" to "clickcount", "reverse" to "true", "limit" to count.toString())
         if (query.isNotBlank()) params["name"] = query.trim().take(200)
@@ -133,20 +141,44 @@ class PodioCatalogue(private val client: OkHttpClient = OkHttpClient.Builder().c
         if (language.isNotBlank()) params["language"] = language.trim().lowercase(Locale.ROOT).take(60)
         if (globe) params["has_geo_info"] = "true"
         if (tag.isNotBlank()) params["tag"] = tag.trim().lowercase(Locale.ROOT).take(60)
-        val directory = stationList(radio("/json/stations/search", params))
-        val merged = mergeExtras(directory, extras, query, countryCode, language).let { list -> if (tag.isBlank()) list else list.filter { it.tags.contains(tag, true) } }
+        val additional = async {
+            if (source == RadioDirectories.BROWSER) null
+            else attempt { famelack?.search(query, countryCode, language, tag) }
+        }
+        val directory = if (source == RadioDirectories.FAMELACK) null else attempt {
+            // A failing mirror must not hold the entire combined page for three consecutive timeouts.
+            if (source.isBlank() && famelack != null) withTimeoutOrNull(10_000) { stationList(radio("/json/stations/search", params)) }
+            else stationList(radio("/json/stations/search", params))
+        }
+        val stations = additional.await()
+        if (directory == null && stations == null) error("The radio directory is unavailable. Please retry.")
+        val browser = if (source == RadioDirectories.FAMELACK) emptyList() else
+            mergeExtras(directory.orEmpty(), extras, query, countryCode, language).let { list ->
+                if (tag.isBlank()) list else list.filter { it.tags.contains(tag, true) }
+            }
+        val added = if (globe) stations.orEmpty().filter { it.mapPoint() != null } else stations.orEmpty()
+        val merged = mergeStations(browser, added)
         if (limit != null) merged.take(count) else merged
     }
 
     /** The directory's current entries for saved stations ([ids]), with whether its last check reached each one. */
     suspend fun stationsById(ids: List<String>): List<RadioStation> = withContext(Dispatchers.Default) {
-        val wanted = ids.filter { it.matches(Regex("[a-zA-Z0-9-]{1,64}")) && !it.startsWith(PodioStationLinks.CUSTOM_PREFIX) }.distinct().take(200)
-        if (wanted.isEmpty()) emptyList() else stationList(radio("/json/stations/byuuid", mapOf("uuids" to wanted.joinToString(","))))
+        val (added, wanted) = ids.distinct().filterNot { it.startsWith(PodioStationLinks.CUSTOM_PREFIX) }
+            .partition { it.startsWith(RadioDirectories.PREFIX) }
+        // Don't mistake a failed refresh for stations being removed.
+        val newStations = if (added.isEmpty()) emptyList() else {
+            val selected = added.toSet()
+            requireNotNull(famelack).search().filter { it.id in selected }
+        }
+        val valid = Regex("[a-zA-Z0-9-]{1,64}")
+        newStations + wanted.filter { it.matches(valid) }.chunked(200).flatMap { batch ->
+            stationList(radio("/json/stations/byuuid", mapOf("uuids" to batch.joinToString(","))))
+        }
     }
 
     /** A vote for the station in the open directory (one a station every ten minutes); true when it was counted. */
     suspend fun vote(id: String): Boolean {
-        if (!id.matches(Regex("[a-zA-Z0-9-]{1,64}")) || id.startsWith(PodioStationLinks.CUSTOM_PREFIX)) return false
+        if (id.startsWith(RadioDirectories.PREFIX) || !id.matches(Regex("[a-zA-Z0-9-]{1,64}")) || id.startsWith(PodioStationLinks.CUSTOM_PREFIX)) return false
         return attempt { ((radio("/json/vote/$id", emptyMap()) as? JsonObject)?.get("ok") as? JsonPrimitive)?.booleanOrNull } == true
     }
 
@@ -177,8 +209,38 @@ class PodioCatalogue(private val client: OkHttpClient = OkHttpClient.Builder().c
         if (!PodioStationLinks.isPlaylist(address)) return address
         return PodioStationLinks.streams(read(address), address).firstOrNull() ?: error("This playlist names no stream.")
     }
+    /** Resolve M3U/PLS and, only when alternatives exist, check the selected station at play time.
+     * Single direct streams go straight to the player, with no extra request. */
+    suspend fun playableStation(station: RadioStation): RadioStation {
+        if (station.alternateUrls.isEmpty()) return station.copy(url = stationStream(station.url))
+        val urls = listOf(station.url) + station.alternateUrls
+        var fallback: String? = null
+        for (url in urls.distinct().take(8)) {
+            currentCoroutineContext().ensureActive()
+            val stream = attempt { stationStream(url) } ?: continue
+            if (fallback == null) fallback = stream
+            if (attempt { responds(stream) } == true) return station.copy(url = stream, alternateUrls = urls.filterNot { it == stream })
+        }
+        // Some servers only answer the native player. Let it make the final decision.
+        return station.copy(url = requireNotNull(fallback) { "This station has no playable stream." })
+    }
+    private suspend fun responds(url: String): Boolean = suspendCancellableCoroutine { continuation ->
+        val call = client.newCall(Request.Builder().url(url).header("User-Agent", "Cosmotune-Podio/1").build())
+        call.timeout().timeout(2500, TimeUnit.MILLISECONDS)
+        continuation.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: java.io.IOException) {
+                if (continuation.isActive) continuation.resume(false)
+            }
+            override fun onResponse(call: Call, response: Response) {
+                val ok = response.use { it.isSuccessful && it.body?.contentLength() != 0L &&
+                    !it.header("Content-Type").orEmpty().startsWith("text/html", true) }
+                if (continuation.isActive) continuation.resume(ok)
+            }
+        })
+    }
     suspend fun stationPlayed(id: String) {
-        if (!id.matches(Regex("[a-zA-Z0-9-]{1,64}")) || id.startsWith(PodioStationLinks.CUSTOM_PREFIX)) return
+        if (id.startsWith(RadioDirectories.PREFIX) || !id.matches(Regex("[a-zA-Z0-9-]{1,64}")) || id.startsWith(PodioStationLinks.CUSTOM_PREFIX)) return
         try { radio("/json/url/$id", emptyMap()) } catch(e: CancellationException) { throw e } catch (_: Exception) { }
     }
     /**

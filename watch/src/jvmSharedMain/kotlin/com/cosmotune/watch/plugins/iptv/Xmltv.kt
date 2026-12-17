@@ -31,7 +31,7 @@ object XmltvParser {
                         val ch = el.attr("channel")
                         if (wanted == null || ch in wanted) {
                             val start = time(el.attr("start")); val stop = time(el.attr("stop"))
-                            if (start != null && stop != null && stop > fromMs && start < toMs && programmes.size < maxProgrammes) {
+                            if (start != null && stop != null && stop > start && stop > fromMs && start < toMs && programmes.size < maxProgrammes) {
                                 programmes += EpgProgramme(ch, start, stop, el.getElementsByTag("title").firstOrNull()?.text().orEmpty().ifBlank { "Programme" },
                                     el.getElementsByTag("sub-title").firstOrNull()?.text()?.ifBlank { null },
                                     el.getElementsByTag("desc").firstOrNull()?.text()?.ifBlank { null },
@@ -57,9 +57,16 @@ object XmltvParser {
         val g = m.groupValues
         val offset = g[7].takeIf { it.isNotEmpty() }?.let { o ->
             val sign = if (o[0] == '-') -1 else 1
-            sign * (o.substring(1, 3).toInt() * 60 + o.substring(3, 5).toInt())
+            val minutes = o.substring(3, 5).toInt()
+            if (minutes >= 60) return null
+            sign * (o.substring(1, 3).toInt() * 60 + minutes)
         } ?: 0
-        val ldt = java.time.LocalDateTime.of(g[1].toInt(), g[2].toInt(), g[3].toInt(), g[4].toInt(), g[5].toInt(), g[6].ifEmpty { "0" }.toInt())
-        return ldt.toInstant(java.time.ZoneOffset.ofTotalSeconds(offset * 60)).toEpochMilli()
+        return try {
+            val ldt = java.time.LocalDateTime.of(g[1].toInt(), g[2].toInt(), g[3].toInt(), g[4].toInt(), g[5].toInt(), g[6].ifEmpty { "0" }.toInt())
+            ldt.toInstant(java.time.ZoneOffset.ofTotalSeconds(offset * 60)).toEpochMilli()
+        } catch (_: java.time.DateTimeException) {
+            // One bad date in a listing must not hide the rest of the guide.
+            null
+        }
     }
 }

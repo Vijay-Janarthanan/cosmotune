@@ -90,6 +90,7 @@ internal fun WatchPluginsPage(fonts: OrbitFonts, look: OrbitLook, frame: WatchFr
     val builtIn = plugins.filter { it.builtIn }
     val yours = plugins.filter { !it.builtIn }
     var adding by remember { mutableStateOf(false) }
+    var guideSettings by remember { mutableStateOf(false) }
     var updating by remember { mutableStateOf<PluginInfo?>(null) }
     var signingIn by remember { mutableStateOf<PluginInfo?>(null) }
     var sharing by remember { mutableStateOf(false) }
@@ -100,7 +101,13 @@ internal fun WatchPluginsPage(fonts: OrbitFonts, look: OrbitLook, frame: WatchFr
     val builtInColumn: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             OrbitLabel("Built in, switch on or off", fonts, look.dim, Modifier.padding(horizontal = 6.dp))
-            builtIn.forEach { p -> PluginRow(p, look, fonts, onToggle = { on -> scope.launch { repository.setPluginEnabled(p.id, on) } }, onRetry = { scope.launch { repository.retryPlugin(p.id) } }) }
+            builtIn.forEach { p ->
+                val menu = if (p.id == com.cosmotune.watch.plugin.BuiltInPlugins.IPTV_ORG)
+                    listOf(OrbitMenuItem("Programme guide", "Regional listings and custom XMLTV feeds") { guideSettings = true })
+                else emptyList()
+                PluginRow(p, look, fonts, onToggle = { on -> scope.launch { repository.setPluginEnabled(p.id, on) } },
+                    menu = menu, onRetry = { scope.launch { repository.retryPlugin(p.id) } })
+            }
         }
     }
     val yoursColumn: @Composable () -> Unit = {
@@ -157,6 +164,7 @@ internal fun WatchPluginsPage(fonts: OrbitFonts, look: OrbitLook, frame: WatchFr
         }
     }
     if (adding) AddSourceDialog(repository, fonts, look) { adding = false }
+    if (guideSettings) LiveGuideDialog(repository, fonts, look) { guideSettings = false }
     updating?.let { plugin -> ScriptUpdateDialog(plugin, repository, fonts, look) { updating = null } }
     signingIn?.let { plugin -> ProfileSignInDialog(plugin, repository, fonts, look) { signingIn = null } }
     if (sharing) SharePackDialog(repository, fonts, look) { sharing = false }
@@ -436,6 +444,48 @@ private fun ProfileSignInDialog(plugin: PluginInfo, repository: WatchRepository,
             confirmEnabled = !busy && user.isNotBlank(),
             dismissLabel = "Cancel",
             onDismiss = onDone,
+        )
+    }
+}
+
+@Composable
+private fun LiveGuideDialog(repository: WatchRepository, fonts: OrbitFonts, look: OrbitLook, dismiss: () -> Unit) {
+    val saved = remember(repository) { repository.liveGuideSettings() }
+    var regional by remember { mutableStateOf(saved.regional) }
+    var urls by remember { mutableStateOf(saved.xmltv.ifEmpty { listOf("") }) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    WatchDialog("iptv-org", "Programme guide", dismiss) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Regional listings", color = look.ink, style = fonts.title, modifier = Modifier.weight(1f))
+            OrbitSwitch(regional, { regional = it }, look, label = "Regional listings")
+        }
+        Text("Use EPG.pw for your region when available. Custom XMLTV feeds replace the regional guide. Clear their addresses to switch back.",
+            style = fonts.body, color = look.dim, modifier = Modifier.padding(vertical = 12.dp))
+        urls.forEachIndexed { i, url ->
+            WatchField("XMLTV guide ${i + 1}", url, { text ->
+                urls = urls.toMutableList().apply { set(i, text) }
+                error = null
+            }, fonts, look, "https://…/guide.xml.gz")
+        }
+        if (urls.size < 5 && urls.all { it.isNotBlank() }) WatchCardChip("Add guide", look.ink, fonts, { urls = urls + "" })
+        error?.let { Text(it, color = look.accent, style = fonts.body, modifier = Modifier.padding(vertical = 8.dp)) }
+        com.cosmotune.ui.sheets.CosmoDialogActions(
+            confirmLabel = if (busy) "Saving…" else "Save", confirmEnabled = !busy,
+            onConfirm = {
+                busy = true
+                scope.launch {
+                    try {
+                        error = repository.saveLiveGuideSettings(com.cosmotune.watch.LiveGuideSettings(regional, urls))
+                        if (error == null) dismiss()
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        error = "Could not save programme guide settings. Try again."
+                    } finally { busy = false }
+                }
+            }, dismissLabel = "Cancel", onDismiss = dismiss,
         )
     }
 }

@@ -285,6 +285,11 @@ The browser also uses essentia.js 0.1.3 (AGPL-3.0), idb 8.0.4 (ISC), onnxruntime
 signalsmith-stretch 1.3.2 (MIT), retaining the packages' notices. This feature adds no browser engine or analysis
 weights to the native installers. See `web/docs/automix.md` for storage and validation limits.
 
+## Live directories and programme data
+
+- TV, radio and webcam directory data from [Famelack](https://famelack.com/) and [famelack-data](https://github.com/famelack/famelack-data), copyright 2026 Famelack LLC. The [MIT licence](shared/src/jvmSharedMain/resources/famelack/LICENSE.txt) and revision of the bundled category index ship with the app. The licence covers the directory data. Rights to individual broadcasts and logos remain with their owners.
+- Regional programme listings from [EPG.pw](https://epg.pw/xmltv.html) are requested at runtime for supported countries. Listings can be incomplete or delayed.
+
 ## Podio map and station page data
 
 - Satellite imagery on the radio map: NASA Global Imagery Browse Services (GIBS), Blue Marble. NASA imagery is public domain; the service needs no account.

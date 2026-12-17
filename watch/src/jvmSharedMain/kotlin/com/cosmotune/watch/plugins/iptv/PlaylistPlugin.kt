@@ -1,5 +1,10 @@
 package com.cosmotune.watch.plugins.iptv
 
+import com.cosmotune.watch.ChannelGuideIndex
+import com.cosmotune.watch.ChannelIdentities
+import com.cosmotune.watch.channelUrlHash
+import com.cosmotune.watch.plugin.BuiltInPlugins
+
 import com.cosmotune.watch.http.WatchHttp
 import com.cosmotune.watch.model.Channel
 import com.cosmotune.watch.model.Container
@@ -61,7 +66,9 @@ open class PlaylistPlugin(
     private val playlistTtlMs: Long = 12 * WatchHttp.HOUR,
     private val directStreamsOnly: Boolean = false,
     private val includePlaylistGuides: Boolean = true,
-) : WatchPlugin {
+) : WatchPlugin, ChannelIdentities, ChannelGuideIndex {
+    final override var urlHashes: Map<WatchKey, Set<Long>> = emptyMap()
+        private set
     override val capabilities = setOf(Capability.LIVE, Capability.EPG, Capability.SEARCH)
     private val lock = Mutex()
     private var loaded: Pair<List<Channel>, List<String>>? = null
@@ -101,11 +108,15 @@ open class PlaylistPlugin(
             else StreamGuess.playableScheme(url) || isLocalPath(url)
         }.groupBy(::keyOf)
         entries = byKey
+        if (id == BuiltInPlugins.FREE_TV) {
+            urlHashes = byKey.mapValues { (_, copies) -> copies.mapTo(mutableSetOf()) { channelUrlHash(it.url) } }
+        }
         val channels = byKey.map { (key, list) ->
             val e = list.first()
             Channel(key, id, e.name, e.number, e.logo, e.groups.ifEmpty { listOf("General") },
                 e.countries.ifEmpty { listOfNotNull(defaultCountry ?: e.tvgId?.takeIf(M3uParser::isIptvOrgId)?.substringAfter('.')?.substringBefore('@')) },
-                e.languages, epgId = e.tvgId ?: e.tvgName ?: e.name, tvgId = e.tvgId, catchup = e.catchup, isRadio = e.radio, epgShiftMinutes = e.epgShiftMinutes)
+                e.languages, epgId = e.tvgId ?: e.tvgName ?: e.name, tvgId = e.tvgId, catchup = e.catchup, isRadio = e.radio, epgShiftMinutes = e.epgShiftMinutes,
+                maxHeight = list.maxOf { StreamGuess.height(it.name) ?: 0 })
         }
         val result = channels to (guides() + guideUrls).distinct()
         loaded = result; loadedAt = System.currentTimeMillis()
@@ -113,6 +124,9 @@ open class PlaylistPlugin(
     }
 
     override suspend fun channels(): List<Channel> = load().first
+
+    override suspend fun guideIds(fromMs: Long, toMs: Long): Set<String> =
+        guide(channels(), fromMs, toMs).mapTo(mutableSetOf()) { it.epgId }
 
     override suspend fun search(query: String, type: com.cosmotune.watch.model.TitleType?) = emptyList<com.cosmotune.watch.model.TitleSummary>()
 

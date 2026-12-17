@@ -66,9 +66,12 @@ object LanguageCodes {
         setOf("pa", "pan", "punjabi"), setOf("gu", "guj", "gujarati"), setOf("or", "ori", "ory", "odia"), setOf("as", "asm", "assamese"), setOf("ur", "urd", "urdu"),
     )
 
+    private val codes = groups.flatMap { group -> group.map { it to group.first() } }.toMap()
+
     fun normalise(code: String): String {
         val lower = code.trim().lowercase()
-        return groups.firstOrNull { lower in it || lower.substringBefore('-') in it }?.first() ?: lower.substringBefore('-')
+        val base = lower.substringBefore('-')
+        return codes[lower] ?: codes[base] ?: base
     }
 
     fun same(a: String, b: String) = normalise(a) == normalise(b)

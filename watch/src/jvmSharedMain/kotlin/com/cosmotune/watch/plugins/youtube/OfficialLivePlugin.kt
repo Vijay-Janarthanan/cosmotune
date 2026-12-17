@@ -1,5 +1,8 @@
 package com.cosmotune.watch.plugins.youtube
 
+import com.cosmotune.watch.ChannelIdentities
+import com.cosmotune.watch.channelUrlHash
+
 import com.cosmotune.video.model.ChannelTab
 import com.cosmotune.video.model.ListItem
 import com.cosmotune.video.model.VideoItem
@@ -65,7 +68,10 @@ open class OfficialLivePlugin(
     private val now: () -> Long = System::currentTimeMillis,
     /** How long a channel's live lookup is kept: Play and the guide ask often, YouTube is asked at most this often. */
     private val liveTtlMs: Long = 3 * 60_000L,
-) : WatchPlugin {
+) : WatchPlugin, ChannelIdentities {
+    override val urlHashes by lazy {
+        channelList.associate { WatchKey.channel(id, it.slug) to setOf(channelUrlHash("https://www.youtube.com/channel/" + it.youTubeId)) }
+    }
     override val capabilities = setOf(Capability.LIVE, Capability.EPG, Capability.STREAMS)
     private val source = StreamSource(id, displayName, badge)
     private val lookups = ConcurrentHashMap<String, LiveOnYouTube>()

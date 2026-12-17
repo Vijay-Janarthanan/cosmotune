@@ -99,11 +99,12 @@ import kotlinx.coroutines.launch
  */
 internal fun LazyListScope.stationGrid(key: String, stations: List<RadioStation>, columns: Int, cell: Dp, side: Dp, env: PodioEnv, m: PodioModel,
     fonts: OrbitFonts, look: OrbitLook) {
-    val rows = stations.chunked(columns.coerceAtLeast(1))
-    items(rows.size, key = { "$key-" + rows[it].first().id }) { index ->
+    val width = columns.coerceAtLeast(1)
+    items((stations.size + width - 1) / width, key = { "$key-" + stations[it * width].id }) { index ->
+        val row = stations.subList(index * width, minOf((index + 1) * width, stations.size))
         Row(Modifier.fillMaxWidth().padding(horizontal = side).padding(top = if (index == 0) 4.dp else 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            rows[index].forEach { station -> StationTile(station, env, m, fonts, look, cell) }
-            repeat(columns - rows[index].size) { Spacer(Modifier.width(cell + 12.dp)) }
+            row.forEach { station -> StationTile(station, env, m, fonts, look, cell) }
+            repeat(width - row.size) { Spacer(Modifier.width(cell + 12.dp)) }
         }
     }
 }

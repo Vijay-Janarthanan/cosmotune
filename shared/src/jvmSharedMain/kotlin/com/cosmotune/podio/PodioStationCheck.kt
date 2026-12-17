@@ -16,7 +16,8 @@ object PodioStationCheck {
         return saved.copy(stationsCheckedMs = nowMs, stations = saved.stations.map { mine ->
             if (PodioStationLinks.isCustom(mine)) return@map mine
             val now = byId[mine.id] ?: return@map mine.copy(removed = true)
-            mine.copy(url = now.url, artwork = mine.artwork.ifBlank { now.artwork }, codec = now.codec, bitrate = now.bitrate, offline = now.offline, removed = false)
+            mine.copy(url = now.url, artwork = mine.artwork.ifBlank { now.artwork }, codec = now.codec, bitrate = now.bitrate,
+                alternateUrls = now.alternateUrls, geoRestricted = now.geoRestricted, offline = now.offline, removed = false)
         })
     }
 
@@ -24,6 +25,7 @@ object PodioStationCheck {
     fun status(station: RadioStation): String? = when {
         station.removed -> "Gone from the directory"
         station.offline -> "Not answering lately"
+        station.geoRestricted -> "Region restrictions may apply"
         else -> null
     }
 }

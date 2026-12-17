@@ -89,6 +89,7 @@ import com.cosmotune.ui.theme.LocalCosmoShell
 import com.cosmotune.watch.SourcesState
 import com.cosmotune.watch.WatchPlayerState
 import com.cosmotune.watch.detail
+import com.cosmotune.watch.liveAlternatives
 import com.cosmotune.watch.WatchPlayerStatus
 import com.cosmotune.watch.model.PlayTarget
 import com.cosmotune.watch.model.Stream
@@ -233,14 +234,16 @@ internal fun WatchPlayerPage(route: WatchRoute.Play, actions: WatchActions, font
     // channels on now under the card, so the half of the screen under the player is not empty.
     val channel = (route.target as? com.cosmotune.watch.model.PlayTarget.Live)?.channel
     val onNow by androidx.compose.runtime.produceState<com.cosmotune.watch.LiveNowItem?>(null, channel) {
-        if (channel == null) return@produceState
+        value = null
+        if (channel == null || channel.pluginId == com.cosmotune.watch.plugin.BuiltInPlugins.WEBCAMS) return@produceState
         while (true) {
             value = runCatching { actions.repository.nowNext(channel) }.getOrNull() ?: value
             delay(60_000)
         }
     }
     val otherChannels by androidx.compose.runtime.produceState(emptyList<com.cosmotune.watch.LiveNowItem>(), channel) {
-        if (channel != null) value = runCatching { actions.repository.liveNow(12) }.getOrDefault(emptyList()).filter { it.channel.key != channel.key }
+        value = emptyList()
+        if (channel != null) value = runCatching { actions.repository.liveAlternatives(channel, 12) }.getOrDefault(emptyList())
     }
     val shellSettings = LocalCosmoShell.current?.settings
     // Picture-in-picture: the next channel is the one after this in its own playlist.

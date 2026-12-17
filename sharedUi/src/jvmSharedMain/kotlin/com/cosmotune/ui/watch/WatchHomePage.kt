@@ -355,12 +355,19 @@ internal fun channelFill(c: com.cosmotune.watch.model.Channel): Color {
 @Composable
 internal fun LiveRow(item: LiveNowItem, fonts: OrbitFonts, look: OrbitLook, clock: () -> Long, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = item.channel
-    WatchRowFrame(look, modifier, height = channelRowHeight(), onClick = onClick) {
+    // Three lines must fit at large text sizes, including the programme that follows the live one.
+    val height = if (item.now != null && item.next != null)
+        maxOf(channelRowHeight(), 54.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale + 10.dp)
+    else channelRowHeight()
+    WatchRowFrame(look, modifier, height = height, onClick = onClick) {
         WatchLogoTile(channelMark(c.name), logoFill(c.categories.firstOrNull() ?: c.name), fonts, logoUrl = c.logoUrl)
         Column(Modifier.weight(1f)) {
             Text(c.name, style = fonts.title.copy(fontSize = 14.sp), color = look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             item.now?.let { p -> WatchLiveLine("Now, ${hm(p.startMs)}–${hm(p.stopMs)}, ${p.title}", fonts, look) }
-            item.next?.let { p -> WatchLiveLine("Next, ${hm(p.startMs)}, ${p.title}", fonts, look) }
+            item.next?.let { p ->
+                Text("Next, ${hm(p.startMs)}, ${p.title}", style = fonts.body.copy(fontSize = 12.sp, lineHeight = 15.sp),
+                    color = look.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }

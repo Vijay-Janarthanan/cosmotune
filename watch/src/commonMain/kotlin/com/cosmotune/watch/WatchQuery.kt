@@ -243,7 +243,10 @@ object WatchSearchRules {
      */
     fun channelsFor(query: WatchQuery, channels: List<Channel>): List<Channel> {
         if (query.kind != WatchKind.ALL && query.kind != WatchKind.LIVE || query.genre != null || query.years != null) return emptyList()
-        return channels.filter { c -> query.asks(c.pluginId) && (query.language == null || c.languages.any { query.language.matches(it) }) }
+        return channels.filter { c ->
+            (query.asks(c.pluginId) || c.also.any { query.asks(it.pluginId) }) &&
+                (query.language == null || c.languages.any { query.language.matches(it) })
+        }
     }
 
     /** [recent] with [text] put first (once, whatever its case), at most [max] long. */

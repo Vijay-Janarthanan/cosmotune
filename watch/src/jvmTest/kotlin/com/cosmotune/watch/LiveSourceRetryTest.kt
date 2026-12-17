@@ -33,7 +33,9 @@ class LiveSourceRetryTest {
         override val displayName = id
         override val badge = "IPTV"
         override val capabilities = setOf(Capability.LIVE)
+        var timeoutOnce = false
         override suspend fun channels(): List<Channel> {
+            if (timeoutOnce) { timeoutOnce = false; delay(5_000) }
             if (failures > 0) { failures--; throw IOException("Connection reset") }
             return listOf(listed)
         }
@@ -47,7 +49,7 @@ class LiveSourceRetryTest {
         val root = Files.createTempDirectory("watch-live-retry").toFile()
         try {
             val offline = OkHttpClient.Builder().addInterceptor(Interceptor { throw IOException("offline") }).build()
-            val repository = DefaultWatchRepository(WatchConfig(offline, root, root.resolve("cache"), now = { clock[0] }),
+            val repository = DefaultWatchRepository(WatchConfig(offline, root, root.resolve("cache"), now = { clock[0] }, timeoutMs = 400),
                 WatchStore(root.resolve("watch.json"), UnsealedWatchFiles), builtIns = { _, _ -> plugins.toList() })
             block(repository)
         } finally {
@@ -75,6 +77,23 @@ class LiveSourceRetryTest {
             assertEquals(setOf("Nila Tamil", "Kovai Kalai"), repository.channels(ChannelFilter(query = "")).map { it.name }.toSet(),
                 "asked again, the source that reset answers and its channels are back")
             repository.awaitFailing(BuiltInPlugins.IPTV_ORG, false)
+        }
+    }
+
+    @Test fun aSilentTimeoutIsRetryableAndOneRefreshRestoresBothDirectories() {
+        val webcamId = BuiltInPlugins.WEBCAMS
+        val slow = Flaky(webcamId, channel(webcamId, "sea", "Sea view"), 0).apply { timeoutOnce = true }
+        val one = Flaky("one", channel("one", "One.in", "One"), 0)
+        val two = Flaky("two", channel("two", "Two.in", "Two"), 1)
+        withRepository(longArrayOf(1_000_000), slow, one, two) { repo ->
+            val cameras = ChannelFilter(webcams = true)
+            assertEquals(1, repo.channels().size)
+            assertTrue(repo.channels(cameras).isEmpty())
+            assertEquals(setOf(webcamId, "two"), repo.missingLiveSources())
+            assertEquals(2, repo.refreshChannels(ChannelFilter()).size)
+            assertEquals("Sea view", repo.channels(cameras).single().name)
+            assertEquals(1, repo.channelFacets(cameras).total)
+            assertTrue(repo.missingLiveSources().isEmpty())
         }
     }
 

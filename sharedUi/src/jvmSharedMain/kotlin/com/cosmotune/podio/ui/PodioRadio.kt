@@ -2,6 +2,7 @@
 package com.cosmotune.podio.ui
 
 import androidx.compose.material.icons.outlined.GraphicEq
+import com.cosmotune.podio.RadioDirectories
 
 import androidx.compose.foundation.rememberScrollState
 
@@ -151,18 +152,22 @@ internal fun stationCells(width: Dp, side: Dp, wide: Boolean): Pair<Int, Dp> {
 }
 
 /** The region and language chips (and Clear while a filter is on), shared by Radio, Podcasts and the search. */
-@Composable internal fun FilterChips(m: PodioModel, fonts: OrbitFonts, look: OrbitLook, stations: Boolean = false) {
-    OrbitChoiceChip("Region", m.country, REGIONS, { m.browse(); m.country = it }, fonts, look, icon = Icons.Outlined.Place)
-    OrbitChoiceChip("Language", m.language, LANGUAGES, { m.browse(); m.language = it }, fonts, look, icon = Icons.Outlined.Translate)
-    // Stations by genre (Radio Browser's tags).
-    if (stations) OrbitChoiceChip("Genre", m.tag, STATION_TAGS, { m.browse(); m.tag = it }, fonts, look, icon = Icons.Outlined.GraphicEq)
-    if (m.filtered) PodioTextAction("Clear", look, fonts, m::clearFilters)
+@Composable internal fun FilterChips(m: PodioModel, fonts: OrbitFonts, look: OrbitLook, stations: Boolean = false, separateRadio: Boolean = false) {
+    OrbitChoiceChip("Region", m.country, if (stations) radioRegions else REGIONS, { m.browse(); m.country = it }, fonts, look, icon = Icons.Outlined.Place)
+    OrbitChoiceChip("Language", m.language, if (stations) radioLanguages else LANGUAGES, { m.browse(); m.language = it }, fonts, look, icon = Icons.Outlined.Translate)
+    if (stations && !separateRadio) RadioFilters(m, fonts, look)
+    if (m.filtered && !separateRadio) PodioTextAction("Clear", look, fonts, m::clearFilters)
+}
+
+@Composable private fun RadioFilters(m: PodioModel, fonts: OrbitFonts, look: OrbitLook) {
+    OrbitChoiceChip("Directory", m.radioDirectory, RadioDirectories.choices, { m.browse(); m.radioDirectory = it }, fonts, look, icon = CosmoIcons.Radio)
+    OrbitChoiceChip("Genre", m.tag, RadioDirectories.tags, { m.browse(); m.tag = it }, fonts, look, icon = Icons.Outlined.GraphicEq)
 }
 
 /** What the station list says of itself while searched or filtered (the heading above already gives the plain count): the search and filters in force, and the count. */
 private fun stationsLine(m: PodioModel): String {
     val typed = m.query.trim().takeIf(String::isNotBlank)?.let { "\"$it\"" }
-    val language = LANGUAGES.firstOrNull { it.first == m.language && it.first.isNotBlank() }?.second
+    val language = radioLanguages.firstOrNull { it.first == m.language && it.first.isNotBlank() }?.second
     return listOfNotNull(typed, language, m.stationCount()).joinToString(", ")
 }
 
@@ -187,7 +192,7 @@ private fun stationsLine(m: PodioModel): String {
         if (offered != null) WatchWash(stationCardColors(offered).fill, look)
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = env.bottom + 16.dp)) {
             item(key = "head") {
-                PodioHead("Radio", if (m.radio.isEmpty()) "Radio Browser" else m.stationCount(), fonts, look, side, env.onMusic) {
+                PodioHead("Radio", if (m.radio.isEmpty()) "Public radio" else m.stationCount(), fonts, look, side, env.onMusic) {
                     OrbitPageButton(CosmoIcons.Plus, "Add a station", m::addStation)
                 }
             }
@@ -227,9 +232,15 @@ private fun stationsLine(m: PodioModel): String {
                 }
             }
             item(key = "chips") {
-                OrbitChipRow(side, Modifier.padding(bottom = 12.dp)) {
-                    OrbitSelectChip("Globe", false, fonts, look, onGlobe, icon = Icons.Outlined.Public, haptic = false)
-                    FilterChips(m, fonts, look, stations = true)
+                Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OrbitChipRow(side) {
+                        OrbitSelectChip("Globe", false, fonts, look, onGlobe, icon = Icons.Outlined.Public, haptic = false)
+                        FilterChips(m, fonts, look, stations = true, separateRadio = true)
+                    }
+                    OrbitChipRow(side) {
+                        RadioFilters(m, fonts, look)
+                        if (m.filtered) PodioTextAction("Clear", look, fonts, m::clearFilters)
+                    }
                 }
             }
             when {
@@ -237,16 +248,16 @@ private fun stationsLine(m: PodioModel): String {
                     if (rows) PodioSkeletonRows(6, look, side, Modifier.testTag("podio:loading")) else DiscSkeletonGrid(columns, cell, side, look, Modifier.testTag("podio:loading"))
                 }
                 m.error != null && m.radio.isEmpty() -> item(key = "error") {
-                    PodioMessage("Radio Browser", "Couldn't reach the stations", m.error.orEmpty(), fonts, look, side, "Retry") { m.request++ }
+                    PodioMessage("Radio", "Couldn't reach the stations", m.error.orEmpty(), fonts, look, side, "Retry") { m.request++ }
                 }
                 m.radio.isEmpty() -> item(key = "empty") { PodioMessage("Stations", "No stations found", "Try another name, country or language.", fonts, look, side) }
             }
-            if (rows) items(m.radio.take(400), key = { "r-" + it.id }) { station ->
+            if (rows) items(m.radio, key = { "r-" + it.id }) { station ->
                 val current = env.playback.id == station.item().id
                 StationRow(station, env.saved.stations.any { it.id == station.id }, current, current && env.playback.playing, { m.playStation(station) },
                     { m.toggleFavourite(station) }, fonts, look, Modifier.padding(horizontal = side), onAir = if (current) onAir.song else null)
-            } else stationGrid("s", m.radio.take(400), columns, cell, side, env, m, fonts, look)
-            item(key = "credit") { PodioCredit("Stations: Radio Browser. Imagery: NASA GIBS.", fonts, look, side) }
+            } else stationGrid("s", m.radio, columns, cell, side, env, m, fonts, look)
+            item(key = "credit") { PodioCredit("Stations from Radio Browser and Famelack. Imagery by NASA GIBS.", fonts, look, side) }
         }
     }
 }
@@ -293,6 +304,7 @@ private fun stationsLine(m: PodioModel): String {
         OrbitSelectChip("Random place", false, fonts, look, { view.random(m.radio) }, icon = CosmoIcons.Shuffle, haptic = false)
         OrbitPageButton(Icons.Outlined.Add, "Zoom in", view::zoomIn)
         OrbitPageButton(Icons.Outlined.Remove, "Zoom out", view::zoomOut)
+        FilterChips(m, fonts, look, stations = true)
     }
     if (m.host.remoteGlobeControls) {
         OrbitChipRow(side, Modifier.padding(top = 6.dp)) {
@@ -317,7 +329,7 @@ private fun LazyListScope.stationsUnderRing(m: PodioModel, env: PodioEnv, onAir:
     when {
         m.directoryLoading && m.radio.isEmpty() -> item(key = "loading") { PodioSkeletonRows(4, look, side, Modifier.testTag("podio:loading")) }
         m.error != null && m.radio.isEmpty() -> item(key = "error") {
-            PodioMessage("Radio Browser", "Couldn't reach the stations", m.error.orEmpty(), fonts, look, side, "Retry") { m.request++ }
+            PodioMessage("Radio", "Couldn't reach the stations", m.error.orEmpty(), fonts, look, side, "Retry") { m.request++ }
         }
         m.radio.isEmpty() -> item(key = "empty") { PodioMessage("Stations", "No stations found", "Try another name, country or language.", fonts, look, side) }
         m.nearby.isEmpty() -> item(key = "none") {
@@ -326,7 +338,7 @@ private fun LazyListScope.stationsUnderRing(m: PodioModel, env: PodioEnv, onAir:
                 modifier = Modifier.padding(horizontal = side + 4.dp, vertical = 12.dp))
         }
     }
-    items(m.nearby.take(400), key = { "n-" + it.id }) { station ->
+    items(m.nearby, key = { "n-" + it.id }) { station ->
         val current = env.playback.id == station.item().id
         StationRow(station, env.saved.stations.any { it.id == station.id }, current, current && env.playback.playing, { m.playStation(station) }, { m.toggleFavourite(station) },
             fonts, look, Modifier.padding(horizontal = side), onAir = if (current) onAir.song else null)
@@ -343,7 +355,7 @@ private fun LazyListScope.stationsUnderRing(m: PodioModel, env: PodioEnv, onAir:
                 Modifier.padding(horizontal = side))
         }
     }
-    item(key = "credit") { PodioCredit("Stations: Radio Browser. Imagery: NASA GIBS.", fonts, look, side) }
+    item(key = "credit") { PodioCredit("Stations from Radio Browser and Famelack. Imagery by NASA GIBS.", fonts, look, side) }
 }
 
 /**
@@ -458,9 +470,3 @@ private fun LazyListScope.stationsUnderRing(m: PodioModel, env: PodioEnv, onAir:
         }
     }
 }
-
-/** The genres offered for stations (Radio Browser tags), with "Every genre" first. */
-internal val STATION_TAGS = listOf("" to "Every genre", "news" to "News", "talk" to "Talk", "pop" to "Pop", "rock" to "Rock", "jazz" to "Jazz",
-    "classical" to "Classical", "dance" to "Dance", "hits" to "Hits", "oldies" to "Oldies", "country" to "Country", "hip hop" to "Hip hop",
-    "electronic" to "Electronic", "indie" to "Indie", "folk" to "Folk", "devotional" to "Devotional", "sports" to "Sports", "bollywood" to "Bollywood",
-    "tamil" to "Tamil", "kids" to "Kids", "lofi" to "Lo-fi", "ambient" to "Ambient", "reggae" to "Reggae", "latin" to "Latin", "metal" to "Metal")

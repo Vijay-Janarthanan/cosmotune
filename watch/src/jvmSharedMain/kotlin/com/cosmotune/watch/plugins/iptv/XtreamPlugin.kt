@@ -46,7 +46,7 @@ class XtreamPlugin(
     private val user: String,
     private val password: String,
     private val guideCache: GuideCache = GuideCache(http),
-) : WatchPlugin {
+) : WatchPlugin, com.cosmotune.watch.ChannelGuideIndex {
     override val kind = PluginKind.XTREAM
     override val badge = "XT"
     override val capabilities = setOf(Capability.LIVE, Capability.EPG, Capability.STREAMS, Capability.CATALOG, Capability.SEARCH)
@@ -95,6 +95,9 @@ class XtreamPlugin(
         val byChannel = runCatching { guideCache.programmes("${server}/xmltv.php?username=${user.urlEncode()}&password=${password.urlEncode()}") }.getOrNull() ?: return emptyList()
         return ids.flatMap { byChannel[it].orEmpty() }.filter { it.stopMs > fromMs && it.startMs < toMs }
     }
+
+    override suspend fun guideIds(fromMs: Long, toMs: Long): Set<String> =
+        guide(channels(), fromMs, toMs).mapTo(mutableSetOf()) { it.epgId }
 
     override suspend fun catalogs(): List<CatalogDef> = listOf(
         CatalogDef(id, "vod", "Films on $displayName", TitleType.FILM, pageSize = 40),

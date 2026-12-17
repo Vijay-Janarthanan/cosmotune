@@ -19,6 +19,9 @@ fun RadioStation.mapPoint(): PodioPoint? {
     // Most Indian stations name a city or a state but carry no coordinates: draw them there, not on Delhi.
     val indian = if (code == "IN") PodioPlaces.indiaPlace(state, name, language) else null
     val capital = indian?.let { it.first to it.second } ?: PodioPlaces.capital(code) ?: return null
+    // Famelack supplies country, not coordinates. One approximate place per country or
+    // identifiable region keeps every broadcast selectable without inventing individual locations.
+    if (fromFamelack) return PodioPoint(capital.first, capital.second, true)
     // A fixed scatter per station, so the map does not move between visits and a country does not pile up on one dot.
     val spread = indian?.third ?: PodioPlaces.spreadDegrees(code)
     val hash = id.fold(7L) { total, char -> (total * 131 + char.code) and 0x7fffffff }
@@ -51,7 +54,7 @@ object PodioPlaces {
         fun find(text: String): Triple<Double, Double, Double>? {
             val key = text.lowercase(Locale.ROOT)
             if (key.isBlank()) return null
-            return india.entries.firstOrNull { (place, _) -> Regex("(^|[^a-z])" + Regex.escape(place) + "($|[^a-z])").containsMatchIn(key) }?.value
+            return indiaMatchers.firstOrNull { (pattern, _) -> pattern.containsMatchIn(key) }?.second
         }
         // No city and no state: the language says roughly where (a Tamil station without a place is drawn in Tamil Nadu).
         val home = language.lowercase(Locale.ROOT).let { l -> listOf("tamil" to "tamil nadu", "telugu" to "andhra pradesh", "malayalam" to "kerala", "kannada" to "karnataka",
@@ -90,6 +93,9 @@ object PodioPlaces {
         }.toMap()
     }
 
+    private val indiaMatchers by lazy {
+        india.map { (place, point) -> Regex("(^|[^a-z])" + Regex.escape(place) + "($|[^a-z])") to point }
+    }
     // Cities first (a station in Chennai is in Chennai, not "Tamil Nadu"), then states; the scatter is 0.12 degrees for a city, wider for a state.
     private val india: Map<String, Triple<Double, Double, Double>> by lazy {
         val cities = "chennai:13.08,80.27;coimbatore:11.02,76.96;madurai:9.93,78.12;trichy:10.79,78.69;tiruchirappalli:10.79,78.69;salem:11.66,78.15;" +
