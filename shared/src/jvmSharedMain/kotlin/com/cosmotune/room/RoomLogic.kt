@@ -49,8 +49,9 @@ object RoomLogic {
 
             is RoomControl.SetTrack -> {
                 val items = queue.items
-                // the copy nearest after the current place, then any copy; a track not in the queue goes in right after the current one
-                val existing = items.indices.firstOrNull { it > queue.index && items[it].videoId == control.track.videoId }
+                // A tap names a specific occurrence. A chat request or a shifted row falls back to the next copy.
+                val existing = control.queueIndex?.takeIf { items.getOrNull(it)?.videoId == control.track.videoId }
+                    ?: items.indices.firstOrNull { it > queue.index && items[it].videoId == control.track.videoId }
                     ?: items.indexOfFirst { it.videoId == control.track.videoId }.takeIf { it >= 0 }
                 val (list, index) = if (existing != null) items to existing else {
                     val at = (queue.index + 1).coerceIn(0, items.size)
@@ -83,7 +84,9 @@ object RoomLogic {
             }
 
             is RoomControl.QueueRemove -> {
-                val at = queue.items.indices.firstOrNull { it > queue.index && queue.items[it].videoId == control.videoId } ?: return null
+                val at = control.index?.takeIf { it > queue.index && queue.items.getOrNull(it)?.videoId == control.videoId }
+                    ?: queue.items.indices.firstOrNull { it > queue.index && queue.items[it].videoId == control.videoId }
+                    ?: return null
                 withQueue(queue.copy(seq = queue.seq + 1, items = queue.items.filterIndexed { i, _ -> i != at }), playback)
             }
 
@@ -94,8 +97,11 @@ object RoomLogic {
             }
 
             is RoomControl.QueueMove -> {
-                // the track's id wins over the index, which may have shifted while the request was in flight
-                val from = control.videoId?.let { id -> queue.items.indices.firstOrNull { queue.items[it].videoId == id && it > queue.index } } ?: control.fromIndex
+                val from = if (control.videoId == null ||
+                    (control.fromIndex > queue.index && queue.items.getOrNull(control.fromIndex)?.videoId == control.videoId)
+                ) control.fromIndex else queue.items.indices.firstOrNull {
+                    it > queue.index && queue.items[it].videoId == control.videoId
+                } ?: return null
                 if (from <= queue.index || from !in queue.items.indices) return null
                 val to = control.toIndex.coerceIn(queue.index + 1, queue.items.lastIndex)
                 if (from == to) return null

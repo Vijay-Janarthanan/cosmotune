@@ -59,8 +59,8 @@ interface RoomActions {
     fun previous()
 
     /** Plays a song now in the room (from a request card or the queue). */
-    fun playTrack(track: PartyTrack)
-    fun removeFromQueue(videoId: String)
+    fun playTrack(track: PartyTrack, index: Int? = null)
+    fun removeFromQueue(videoId: String, index: Int)
     fun clearQueue()
 
     fun sendChat(text: String)

@@ -64,6 +64,7 @@ import com.cosmotune.music.R
 import com.cosmotune.music.data.NerdStats
 import com.cosmotune.music.data.settings.AppSettings
 import com.cosmotune.music.playback.AudioOutputStatus
+import com.cosmotune.music.playback.depthReduction
 import com.cosmotune.music.playback.dsd.DsdFilter
 import com.cosmotune.music.playback.dsd.DsdFormat
 import com.cosmotune.ui.orbit.orbitFonts
@@ -503,7 +504,7 @@ fun AudioPipelineDialog(
                     outputStatus.transportType == com.cosmotune.music.playback.audio.TransportType.DIRECT_USB ->
                         "Active (Direct Userspace USB)"
                     outputStatus.directPlaybackActual ->
-                        "Active (Direct AudioTrack, Bypasses Mixer)"
+                        "AudioTrack direct format selected"
                     outputStatus.directPlaybackRejected ->
                         "Rejected"
                     outputStatus.directPlaybackSupported ->
@@ -516,6 +517,8 @@ fun AudioPipelineDialog(
                     PipelineRow("Bit-perfect mixer", outputStatus.bitPerfect.detail)
                 }
                 PipelineRow("AudioTrack", audioTrackText)
+                val measuredDepth = nerdStats?.takeIf { it.isLossless && dsdRateHz == null }?.bitDepth
+                depthReduction(outputStatus, measuredDepth)?.let { PipelineNote(it) }
 
                 val mixerText = when {
                     outputStatus.bitPerfect.confirmed ->
@@ -523,27 +526,21 @@ fun AudioPipelineDialog(
                     outputStatus.transportType == com.cosmotune.music.playback.audio.TransportType.DIRECT_USB ->
                         "Direct (Bypasses System Mixer)"
                     outputStatus.directPlaybackActual ->
-                        "Direct path active; endpoint format not independently verified"
-                    outputStatus.systemMixerRateHz != null -> {
-                        val hal = outputStatus.halFormat
-                        val mixerRate = outputStatus.systemMixerRateHz?.let(::rateText)
-                        if (hal != null) {
-                            "AudioFlinger Mixer $mixerRate, HAL $hal"
-                        } else {
-                            "AudioFlinger Mixer $mixerRate"
-                        }
-                    }
-                    else -> null
+                        "Direct eligible, mixer bypass unverified"
+                    else -> "System mixer • hardware format unavailable"
                 }
-                mixerText?.let {
-                    PipelineRow("System", it)
-                }
+                PipelineRow("System", mixerText)
 
-                outputStatus.usbEndpointFormat?.let {
+                outputStatus.usbEndpointFormat?.takeIf {
+                    outputStatus.sampleRatesHz.isNotEmpty() && outputStatus.encodings.isNotEmpty()
+                }?.let {
                     PipelineRow("USB Device Capability", formatUsbCapability(it))
                     PipelineNote("Reported by Android for the connected USB device. This describes device capabilities and may differ from the active playback format.")
                 }
 
+                if (outputStatus.isUsb) {
+                    androidx.compose.runtime.key(outputStatus.activeDeviceId, outputStatus.deviceName) { UsbDacControls() }
+                }
                 if (outputStatus.routeKind == com.cosmotune.music.playback.AudioRouting.Kind.BLUETOOTH) {
                     val bt = outputStatus.bluetoothTelemetry
                     outputStatus.bluetoothProfile?.let { PipelineRow("Bluetooth", it) }
@@ -553,6 +550,16 @@ fun AudioPipelineDialog(
                         bt.sampleRateHz?.let { PipelineRow("Codec Sample Rate", rateText(it)) }
                         PipelineRow("Codec Bitrate", bt.bitrateLabel)
                         bt.mode?.let { PipelineRow("Codec Mode", it) }
+                        if (bt.suggestLdac && outputStatus.bluetoothProfile == "A2DP") {
+                            PipelineNote("Your headphones support LDAC. To switch from AAC, enable HD audio in their Bluetooth settings.")
+                            androidx.compose.material3.TextButton(onClick = {
+                                runCatching {
+                                    context.startActivity(android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
+                                }.onFailure {
+                                    android.widget.Toast.makeText(context, "Open Bluetooth in Android settings", android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                            }) { Text("Bluetooth settings") }
+                        }
                     } else {
                         PipelineRow("Codec", "System Managed")
                     }

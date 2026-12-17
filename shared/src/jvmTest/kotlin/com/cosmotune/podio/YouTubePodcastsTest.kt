@@ -67,6 +67,18 @@ class YouTubePodcastsTest {
         assertTrue(YouTubePodcasts.parseFeed(injectedMenu, showId).episodes.isEmpty())
     }
 
+    @Test fun prioritisesTheEpisodeShelfAndStopsOnRepeatedCursor() = runBlocking {
+        val music = """{"musicResponsiveListItemRenderer":{"title":"Song","navigationEndpoint":{"watchEndpoint":{"videoId":"11223344556"}}}}"""
+        val adapter = YouTubePodcasts { _, _ ->
+            parse("""{"shelves":[{"musicShelfRenderer":{"contents":[$music]}},
+                {"musicPlaylistShelfRenderer":{"contents":[${episode(videoId, "Interview")}],
+                "continuations":[{"nextContinuationData":{"continuation":"cursor"}}]}}]}""")
+        }
+        val first = adapter.feed("https://music.youtube.com/browse/$showId")
+        assertEquals("Interview", first.episodes.single().title)
+        assertNull(adapter.feed(requireNotNull(first.nextPage), first.show).nextPage)
+    }
+
     @Test fun showContinuationUsesTheOpaqueTokenAndPreservesTheOriginalShow() = runBlocking {
         val calls = mutableListOf<Pair<String, JsonObject>>()
         val adapter = YouTubePodcasts { endpoint, body ->

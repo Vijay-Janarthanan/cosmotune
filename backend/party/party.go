@@ -362,22 +362,31 @@ func (p *PlaybackState) AddUpcoming(memberId *string, tracks []*Track, playNext 
 	return true, ""
 }
 
-func (p *PlaybackState) RemoveUpcoming(memberId *string, videoId string) bool {
-	match := -1
+// Prefer the requested occurrence. A client whose queue has shifted can still
+// target a song by ID, but must never modify the played or current instance.
+func (p *PlaybackState) upcomingIndex(videoId string, index int) int {
+	if index > p.QueueIndex && index >= 0 && index < len(p.Queue) && p.Queue[index].VideoId == videoId {
+		return index
+	}
 	for i, item := range p.Queue {
-		if item.VideoId == videoId {
-			match = i
-			break
+		if i > p.QueueIndex && item.VideoId == videoId {
+			return i
 		}
 	}
-	if match == -1 || match == p.QueueIndex {
+	return -1
+}
+
+func (p *PlaybackState) RemoveUpcoming(memberId *string, videoId string) bool {
+	return p.RemoveUpcomingAt(memberId, videoId, -1)
+}
+
+func (p *PlaybackState) RemoveUpcomingAt(memberId *string, videoId string, index int) bool {
+	match := p.upcomingIndex(videoId, index)
+	if match == -1 {
 		return false
 	}
 
 	p.Queue = append(p.Queue[:match], p.Queue[match+1:]...)
-	if p.QueueIndex > match {
-		p.QueueIndex--
-	}
 	p.touchQueue(memberId)
 	return true
 }
@@ -400,17 +409,7 @@ func (p *PlaybackState) ClearUpcoming(memberId *string) bool {
 
 func (p *PlaybackState) MoveUpcoming(memberId *string, fromIdx, toIdx int, videoId string) bool {
 	if videoId != "" {
-		match := -1
-		for i, item := range p.Queue {
-			if item.VideoId == videoId {
-				match = i
-				break
-			}
-		}
-		if match == -1 {
-			return false
-		}
-		fromIdx = match
+		fromIdx = p.upcomingIndex(videoId, fromIdx)
 	}
 
 	if fromIdx < 0 || fromIdx >= len(p.Queue) || toIdx < 0 || toIdx >= len(p.Queue) {

@@ -54,6 +54,25 @@ internal object DesktopPlayerHost : PlayerHost {
     override val settings: DesktopPlayerSettings = DesktopPlayerSettings
     override fun analysisDirectory(): java.io.File = DesktopAnalysisRuntime.analysisHome()
 
+    override fun karaokeSource(song: Song): com.cosmotune.audio.karaoke.KaraokeSource? {
+        val path = song.localPath ?: song.localUri?.takeIf { it.startsWith("file:") }
+        if (path == null && !song.videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) return null
+        return com.cosmotune.audio.karaoke.KaraokeSource { consume ->
+            val stream = if (path != null) DesktopStream(path) else DesktopStreamClient.resolve(song).getOrThrow()
+            val decoder = DesktopAudioDecoder()
+            try {
+                decoder.open(stream.url, stream.headers, DesktopPcmFormat(44100, 2, 4, isFloat = true),
+                    windowed = stream.windowedReads, transport = stream.transport).getOrThrow()
+                while (true) {
+                    val block = decoder.readSamples() ?: break
+                    consume(block, decoder.sampleCount, 44100)
+                }
+            } finally {
+                decoder.close()
+            }
+        }
+    }
+
     override fun cachedCanvas(song: Song): CanvasArtwork? = DesktopCanvasClient.cached(song)?.toShared()
 
     override suspend fun canvasFor(song: Song): CanvasArtwork? =

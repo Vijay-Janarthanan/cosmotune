@@ -12,6 +12,19 @@ import kotlin.test.*
 
 class ProviderHomeTest {
     @get:Rule val temporary = TemporaryFolder()
+    @Test fun hidingAShelfDoesNotDisableTheProvider() = runBlocking<Unit> {
+        val store = ProviderStore(temporary.newFolder(), UnsealedProviderFiles)
+        ProviderManager(store).use { manager ->
+            manager.trust(manager.inspect { archive("fixture").inputStream() })
+            manager.setShowOnHome("fixture", false)
+            ProviderHome.load("IN", "ta", manager = manager) { fail("A hidden shelf was published") }
+            assertTrue(store.state.value.installed.single().enabled)
+            manager.setShowOnHome("fixture", true)
+            val titles = mutableListOf<String>()
+            ProviderHome.load("IN", "ta", manager = manager) { titles.addAll(it.map { shelf -> shelf.title }) }
+            assertTrue(titles.isNotEmpty())
+        }
+    }
     private fun archive(name: String, fail: Boolean = false): ByteArray = ByteArrayOutputStream().use { out ->
         val manifest = """{"name":"$name","displayName":"$name music","version":"1.0.0","type":["metadata_provider"],"permissions":{"network":[],"storage":true},"capabilities":{"homeFeed":true,"homeFeedRegionSetting":"country"},"settings":[{"key":"country","default":"IN"},{"key":"lang","default":"ta"}]}"""
         val script = """

@@ -2,6 +2,8 @@
 package com.cosmotune.podio.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -142,24 +144,30 @@ private val SHOW_SPEEDS = listOf(1f, 1.25f, 1.5f, 1.75f, 2f)
     val look = orbitLook()
     val have = remember(env.downloaded, env.downloadsRunning) { env.downloaded.map { it.id }.toSet() + env.downloadsRunning }
     val items = remember(feed) { episodesToDownload(feed, null, null, emptySet(), emptySet()) }
-    val chosen = remember(feed) { mutableStateListOf<String>() }
+    val chosen = remember(feed.show.id) { mutableStateListOf<String>() }
+    val pending = chosen.toSet().minus(have).intersect(items.map { it.id }.toSet())
     KitSheet(onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp).testTag("podio:choose-downloads"),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OrbitLabel("Choose episodes", fonts, look.dim)
             Text(feed.show.title.ifBlank { "Podcast" }, style = fonts.heroTitle.copy(fontSize = 22.sp, lineHeight = 26.sp), color = look.ink,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
-                items.forEach { item ->
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp).weight(1f, fill = false)) {
+                items(items, key = { it.id }) { item ->
                     val done = item.id in have
-                    OrbitCheckRow(if (done) "${item.title}, downloaded" else item.title, done || item.id in chosen,
-                        { on -> if (on) chosen.add(item.id) else chosen.remove(item.id) }, enabled = !done)
+                    val label = when {
+                        item.id in env.downloadsRunning -> "${item.title}, downloading"
+                        done -> "${item.title}, downloaded"
+                        else -> item.title
+                    }
+                    OrbitCheckRow(label, done || item.id in pending,
+                        { on -> if (on && item.id !in chosen) chosen.add(item.id) else if (!on) chosen.remove(item.id) }, enabled = !done)
                 }
             }
-            OrbitPillButton(if (chosen.size == 1) "Download 1 episode" else "Download ${chosen.size} episodes", {
-                m.downloadChosen(feed, chosen.toSet(), env.downloaded, env.downloadsRunning)
+            OrbitPillButton(if (pending.size == 1) "Download 1 episode" else "Download ${pending.size} episodes", {
+                m.downloadChosen(feed, pending, env.downloaded, env.downloadsRunning)
                 onDismiss()
-            }, fonts, look, Modifier.fillMaxWidth().padding(top = 8.dp), primary = true, enabled = chosen.isNotEmpty())
+            }, fonts, look, Modifier.fillMaxWidth().padding(top = 8.dp), primary = true, enabled = pending.isNotEmpty())
         }
     }
 }

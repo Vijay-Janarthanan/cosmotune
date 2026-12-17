@@ -49,7 +49,8 @@ Files.writeString(Path.of(a[1]),"publicKey="+Base64.getEncoder().encodeToString(
         return result.returncode
 
     def payload(self, runtime):
-        envelope = json.loads((self.root / 'out' / f'parsers-{runtime}-v1.json').read_text())
+        envelope = json.loads((self.root / 'out' / f'parsers-{runtime}-v2.json').read_text())
+        self.assertEqual(2, json.loads(base64.b64decode(envelope['payload']))['api'])
         self.assertTrue(base64.b64decode(envelope['signature']))
         return json.loads(base64.b64decode(envelope['payload']))
 
@@ -73,9 +74,9 @@ Files.writeString(Path.of(a[1]),"publicKey="+Base64.getEncoder().encodeToString(
 
     def test_unsafe_entries_and_non_dex_payloads_never_get_a_manifest(self):
         self.assertNotEqual(0, self.sign('android', [('../classes.dex', b'dex\n035\0fixture')]))
-        self.assertFalse((self.root / 'out' / 'parsers-android-v1.json').exists())
+        self.assertFalse((self.root / 'out' / 'parsers-android-v2.json').exists())
         self.assertNotEqual(0, self.sign('android', [('classes.dex', b'not a dex')] ))
-        self.assertFalse((self.root / 'out' / 'parsers-android-v1.json').exists())
+        self.assertFalse((self.root / 'out' / 'parsers-android-v2.json').exists())
         self.assertNotEqual(0, self.sign('android', [('classes2.dex', self.dex())]))
 
     def test_contract_replacement_and_missing_entry_point_fail_without_destroying_a_valid_publication(self):
@@ -84,10 +85,10 @@ Files.writeString(Path.of(a[1]),"publicKey="+Base64.getEncoder().encodeToString(
         payload = self.payload('jvm')
         artifact = self.root / 'out' / payload['file']
         before = artifact.read_bytes()
-        manifest = (self.root / 'out' / 'parsers-jvm-v1.json').read_bytes()
+        manifest = (self.root / 'out' / 'parsers-jvm-v2.json').read_bytes()
         self.assertNotEqual(0, self.sign('jvm', [(implementation, b'new'), ('org/koitharu/kotatsu/parsers/model/ParserMangaSource.class', b'forbidden')]))
         self.assertEqual(before, artifact.read_bytes())
-        self.assertEqual(manifest, (self.root / 'out' / 'parsers-jvm-v1.json').read_bytes())
+        self.assertEqual(manifest, (self.root / 'out' / 'parsers-jvm-v2.json').read_bytes())
         self.assertNotEqual(0, self.sign('jvm', [('org/koitharu/kotatsu/parsers/core/Other.class', b'fixture')]))
         self.assertNotEqual(0, self.sign('android', [('classes.dex', self.dex('org/koitharu/kotatsu/parsers/model/ParserMangaSource'))]))
         self.assertNotEqual(0, self.sign('jvm', [(implementation, b'different valid version contents')]))

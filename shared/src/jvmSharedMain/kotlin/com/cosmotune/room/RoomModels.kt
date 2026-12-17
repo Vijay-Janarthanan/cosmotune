@@ -64,10 +64,10 @@ sealed interface RoomControl {
     data class Play(val positionMs: Long? = null) : RoomControl
     data class Pause(val positionMs: Long? = null) : RoomControl
     data class Seek(val positionMs: Long) : RoomControl
-    data class SetTrack(val track: PartyTrack, val positionMs: Long = 0, val isPlaying: Boolean = true) : RoomControl
+    data class SetTrack(val track: PartyTrack, val positionMs: Long = 0, val isPlaying: Boolean = true, val queueIndex: Int? = null) : RoomControl
     data class SetQueue(val items: List<PartyTrack>, val index: Int) : RoomControl
     data class QueueAdd(val tracks: List<PartyTrack>, val playNext: Boolean = false) : RoomControl
-    data class QueueRemove(val videoId: String) : RoomControl
+    data class QueueRemove(val videoId: String, val index: Int? = null) : RoomControl
     data object QueueClear : RoomControl
     data class QueueMove(val fromIndex: Int, val toIndex: Int, val videoId: String? = null) : RoomControl
     data object Next : RoomControl

@@ -39,6 +39,7 @@ import com.cosmotune.ui.search.CosmoSearchRecents
 import com.cosmotune.ui.search.CosmoSearchStatus
 import com.cosmotune.ui.search.rememberCosmoSearchFocus
 import com.cosmotune.watch.LiveNowItem
+import com.cosmotune.watch.WatchDiscovery
 import com.cosmotune.watch.WatchFound
 import com.cosmotune.watch.WatchGenre
 import com.cosmotune.watch.WatchKind
@@ -55,7 +56,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Watch search's box, chips and last answers, kept for the process per repository: coming back from a title finds the same search. */
-internal class WatchSearchMemory {
+internal class WatchSearchMemory(private val profile: String, private val sources: List<String>) {
     val text = mutableStateOf("")
     val kind = mutableStateOf(WatchKind.ALL)
     val genre = mutableStateOf<WatchGenre?>(null)
@@ -68,7 +69,10 @@ internal class WatchSearchMemory {
 
     companion object {
         private val all = java.util.WeakHashMap<Any, WatchSearchMemory>()
-        fun of(owner: Any): WatchSearchMemory = synchronized(all) { all.getOrPut(owner) { WatchSearchMemory() } }
+        fun of(owner: Any, profile: String, sources: List<String>): WatchSearchMemory = synchronized(all) {
+            all[owner]?.takeIf { it.profile == profile && it.sources == sources }
+                ?: WatchSearchMemory(profile, sources).also { all[owner] = it }
+        }
     }
 }
 
@@ -91,7 +95,10 @@ internal val WATCH_BROWSE_YEARS = listOf(WatchYears.THIS_YEAR, WatchYears.TEENS,
 internal fun WatchSearchPage(actions: WatchActions, fonts: OrbitFonts, look: OrbitLook, frame: WatchFrame) {
     val repository = actions.repository
     val clock = LocalWatchClock.current
-    val memory = remember(repository) { WatchSearchMemory.of(repository) }
+    val profile by repository.activeProfile.collectAsState()
+    val plugins by repository.plugins.collectAsState()
+    val sources = remember(repository, plugins) { repository.searchSources() }
+    val memory = remember(repository, profile, sources) { WatchSearchMemory.of(repository, profile, sources.map { it.id }) }
     var text by memory.text
     var kind by memory.kind
     var genre by memory.genre
@@ -100,8 +107,6 @@ internal fun WatchSearchPage(actions: WatchActions, fonts: OrbitFonts, look: Orb
     var source by memory.source
     val preferences by repository.preferences.collectAsState()
     val recent by repository.recentSearches.collectAsState()
-    val plugins by repository.plugins.collectAsState()
-    val sources = remember(repository, plugins) { repository.searchSources() }
     val year = remember(clock) { java.time.Instant.ofEpochMilli(clock()).atZone(java.time.ZoneId.systemDefault()).year }
     val query = WatchQuery(text, kind, genre, years, language, source?.let { setOf(it) } ?: emptySet(), preferences.searchSort)
     // A magnet link or an info hash pasted in the box is a torrent the listener has: it opens, it is not searched for.
@@ -109,7 +114,7 @@ internal fun WatchSearchPage(actions: WatchActions, fonts: OrbitFonts, look: Orb
     val pickTorrent = rememberTorrentFilePicker { bytes -> WatchNav.open(WatchRoute.Torrent(fileKey = WatchTorrentInbox.put(bytes))) }
     // Something to ask: words in the box, a filter set (an empty box then browses what matches), or Live TV (its channels).
     val active = torrent == null && (query.trimmed.isNotEmpty() || query.hasFilters || kind == WatchKind.LIVE)
-    var found by remember { mutableStateOf(memory.found?.takeIf { it.query == query }) }
+    var found by remember(memory) { mutableStateOf(memory.found?.takeIf { it.query == query }) }
     val listings = remember(repository) { Semaphore(3) }
     var searching by remember { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
@@ -122,16 +127,24 @@ internal fun WatchSearchPage(actions: WatchActions, fonts: OrbitFonts, look: Orb
     }
     fun clearFilters() { genre = null; years = null; language = null; source = null }
 
-    LaunchedEffect(query, retry) {
+    LaunchedEffect(memory, query, retry) {
         if (!active) { searching = false; return@LaunchedEffect }
-        if (memory.found?.query == query && retry == 0) { found = memory.found; searching = false; return@LaunchedEffect }
+        if (memory.found?.let { it.query == query && it.failed == 0 } == true && retry == 0) { found = memory.found; searching = false; return@LaunchedEffect }
         searching = true
-        if (query.trimmed.isNotEmpty()) delay(300)
+        if (query.trimmed.isNotEmpty()) {
+            val candidates = memory.found?.titles.orEmpty().asSequence() +
+                memory.popular.values.asSequence().flatMap { it.titles.asSequence() } +
+                repository.continueWatching.value.asSequence().take(80).map { it.summary } +
+                repository.myList.value.asSequence().take(160).map { it.summary }
+            val instant = WatchDiscovery.instant(query, candidates, year)
+            if (instant.isNotEmpty()) found = WatchFound(query, instant)
+            delay(220)
+        }
         // What has come is shown as it comes: the channels from the list in memory first, then each source's titles as that source
         // answers (each has up to 15 s), so the page never waits for the slowest add-on. "Searching…" stays until the last.
         val answer = try {
             var last: WatchFound? = null
-            repository.findAsAnswered(query, year).collect { last = it; found = it }
+            repository.findAsAnswered(query, year).collect { last = it; if (!it.isEmpty) found = it }
             last ?: WatchFound(query, emptyList())
         }
         catch (cancelled: CancellationException) { throw cancelled }
@@ -146,8 +159,8 @@ internal fun WatchSearchPage(actions: WatchActions, fonts: OrbitFonts, look: Orb
     LaunchedEffect(again) { if (again != seenAgain) { seenAgain = again; text = ""; focus.request() } }
 
     val popularKind = if (kind == WatchKind.LIVE) WatchKind.ALL else kind
-    var popular by remember(popularKind) { mutableStateOf(memory.popular[popularKind]) }
-    LaunchedEffect(popularKind, active) {
+    var popular by remember(memory, popularKind) { mutableStateOf(memory.popular[popularKind]) }
+    LaunchedEffect(memory, popularKind, active) {
         if (active || popular != null) return@LaunchedEffect
         runCatching { repository.find(WatchQuery(kind = popularKind), year) }.getOrNull()?.takeIf { !it.isEmpty }?.let { memory.popular[popularKind] = it; popular = it }
     }

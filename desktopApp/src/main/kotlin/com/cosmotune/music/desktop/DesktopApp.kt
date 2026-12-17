@@ -1060,6 +1060,10 @@ fun CosmotuneDesktopApp() {
         playCurrent()
     }
 
+    com.cosmotune.music.ui.player.BindKaraoke(selectedSong?.takeUnless { DesktopListenTogether.state.value.inParty }) {
+        playSongs(listOf(it))
+    }
+
     /** Carries on with what another device of the account was playing: its queue, from where it was up to. */
     fun continueElsewhere(handoff: com.cosmotune.cloud.PlaybackHandoff) {
         if (handoff.song == null || partyTrackChangeBlocked()) return
@@ -3917,7 +3921,11 @@ fun CosmotuneDesktopApp() {
                     DesktopRepeatMode.ALL -> com.cosmotune.remote.RemoteRepeat.ALL
                     DesktopRepeatMode.ONE -> com.cosmotune.remote.RemoteRepeat.ONE
                 },
-                liked = current.song?.let { it.videoId in likedIds })
+                liked = current.song?.let { it.videoId in likedIds },
+                lyric = if (current.song?.videoId == selectedSong?.videoId)
+                    com.cosmotune.music.data.lyrics.remoteLine(lyrics?.lines, current.positionMs, DesktopPlayerSettings.lyricsOffsetMs.value)
+                else null,
+                handoffId = com.cosmotune.music.data.lyrics.publicHandoffId(current.song?.videoId))
         }
 
         override suspend fun queue(): com.cosmotune.remote.RemoteQueue = withContext(Dispatchers.Main) {
@@ -4113,6 +4121,12 @@ fun CosmotuneDesktopApp() {
         CompositionLocalProvider(
             com.cosmotune.ui.shell.LocalCosmoMusicMini provides musicMini,
             com.cosmotune.ui.room.LocalRoomLauncher provides roomLauncher,
+            com.cosmotune.ui.providers.LocalSaveCataloguePlaylist provides { title, songs ->
+                val before = playlists
+                val next = before + DesktopPlaylist(title = title, songs = songs)
+                withContext(Dispatchers.IO) { check(persistence.savePlaylistsIfUnchanged(before, next)) }
+                if (playlists == before) playlists = next
+            },
             // The mode sheet's cards: what each mode was left on, read only while the sheet is open.
             com.cosmotune.ui.kit.LocalModeGlances provides {
                 buildMap {
@@ -5474,6 +5488,7 @@ fun CosmotuneDesktopApp() {
                         )
                         }
                         destination == DesktopDestination.LISTEN_NOW && libraryShowAll == null -> com.cosmotune.ui.home.HomeSwitch(
+                            previewAudio = if (partyState.inParty) null else remember { DesktopPreviewAudio { volume } },
                             onShowAll = { shelf -> libraryShowAll = shelf },
                             continueEntries =
                                 (if (cosmoShell != null && com.cosmotune.design.AppModes.available(AppMode.WATCH)) {
@@ -5789,7 +5804,19 @@ fun CosmotuneDesktopApp() {
                             Row(
                                 Modifier.fillMaxWidth().padding(top = 8.dp, end = 12.dp),
                                 horizontalArrangement = Arrangement.End,
-                            ) { DesktopLibrarySortMenu() }
+                            ) {
+                                val spotify = libraryShowAll?.takeIf { it.title == SPOTIFY_SHELF && it.items.isNotEmpty() }
+                                if (spotify != null) {
+                                    val accountPlaylists = remember(spotify) { spotify.items.mapNotNull { item ->
+                                        item.browseId?.takeIf { it.startsWith(SPOTIFY_PAGE_PREFIX) }?.let {
+                                            com.cosmotune.music.data.spotify.SpotifyPlaylist(
+                                                it.removePrefix(SPOTIFY_PAGE_PREFIX), item.title, item.subtitle, item.thumbnailUrl)
+                                        }
+                                    } }
+                                    com.cosmotune.ui.library.SpotifyLibraryEditor(accountPlaylists, ::openSpotifyLibrary)
+                                }
+                                DesktopLibrarySortMenu()
+                            }
                             spotifyLibraryStatus?.takeIf { libraryShowAll?.title == SPOTIFY_SHELF }?.let { status ->
                                 Text(
                                     status,
@@ -6505,7 +6532,7 @@ private fun DesktopSettingsScreen(
     }
     val settingsQuery = query
     val searching = settingsQuery.isNotBlank()
-    val settingsVersion = remember { System.getProperty("cosmotune.version") ?: "1.0.45" }
+    val settingsVersion = remember { System.getProperty("cosmotune.version") ?: "1.0.46" }
     val highlight = remember { com.cosmotune.ui.settings.SettingsHighlight() }
     // The pages the desktop has: a category with none of its settings here (backup is the phone's) is left out of the list.
     val pages = remember {
@@ -7510,6 +7537,15 @@ private fun DesktopSettingsScreen(
                         onAnimatedCanvasChange,
                     )
                     if (animatedCanvas) {
+                        val artistLook = com.cosmotune.ui.settings.cosmoLookSettings()
+                        val artistLoops by artistLook.artistLoops.collectAsState()
+                        SettingsToggle(
+                            com.cosmotune.ui.components.CosmoIcons.Video,
+                            "Artist videos",
+                            "Loop videos on artist pages and portraits",
+                            artistLoops,
+                            artistLook::setArtistLoops,
+                        )
                         val openCanvasEnabled by DesktopAppearanceSettings.openCanvasEnabled.collectAsState()
 
                         SettingsToggle(
@@ -7870,7 +7906,7 @@ private fun DesktopSettingsScreen(
 /** The line at the foot of the settings sheet, as Android has it. */
 @Composable
 private fun DesktopSettingsFooter(onLicenses: () -> Unit) {
-    val version = remember { System.getProperty("cosmotune.version") ?: "1.0.45" }
+    val version = remember { System.getProperty("cosmotune.version") ?: "1.0.46" }
     val linkStyles = TextLinkStyles(
         style = SpanStyle(color = DesktopAccent, textDecoration = TextDecoration.Underline),
     )

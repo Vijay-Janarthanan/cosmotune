@@ -186,6 +186,15 @@ class PartySync(
 
     /** Consecutive over-limit readings. See the drift branch of [reconcile]. */
     private var driftStrikes = 0
+    private val pace = PartyFollow.Pace()
+    private var pacePlayer: Player? = null
+
+    /** Called before replacing either player, including at a crossfade handoff. */
+    internal fun clearCorrection() {
+        val owner = pacePlayer ?: return
+        pacePlayer = null
+        pace.reset(owner.playbackParameters.speed)?.let(owner::setPlaybackSpeed)
+    }
 
     /** When the player may next be seeked for drift, having just been. */
     private var driftCooldownUntilMs = 0L
@@ -217,6 +226,9 @@ class PartySync(
                 .distinctUntilChanged()
                 .collect { key ->
                     if (key.code != lastPartyCode) {
+                        clearCorrection()
+                        driftStrikes = 0
+                        driftCooldownUntilMs = 0L
                         val wasInParty = lastPartyCode != null
                         val nowInParty = key.code != null
                         lastPartyCode = key.code
@@ -262,6 +274,7 @@ class PartySync(
     }
 
     fun stop() {
+        clearCorrection()
         jobs.forEach(Job::cancel)
         jobs.clear()
         publishJob?.cancel()
@@ -280,6 +293,7 @@ class PartySync(
      * within [ADVANCE_GRACE_MS] do they send it themselves.
      */
     fun onAutoAdvance() {
+        clearCorrection()
         val party = ListenTogether.state.value
         if (!party.inParty) return
         val me = party.you?.memberId
@@ -318,6 +332,7 @@ class PartySync(
      * would put three controls on the wire for one tap.
      */
     fun onLocalIntent() {
+        clearCorrection()
         val party = ListenTogether.state.value
         if (!party.inParty) return
         // Nothing this device does while the host holds control is the party's
@@ -384,6 +399,7 @@ class PartySync(
      * has to be caught as it happens. See [focusLost].
      */
     fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+        if (!playWhenReady) clearCorrection()
         if (playWhenReady) {
             // Audible again by some route — a rejoin, a headset button, the
             // notification. Whatever it was, following the party is right.
@@ -542,6 +558,7 @@ class PartySync(
     private fun reconcile() {
         val party = ListenTogether.state.value
         if (!party.inParty) {
+            clearCorrection()
             loadingVideoId = null
             focusLost = false
             rejoining = false
@@ -559,8 +576,12 @@ class PartySync(
         // Before any of the early returns below, so a local pause cannot
         // outlive the thing it was held against.
         clearLocalPauseIfFreed(party)
-        if (SystemClock.elapsedRealtime() < reconcileQuietUntilMs) return
+        if (SystemClock.elapsedRealtime() < reconcileQuietUntilMs) {
+            clearCorrection()
+            return
+        }
         val target = party.playback
+        if (focusLost || target.track?.let(RoomKinds::onMusicPlayer) != true) clearCorrection()
         // The room is on a video, which Video mode's player plays (followed by Video's phone host): the music stops, whatever took the sound. The
         // video taking audio focus is the room's doing, so it does not count as this device having left; see [focusLost].
         if (target.track?.let(RoomKinds::onMusicPlayer) == false) {
@@ -589,12 +610,16 @@ class PartySync(
         val mediaId = RoomKinds.mediaIdOf(track)
         // A station or an episode with no address this device may fetch, or a kind it does not know: sat out, and said so once.
         val cannotPlay = !RoomKinds.playableHere(track, videoAvailable = false)
+        if (pacePlayer !== exo) clearCorrection()
+        val speed = exo.playbackParameters.speed
+        val desired = if (party.clockSynced && target.isPlaying) ListenTogether.partyPositionMs() else null
+        val position = exo.currentPosition
         val step = PartyFollow.decide(
             shared = PartyFollow.Shared(
                 playback = target,
                 clockSynced = party.clockSynced,
                 // Read only once the clock is measured and the party plays; before that it is a starting point, not a target.
-                wantMs = if (party.clockSynced && target.isPlaying) ListenTogether.partyPositionMs() else null,
+                wantMs = desired,
                 msUntilStart = ListenTogether.msUntilStart(),
             ),
             local = PartyFollow.Local(
@@ -603,9 +628,9 @@ class PartySync(
                 suppressed = exo.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE,
                 playWhenReady = exo.playWhenReady,
                 ready = exo.playbackState == Player.STATE_READY,
-                positionMs = exo.currentPosition,
+                positionMs = position,
                 ended = exo.playbackState == Player.STATE_ENDED,
-                ownPace = exo.playbackParameters.speed != 1f,
+                ownPace = pace.ownPace(speed),
             ),
             locallyPaused = locallyPaused,
             unplayableHere = mediaId in unplayable || cannotPlay,
@@ -615,6 +640,17 @@ class PartySync(
             pausedToleranceMs = PAUSED_TOLERANCE_MS,
             alignToleranceMs = ALIGN_TOLERANCE_MS,
         )
+        val now = SystemClock.elapsedRealtime()
+        if (step == PartyFollow.Step.InStep && desired != null && !track.isLive && exo.isPlaying &&
+            party.connection == ListenTogether.Connection.LIVE && now >= driftCooldownUntilMs &&
+            exo.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)
+        ) {
+            pacePlayer = exo
+            pace.update(speed, position - desired, now)?.let(exo::setPlaybackSpeed)
+        } else {
+            clearCorrection()
+        }
+        if (step !is PartyFollow.Step.Drift) driftStrikes = 0
         if (step !is PartyFollow.Step.Load && step !is PartyFollow.Step.Leave && step !is PartyFollow.Step.SitOut &&
             step !is PartyFollow.Step.Elsewhere
         ) {

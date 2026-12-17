@@ -20,7 +20,7 @@ object DiscoveryHome {
         withTimeoutOrNull(5_000) { ProviderHub.state.first { !it.loading } }
         val region = DiscoveryPreferences.state.value
         val manager = ProviderHub.state.value.manager
-        val enabled = manager?.store?.state?.value?.installed.orEmpty().filter { it.enabled }
+        val enabled = manager?.store?.state?.value?.installed.orEmpty().filter { it.enabled && it.showOnHome }
         MusicCandidateService.begin(region, enabled.mapTo(HashSet()) { it.manifest.name })
         MusicCandidateService.providerSearch = manager?.let { current ->
             val search: suspend (DiscoveryRegion) -> List<MusicCandidate> = { selected ->
@@ -30,7 +30,7 @@ object DiscoveryHome {
                         withTimeoutOrNull(2_500) {
                             val query = if (selected.musicLanguage.isBlank()) "new music ${java.time.LocalDate.now().year}" else "${selected.languageLabel} new releases"
                             val found = current.search(installed.manifest.name, query, 30)
-                            val stillEnabled = current.store.state.value.installed.any { it.manifest.name == installed.manifest.name && it.enabled && it.sha256 == installed.sha256 }
+                            val stillEnabled = current.store.state.value.installed.any { it.manifest.name == installed.manifest.name && it.enabled && it.showOnHome && it.sha256 == installed.sha256 }
                             if (!stillEnabled) emptyList() else found.mapIndexed { rank, track -> ProviderDiscoveryMetadata.candidate(track, rank) }
                         }.orEmpty()
                     } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }

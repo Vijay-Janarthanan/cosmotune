@@ -19,7 +19,9 @@ import kotlinx.serialization.json.Json
  * followed shows when the queue runs out.
  */
 @Serializable data class PodioQueueState(val current: PodioQueueEntry? = null, val entries: List<PodioQueueEntry> = emptyList(),
-    val keepGoing: Boolean = false) {
+    val keepGoing: Boolean = false,
+    /** Protect the order from accidental row gestures. Explicit playback and queue actions remain available. */
+    val gesturesLocked: Boolean = false) {
     val playNext: List<PodioQueueEntry> get() = entries.filter { it.playNext }
     val upNext: List<PodioQueueEntry> get() = entries.filterNot { it.playNext }
     /** How long the queued episodes run together, in seconds. */
@@ -66,6 +68,7 @@ object PodioQueueOrder {
      * the group's end stops at its edge, as the drag does.
      */
     fun move(state: PodioQueueState, from: Int, to: Int): PodioQueueState {
+        if (state.gesturesLocked) return state
         val list = state.entries
         if (from !in list.indices) return state
         val moving = list[from]
@@ -78,6 +81,7 @@ object PodioQueueOrder {
 
     /** The entries [ids] to the top (or the end, [top] false) of their own group, keeping their order (the queue's selection). */
     fun moveToEdge(state: PodioQueueState, ids: Set<String>, top: Boolean): PodioQueueState {
+        if (state.gesturesLocked) return state
         fun edge(group: List<PodioQueueEntry>) = group.partition { it.id in ids }.let { (chosen, rest) -> if (top) chosen + rest else rest + chosen }
         return state.copy(entries = edge(state.playNext) + edge(state.upNext))
     }
@@ -90,7 +94,7 @@ object PodioQueueOrder {
 
     /** "Up next" in a new order; "Play next" stays as it is. */
     fun shuffle(state: PodioQueueState, random: Random = Random.Default): PodioQueueState =
-        state.copy(entries = state.playNext + state.upNext.shuffled(random))
+        if (state.gesturesLocked) state else state.copy(entries = state.playNext + state.upNext.shuffled(random))
 
     /** [entry] plays now: it leaves the queue (wherever it was) and becomes [PodioQueueState.current]. */
     fun play(state: PodioQueueState, entry: PodioQueueEntry): PodioQueueState =

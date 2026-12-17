@@ -1,6 +1,7 @@
 package com.cosmotune.music.ui.player
 
 import com.cosmotune.music.wear.WearBridge
+import com.cosmotune.music.playback.toMediaItem
 import android.content.Context
 import android.database.ContentObserver
 import android.media.AudioFormat
@@ -49,6 +50,30 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
     private val app = context.applicationContext
 
     override fun analysisDirectory(): java.io.File = app.filesDir
+    override fun karaokeDirectory() = app.cacheDir.resolve("ai-karaoke")
+
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    override fun karaokeSource(song: Song): com.cosmotune.audio.karaoke.KaraokeSource? {
+        if (song.videoId.startsWith("podio:")) return null
+        return com.cosmotune.audio.karaoke.KaraokeSource { consume ->
+            val cache = com.cosmotune.music.playback.AudioCache
+            // A quality switch keeps the song ID but replaces the request URI
+            // and its cache key. Decode the rendition the listener actually hears.
+            val uri = kotlinx.coroutines.withContext(Dispatchers.Main.immediate) {
+                cache.playingUri?.invoke(song.videoId)
+            } ?: requireNotNull(song.toMediaItem().localConfiguration?.uri)
+            val local = uri.scheme == "content" || uri.scheme == "file"
+            if (!local && !cache.isFullyCached(uri)) {
+                val size = cache.contentLengthOf(uri)
+                check(size in 1L..64L * 1024 * 1024)
+                cache.warmRange(uri, 0L, size)
+            }
+            val input = if (local) null else requireNotNull(cache.mediaDataSource(uri))
+            input.use {
+                com.cosmotune.music.playback.smart.AudioDecoder.renderStereo(it, app, uri, consume)
+            }
+        }
+    }
 
     override fun localChapters(song: Song): List<com.cosmotune.podio.PodcastChapter> =
         song.localUri?.takeIf { it.startsWith("content:") }?.let { uri ->

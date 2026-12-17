@@ -582,6 +582,7 @@ func handleLeaveParty(w http.ResponseWriter, r *http.Request) {
 		"type":   protocol.FrameBye,
 		"reason": "left",
 	})
+	hubInst.CloseMember(p.Code, memberId)
 	hubInst.Broadcast(p.Code, membersFrame, memberId)
 
 	jsonResponse(w, http.StatusOK, map[string]bool{"ok": true})
@@ -890,13 +891,16 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 	_ = conn.SetReadDeadline(time.Now().Add(time.Duration(config.ConnectionIdleMs) * time.Millisecond))
 
 	p.Lock()
-	p.MarkConnected(member, true)
-	p.Unlock()
-
+	// The upgrade can finish after a leave or kick on another connection.
+	if p.Members[member.MemberId] != member {
+		p.Unlock()
+		_ = conn.Close()
+		return
+	}
 	sc := hubInst.Attach(p.Code, member.MemberId, conn)
+	p.MarkConnected(member, true)
 
 	// Send welcome frame
-	p.Lock()
 	welcome := map[string]interface{}{
 		"type":     protocol.FrameWelcome,
 		"you":      member.ToWire(),
@@ -911,10 +915,13 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 
 	// Read loop
 	defer func() {
-		hubInst.Detach(p.Code, member.MemberId, sc)
 		_ = sc.Close()
 
 		p.Lock()
+		if !hubInst.Detach(p.Code, member.MemberId, sc) || p.Members[member.MemberId] != member {
+			p.Unlock()
+			return
+		}
 		p.MarkConnected(member, false)
 		mFrame := membersFrame(p)
 		p.Unlock()
@@ -940,6 +947,9 @@ func handleSocketFrame(p *party.Party, member *party.Member, sc *hub.SafeConn, f
 
 	p.Lock()
 	defer p.Unlock()
+	if p.Members[member.MemberId] != member {
+		return
+	}
 	if !p.SpendFrameBudget(member) {
 		_ = sc.WriteJSON(map[string]interface{}{
 			"type": protocol.FrameError, "error": "rate_limited", "message": "Too many messages at once.",
@@ -1105,18 +1115,19 @@ func applyControl(p *party.Party, member *party.Member, action string, frame map
 
 	case protocol.ActionQueueRemove:
 		vid, _ := frame["videoId"].(string)
+		index := -1
+		if idx, ok := frame["index"].(float64); ok {
+			index = int(idx)
+		}
 		if vid == "" {
-			if idxNum, ok := frame["index"].(float64); ok {
-				idx := int(idxNum)
-				if idx >= 0 && idx < len(p.Playback.Queue) {
-					vid = p.Playback.Queue[idx].VideoId
-				}
+			if index > p.Playback.QueueIndex && index >= 0 && index < len(p.Playback.Queue) {
+				vid = p.Playback.Queue[index].VideoId
 			}
 		}
 		if vid == "" {
 			return false, "missing_track", "queueRemove requires videoId or index"
 		}
-		if !p.Playback.RemoveUpcoming(&member.MemberId, vid) {
+		if !p.Playback.RemoveUpcomingAt(&member.MemberId, vid, index) {
 			return false, "not_found", "Track is not in the upcoming queue"
 		}
 		return true, "", ""

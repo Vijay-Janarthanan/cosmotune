@@ -60,7 +60,8 @@ fun SpotifyLibraryScreen(
     val fonts = orbitFonts()
     val look = orbitLook()
 
-    LaunchedEffect(cookie) {
+    var reload by remember { mutableStateOf(0) }
+    LaunchedEffect(cookie, reload) {
         if (cookie.isBlank()) {
             playlists = emptyList()
             error = null
@@ -128,6 +129,11 @@ fun SpotifyLibraryScreen(
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     )
+                }
+            }
+            if (playlists.isNotEmpty() && !loading) item {
+                Box(Modifier.padding(horizontal = 16.dp)) {
+                    com.cosmotune.ui.library.SpotifyLibraryEditor(playlists) { reload++ }
                 }
             }
             items(playlists, key = { it.id }) { item ->

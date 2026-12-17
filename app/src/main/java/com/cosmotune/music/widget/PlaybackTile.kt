@@ -1,10 +1,23 @@
 package com.cosmotune.music.widget
 
+import android.app.Activity
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Build
+import android.os.Bundle
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+
+/** A launcher shortcut must target an activity. Use the widget's own command and finish before drawing. */
+class PlaybackShortcutActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState == null && intent.action == MediaWidgetActions.ACTION_TOGGLE) {
+            sendBroadcast(Intent(this, MediaWidgetActions::class.java).setAction(MediaWidgetActions.ACTION_TOGGLE))
+        }
+        finish()
+    }
+}
 
 /**
  * The Quick Settings tile (from upstream 1.10, GPL-3.0): plays or pauses whatever Cosmotune last had queued, streamed or on the

@@ -145,6 +145,52 @@ internal object PartyFollow {
         graceMs: Long = LOCAL_PAUSE_GRACE_MS,
     ): Boolean = commandedPlaying && roomPlaying && !playing && ready && msSinceCommand >= graceMs
 
+    /**
+     * A small, sustained gap can close gradually. Two distinct measurements prevent
+     * one clock update from changing the sound. A lower release threshold avoids
+     * toggling speed on every tick near the edge. Larger gaps keep the seek policy.
+     *
+     * Return null when the player should receive no command. A rate the listener
+     * selected always wins, including a change made while a correction is active.
+     */
+    class Pace {
+        private var applied: Float? = null
+        private var direction = 0
+        private var firstSampleMs = 0L
+
+        fun ownPace(speed: Float): Boolean = speed != 1f && speed != applied
+
+        fun reset(speed: Float): Float? {
+            val restore = applied != null && applied == speed
+            applied = null
+            direction = 0
+            return if (restore) 1f else null
+        }
+
+        fun update(speed: Float, driftMs: Long?, nowMs: Long): Float? {
+            if (ownPace(speed) || driftMs == null || driftMs !in -DRIFT_LIMIT_MS..DRIFT_LIMIT_MS) return reset(speed)
+            if (applied != null && speed != applied) return reset(speed)
+            val gap = abs(driftMs)
+            if (gap <= 70 || (gap < 180 && applied == null)) return reset(speed)
+            val sign = if (driftMs > 0) -1 else 1
+            if (direction != sign) {
+                val restore = reset(speed)
+                direction = sign
+                firstSampleMs = nowMs
+                return restore
+            }
+            if (nowMs - firstSampleMs < 450) return null
+            val correction = when {
+                gap > 600 -> 0.03f
+                gap > 250 -> 0.02f
+                else -> 0.01f
+            }
+            val requested = 1f + sign * correction
+            applied = requested
+            return requested.takeIf { it != speed }
+        }
+    }
+
     /** How long after the room started a video a stopped player is still taken as starting rather than paused by hand. */
     const val LOCAL_PAUSE_GRACE_MS = 2_500L
 

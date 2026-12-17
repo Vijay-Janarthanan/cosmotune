@@ -400,7 +400,8 @@ fun DetailScreen(
     }
     // An artist's clip comes with the same Apple lookup as its photograph.
     // It is muted and decorative, so it follows the same reduced-motion and mobile-data rules as the new artist pages.
-    val artistVideo = appleArt?.videoUrl
+    val artistLoops by com.cosmotune.ui.settings.cosmoLookSettings(androidx.compose.ui.platform.LocalContext.current).artistLoops.collectAsStateWithLifecycle()
+    val artistVideo = appleArt?.videoUrl?.takeIf { artistLoops }
     val reducedMotion = com.cosmotune.ui.theme.LocalReducedMotion.current
     val metered by AppSettings.meteredConnection.collectAsStateWithLifecycle()
     val canvasOverCellular by AppSettings.canvasOverCellular.collectAsStateWithLifecycle()

@@ -265,30 +265,39 @@ object StreamResolver {
      */
     suspend fun resolve(videoId: String): String {
         init
-        val (epoch, cached) = synchronized(sessionLock) {
-            sessionEpoch to recent[videoId]?.takeIf { MonotonicClock.nowMs() - it.at < URL_TTL_MS }
+        val epoch = sessionEpoch
+        val request = PlaybackRequest(videoId, maxKbps(), premiumAudio())
+        synchronized(sessionLock) {
+            checkSession(epoch)
+            recent[request]?.takeIf { MonotonicClock.nowMs() - it.at < URL_TTL_MS }?.let {
+                reportSelection(videoId, it.stream)
+                return it.url
+            }
         }
-        cached?.let { return it.url }
 
         // A verdict, not a failure: asking again cannot change the answer, so
         // every caller after the first is told so without a request being sent.
         // See [rememberUnplayable] for why this is the fix for "stuck loading".
         unplayableReason(videoId)?.let { throw PermanentlyUnplayableException(it) }
 
-        val stream = coalescedResolve(videoId, epoch)
+        val stream = coalescedResolve(request, epoch)
 
         // The container carries no bitrate field, so this is the only place the
         // real figure is ever known.
         return synchronized(sessionLock) {
             checkSession(epoch)
-            NerdStats.onStreamPicked(videoId, stream.kbps)
-            if (stream.loudnessDb != null) loudness[videoId] = stream.loudnessDb else loudness.remove(videoId)
-            remember(videoId, stream.url)
+            reportSelection(videoId, stream)
+            remember(request, stream)
             stream.url
         }
     }
 
-    /** Per-track loudness, read once and kept for as long as the process runs. */
+    private fun reportSelection(videoId: String, stream: Stream) {
+        NerdStats.onStreamPicked(videoId, stream.kbps)
+        if (stream.loudnessDb != null) loudness[videoId] = stream.loudnessDb else loudness.remove(videoId)
+    }
+
+    /** Per-track loudness for the current account and selected stream. */
     private val loudness = ConcurrentHashMap<String, Double>()
 
     /**
@@ -372,6 +381,7 @@ object StreamResolver {
             val old = inFlight.values.toList()
             inFlight.clear()
             recent.clear()
+            loudness.clear()
             InnerTubeXResolver.onSessionChanged()
             unplayable.clear()
             old
@@ -381,6 +391,7 @@ object StreamResolver {
 
     private val sessionLock = Any()
     @Volatile private var sessionEpoch = 0L
+    val listenerEpoch: Long get() = sessionEpoch
     private fun checkSession(epoch: Long) {
         if (epoch != sessionEpoch) throw CancellationException("YouTube session changed during resolution")
     }
@@ -409,17 +420,19 @@ object StreamResolver {
      * single largest producer of lines in the log, and every one of them was
      * previously filed against whatever happened to be playing while the walk
      * ran, which for read-ahead is the track before this one.
-     */    private suspend fun coalescedResolve(videoId: String, epoch: Long): Stream {
-        synchronized(sessionLock) { checkSession(epoch); inFlight[videoId] }?.let { return it.await() }
+     */
+    private suspend fun coalescedResolve(request: PlaybackRequest, epoch: Long): Stream {
+        val videoId = request.videoId
+        synchronized(sessionLock) { checkSession(epoch); inFlight[request] }?.let { return it.await() }
         // Started lazily so that losing the race below costs nothing: the walk
         // that gets discarded has not run a line, so cancelling it fires no
         // requests and leaves no half-finished deferred behind.
         val walk = resolverScope.async(TrackLog.about(videoId), start = CoroutineStart.LAZY) {
-            resolveUncached(videoId, epoch)
+            resolveUncached(request, epoch)
         }
         val running = synchronized(sessionLock) {
             if (epoch != sessionEpoch) { walk.cancel(); checkSession(epoch) }
-            inFlight.putIfAbsent(videoId, walk)
+            inFlight.putIfAbsent(request, walk)
         }
         if (running != null) {
             walk.cancel()
@@ -439,22 +452,26 @@ object StreamResolver {
         // resolves for one track, 4472ms and 4620ms, 2.8s of them concurrent,
         // each paying for the other's round trips. The doc comment above
         // promised one walk per videoId and the finally guaranteed the opposite.
-        walk.invokeOnCompletion { inFlight.remove(videoId, walk) }
+        walk.invokeOnCompletion { inFlight.remove(request, walk) }
         walk.start()
         return walk.await()
     }
 
-    private val inFlight = ConcurrentHashMap<String, Deferred<Stream>>()
+    internal data class PlaybackRequest(val videoId: String, val ceiling: Int, val premium: Boolean)
+    private val inFlight = ConcurrentHashMap<PlaybackRequest, Deferred<Stream>>()
 
     private val resolverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private suspend fun resolveUncached(videoId: String, epoch: Long): Stream {
+    private suspend fun resolveUncached(request: PlaybackRequest, epoch: Long): Stream {
+        val videoId = request.videoId
         val resolveStart = MonotonicClock.nowMs()
         val stream = try {
-            timed("$videoId InnerTubeX") { innerTubeXStream(videoId) }
+            timed("$videoId InnerTubeX") { innerTubeXStream(videoId, request.ceiling, premium = request.premium) }
                 ?: run {
                     TrackLog.w(TAG, "InnerTubeX found no usable stream for $videoId; falling back to extraction")
-                    timed("$videoId newPipeStream") { newPipeStream(videoId, ::pickForQuality) }
+                    timed("$videoId newPipeStream") {
+                        newPipeStream(videoId, { candidates -> underCeiling(candidates, request.ceiling) })
+                    }
                 }
         } catch (e: CancellationException) {
             throw e
@@ -515,11 +532,12 @@ object StreamResolver {
         videoId: String,
         maxKbps: Int = maxKbps(),
         requireM4a: Boolean = false,
+        premium: Boolean = premiumAudio(),
     ): Stream? {
         val skip = mutableSetOf<String>()
         repeat(INNERTUBEX_ATTEMPTS) {
             val found = try {
-                InnerTubeXResolver.extract(videoId, maxKbps, skip, requireM4a, uploaded = UploadedTracks.contains(videoId), premium = premiumAudio())
+                InnerTubeXResolver.extract(videoId, maxKbps, skip, requireM4a, uploaded = UploadedTracks.contains(videoId), premium = premium)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -695,14 +713,6 @@ object StreamResolver {
     // ---- Format selection ---------------------------------------------------
 
     /**
-     * Highest stream at or under the ceiling set for the connection in use; if
-     * everything is above it (e.g. Low on a track that only has 130kbps+), take
-     * the cheapest available rather than failing.
-     */
-    private fun <T> pickForQuality(candidates: List<Pair<Int, T>>): T? =
-        underCeiling(candidates, maxKbps())
-
-    /**
      * Highest of [candidates] at or under [maxKbps]; if everything is above it
      * — Standard on a track whose AAC ladder starts at 256, say — the cheapest
      * available, because a rung over budget still beats no audio at all.
@@ -868,9 +878,9 @@ object StreamResolver {
         val videoId = InnerTubeXResolver.onRefused(url)
             // The map is a latency cache of a few dozen entries, so finding the
             // way back from a URL costs nothing worth measuring.
-            ?: recent.entries.firstOrNull { it.value.url == url }?.key
+            ?: recent.entries.firstOrNull { it.value.url == url }?.key?.videoId
             ?: return
-        recent.remove(videoId)
+        recent.entries.removeIf { it.key.videoId == videoId && it.value.url == url }
     }
 
     /**
@@ -878,7 +888,8 @@ object StreamResolver {
      * stalled without an error, where no response code ever named the link as the problem.
      */
     fun forgetResolved(videoId: String) {
-        recent.remove(videoId)
+        recent.keys.removeIf { it.videoId == videoId }
+        unplayable.remove(videoId)
     }
 
     // ---- Failsafe -----------------------------------------------------------
@@ -1107,10 +1118,12 @@ object StreamResolver {
     suspend fun contentLength(videoId: String): Long? =
         resolve(videoId).toHttpUrlOrNull()?.queryParameter("clen")?.toLongOrNull()
 
-    private class Resolved(val url: String, val at: Long)
+    private class Resolved(val stream: Stream, val at: Long) {
+        val url: String get() = stream.url
+    }
 
     /**
-     * Stream URLs already resolved, by videoId — and, since [resolve] only ever
+     * Stream URLs already resolved, by video ID, bitrate ceiling and account quality. Since [resolve] only ever
      * stores one that has served bytes, already known good rather than merely
      * recent.
      *
@@ -1120,19 +1133,19 @@ object StreamResolver {
      * enough to fail a play. Twenty minutes covers a track and the seeking
      * around it while staying well inside the window where the URL is good.
      */
-    private val recent = ConcurrentHashMap<String, Resolved>()
+    private val recent = ConcurrentHashMap<PlaybackRequest, Resolved>()
 
     private const val URL_TTL_MS = 20 * 60 * 1000L
 
     /** Enough for the queue in hand; this is a latency cache, not a store. */
     private const val MAX_REMEMBERED = 32
 
-    private fun remember(videoId: String, url: String) {
+    internal fun remember(request: PlaybackRequest, stream: Stream) {
         if (recent.size >= MAX_REMEMBERED) {
             val cutoff = MonotonicClock.nowMs() - URL_TTL_MS
             recent.entries.removeAll { it.value.at < cutoff }
             if (recent.size >= MAX_REMEMBERED) recent.clear()
         }
-        recent[videoId] = Resolved(url, MonotonicClock.nowMs())
+        recent[request] = Resolved(stream, MonotonicClock.nowMs())
     }
 }

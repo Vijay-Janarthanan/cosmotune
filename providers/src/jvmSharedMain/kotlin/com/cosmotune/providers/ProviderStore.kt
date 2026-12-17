@@ -19,7 +19,7 @@ import kotlinx.serialization.json.JsonObject
 
 @Serializable data class ProviderInstall(val manifest: ProviderManifest, val sha256: String, val enabled: Boolean = true,
     val repositoryUrl: String? = null, val installedAtMs: Long = System.currentTimeMillis(), val allowLocalNetwork: Boolean = false,
-    val allowArtwork: Boolean = false)
+    val allowArtwork: Boolean = false, val showOnHome: Boolean = true)
 @Serializable data class ProviderRepositoryConfig(val address: String, val title: String, val index: ProviderRepositoryIndex? = null,
     val refreshedAtMs: Long = 0)
 @Serializable data class ProviderState(val version: Int = 1, val installed: List<ProviderInstall> = emptyList(),

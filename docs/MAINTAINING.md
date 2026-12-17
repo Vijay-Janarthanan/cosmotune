@@ -230,8 +230,11 @@ Video's own wiring. Our own files that know about the stored mode and the drawer
    The desktop's shared-room hook into Video's player is `desktopApp/src/main/kotlin/com/cosmotune/music/desktop/DesktopRoomVideo.kt`
    (it plays a room's video in Video's own player and supplies the room screen's video surface): delete it with the Video code and take
    the `RoomVideoPlayer` it provides out of the `DesktopPartySync` construction in `DesktopApp.kt`, and the room then plays music,
-   radio and podcasts only. The phone's counterpart lives in the Video folders (`video/host/RoomVideo`), and music code only knows
-   the small `RoomVideoHost` interface, so nothing else there names the package.
+   radio and podcasts only. The phone's counterpart lives in the Video folders (`video/host/RoomVideo`).
+   Both that host and `RoomWatch.kt` use `app/src/main/java/com/cosmotune/music/playback/RoomVideoPace.kt` to correct playback
+   speed temporarily and restore the previous engine's speed during handoff. Remove the helper once both hosts are removed.
+   In `app/src/test/java/com/cosmotune/music/playback/RoomPaceTest.kt`, remove the `FakeVideoPlayerEngine` import and the
+   `videoHandoffRestoresThePreviousEngineAndLeavesManualSpeedAlone` test. Keep the remaining `PartyFollow.Pace` tests.
    The tray and the mini player follow a video through `desktopApp/src/main/kotlin/com/cosmotune/music/desktop/DesktopTrayVideo.kt`:
    delete it (and `desktopApp/src/test/kotlin/com/cosmotune/music/desktop/DesktopVideoNowTest.kt`) with the Video code and, in `DesktopApp.kt`, drop the `DesktopTrayVideo` checks and the `rememberDesktopTrayVideo` line
    (the tray and the mini player then follow Music alone).

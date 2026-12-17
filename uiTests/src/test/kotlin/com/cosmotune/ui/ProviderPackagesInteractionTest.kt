@@ -42,7 +42,8 @@ class ProviderPackagesInteractionTest {
         val code = """
             registerExtension({
               searchTracks: function(query) { return [{id:'recording',name:query,artists:'Singer',duration_ms:180000}]; },
-              getHomeFeed: function() { return {sections:[{title:settings.country,items:[{id:'home-song',name:'A regional song',artists:'Singer',item_type:'track'}]}]}; }
+              getHomeFeed: function() { return {sections:[{title:settings.country,items:[{id:'home-song',name:'A regional song',artists:'Singer',item_type:'track'}, {id:'mix',name:'Weekend mix',item_type:'playlist'}]}]}; },
+              getPlaylist: function(id) { return {id:id,name:'Weekend mix',tracks:['a','a','b'].map(id=>({id:id,name:'Song '+id,artist:'Singer'}))}; }
             });
         """.trimIndent()
         val bytes = ByteArrayOutputStream().use { output ->
@@ -104,6 +105,29 @@ class ProviderPackagesInteractionTest {
                 runBlocking { loading.await() }
                 compose.waitUntil(10_000) { manager.progress.value.isEmpty() && compose.onAllNodesWithText("Preparing provider audio").fetchSemanticsNodes().isEmpty() }
             } finally { scope.cancel() }
+        }
+    }
+
+    @Test fun savingAndPlayingAProviderPlaylistKeepTheSecondOccurrence() = withRowHosts {
+        manager().use { manager ->
+            val saved = java.util.concurrent.atomic.AtomicReference<List<Song>>()
+            var played = -1
+            compose.setContent { PodioTestTheme {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    com.cosmotune.ui.providers.LocalSaveCataloguePlaylist provides { _, songs -> saved.set(songs) }
+                ) {
+                    ProviderPackagesDialog(onDismiss = {}, manager = manager, onPlay = { _, index -> played = index })
+                }
+            } }
+            compose.onNodeWithTag("provider:fixture:browse").performClick()
+            compose.waitUntil(15_000) { compose.onAllNodesWithText("Weekend mix").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Weekend mix").performScrollTo().performClick()
+            compose.waitUntil(15_000) { compose.onAllNodesWithTag("provider:savePlaylist").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("provider:savePlaylist").performClick()
+            compose.waitUntil(10_000) { saved.get() != null }
+            assertEquals(listOf("a", "a", "b").map { "src:sflx-fixture::$it" }, saved.get().map { it.videoId })
+            compose.onAllNodesWithTag("provider:track:a")[1].performClick()
+            compose.runOnIdle { assertEquals(1, played) }
         }
     }
 

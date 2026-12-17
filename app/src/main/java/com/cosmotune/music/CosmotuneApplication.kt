@@ -42,6 +42,29 @@ import kotlin.concurrent.thread
 
 class CosmotuneApplication : Application(), SingletonImageLoader.Factory {
 
+    private fun publishPhoneShortcuts() {
+        // TV shares this application but has its own launcher and no phone shortcuts.
+        if (!packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)) runCatching {
+            val toggle = android.content.Intent(this, com.cosmotune.music.widget.PlaybackShortcutActivity::class.java)
+                .setAction(com.cosmotune.music.widget.MediaWidgetActions.ACTION_TOGGLE)
+            val preview = android.content.Intent(this, MainActivity::class.java).setAction(com.cosmotune.music.widget.PreviewTile.ACTION)
+            val rescue = android.content.Intent(this, RescueActivity::class.java).setAction(android.content.Intent.ACTION_VIEW)
+            fun shortcut(id: String, label: String, icon: Int, action: android.content.Intent, rank: Int) =
+                androidx.core.content.pm.ShortcutInfoCompat.Builder(this, id)
+                    .setShortLabel(label)
+                    .setRank(rank)
+                    .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(this, icon))
+                    .setIntent(action)
+                    .build()
+            val controls = listOf(
+                shortcut("playback", "${getString(R.string.widget_play)} / ${getString(R.string.widget_pause)}", R.drawable.ic_widget_play, toggle, 0),
+                shortcut("preview", "Preview", R.drawable.ic_autoplay, preview, 1),
+                shortcut("rescue", "Rescue", R.mipmap.ic_launcher, rescue, 2),
+            )
+            androidx.core.content.pm.ShortcutManagerCompat.setDynamicShortcuts(this, controls)
+        }
+    }
+
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
@@ -54,16 +77,9 @@ class CosmotuneApplication : Application(), SingletonImageLoader.Factory {
             runCatching { com.cosmotune.diagnostics.CrashNotes.record(failure) }
             uncaught?.uncaughtException(thread, failure)
         }
-        // Rescue on the launcher icon's long-press menu, kept there from the first start so it is at hand once something breaks.
-        runCatching {
-            androidx.core.content.pm.ShortcutManagerCompat.pushDynamicShortcut(this,
-                androidx.core.content.pm.ShortcutInfoCompat.Builder(this, "rescue")
-                    .setShortLabel("Rescue").setLongLabel("Rescue: backup and crash note")
-                    .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(this, R.mipmap.ic_launcher))
-                    .setIntent(android.content.Intent(this, RescueActivity::class.java).setAction(android.content.Intent.ACTION_VIEW))
-                    .build())
-        }
         if (android.os.Build.VERSION.SDK_INT >= 28 && Application.getProcessName().let { it.endsWith(":provider_auth") || it.endsWith(":mangaverification") }) return
+        // The launcher service may still be starting when Android restores a media session.
+        CoroutineScope(Dispatchers.IO).launch { publishPhoneShortcuts() }
         com.cosmotune.providers.ProviderMediaTools.installed = com.cosmotune.providers.AndroidProviderMediaTools
         // Watch's Play on a TV lists Google Cast devices next to DLNA ones.
         com.cosmotune.watch.WatchReceiverFinders.googleCast = com.cosmotune.music.playback.cast.GoogleCastWatchFinder(this)

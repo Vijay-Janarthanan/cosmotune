@@ -430,12 +430,22 @@ internal object YoutubeFeedParser {
         val overlay = node.obj("overlayMetadata")
         val title = overlay.obj("primaryText").str("content") ?: node.str("accessibilityText")?.substringBefore(" - play Short") ?: return null
         val thumb = bestUrl(firstSources(node["thumbnailViewModel"] ?: node["thumbnail"])) ?: thumbnailFallback(id)
+        val label = shortViews(overlay)
+        val views = when {
+            label == null || '✪' in label -> null
+            label.contains("no views", ignoreCase = true) -> 0L
+            else -> parseCount(label)
+        }
         return VideoItem(
             id = id, title = title, channelId = null, channelName = null, channelAvatarUrl = null, thumbnailUrl = thumb,
-            durationSec = null, viewCount = parseCount(overlay.obj("secondaryText").str("content")), uploadedAtMs = null,
+            durationSec = null, viewCount = views, uploadedAtMs = null,
             uploadedText = null, isShort = true,
         )
     }
+
+    internal fun shortViews(overlay: JsonObject?): String? =
+        overlay.obj("secondRow").arr("metadataParts")?.firstOrNull().obj("text").str("content")?.takeIf { it.isNotBlank() }
+            ?: overlay.obj("secondaryText").str("content")
 
     private fun playlistLockup(node: JsonObject, rawId: String?): PlaylistItem? {
         val id = rawId?.removePrefix("VL") ?: return null

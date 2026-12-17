@@ -388,6 +388,7 @@ internal fun ReadChapterRow(
     number: String? = null,
     selected: Boolean? = null,
     longClickLabel: String = "Chapter actions",
+    thumbnail: java.io.File? = null,
 ) {
     val fonts = orbitFonts()
     val look = orbitLook()
@@ -406,6 +407,10 @@ internal fun ReadChapterRow(
         discContent = {
             when {
                 selected != null -> com.cosmotune.ui.orbit.OrbitCheckMark(selected, look)
+                thumbnail != null -> coil3.compose.AsyncImage(
+                    model = thumbnail, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp))
+                )
                 number != null -> Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(if (next) look.accent else look.chip), contentAlignment = Alignment.Center) {
                     Text(number, style = fonts.label.copy(fontSize = if (number.length > 3) 10.sp else 12.sp), maxLines = 1,
                         color = if (next) androidx.compose.ui.graphics.Color(0xFF2A100A) else if (read) look.dim else look.ink)

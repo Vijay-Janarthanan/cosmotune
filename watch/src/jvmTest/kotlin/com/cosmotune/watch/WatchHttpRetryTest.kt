@@ -9,6 +9,22 @@ import kotlin.test.assertFailsWith
 import okhttp3.mockwebserver.MockResponse
 
 class WatchHttpRetryTest {
+    @Test fun offlineFallbackDoesNotMakeExpiredMetadataFreshAgain() = runBlocking<Unit> {
+        TestServer().use { s ->
+            var now = 0L
+            val http = WatchHttp(s.http().client, now = { now })
+            s.on("/titles") { when (s.requests.size) {
+                1 -> MockResponse().setBody("old")
+                2 -> MockResponse().setResponseCode(503)
+                else -> MockResponse().setBody("new")
+            } }
+            assertEquals("old", http.getText(s.url("/titles"), ttlMs = 100))
+            now = 200
+            assertEquals("old", http.getText(s.url("/titles"), ttlMs = 100))
+            assertEquals("new", http.getText(s.url("/titles"), ttlMs = 100))
+        }
+    }
+
     @Test fun aRefusedRequestIsAskedOnceMoreAsAnotherBrowser() = runBlocking<Unit> {
         TestServer().use { s ->
             s.on("/page") { r ->

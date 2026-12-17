@@ -3,6 +3,7 @@ package com.cosmotune.music.ui.room
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,7 +25,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -32,11 +37,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.cosmotune.design.AppMode
 import com.cosmotune.design.AppModes
 import com.cosmotune.music.R
+import com.cosmotune.music.data.listentogether.JamInviteLink
 import com.cosmotune.music.data.listentogether.PartyTrack
 import com.cosmotune.music.data.room.PhoneRooms
 import com.cosmotune.music.data.room.RoomPartyState
 import com.cosmotune.music.playback.RoomKinds
 import com.cosmotune.music.playback.RoomNotices
+import com.cosmotune.music.ui.screens.PartySheet
 import com.cosmotune.music.ui.screens.RoomEntrySheets
 import com.cosmotune.music.ui.screens.rememberRoomEntry
 import com.cosmotune.room.RoomControl
@@ -58,7 +65,12 @@ import com.cosmotune.settings.CosmoLookSettings
  * through [video], which the mode host provides).
  */
 @Composable
-fun PhoneRoomRoot(video: RoomVideoHost?, content: @Composable () -> Unit) {
+fun PhoneRoomRoot(
+    video: RoomVideoHost?,
+    television: Boolean = false,
+    onPodcastControls: (() -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
     val context = LocalContext.current
     val shell = LocalCosmoShell.current
     val code = PhoneRooms.code.collectAsStateWithLifecycle()
@@ -73,6 +85,31 @@ fun PhoneRoomRoot(video: RoomVideoHost?, content: @Composable () -> Unit) {
         PhoneRoomLauncher(context, code, room, local, open, { video }, onPending = { pending = it }, onStart = { starting = true })
     }
     val entry = rememberRoomEntry()
+    // On the phone MainActivity routes links to RoomsScreen. TV has no such
+    // settings page, and only composes this host once its profile is unlocked.
+    if (television) {
+        val incoming by JamInviteLink.pending.collectAsStateWithLifecycle()
+        LaunchedEffect(incoming, entry.busy) {
+            val invite = incoming ?: return@LaunchedEffect
+            if (entry.busy) return@LaunchedEffect
+            JamInviteLink.handled()
+            if (invite.serverUrl != null) {
+                Toast.makeText(context, "This invite uses a custom server. Enter a Cosmotune room code instead.", Toast.LENGTH_LONG).show()
+                return@LaunchedEffect
+            }
+            pending = null
+            if (invite.code == code.value) {
+                starting = false
+                entry.close()
+                open.value = true
+            } else {
+                entry.codeInput = invite.code
+                entry.sheet = PartySheet.JoinCode
+                starting = true
+                entry.lookUp(invite.code)
+            }
+        }
+    }
 
     SideEffect { video?.follow(shell?.settings) }
     val watchContext = androidx.compose.ui.platform.LocalContext.current
@@ -106,33 +143,58 @@ fun PhoneRoomRoot(video: RoomVideoHost?, content: @Composable () -> Unit) {
     val inRoom = code.value != null
     // The room's video drawn in the room screen: Video's own pages step aside meanwhile ([RoomVideoHost.cover]).
     val media = if (inRoom && open.value) video?.media(track) ?: com.cosmotune.music.watch.RoomWatch.media(track) else null
-    SideEffect { video?.cover(media != null && mode == AppMode.VIDEO) }
+    SideEffect { video?.cover(media != null && (television || mode == AppMode.VIDEO)) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalRoomLauncher provides launcher) {
             content()
             if (inRoom && open.value) {
-                RoomHost(
-                    wide = maxWidth >= 840.dp,
-                    onMinimise = { open.value = false },
-                    media = media,
-                    onPlaybackOptions = {
-                        val item = room.value?.playback?.track
-                        when {
-                            item == null -> Unit
-                            // Quality, captions and speed are the watch page's; changing them there never changes the room.
-                            RoomKinds.playerOf(item) == RoomKinds.Player.VIDEO -> {
-                                open.value = false
-                                video?.showWatchPage(item.videoId)
+                val showRoom: @Composable () -> Unit = {
+                    RoomHost(
+                        wide = maxWidth >= 840.dp,
+                        onMinimise = { open.value = false },
+                        media = media,
+                        onPlaybackOptions = {
+                            val item = room.value?.playback?.track
+                            when {
+                                item == null -> Unit
+                                // Quality, captions and speed are the watch page's; changing them there never changes the room.
+                                RoomKinds.playerOf(item) == RoomKinds.Player.VIDEO -> {
+                                    open.value = false
+                                    video?.showWatchPage(item.videoId)
+                                }
+                                item.kind == PartyTrack.KIND_WATCH -> {
+                                    open.value = false
+                                    com.cosmotune.music.watch.RoomWatch.showControls(item)
+                                }
+                                item.kind == PartyTrack.KIND_PODCAST && onPodcastControls != null -> {
+                                    open.value = false
+                                    onPodcastControls()
+                                }
+                                // A station's or an episode's speed and sleep timer are Podio's player.
+                                item.kind != PartyTrack.KIND_MUSIC && shell != null && AppModes.available(AppMode.PODIO) -> {
+                                    open.value = false
+                                    shell.settings.setMode(AppMode.PODIO)
+                                }
                             }
-                            // A station's or an episode's speed and sleep timer are Podio's player.
-                            item.kind != PartyTrack.KIND_MUSIC && shell != null && AppModes.available(AppMode.PODIO) -> {
-                                open.value = false
-                                shell.settings.setMode(AppMode.PODIO)
-                            }
+                        },
+                    )
+                }
+                if (television) {
+                    // A second window owns the entire D-pad focus tree. The previous
+                    // activity window gets its own focused row back on dismissal.
+                    Dialog(
+                        onDismissRequest = { open.value = false },
+                        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+                    ) {
+                        val firstControl = remember { FocusRequester() }
+                        Box(Modifier.fillMaxSize().focusRequester(firstControl).focusGroup()) { showRoom() }
+                        LaunchedEffect(room.value?.code) {
+                            androidx.compose.runtime.withFrameNanos { }
+                            runCatching { firstControl.requestFocus() }
                         }
-                    },
-                )
+                    }
+                } else showRoom()
             } else if (inRoom) {
                 RoomDockIcon(launcher)
             }

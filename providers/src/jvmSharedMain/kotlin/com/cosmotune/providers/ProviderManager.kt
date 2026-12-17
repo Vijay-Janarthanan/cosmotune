@@ -154,7 +154,10 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
             var accepted = installed
             try { store.update { old ->
                 val latest = old.installed.find { it.manifest.name == installed.manifest.name }
-                accepted = installed.copy(enabled = (latest?.enabled ?: installed.enabled) && installed.manifest.name !in revokedNames)
+                accepted = installed.copy(
+                    enabled = (latest?.enabled ?: installed.enabled) && installed.manifest.name !in revokedNames,
+                    showOnHome = latest?.showOnHome ?: true,
+                )
                 // A held update is settled once this copy is at least as new as it.
                 val held = old.held[installed.manifest.name]?.takeIf { compareVersions(installed.manifest.version, it.version) < 0 }
                 old.copy(installed = old.installed.filterNot { it.manifest.name == installed.manifest.name } + accepted,
@@ -167,6 +170,14 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
             previous?.sha256?.takeIf { it != installed.sha256 }?.let { removeUnusedArchive(it) }
             accepted
             }
+        }
+    }
+
+    suspend fun setShowOnHome(name: String, visible: Boolean) {
+        store.update { state ->
+            state.copy(installed = state.installed.map {
+                if (it.manifest.name == name) it.copy(showOnHome = visible) else it
+            })
         }
     }
 
@@ -725,7 +736,8 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
         val result = operation(key.provider) { runtime ->
             val method = when (key.kind) { "artist" -> "getArtist"; "playlist" -> if ("getPlaylist" in runtime.session.methods) "getPlaylist" else "getAlbum"; else -> "getAlbum" }
             require(method in runtime.session.methods) { "This provider does not offer this catalogue page" }
-            Json.parseToJsonElement(runtime.session.invoke(method, buildJsonArray { add(key.id) }))
+            if (key.kind == "playlist") runtime.session.readPlaylist(key.id)
+            else Json.parseToJsonElement(runtime.session.invoke(method, buildJsonArray { add(key.id) }))
         }
         val raw = (result as? JsonObject)?.let { (it[key.kind] as? JsonObject) ?: it } ?: error("Provider returned no catalogue page")
         val page = ProviderCatalogue.collection(key.provider, key.kind, raw, key.id) ?: error("Provider catalogue page is incomplete")

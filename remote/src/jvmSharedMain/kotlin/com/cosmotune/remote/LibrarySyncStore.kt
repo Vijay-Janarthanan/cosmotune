@@ -32,6 +32,29 @@ data class SyncStorageLimits(val fileBytes: Long = 2L * 1024 * 1024 * 1024,
     val clock: Long = 0, val sequence: Long = 0, val records: List<SyncRecord> = emptyList(), val cursors: Map<String, Long> = emptyMap(),
     val published: Map<String, SyncPlaylist> = emptyMap())
 
+/** Keep large playlists intact without crossing the paired remote's 8 MiB message limit. */
+internal fun List<SyncRecord>.wireBatches(json: Json, limit: Int, byteBudget: Int = 8 * 1024 * 1024 - 1024) = sequence {
+    var batch = ArrayList<SyncRecord>(limit)
+    var size = 0
+    for (row in this@wireBatches) {
+        val bytes = json.encodeToString(row).toByteArray().size + 1
+        require(bytes <= byteBudget) { "One playlist exceeds the sync message limit." }
+        if (size + bytes > byteBudget) {
+            yield(batch)
+            batch = ArrayList(limit)
+            size = 0
+        }
+        batch.add(row)
+        size += bytes
+        if (batch.size == limit) {
+            yield(batch)
+            batch = ArrayList(limit)
+            size = 0
+        }
+    }
+    if (batch.isNotEmpty()) yield(batch)
+}
+
 /** Typed, credential-free metadata journal with retained tombstones and private, content-addressed file copies. */
 class LibrarySyncStore(val directory: File, private val limits: SyncStorageLimits = SyncStorageLimits()) {
     private val json = Json { ignoreUnknownKeys = false; encodeDefaults = true }
@@ -59,6 +82,7 @@ class LibrarySyncStore(val directory: File, private val limits: SyncStorageLimit
     @Synchronized fun page(after: Long, limit: Int = 32): SyncPage {
         require(after in 0..state.sequence && limit in 1..64)
         val rows = state.records.filter { it.sequence > after }.sortedBy { it.sequence }.take(limit)
+            .wireBatches(json, limit).firstOrNull().orEmpty()
         val last = rows.lastOrNull()?.sequence ?: state.sequence
         return SyncPage(state.device, last, last.takeIf { end -> state.records.any { it.sequence > end } }, rows)
     }

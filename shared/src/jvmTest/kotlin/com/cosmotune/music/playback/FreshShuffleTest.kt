@@ -9,6 +9,25 @@ class FreshShuffleTest {
     private val hour = 3_600_000L
     private val now = 1_000L * hour
 
+    @Test fun spacesArtistsAndPreservesEveryOccurrence() {
+        val items = listOf("a", "a", "B", "b")
+        val result = FreshShuffle.spreadArtists(items, "A") { it }
+        assertEquals(items.sorted(), result.sorted())
+        assertEquals(listOf("b", "a", "b", "a"), result.map { it.lowercase() })
+    }
+
+    @Test fun shortQueuesNeverRotateASkippedSongBackToTheFront() {
+        repeat(20) { seed ->
+            val result = FreshShuffle.order(listOf(1, 2), Random(seed), now, skippedAt = { if (it == 2) now else null }) { null }
+            assertEquals(listOf(1, 2), result)
+        }
+    }
+
+    @Test fun earlySkipRestsUntilTheOtherSongsHavePlayed() {
+        val result = FreshShuffle.order(listOf(1, 2, 3, 1), Random(42), now, skippedAt = { if (it == 1) now else null }) { null }
+        assertEquals(listOf(1, 1), result.takeLast(2))
+    }
+
     @Test fun songsPlayedLatelyTendToComeLast() {
         val ids = (0 until 20).map { "s$it" }
         val played = mapOf("s0" to now - hour / 2, "s1" to now - hour)

@@ -229,6 +229,30 @@ func TestWebSocketFlow(t *testing.T) {
 	if !receivedQueue {
 		t.Fatalf("Expected queue broadcast after queueAdd")
 	}
+
+	req, err := http.NewRequest(http.MethodPost, ts.URL+"/api/parties/"+code+"/leave", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header = headers
+	left, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer left.Body.Close()
+	if left.StatusCode != http.StatusOK {
+		t.Fatalf("Leave failed with %d", left.StatusCode)
+	}
+	_ = ws.SetReadDeadline(time.Now().Add(2 * time.Second))
+	for {
+		var frame map[string]interface{}
+		if err := ws.ReadJSON(&frame); err != nil {
+			if !websocket.IsCloseError(err, websocket.CloseAbnormalClosure, websocket.CloseNormalClosure) {
+				t.Fatalf("Expected closed socket after leaving, got %v", err)
+			}
+			break
+		}
+	}
 }
 
 func TestCreateRateLimiter(t *testing.T) {

@@ -126,6 +126,16 @@
     this.delete=k=>{for(let i=entries.length-1;i>=0;i--)if(entries[i][0]===String(k))entries.splice(i,1);changed();};
     this.set=(k,v)=>{k=String(k);v=String(v);const first=entries.findIndex(e=>e[0]===k);if(first<0)entries.push([k,v]);else {entries[first][1]=v;for(let i=entries.length-1;i>first;i--)if(entries[i][0]===k)entries.splice(i,1);}changed();};this.toString=()=>call('url.encode',[entries]);
   };
+  // A playlist may be bigger than the per-message VM bridge limit. Retain only
+  // one result inside this session while the host drains it under its call lock.
+  let playlistRows;
+  function playlistPage(metadata) {
+    if (!playlistRows) throw Error('No playlist to read');
+    const tracks = playlistRows.splice(0, 100);
+    const more = playlistRows.length > 0;
+    if (!more) playlistRows = undefined;
+    return stringify(pack({ metadata, tracks, more }));
+  }
   return {
     registered:()=>!!extension && typeof extension==='object',
     methods:()=>stringify([...new Set([...Object.keys(extension || {}).filter(k=>typeof extension[k]==='function'),...(config.signedSession?['completeGrant']:[])])]),
@@ -133,6 +143,25 @@
     invoke:(name,args)=>{
       callbacks.clear(); nextCallback=0;
       args=unpack(parse(args));
+      if (name === '__playlistNext') return playlistPage(null);
+      playlistRows = undefined;
+      if (name === '__playlistClose') return 'null';
+      if (name === '__playlistStart') {
+        const load = extension.getPlaylist || extension.getAlbum;
+        return Promise.resolve(load.call(extension, args[0])).then(result => {
+          const page = result?.playlist || (result?.album && typeof result.album === 'object' && !result.id && !result.tracks ? result.album : result);
+          if (!page) throw Error('Missing playlist');
+          const { tracks, top_tracks, topTracks, ...metadata } = page;
+          const rows = [tracks, top_tracks, topTracks, page.album?.tracks].find(a => a?.length) ?? [];
+          if (!Array.isArray(rows) || rows.length > 10000) throw Error('Invalid or oversized playlist');
+          if (metadata.album?.tracks) {
+            metadata.album = {...metadata.album};
+            delete metadata.album.tracks;
+          }
+          playlistRows = rows.slice();
+          return playlistPage(metadata);
+        });
+      }
       if(name==='getPlaylist' && !extension.getPlaylist)name='getAlbum';
       if(name==='handleUrl' && !extension.handleUrl && extension.handleURL)name='handleURL';
       if(name==='download')args.splice(3,0,value=>call('progress',[Math.max(0,Math.min(100,Number(value)||0))]));

@@ -64,7 +64,7 @@ class LibrarySyncClient(pairingLink: String) {
         // Merge before sending so a higher-stamped deletion wins in both directions.
         preview.incoming.chunked(32).forEach { changed += store.merge(it) }
         val outgoing = store.records()
-        outgoing.filter { it.sequence > preview.remoteAck }.chunked(16).forEach { rows ->
+        outgoing.filter { it.sequence > preview.remoteAck }.wireBatches(json, 16).forEach { rows ->
             currentCoroutineContext().ensureActive()
             request("/api/sync/merge", json.encodeToString(SyncPush(rows)))
         }

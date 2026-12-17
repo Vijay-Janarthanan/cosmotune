@@ -62,7 +62,9 @@ public class ParserBundleSigner {
         PublicKey publicKey = KeyFactory.getInstance("EC").generatePublic(new X509EncodedKeySpec(Base64.getDecoder().decode(properties.getProperty("publicKey"))));
         Path input = Path.of(args[3]), output = Path.of(args[4]); Files.createDirectories(output);
         if (Files.size(input) > MAX) throw new IOException("Parser artifact exceeds limit");
-        String fileName = "parsers-" + runtime + "-v1-" + version + (runtime.equals("jvm") ? ".jar" : ".zip");
+        final int api = 2;
+        String channel = "parsers-" + runtime + "-v" + api;
+        String fileName = channel + "-" + version + (runtime.equals("jvm") ? ".jar" : ".zip");
         Path artifact = output.resolve(fileName);
         Path stagedArtifact = Files.createTempFile(output, ".parser-artifact-", ".part");
         List<String> dex = new ArrayList<>(); Set<String> names = new HashSet<>();
@@ -98,7 +100,7 @@ public class ParserBundleSigner {
         byte[] artifactBytes = Files.readAllBytes(stagedArtifact);
         if (artifactBytes.length > MAX) throw new IOException("Parser artifact exceeds app archive limit");
         if (Files.exists(artifact) && !Arrays.equals(Files.readAllBytes(artifact), artifactBytes)) throw new IOException("A parser version is immutable; use a newer reviewed version");
-        String payload = "{\"format\":1,\"api\":1,\"version\":" + version + ",\"revision\":\"" + revision + "\",\"runtime\":\"" + runtime +
+        String payload = "{\"format\":1,\"api\":" + api + ",\"version\":" + version + ",\"revision\":\"" + revision + "\",\"runtime\":\"" + runtime +
             "\",\"minSdk\":26,\"file\":\"" + fileName + "\",\"size\":" + artifactBytes.length + ",\"sha256\":\"" + hash(artifactBytes) + "\"" +
             (runtime.equals("android") ? ",\"dex\":[" + String.join(",", dex) + "]" : "") + "}";
         byte[] bytes = payload.getBytes(StandardCharsets.UTF_8);
@@ -106,7 +108,7 @@ public class ParserBundleSigner {
         Signature verifier = Signature.getInstance("SHA256withECDSA"); verifier.initVerify(publicKey); verifier.update(bytes);
         if (!verifier.verify(signature)) throw new GeneralSecurityException("Publication key differs from the app's pinned verification key");
         String envelope = "{\"payload\":\"" + Base64.getEncoder().encodeToString(bytes) + "\",\"signature\":\"" + Base64.getEncoder().encodeToString(signature) + "\"}\n";
-        Path manifest = output.resolve("parsers-" + runtime + "-v1.json");
+        Path manifest = output.resolve(channel + ".json");
         Path stagedManifest = Files.createTempFile(output, ".parser-manifest-", ".part");
         try {
             Files.writeString(stagedManifest, envelope, StandardCharsets.UTF_8);

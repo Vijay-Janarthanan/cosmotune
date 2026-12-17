@@ -224,7 +224,20 @@ class DefaultWatchRepository(
     /** What [checkScriptUpdate] downloaded, held so [applyScriptUpdate] installs exactly those bytes. */
     private val offeredScripts = ConcurrentHashMap<String, Pair<String, String>>()
     private val status = MutableStateFlow<Map<String, Pair<String?, Boolean>>>(emptyMap())
-    private val titles = ConcurrentHashMap<WatchKey, Title>()
+    private data class TitleEntry(val title: Title, val fetched: Long)
+    private val titles = java.util.Collections.synchronizedMap(object : LinkedHashMap<WatchKey, TitleEntry>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<WatchKey, TitleEntry>?) = size > 128
+    })
+    @Volatile private var titleGeneration = Any()
+    private var titleSources = store.state.value.let { Triple(it.activeProfile, it.sources, it.builtIn) }
+
+    private fun forgetTitles() = synchronized(titles) {
+        titleGeneration = Any()
+        titles.clear()
+    }
+
+    private fun cachedTitle(key: WatchKey) =
+        titles[key]?.takeIf { config.now() - it.fetched in 0L until WatchHttp.DEFAULT_TTL }?.title
     private val channelLock = Mutex()
     @Volatile private var channelCache: Pair<Long, Map<WatchKey, List<Channel>>>? = null
     @Volatile private var channelRefreshing = false
@@ -661,7 +674,9 @@ class DefaultWatchRepository(
         val cw = continueWatching.value.filter { type == null || it.summary.type == type }
         val featured = (featuredPopular(popularFilms(metaRows.await()), free, probed.await()) ?: bestFree(free, rows, ::playable))
             ?.let { (s, badge) -> Featured(s, listOfNotNull(badge), store.state.value.progress[s.key.value]) }
-        WatchHome(featured, cw, live.await(), rows, empty = rows.none { it.items.isNotEmpty() } && live.await().isEmpty() && cw.isEmpty())
+        val state = store.state.value
+        val picks = WatchDiscovery.picks(rows, state.progress.values, state.myList, featured?.summary)
+        WatchHome(featured, cw, live.await(), listOfNotNull(picks) + rows, empty = rows.none { it.items.isNotEmpty() } && live.await().isEmpty() && cw.isEmpty())
     }
 
     /** The trending and popular films of the metadata rows, in their order, with a picture for the featured card. */
@@ -812,7 +827,8 @@ class DefaultWatchRepository(
     // ── Pages ────────────────────────────────────────────────────────────
 
     override suspend fun title(key: WatchKey): Title? {
-        titles[key]?.let { return it }
+        val generation = titleGeneration
+        cachedTitle(key)?.let { return it }
         val base = when {
             metadata.owns(key) -> runCatching { metadata.title(key) }.getOrNull()
             else -> activePlugins().firstOrNull { it.id == key.namespace }?.let { runCatching { it.title(key) }.getOrNull() }
@@ -827,7 +843,13 @@ class DefaultWatchRepository(
         }.orEmpty()
         val rated = if (ratings.isEmpty()) base else base.copy(ratings = (base.ratings + ratings).distinctBy { it.source })
         val enriched = simklPicks(rated) ?: rated
-        titles[key] = enriched; titles[base.key] = enriched
+        synchronized(titles) {
+            if (generation === titleGeneration) {
+                val entry = TitleEntry(enriched, config.now())
+                titles[key] = entry
+                titles[base.key] = entry
+            }
+        }
         return enriched
     }
 
@@ -939,7 +961,7 @@ class DefaultWatchRepository(
         val errors = mutableMapOf<String, String>()
         val timedOut = mutableSetOf<String>()
         val where = mutableListOf<WatchProvider>()
-        if (full !is PlayTarget.Live) titles[full.key.seriesKey ?: full.key]?.whereToWatch?.let(where::addAll)
+        if (full !is PlayTarget.Live) cachedTitle(full.key.seriesKey ?: full.key)?.whereToWatch?.let(where::addAll)
         val ranker = ranker()
         suspend fun emitNow() = send(SourcesState(full, ranker.rank(streams, hint), pending.toSet(), errors.toMap(), where.distinctBy { it.name }, timedOut.toSet()))
         lock.withLock { emitNow() }
@@ -1077,7 +1099,11 @@ class DefaultWatchRepository(
         cacheLimitState.value = limit
         kotlinx.coroutines.withContext(Dispatchers.IO) { WatchCacheFiles.trim(config.cacheDir, limit * 1_000_000L) }
     }
-    override suspend fun clearCache() = kotlinx.coroutines.withContext(Dispatchers.IO) { WatchCacheFiles.trim(config.cacheDir, 0) }
+    override suspend fun clearCache() = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        forgetTitles()
+        http.clearMemory()
+        WatchCacheFiles.trim(config.cacheDir, 0)
+    }
 
     override suspend fun importSubtitleFont(name: String, bytes: ByteArray): String = kotlinx.coroutines.withContext(Dispatchers.IO) {
         val ext = SubtitleFonts.extensionOf(bytes) ?: error("That file is not a TrueType or OpenType font.")
@@ -1252,7 +1278,7 @@ class DefaultWatchRepository(
         require(service in setOf("omdb", "mdblist", "subdl", "realdebrid", "alldebrid", "torbox"))
         require(key.length <= 200 && key.all { it.isLetterOrDigit() || it in "_-" })
         update { state -> state.copy(settings = if (key.isBlank()) state.settings - "watch.key.$service" else state.settings + ("watch.key.$service" to key)) }
-        titles.clear()
+        forgetTitles()
     }
     override val animeTracking: com.cosmotune.watch.tracking.AnimeTrackingService by lazy {
         com.cosmotune.watch.tracking.AnimeTrackingService(config.client, store, scope, config.now)
@@ -1376,6 +1402,13 @@ class DefaultWatchRepository(
 
     /** Brings the derived flows up to date with the store at once (and again when a sync changes the store underneath). */
     private fun refresh(state: WatchState = store.state.value) {
+        val scopeKey = Triple(state.activeProfile, state.sources, state.builtIn)
+        synchronized(titles) {
+            if (scopeKey != titleSources) {
+                titleSources = scopeKey
+                forgetTitles()
+            }
+        }
         configuredServicesState.value = state.settings.keys.filter { it.startsWith("watch.key.") }.map { it.removePrefix("watch.key.") }.toSet()
         profilesState.value = state.allProfiles().values.map { it.copy(progress = emptyMap(), myList = emptyList(), locked = state.settings["profile.pin.${it.id}"] != null) }
         activeProfileState.value = state.activeProfile

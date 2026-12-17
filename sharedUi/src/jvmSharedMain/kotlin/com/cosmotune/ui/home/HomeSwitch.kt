@@ -73,6 +73,9 @@ fun HomeSwitch(
     onPlayShelf: ((List<Song>, Int) -> Unit)? = null,
     /** Opens a shelf whole, as a page of its own ("Show all" beside its title); null leaves the links out. */
     onShowAll: ((HomeShelf) -> Unit)? = null,
+    previewAudio: PreviewAudio? = null,
+    previewRequested: Boolean = false,
+    onPreviewHandled: () -> Unit = {},
 ) {
     val pickedYear by com.cosmotune.music.data.recommendations.HomeMixes.pickedYear.collectAsState()
     val region by com.cosmotune.music.data.recommendations.DiscoveryPreferences.state.collectAsState()
@@ -102,6 +105,32 @@ fun HomeSwitch(
         }
     }
     var playlistOpen by remember { mutableStateOf(false) }
+    var previewOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(previewRequested) {
+        if (previewRequested) {
+            previewOpen = true
+            onPreviewHandled()
+        }
+    }
+    val previewAvailable = previewAudio != null && onPlayShelf != null
+    if (previewOpen) {
+        val shelves = (shownState as? UiState.Success)?.data.orEmpty()
+        val suggestions = remember(shelves, personalShelves, playlistSongs) {
+            previewSongs(personalShelves + shelves, playlistSongs)
+        }
+        MusicPreviewFeed(
+            suggestions = suggestions,
+            audio = previewAudio,
+            loading = shownState is UiState.Loading,
+            musicPlaying = isPlaying,
+            pauseMusic = { onPlayPause?.invoke() },
+            onDismiss = { previewOpen = false },
+            playFull = { songs, index ->
+                previewOpen = false
+                onPlayShelf?.invoke(songs, index)
+            },
+        )
+    }
     val controls: @Composable () -> Unit = {
         HomeDiscoveryControls(onRetry, if (saveGeneratedPlaylist == null) null else ({ playlistOpen = true }))
         if (personalShelves.isNotEmpty() && state is UiState.Error) {
@@ -133,7 +162,9 @@ fun HomeSwitch(
         isPlaying = isPlaying,
         discoveryControls = controls,
         browse = browse,
-        quickLinks = quickLinks,
+        quickLinks = if (previewAvailable) {
+            listOf(HomeQuickLink("Previews", CosmoIcons.Video) { previewOpen = true }) + quickLinks
+        } else quickLinks,
         libraryLinks = pinned.map { item ->
             HomeQuickLink(item.title, CosmoIcons.Library) { onShortcutClick(item) }
         } + artistLinks.map { item ->

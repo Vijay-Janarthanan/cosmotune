@@ -201,7 +201,7 @@ private fun BoxScope.NovelBody(repository: MangaRepository, chapter: MangaChapte
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     val (fill, cardInk) = coverFill(book?.colourUrl(), book?.id ?: chapter.bookId)
     val fraction = MangaNovelLayout.fraction(text, place)
-    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().widthIn(max = 620.dp).windowInsetsPadding(WindowInsets.navigationBars).padding(12.dp),
+    Column(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).widthIn(max = 620.dp).fillMaxWidth().padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (progressError) ReadInlineBanner(mangaText("Reading progress could not be saved."), Modifier.background(orbitLook().ground, ReadShape.md),
             actionLabel = mangaText("Retry save"), onAction = { scope.launch { save() } })

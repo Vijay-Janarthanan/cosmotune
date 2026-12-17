@@ -173,6 +173,55 @@ object SpotifyLibrary {
         return parseLikedPage(gql("fetchLibraryTracks", LIKED, variables, headers))
     }
 
+    /** Mutations use the original Spotify IDs exclusively, never a fuzzy YouTube recording match. */
+    private suspend fun edit(request: Request.Builder): String = withContext(Dispatchers.IO) {
+        val token = auth?.tokens()?.bearer ?: error("Sign in to Spotify again.")
+        val signed = request.header("Authorization", "Bearer $token").build()
+        Http.client.newCall(signed).execute().use { response ->
+            when (response.code) {
+                401 -> error("Sign in to Spotify again.")
+                403 -> error("Spotify didn’t allow this edit. Check account permissions and playlist ownership.")
+                429 -> error("Spotify is busy. Try again later.")
+            }
+            check(response.isSuccessful) { "Spotify couldn’t complete this request." }
+            response.body?.string().orEmpty()
+        }
+    }
+
+    private fun libraryRequest(id: String, check: Boolean = false) = Request.Builder().url(
+        "https://api.spotify.com/v1/me/library" + (if (check) "/contains" else "") +
+            "?uris=spotify%3Atrack%3A" + checkedId(id),
+    )
+
+    internal fun checkedId(id: String) = id.also { require(it.matches(Regex("[a-zA-Z0-9]{22}"))) }
+
+    suspend fun isLiked(trackId: String): Boolean =
+        json.parseToJsonElement(edit(libraryRequest(trackId, check = true))).jsonArray.single().jsonPrimitive.content.toBooleanStrict()
+
+    suspend fun setLiked(trackId: String, liked: Boolean) {
+        val request = libraryRequest(trackId)
+        edit(if (liked) request.put(ByteArray(0).toRequestBody(null)) else request.delete())
+    }
+
+    suspend fun rename(playlistId: String, name: String) {
+        require(name.trim().length in 1..100)
+        val body = buildJsonObject { put("name", name.trim()) }
+        edit(Request.Builder().url("https://api.spotify.com/v1/playlists/${checkedId(playlistId)}")
+            .put(body.toString().toRequestBody(mediaType)))
+    }
+
+    internal fun itemChange(trackId: String, addTrack: Boolean): JsonObject = buildJsonObject {
+        val uri = "spotify:track:${checkedId(trackId)}"
+        if (addTrack) putJsonArray("uris") { add(uri) }
+        else putJsonArray("items") { add(buildJsonObject { put("uri", uri) }) }
+    }
+
+    suspend fun updatePlaylist(playlistId: String, trackId: String, add: Boolean) {
+        val request = Request.Builder().url("https://api.spotify.com/v1/playlists/${checkedId(playlistId)}/items")
+        val body = itemChange(trackId, add).toString().toRequestBody(mediaType)
+        edit(if (add) request.post(body) else request.delete(body))
+    }
+
     private suspend fun authHeaders(): Map<String, String> {
         val tokens = auth?.tokens()
             ?: throw IllegalStateException("Spotify sign-in expired")

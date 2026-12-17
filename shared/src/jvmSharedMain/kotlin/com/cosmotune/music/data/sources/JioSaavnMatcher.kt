@@ -52,7 +52,7 @@ object JioSaavnMatcher {
             val actual = TrackMatcher.secondsOf(candidate.durationText)
             val drift = if (target.durationSec != null && actual != null) abs(target.durationSec - actual) else null
             // Video intros and abridged uploads cannot be exchanged automatically for album audio.
-            if (drift != null && drift > 30) return@mapNotNull null
+            if (drift != null && drift > 15) return@mapNotNull null
             val albumMatches = sameAlbum(target, candidate)
             val shared = sharesCredit(target, candidate)
             // A shortened title or minor romanisation difference needs BOTH the exact release

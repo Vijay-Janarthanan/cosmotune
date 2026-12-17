@@ -261,6 +261,13 @@ private fun ColumnScope.ProviderPackageContent(manager: ProviderManager,
                             OrbitSwitch(installed.enabled, { enabled -> run { manager.setEnabled(installed.manifest.name, enabled) } }, look,
                                 "Enable ${installed.manifest.title}", Modifier.testTag("provider:${installed.manifest.name}:enabled"), enabled = !busy)
                         }
+                        if (installed.enabled && installed.manifest.homeFeed) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Show on Music Home", style = fonts.body, color = look.ink, modifier = Modifier.weight(1f))
+                                OrbitSwitch(installed.showOnHome, { visible -> run { manager.setShowOnHome(installed.manifest.name, visible) } },
+                                    look, "Show ${installed.manifest.title} on Music Home", Modifier.testTag("provider:${installed.manifest.name}:home"), enabled = !busy)
+                            }
+                        }
                         if (installed.manifest.description.isNotBlank()) ProviderNote(installed.manifest.description, maxLines = 3)
                         failures[installed.manifest.name]?.let { OrbitErrorText(it) }
                         operations[installed.manifest.name]?.let { operation ->

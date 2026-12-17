@@ -36,6 +36,13 @@ class CosmoLookSettings(private val store: KeyValueStore) {
     private val fullScreenFillFlow = MutableStateFlow(store.getBoolean(KEY_FULL_SCREEN_FILL, false))
     private val musicVideoFillFlow = MutableStateFlow(store.getBoolean(KEY_MUSIC_VIDEO_FILL, false))
     private val compactRowsFlow = MutableStateFlow(store.getBoolean(KEY_COMPACT_ROWS, false))
+    private val artistLoopsFlow = MutableStateFlow(store.getBoolean("artist_loops", true))
+    val artistLoops: StateFlow<Boolean> = artistLoopsFlow.asStateFlow()
+
+    fun setArtistLoops(enabled: Boolean) {
+        store.putBoolean("artist_loops", enabled)
+        artistLoopsFlow.value = enabled
+    }
     private val npVideoOffFlow = MutableStateFlow(when (store.getInt(KEY_NP_VIDEO_OFF, -1)) { 1 -> true; 0 -> false; else -> null })
     val coverColours: StateFlow<Boolean> = coverColoursFlow.asStateFlow()
 

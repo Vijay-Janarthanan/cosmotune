@@ -23,12 +23,16 @@ object LocalPreferenceLearning {
     private var file: File? = null
     private val mutableStatus = MutableStateFlow(PreferenceLearningStatus())
     val status = mutableStatus.asStateFlow()
+    @Volatile private var skipped = emptyMap<String, Long>()
+    fun skippedAt(id: String): Long? = skipped[id]
     private val playback = PreferencePlaybackSession { previous, song, liked ->
         val day = LocalDate.now().toEpochDay()
         val hour = LocalTime.now().hour
         scope.launch {
             val current = model ?: return@launch
             if (!current.enabled) return@launch
+            skipped = if (liked) skipped - song.videoId else
+                com.cosmotune.music.playback.FreshShuffle.played(skipped, song.videoId, System.currentTimeMillis())
             current.learn(previous, song, liked, hour, day)
             persist(current)
         }
@@ -37,6 +41,7 @@ object LocalPreferenceLearning {
     fun configure(directory: File) { scope.launch {
         val target = File(directory, "preferences.ctpref")
         if (file?.absolutePath == target.absolutePath && model != null) return@launch
+        skipped = emptyMap()
         try {
             check(directory.isDirectory || directory.mkdirs())
             val current = if (target.exists()) {
@@ -89,11 +94,13 @@ object LocalPreferenceLearning {
     }
 
     fun setEnabled(enabled: Boolean) { scope.launch {
+        if (!enabled) skipped = emptyMap()
         val current = model ?: return@launch
         current.setEnabled(enabled); persist(current)
     } }
 
     fun reset() { scope.launch {
+        skipped = emptyMap()
         val current = model ?: OnlinePreferenceModel().also { it.setEnabled(false); model = it }
         explicit = ExplicitMusicFeedback()
         current.reset(); persist(current)

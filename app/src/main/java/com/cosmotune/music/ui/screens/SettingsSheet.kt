@@ -235,6 +235,8 @@ fun SettingsScreen(
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val lyricsBlur by AppSettings.lyricsBlur.collectAsStateWithLifecycle()
     val animatedCanvas by AppSettings.animatedCanvas.collectAsStateWithLifecycle()
+    val artistLook = com.cosmotune.ui.settings.cosmoLookSettings(androidx.compose.ui.platform.LocalContext.current)
+    val artistLoops by artistLook.artistLoops.collectAsStateWithLifecycle()
     val signatureEnabled by AppSettings.signatureApiEnabled.collectAsStateWithLifecycle()
     val signatureUrl by AppSettings.signatureApiUrl.collectAsStateWithLifecycle()
     val openCanvasEnabled by AppSettings.openCanvasEnabled.collectAsStateWithLifecycle()
@@ -1370,6 +1372,9 @@ fun SettingsScreen(
             // plays, so on cellular this is not a one-time video cost but
             // that cost repeated on every loop — see AppSettings.canvasOverCellular.
             if (animatedCanvas) {
+                row("Artist videos", "artist", "loop", divided = false) {
+                    SettingsSubRow(title = "Loop artist videos", subtitle = "Artist pages and portraits", checked = artistLoops, onCheckedChange = artistLook::setArtistLoops)
+                }
                 val coverCellularTitle = stringResource(R.string.animated_cover_cellular)
                 row(coverCellularTitle, "canvas", "cellular", divided = false) {
                     SettingsSubRow(

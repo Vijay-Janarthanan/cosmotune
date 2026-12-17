@@ -122,6 +122,9 @@ Visit the [Cosmotune website](https://cosmotune.shutterisland.in/), [official do
       them, line by line or word by word. Sound effects put 8D, a 3D room, echo, room or hall reverb, chorus, a vocal remover or
       night mode on everything that plays, and a song can keep its own effect.</p>
       <p>Cosmotune also plays the music files on your device and keeps downloaded songs for listening offline.</p>
+      <p>Choose Previews on Music Home to sample songs. Fresh shuffle spaces artists and gives early skips a break.
+      In provider settings you can hide a Home feed and still play its tracks. For karaoke, use the slider or download
+      the optional model to prepare an instrumental on your device.</p>
       <p>AutoPlay and radio are ranked on the device by a <a href="docs/LOCAL_RECOMMENDATIONS.md">3.19 MB local recommendation model</a>,
       trained with ListenBrainz, Music4All-Onion, Yambda and music metadata/acoustic context, plus a small private learner that
       follows your plays and skips. Live provider radio and search still supply current songs. Raw listening histories and the full
@@ -260,8 +263,8 @@ Cosmotune works with no account. If you want your playlists to follow you from p
 
 ## Download
 
-Version 1.0.45. The links below always fetch the newest release.
-[1.0.45 release notes](docs/releases/1.0.45.md) · [All releases](https://github.com/Vijay-Janarthanan/cosmotune/releases) · [Report a bug](https://github.com/Vijay-Janarthanan/cosmotune/issues)
+Version 1.0.46. The links below always fetch the newest release.
+[1.0.46 release notes](docs/releases/1.0.46.md) · [All releases](https://github.com/Vijay-Janarthanan/cosmotune/releases) · [Report a bug](https://github.com/Vijay-Janarthanan/cosmotune/issues)
 
 ### Android
 
@@ -313,7 +316,8 @@ install the file yourself, turn on Wireless debugging on the watch and use `adb 
 
 Needs Android TV or Google TV with Android 8.0 or newer. Copy the file to the TV with a USB stick or a file-transfer app and open
 it with a file manager, allowing installs from that app once, or use `adb install` over the network. The TV app is separate from
-the phone app: it has its own settings, profiles and sign-in, and it updates itself only with TV packages.
+the phone app. It has its own settings, profiles and sign-in, and it updates itself only with TV packages.
+Open **Settings → Connections → Listen Together** to create or join a music room. Scan the invite in People with your phone.
 [TV details](tv/README.md).
 
 </details>

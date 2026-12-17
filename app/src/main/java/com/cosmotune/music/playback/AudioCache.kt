@@ -72,6 +72,10 @@ import kotlin.coroutines.coroutineContext
 @UnstableApi
 object AudioCache {
 
+    // Installed by the service and only read on its application thread. Query
+    // the current session player each time, including after a crossfade.
+    internal var playingUri: ((mediaId: String) -> Uri?)? = null
+
     private const val TAG = "Cosmotune"
 
     /**

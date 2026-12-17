@@ -73,15 +73,20 @@ internal fun queueLabel(state: PodioQueueState): String {
     // Select: a tap marks rows instead of playing them, and the marked ones move, go or are shared together.
     var selecting by remember { mutableStateOf(false) }
     var chosen by remember { mutableStateOf(emptySet<String>()) }
-    LaunchedEffect(state.entries) { chosen = chosen.filter { id -> state.entries.any { it.id == id } }.toSet() }
+    fun endSelection() { selecting = false; chosen = emptySet() }
+    com.cosmotune.music.ui.player.PlayerBackHandler(enabled = selecting) { endSelection() }
+    LaunchedEffect(state.entries) {
+        if (state.entries.isEmpty()) endSelection()
+        else chosen = chosen.intersect(state.entries.map { it.id }.toSet())
+    }
     val pick = Selection(selecting, chosen) { id -> chosen = if (id in chosen) chosen - id else chosen + id }
     BoxWithConstraints(Modifier.fillMaxSize().testTag("podio:queue")) {
         val side = orbitPageSide(maxWidth)
         Box(Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = env.bottom + 16.dp)) {
                 item(key = "h:back") {
-                    PodioBackHead("Podio", onBack, fonts, look, side) {
-                        if (state.entries.size > 1) PodioTextAction(if (selecting) "Done" else "Select", look, fonts, { selecting = !selecting; chosen = emptySet() },
+                    PodioBackHead("Podio", { if (selecting) endSelection() else onBack() }, fonts, look, side) {
+                        if (selecting || state.entries.size > 1) PodioTextAction(if (selecting) "Done" else "Select", look, fonts, { selecting = !selecting; chosen = emptySet() },
                             Modifier.testTag("podio:queue:select"))
                         if (state.entries.isNotEmpty() && !selecting) PodioTextAction("Clear", look, fonts, m::clearQueue, Modifier.testTag("podio:queue:clear"))
                     }
@@ -94,9 +99,9 @@ internal fun queueLabel(state: PodioQueueState): String {
                         OrbitLabel(if (chosen.isEmpty()) "Tap episodes to choose them" else "${chosen.size} chosen", fonts, look.dim, Modifier.padding(start = 4.dp))
                         OrbitChipRow(0.dp) {
                             val any = chosen.isNotEmpty()
-                            OrbitSelectChip("Move to top", false, fonts, look, { if (any) m.moveQueuedToEdge(chosen, top = true) }, icon = CosmoIcons.ChevronUp, haptic = false,
+                            if (!state.gesturesLocked) OrbitSelectChip("Move to top", false, fonts, look, { if (any) m.moveQueuedToEdge(chosen, top = true) }, icon = CosmoIcons.ChevronUp, haptic = false,
                                 modifier = Modifier.alpha(if (any) 1f else 0.45f).testTag("podio:queue:to-top"))
-                            OrbitSelectChip("Move to end", false, fonts, look, { if (any) m.moveQueuedToEdge(chosen, top = false) }, icon = CosmoIcons.ChevronDown, haptic = false,
+                            if (!state.gesturesLocked) OrbitSelectChip("Move to end", false, fonts, look, { if (any) m.moveQueuedToEdge(chosen, top = false) }, icon = CosmoIcons.ChevronDown, haptic = false,
                                 modifier = Modifier.alpha(if (any) 1f else 0.45f))
                             OrbitSelectChip("Share", false, fonts, look, {
                                 if (any) m.shareText("Episodes", state.entries.filter { it.id in chosen }.joinToString("\n") { "${it.episode.title}, ${it.show.title}: ${it.episode.url}" })
@@ -120,12 +125,18 @@ internal fun queueLabel(state: PodioQueueState): String {
                     PodioMessage("Up next", "Nothing queued", "Swipe an episode to the right, or choose Play next or Add to queue in its sheet, to line it up here.", fonts, look, side)
                 }
                 if (tracks.user.isNotEmpty()) {
-                    item(key = "h:user") { GroupHead("Play next", side, fonts, look) { PodioTextAction("Clear", look, fonts, m::clearPlayNext) } }
+                    item(key = "h:user") { GroupHead("Play next", side, fonts, look) { if (!selecting) PodioTextAction("Clear", look, fonts, m::clearPlayNext) } }
                     group(tracks.user, QueueSection.USER, drag, side, state, m, env, fonts, look, pick)
                 }
                 if (tracks.context.isNotEmpty()) {
-                    item(key = "h:context") { GroupHead("Up next", side, fonts, look) { if (tracks.context.size > 1) PodioTextAction("Shuffle", look, fonts, m::shuffleQueue) } }
+                    item(key = "h:context") { GroupHead("Up next", side, fonts, look) { if (!selecting && !state.gesturesLocked && tracks.context.size > 1) PodioTextAction("Shuffle", look, fonts, m::shuffleQueue) } }
                     group(tracks.context, QueueSection.CONTEXT, drag, side, state, m, env, fonts, look, pick)
+                }
+                item(key = "h:lock") {
+                    Box(Modifier.padding(horizontal = side, vertical = 8.dp)) {
+                        OrbitSwitchRow("Lock queue gestures", state.gesturesLocked, m::setQueueGesturesLocked,
+                            detail = "Prevent dragging, swiping and shuffling", switchModifier = Modifier.testTag("podio:queue:lock"))
+                    }
                 }
                 item(key = "h:end") {
                     Column(Modifier.padding(horizontal = side).padding(top = 24.dp)) {
@@ -164,11 +175,12 @@ private fun LazyListScope.group(rows: List<QueueTrack>, section: QueueSection, d
         // A swipe to the right sends an episode to the top of its group, a swipe to the left takes it out.
         val toTop = entry?.let { { m.moveQueuedToEdge(setOf(it.id), top = true) } }
         val marked = entry != null && entry.id in pick.chosen
-        PodioSwipe((if (held) placed().alpha(0f) else placed()).padding(horizontal = side), startLabel = "To top", onStart = toTop.takeIf { !pick.on },
-            endLabel = "Remove", onEnd = remove.takeIf { !pick.on }) {
+        val gestures = !state.gesturesLocked && !pick.on
+        PodioSwipe((if (held) placed().alpha(0f) else placed()).padding(horizontal = side), startLabel = "To top", onStart = toTop.takeIf { gestures },
+            endLabel = "Remove", onEnd = remove.takeIf { gestures }) {
             QueueRow(track, fonts, look, onClick = entry?.let { if (pick.on) ({ pick.toggle(it.id) }) else ({ m.playQueued(it) }) }, onRemove = remove.takeIf { !pick.on },
                 marked = if (pick.on) marked else null,
-                handle = Modifier.pointerInput(track.key) {
+                handle = if (!gestures) null else Modifier.pointerInput(track.key) {
                     detectDragGestures(
                         onDragStart = { drag.start(track.key, section) },
                         onDragEnd = { drag.end(track.key) },

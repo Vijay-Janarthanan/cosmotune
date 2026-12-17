@@ -31,8 +31,8 @@ class PhoneRoomActions(
     override fun seekTo(positionMs: Long) = PhoneRooms.control(RoomControl.Seek(positionMs))
     override fun next() = PhoneRooms.control(RoomControl.Next)
     override fun previous() = PhoneRooms.control(RoomControl.Previous)
-    override fun playTrack(track: PartyTrack) = PhoneRooms.control(RoomControl.SetTrack(track))
-    override fun removeFromQueue(videoId: String) = PhoneRooms.control(RoomControl.QueueRemove(videoId))
+    override fun playTrack(track: PartyTrack, index: Int?) = PhoneRooms.control(RoomControl.SetTrack(track, queueIndex = index))
+    override fun removeFromQueue(videoId: String, index: Int) = PhoneRooms.control(RoomControl.QueueRemove(videoId, index))
     override fun clearQueue() = PhoneRooms.control(RoomControl.QueueClear)
 
     override fun sendChat(text: String) = PhoneRooms.sendChat(text)

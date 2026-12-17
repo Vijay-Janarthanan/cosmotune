@@ -20,6 +20,7 @@ import com.cosmotune.music.data.TelemetryProvenance
 import com.cosmotune.music.data.canvas.CanvasRepository
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.cosmotune.music.playback.audio.usb.UsbBuffering
 import com.cosmotune.music.playback.audio.usb.UsbDirectManager
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -317,213 +318,22 @@ private fun Song.canStartStation(): Boolean =
 class PlaybackService : MediaLibraryService() {
 
     private var mediaSession: MediaLibrarySession? = null
-    private val searchResults = ConcurrentHashMap<String, List<Song>>()
-    private val searchBrowseResults = ConcurrentHashMap<String, List<BrowseItem>>()
-    private val songCache = ConcurrentHashMap<String, Song>()
+    private var autoLibrary: AutoLibrary? = null
 
-    /**
-     * [YtMusicRepository.home] cached briefly for Android Auto's browse tree.
-     *
-     * Recents and Quick Picks each read the same home feed, and Auto re-runs
-     * `onGetChildren` every time either folder is opened — including just
-     * backing out and back in. Without this, one glance at Quick Picks after
-     * Recents paid for the full three-way home fetch twice in a row, which is
-     * most of what read as lag browsing the car UI. The window is short
-     * enough that a pull-to-refresh-style wait for genuinely new content
-     * never has to wait this long for it.
-     */
-    /**
-     * [YtMusicRepository.recents] cached for Android Auto's browse tree.
-     */
-    private var cachedRecents: Pair<Long, List<Song>>? = null
-    private val recentsMutex = Mutex()
-    private val RECENTS_CACHE_TTL_MS = 30_000L
-
-    private suspend fun cachedRecentsSongs(): List<Song> = recentsMutex.withLock {
-        cachedRecents?.let { (at, songs) ->
-            if (SystemClock.elapsedRealtime() - at < RECENTS_CACHE_TTL_MS && songs.isNotEmpty()) return songs
-        }
-        val songs = try {
-            withTimeoutOrNull(4000L) {
-                YtMusicRepository.recents().getOrNull()
-            } ?: emptyList()
-        } catch (_: Exception) {
-            emptyList()
-        }
-        if (songs.isNotEmpty()) {
-            cachedRecents = SystemClock.elapsedRealtime() to songs
-            songs.forEach { songCache[it.videoId] = it }
-        }
-        songs
+    @Synchronized
+    private fun currentLibrary(): AutoLibrary {
+        autoLibrary?.takeIf { it.isCurrent() }?.let { return it }
+        val session = com.cosmotune.youtube.account.YouTubeSession.shared
+        val generation = session.generation
+        return AutoLibrary(
+            epoch = StreamResolver.listenerEpoch,
+            signedIn = session.cookie != null,
+            currentEpoch = { if (generation == session.generation) StreamResolver.listenerEpoch else Long.MIN_VALUE },
+        ).also { autoLibrary = it }
     }
-
-    /**
-     * [YtMusicRepository.quickPicks] cached for Android Auto's browse tree.
-     * Excludes listening history songs to guarantee strictly unique data.
-     */
-    private var cachedQuickPicks: Pair<Long, List<Song>>? = null
-    private val quickPicksMutex = Mutex()
-    private val QUICK_PICKS_CACHE_TTL_MS = 60_000L
-
-    private suspend fun cachedQuickPicksSongs(): List<Song> = quickPicksMutex.withLock {
-        cachedQuickPicks?.let { (at, songs) ->
-            if (SystemClock.elapsedRealtime() - at < QUICK_PICKS_CACHE_TTL_MS && songs.isNotEmpty()) return songs
-        }
-        val recentsIds = cachedRecents?.second?.mapTo(HashSet()) { it.videoId } ?: emptySet()
-        val songs = try {
-            withTimeoutOrNull(4000L) {
-                YtMusicRepository.quickPicks(excludeSongIds = recentsIds).getOrNull()
-            } ?: emptyList()
-        } catch (_: Exception) {
-            emptyList()
-        }
-        if (songs.isNotEmpty()) {
-            cachedQuickPicks = SystemClock.elapsedRealtime() to songs
-            songs.forEach { songCache[it.videoId] = it }
-        }
-        songs
-    }
-
-    /**
-     * [YtMusicRepository.browseSongs] for Liked Music cached for Android Auto's browse tree.
-     */
-    private var cachedLiked: Pair<Long, List<Song>>? = null
-    private var cachedLikedCookie: String? = null
-    private val likedMutex = Mutex()
-    private val LIKED_CACHE_TTL_MS = 60_000L
-
-    private suspend fun cachedLikedSongs(): List<Song> = likedMutex.withLock {
-        val cookie = com.cosmotune.music.data.innertube.Innertube.cookie
-        if (cookie == null) {
-            cachedLiked = null
-            cachedLikedCookie = null
-            return emptyList()
-        }
-        if (cachedLikedCookie != null && cachedLikedCookie != cookie) {
-            cachedLiked = null
-        }
-        cachedLiked?.let { (at, songs) ->
-            if (SystemClock.elapsedRealtime() - at < LIKED_CACHE_TTL_MS && songs.isNotEmpty()) return songs
-        }
-        val songs = try {
-            withTimeoutOrNull(4000L) {
-                YtMusicRepository.browseSongs(YtMusicRepository.LIKED_MUSIC).getOrNull()?.songs?.ifEmpty { null }
-                    ?: YtMusicRepository.browseSongs("LM").getOrNull()?.songs?.ifEmpty { null }
-                    ?: run {
-                        val libPlaylists = YtMusicRepository.libraryPlaylists().getOrNull()
-                        val likedCard = libPlaylists?.firstOrNull {
-                            it.browseId == "VLLM" || it.title.contains("liked", ignoreCase = true)
-                        }
-                        val likedBrowseId = likedCard?.browseId
-                        if (likedBrowseId != null) {
-                            YtMusicRepository.browseSongs(likedBrowseId).getOrNull()?.songs
-                        } else null
-                    }
-                    ?: YtMusicRepository.browseSongs("FEmusic_liked_videos").getOrNull()?.songs
-            } ?: emptyList()
-        } catch (_: Exception) {
-            emptyList()
-        }
-        if (songs.isNotEmpty()) {
-            cachedLiked = SystemClock.elapsedRealtime() to songs
-            cachedLikedCookie = cookie
-            songs.forEach { songCache[it.videoId] = it }
-            LikeState.seedLiked(songs.mapTo(HashSet()) { it.videoId })
-        }
-        songs
-    }
-
-    private var cachedHome: Pair<Long, com.cosmotune.music.data.model.HomeFeed>? = null
-    private val homeMutex = Mutex()
-    private val HOME_CACHE_TTL_MS = 60_000L
-    private val HOME_NETWORK_TIMEOUT_MS = 2_500L
-
-    private suspend fun cachedHomeFeed(): com.cosmotune.music.data.model.HomeFeed? = homeMutex.withLock {
-        cachedHome?.let { (at, feed) ->
-            if (SystemClock.elapsedRealtime() - at < HOME_CACHE_TTL_MS) return feed
-        }
-        val feed = try {
-            withTimeoutOrNull(HOME_NETWORK_TIMEOUT_MS) {
-                YtMusicRepository.home().getOrNull()
-            }
-        } catch (_: Exception) {
-            null
-        } ?: return null
-        cachedHome = SystemClock.elapsedRealtime() to feed
-        feed
-    }
-
-    private var cachedPlaylistCards: Pair<Long, List<ShelfItem>>? = null
-    private var cachedPlaylistCookie: String? = null
-    private val playlistsMutex = Mutex()
-    private val PLAYLISTS_CACHE_TTL_MS = 60_000L
-
-    private suspend fun fetchPlaylistCards(): List<ShelfItem> = try {
-        withTimeoutOrNull(3_000L) {
-            YtMusicRepository.libraryPlaylists().getOrNull()
-                ?: YtMusicRepository.userPlaylists().getOrNull()?.map {
-                    ShelfItem(
-                        title = it.title,
-                        subtitle = it.subtitle,
-                        thumbnailUrl = it.thumbnailUrl,
-                        videoId = null,
-                        browseId = "VL${it.playlistId}",
-                    )
-                }
-        } ?: emptyList()
-    } catch (_: Exception) {
-        emptyList()
-    }
-
-    private suspend fun cachedPlaylistCards(): List<ShelfItem> = playlistsMutex.withLock {
-        val cookie = com.cosmotune.music.data.innertube.Innertube.cookie
-        if (cookie == null) {
-            cachedPlaylistCards = null
-            cachedPlaylistCookie = null
-            return emptyList()
-        }
-        if (cachedPlaylistCookie != null && cachedPlaylistCookie != cookie) {
-            cachedPlaylistCards = null
-        }
-        cachedPlaylistCards?.let { (at, cards) ->
-            if (SystemClock.elapsedRealtime() - at < PLAYLISTS_CACHE_TTL_MS && cards.isNotEmpty()) return cards
-        }
-        val cards = fetchPlaylistCards()
-        if (cards.isNotEmpty()) {
-            cachedPlaylistCards = SystemClock.elapsedRealtime() to cards
-            cachedPlaylistCookie = cookie
-        }
-        cards
-    }
-
-    private fun snapshotRecents(): List<Song> = cachedRecents?.second.orEmpty()
-    private fun snapshotQuickPicks(): List<Song> = cachedQuickPicks?.second.orEmpty()
-    private fun snapshotLiked(): List<Song> {
-        val cookie = com.cosmotune.music.data.innertube.Innertube.cookie
-        return if (cookie != null && cookie == cachedLikedCookie) cachedLiked?.second.orEmpty() else emptyList()
-    }
-    private fun snapshotPlaylistCards(): List<ShelfItem> {
-        val cookie = com.cosmotune.music.data.innertube.Innertube.cookie
-        return if (cookie != null && cookie == cachedPlaylistCookie) cachedPlaylistCards?.second.orEmpty() else emptyList()
-    }
-    private fun snapshotHome(): com.cosmotune.music.data.model.HomeFeed? = cachedHome?.second
-
-    private fun isFresh(at: Long, ttlMs: Long): Boolean =
-        SystemClock.elapsedRealtime() - at < ttlMs
-
-    private fun isRecentsFresh(): Boolean =
-        cachedRecents?.let { (at, songs) -> songs.isNotEmpty() && isFresh(at, RECENTS_CACHE_TTL_MS) } ?: false
-
-    private fun isQuickPicksFresh(): Boolean =
-        cachedQuickPicks?.let { (at, songs) -> songs.isNotEmpty() && isFresh(at, QUICK_PICKS_CACHE_TTL_MS) } ?: false
-
-    private fun isLikedFresh(): Boolean =
-        snapshotLiked().isNotEmpty() && cachedLiked?.let { (at, _) -> isFresh(at, LIKED_CACHE_TTL_MS) } == true
-
-    private fun isPlaylistsFresh(): Boolean =
-        snapshotPlaylistCards().isNotEmpty() && cachedPlaylistCards?.let { (at, _) -> isFresh(at, PLAYLISTS_CACHE_TTL_MS) } == true
 
     private fun refreshFolderInBackground(
+        library: AutoLibrary,
         session: MediaLibrarySession,
         browser: MediaSession.ControllerInfo,
         parentId: String,
@@ -532,8 +342,9 @@ class PlaybackService : MediaLibraryService() {
     ) {
         scope.launch(Dispatchers.IO) {
             try {
+                if (!library.isCurrent()) return@launch
                 val freshCount = fetch()
-                if (freshCount > 0) {
+                if (freshCount > 0 && library.isCurrent()) {
                     session.notifyChildrenChanged(browser, parentId, freshCount, params)
                 }
             } catch (_: Exception) {
@@ -551,7 +362,8 @@ class PlaybackService : MediaLibraryService() {
 
     /** The AudioTrack format last opened, and a count of opens, for [applyBitPerfectMixer]. */
     private var openTrackFormat: BitPerfectMixerPolicy.TrackFormat? = null
-    private var openTrackGeneration = 0L
+    @Volatile private var openTrackGeneration = 0L
+    @Volatile private var mixerClosed = false
     private var currentAudioInputFormat: Format? = null
     private val bluetoothReconnect = com.cosmotune.settings.BluetoothReconnectResume()
     private val knownBluetoothOutputs = mutableSetOf<Int>()
@@ -639,6 +451,8 @@ class PlaybackService : MediaLibraryService() {
      */
     private var configuredFloatOutput = false
     private var outputReconfigureJob: Job? = null
+    private var reconfigureAfterFocus = false
+    private var upgradeProof: Job? = null
 
     /**
      * One audio-processor set per player, because both carry per-sink state — a
@@ -676,7 +490,7 @@ class PlaybackService : MediaLibraryService() {
      */
     private var activeTrackIsDolbyAtmos = false
 
-    private var activeFilter: TransitionFilterProcessor = transitionFilterA
+    @Volatile private var activeFilter: TransitionFilterProcessor = transitionFilterA
     private var spareFilter: TransitionFilterProcessor = transitionFilterB
 
     /**
@@ -1078,6 +892,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (!isPlaying) partySync?.clearCorrection()
             // The player this fired on, which is by definition the one the
             // session is currently pointed at.
             val exoPlayer = player ?: return
@@ -1176,6 +991,7 @@ class PlaybackService : MediaLibraryService() {
          * on the audio, which is what the media notification shows too.
          */
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (!playWhenReady && reconfigureAfterFocus) requestOutputReconfiguration()
             if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY) {
                 lastBluetoothPlayingAt = SystemClock.elapsedRealtime()
             }
@@ -1198,6 +1014,13 @@ class PlaybackService : MediaLibraryService() {
             // pause the listener asked for from one another app imposed, and
             // [Player] does not keep the answer around to be asked later.
             partySync?.onPlayWhenReadyChanged(playWhenReady, reason)
+        }
+
+        override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+            // The player that lost transient focus owns the callback that can resume it.
+            if (playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE && reconfigureAfterFocus) {
+                requestOutputReconfiguration()
+            }
         }
 
         /**
@@ -1226,6 +1049,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            partySync?.clearCorrection()
             // The player this fired on, which is by definition the one the
             // session is currently pointed at.
             val exoPlayer = player ?: return
@@ -1247,6 +1071,7 @@ class PlaybackService : MediaLibraryService() {
                 return
             }
 
+            upgradeProof?.cancel()
             // A receiver, if it is the speaker, is put on whatever became
             // current — or it is the one that moved, and this is the phone
             // catching up, which [CastPlayback] tells apart by track.
@@ -1547,6 +1372,9 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
+        AudioCache.playingUri = { id ->
+            player?.currentMediaItem?.takeIf { it.mediaId == id }?.localConfiguration?.uri
+        }
         registerNetworkCallback()
         // An audiobook from Read that plays without Read open (in the car, or with the app closed) keeps its place on the shelf,
         // every 15 seconds, and sends it to Audiobookshelf every minute.
@@ -3596,7 +3424,7 @@ class PlaybackService : MediaLibraryService() {
                 return@launch
             }
             if (com.cosmotune.providers.SourceLibraryStore.ownsTrack(videoId)) {
-                val song = songCache[videoId] ?: player?.currentMediaItem?.takeIf { it.mediaId == videoId }?.toSong()
+                val song = currentLibrary().songCache[videoId] ?: player?.currentMediaItem?.takeIf { it.mediaId == videoId }?.toSong()
                 if (song != null) com.cosmotune.providers.ProviderHub.remember(song)
                 try { com.cosmotune.providers.ProviderHub.rate(videoId, target) }
                 catch (cancelled: CancellationException) { throw cancelled }
@@ -3704,6 +3532,7 @@ class PlaybackService : MediaLibraryService() {
      * the song you are listening to, which is whichever one the session is on.
      */
     private fun setSessionOwner(target: ExoPlayer, owns: Boolean) {
+        if (!owns) partySync?.clearCorrection()
         target.setAudioAttributes(AUDIO_ATTRIBUTES, /* handleAudioFocus = */ owns)
         target.setHandleAudioBecomingNoisy(owns)
     }
@@ -5406,6 +5235,7 @@ class PlaybackService : MediaLibraryService() {
             // NerdStats cleanup for why the pre-upgrade claim has to be
             // captured here rather than looked up again on revert.
             val previousFormat = NerdStats.declaredFormat(mediaId)
+            val previousSource = NerdStats.sourceFor(mediaId)
             swappingMediaId = mediaId
             swapCutAt = SystemClock.elapsedRealtime()
             val upgradedMetadata = now.item.mediaMetadata.buildUpon()
@@ -5429,7 +5259,7 @@ class PlaybackService : MediaLibraryService() {
             player.prepare()
             QualityUpgrade.unshelve(mediaId)
             TrackLog.d("Cosmotune", "upgraded to ${stream.format.summary} at ${now.position}ms ($upgradedSourceName)")
-            watchUpgrade(mediaId, now.uri, now.position, now.duration, previousFormat)
+            watchUpgrade(now.item, upgradedUri, now.position, now.duration, previousFormat, previousSource, paddingOffset ?: 0L)
             if (QualityUpgrade.continueAfterLossySwap(mediaId)) {
                 // The immediate JioSaavn improvement stays audible while a
                 // slower lossless source is checked against its higher-quality
@@ -5787,14 +5617,19 @@ class PlaybackService : MediaLibraryService() {
      * before it is allowed to keep the track.
      */
     private fun watchUpgrade(
-        mediaId: String,
-        previousUri: String,
+        previousItem: MediaItem,
+        upgradedUri: String,
         position: Long,
         previousDuration: Long,
         previousFormat: StreamFormat?,
+        previousSource: String?,
+        offsetMs: Long,
     ) {
+        upgradeProof?.cancel()
         if (previousDuration <= 0) return
-        scope.launch(TrackLog.about(mediaId)) {
+        val mediaId = previousItem.mediaId
+        val epoch = StreamResolver.listenerEpoch
+        upgradeProof = scope.launch(TrackLog.about(mediaId)) {
             val agreed = withTimeoutOrNull(UPGRADE_PROVE_MS) {
                 while (true) {
                     val current = player?.takeIf { it.currentMediaItem?.mediaId == mediaId }
@@ -5815,7 +5650,8 @@ class PlaybackService : MediaLibraryService() {
             if (agreed == true) return@launch
             val player = player ?: return@launch
             val item = player.currentMediaItem ?: return@launch
-            if (item.mediaId != mediaId) return@launch
+            if (item.mediaId != mediaId || item.localConfiguration?.uri?.toString() != upgradedUri ||
+                epoch != StreamResolver.listenerEpoch) return@launch
             // State and buffered position alongside the length: a replacement
             // that loaded and disagreed about the track looks identical here
             // to one that never loaded at all, and only the second is a fault
@@ -5832,25 +5668,22 @@ class PlaybackService : MediaLibraryService() {
             // (or clear it, if nothing was), so "stats for nerds" doesn't
             // keep calling the fallback lossless after the upgrade it
             // borrowed that claim from got reverted.
+            val prevSource = previousSource ?: StreamChoice.of(mediaId)?.sourceConfigId?.let { SourceRegistry.config(it)?.displayName }
+                ?: if (StreamChoice.isSubstitute(mediaId)) "Module" else "YouTube"
             if (previousFormat != null) {
-                val prevSource = StreamChoice.of(mediaId)?.sourceConfigId?.let { SourceRegistry.config(it)?.displayName }
-                    ?: if (StreamChoice.isSubstitute(mediaId)) "Module" else "YouTube"
                 NerdStats.onSourceStream(mediaId, previousFormat, prevSource)
             } else {
                 NerdStats.clearDeclared(mediaId)
+                NerdStats.recordSource(mediaId, prevSource)
             }
             swappingMediaId = mediaId
             val abandoned = item.localConfiguration?.uri
-            player.replaceMediaItem(
-                player.currentMediaItemIndex,
-                item.buildUpon()
-                    .setUri(previousUri)
-                    // The item being reverted may have declared DASH/HLS for
-                    // its upgrade. The previous stream must be sniffed afresh.
-                    .setMimeType(null)
-                    .build(),
+            // Restore the previous MIME, cache key and upgrade badge together and preserve a listener's seek.
+            val resume = UpgradeRecovery.position(
+                position, player.currentPosition, offsetMs, previousDuration, player.playbackState == Player.STATE_ENDED,
             )
-            player.seekTo(player.currentMediaItemIndex, position)
+            player.replaceMediaItem(player.currentMediaItemIndex, previousItem)
+            player.seekTo(player.currentMediaItemIndex, resume)
             player.prepare()
             // Whatever the replacement wrote is a prefix of a file nothing will
             // ever finish, under a key the *next* upgrade of this track would
@@ -7099,6 +6932,15 @@ class PlaybackService : MediaLibraryService() {
         ): AudioSink {
             val defaultSink = DefaultAudioSink.Builder(context)
                 .setEnableFloatOutput(enableFloatOutput)
+                .setAudioTrackBufferSizeProvider { minimum, encoding, mode, frameSize, rate, bitrate, speed ->
+                    val standard = DefaultAudioSink.AudioTrackBufferSizeProvider.DEFAULT.getBufferSizeInBytes(
+                        minimum, encoding, mode, frameSize, rate, bitrate, speed,
+                    )
+                    if (AudioOutputStatus.current.value.isUsb &&
+                        (encoding == C.ENCODING_PCM_FLOAT || encoding == C.ENCODING_PCM_16BIT)) {
+                        UsbBuffering.size(UsbBuffering.targetMs.value, minimum, standard, frameSize, rate, speed)
+                    } else standard
+                }
                 // Speed handled by the AudioTrack itself on a float-capable
                 // route, rather than by Sonic. `DefaultAudioSink.configure`
                 // appends `audioProcessorChain.getAudioProcessors()` — which is
@@ -7145,6 +6987,11 @@ class PlaybackService : MediaLibraryService() {
                 dspChain = dspChain,
                 enableFloatOutput = enableFloatOutput,
                 preferredOutputEncodingProvider = { format -> resolvePreferredOutputEncoding(format) },
+                prepareMixer = { track ->
+                    if (android.os.Build.VERSION.SDK_INT >= 34 && AppSettings.bitPerfectUsb.value && !mixerClosed) {
+                        applyBitPerfectMixer(track)
+                    }
+                },
                 // Which of the two sinks the listener can hear, told by the
                 // role its transition filter currently holds — [activeFilter]
                 // and [spareFilter] trade places at every handoff. Only the
@@ -7289,16 +7136,20 @@ class PlaybackService : MediaLibraryService() {
      * open track, and publishes what Android confirmed. Off unless the listener
      * switched it on; every failure leaves the normal mixed path in place.
      */
-    private fun applyBitPerfectMixer() {
+    private fun applyBitPerfectMixer(preparing: BitPerfectMixerPolicy.TrackFormat? = null) {
         val manager = audioManager ?: return
-        val state = bitPerfectMixer.apply(
-            manager = manager,
-            enabled = AppSettings.bitPerfectUsb.value,
-            device = resolveActiveOutputDevice(),
-            track = openTrackFormat,
-            trackGeneration = openTrackGeneration,
-        )
-        AudioOutputStatus.publishBitPerfect(state)
+        synchronized(bitPerfectMixer) {
+            if (mixerClosed) return
+            val state = bitPerfectMixer.apply(
+                manager = manager,
+                enabled = AppSettings.bitPerfectUsb.value,
+                device = resolveActiveOutputDevice(),
+                track = preparing ?: openTrackFormat,
+                trackGeneration = openTrackGeneration,
+            )
+            // Only an initialized AudioTrack can confirm what Android actually opened.
+            if (preparing == null || !state.confirmed) AudioOutputStatus.publishBitPerfect(state)
+        }
     }
 
     private fun resolvePreferredOutputEncoding(format: Format): PcmEncoding? {
@@ -7408,6 +7259,10 @@ class PlaybackService : MediaLibraryService() {
             // Wait for the short transition to settle, then swap the engine.
             while (crossfade?.isTransitioning() == true) delay(50)
             val requestedFloat = shouldEnableFloatOutput()
+            val active = player ?: return@launch
+            reconfigureAfterFocus = requestedFloat != configuredFloatOutput && active.playWhenReady &&
+                active.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS
+            if (reconfigureAfterFocus) return@launch
             if (requestedFloat == configuredFloatOutput) {
                 applyOutputRoute()
             } else {
@@ -7425,6 +7280,7 @@ class PlaybackService : MediaLibraryService() {
     private fun rebuildPlayersForOutput(enableFloat: Boolean) {
         val oldActive = player ?: return
         val oldSpare = spare ?: return
+        partySync?.clearCorrection()
         val items = List(oldActive.mediaItemCount) { oldActive.getMediaItemAt(it) }
         val index = oldActive.currentMediaItemIndex.takeIf { it != C.INDEX_UNSET } ?: 0
         val position = oldActive.currentPosition.coerceAtLeast(0L)
@@ -8167,6 +8023,7 @@ class PlaybackService : MediaLibraryService() {
 
 
     override fun onDestroy() {
+        AudioCache.playingUri = null
         unregisterNetworkCallback()
         endReconnect()
         stopProgressWatchdog()
@@ -8183,7 +8040,10 @@ class PlaybackService : MediaLibraryService() {
         closeAudioEffectSession()
         bluetoothTracker.stop()
         platformSpatial.close()
-        audioManager?.let(bitPerfectMixer::release)
+        synchronized(bitPerfectMixer) {
+            mixerClosed = true
+            audioManager?.let(bitPerfectMixer::release)
+        }
         audioManager?.unregisterAudioDeviceCallback(outputDeviceCallback)
         contentResolver.unregisterContentObserver(mediaVolumeObserver)
         partySync?.stop()
@@ -9083,7 +8943,7 @@ class PlaybackService : MediaLibraryService() {
                 .build()
             scope.launch(Dispatchers.IO) {
                 try {
-                    cachedHomeFeed()
+                    currentLibrary().cachedHomeFeed()
                 } catch (_: Exception) {}
             }
 
@@ -9098,6 +8958,7 @@ class PlaybackService : MediaLibraryService() {
             pageSize: Int,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future(Dispatchers.IO) {
+            val library = currentLibrary()
             val isGridFolder = parentId == MEDIA_ROOT_ID || parentId == MEDIA_PLAYLISTS_ID
             val items: List<MediaItem> = when (parentId) {
                 // Android Auto draws at most four tabs: Recents leads More rather than falling off the bar.
@@ -9121,7 +8982,7 @@ class PlaybackService : MediaLibraryService() {
                 )
                 MEDIA_PODIO_FOR_YOU_ID, MEDIA_PODIO_STATIONS_ID, MEDIA_PODIO_RECENT_ID -> {
                     val songs = podioBrowseSongs(parentId)
-                    songs.forEach { songCache[it.videoId] = it }
+                    songs.forEach { library.songCache[it.videoId] = it }
                     if (songs.isNotEmpty()) songs.map { it.toMediaItem() } else listOf(
                         createInfoItem("msg:empty_podio", "Nothing here yet", "Follow shows and save stations in Podio on your phone"),
                     )
@@ -9134,18 +8995,18 @@ class PlaybackService : MediaLibraryService() {
                     )
                 }
                 MEDIA_RECENTS_ID -> {
-                    val snapshot = snapshotRecents()
+                    val snapshot = library.snapshotRecents()
                     val songs = if (snapshot.isNotEmpty()) {
-                        if (!isRecentsFresh()) {
-                            refreshFolderInBackground(session, browser, parentId, params) {
-                                cachedRecentsSongs().size
+                        if (!library.isRecentsFresh()) {
+                            refreshFolderInBackground(library, session, browser, parentId, params) {
+                                library.cachedRecentsSongs().size
                             }
                         }
                         snapshot
                     } else {
-                        cachedRecentsSongs()
+                        library.cachedRecentsSongs()
                     }
-                    songs.forEach { songCache[it.videoId] = it }
+                    songs.forEach { library.songCache[it.videoId] = it }
                     if (songs.isNotEmpty()) songs.map { it.toMediaItem() } else listOf(
                         createInfoItem(
                             "msg:empty_recents",
@@ -9155,23 +9016,23 @@ class PlaybackService : MediaLibraryService() {
                     )
                 }
                 MEDIA_QUICK_PICKS_ID -> {
-                    val snapshot = snapshotQuickPicks()
+                    val snapshot = library.snapshotQuickPicks()
                     val songs = if (snapshot.isNotEmpty()) {
-                        if (!isQuickPicksFresh()) {
-                            refreshFolderInBackground(session, browser, parentId, params) {
-                                cachedQuickPicksSongs().size
+                        if (!library.isQuickPicksFresh()) {
+                            refreshFolderInBackground(library, session, browser, parentId, params) {
+                                library.cachedQuickPicksSongs().size
                             }
                         }
                         snapshot
                     } else {
-                        cachedQuickPicksSongs().ifEmpty {
-                            snapshotHome()?.shelves?.flatMap { it.items }
+                        library.cachedQuickPicksSongs().ifEmpty {
+                            library.snapshotHome()?.shelves?.flatMap { it.items }
                                 ?.mapNotNull { it.toSongOrNull() }
                                 ?.distinctBy { it.videoId }
                                 .orEmpty()
                         }
                     }
-                    songs.forEach { songCache[it.videoId] = it }
+                    songs.forEach { library.songCache[it.videoId] = it }
                     if (songs.isNotEmpty()) songs.map { it.toMediaItem() } else listOf(
                         createInfoItem(
                             "msg:empty_quick_picks",
@@ -9184,18 +9045,18 @@ class PlaybackService : MediaLibraryService() {
                     if (com.cosmotune.music.data.innertube.Innertube.cookie == null) {
                         listOf(createLoginPromptItem())
                     } else {
-                        val snapshot = snapshotLiked()
+                        val snapshot = library.snapshotLiked()
                         val songs = if (snapshot.isNotEmpty()) {
-                            if (!isLikedFresh()) {
-                                refreshFolderInBackground(session, browser, parentId, params) {
-                                    cachedLikedSongs().size
+                            if (!library.isLikedFresh()) {
+                                refreshFolderInBackground(library, session, browser, parentId, params) {
+                                    library.cachedLikedSongs().size
                                 }
                             }
                             snapshot
                         } else {
-                            cachedLikedSongs()
+                            library.cachedLikedSongs()
                         }
-                        songs.forEach { songCache[it.videoId] = it }
+                        songs.forEach { library.songCache[it.videoId] = it }
                         if (songs.isNotEmpty()) {
                             songs.map { it.toMediaItem() }
                         } else {
@@ -9211,7 +9072,7 @@ class PlaybackService : MediaLibraryService() {
                 }
                 MEDIA_DOWNLOADS_ID -> {
                     val downloaded = Downloads.getDownloadedSongs(this@PlaybackService)
-                    downloaded.forEach { songCache[it.videoId] = it }
+                    downloaded.forEach { library.songCache[it.videoId] = it }
                     if (downloaded.isNotEmpty()) downloaded.map { it.toMediaItem() } else listOf(
                         createInfoItem(
                             "msg:empty_downloads",
@@ -9224,16 +9085,16 @@ class PlaybackService : MediaLibraryService() {
                     if (com.cosmotune.music.data.innertube.Innertube.cookie == null) {
                         listOf(createLoginPromptItem())
                     } else {
-                        val snapshot = snapshotPlaylistCards()
+                        val snapshot = library.snapshotPlaylistCards()
                         val playlists = if (snapshot.isNotEmpty()) {
-                            if (!isPlaylistsFresh()) {
-                                refreshFolderInBackground(session, browser, parentId, params) {
-                                    cachedPlaylistCards().size
+                            if (!library.isPlaylistsFresh()) {
+                                refreshFolderInBackground(library, session, browser, parentId, params) {
+                                    library.cachedPlaylistCards().size
                                 }
                             }
                             snapshot
                         } else {
-                            cachedPlaylistCards()
+                            library.cachedPlaylistCards()
                         }
                         if (playlists.isNotEmpty()) playlists.map(::shelfToGridPlaylistItem) else listOf(
                             createInfoItem(
@@ -9246,7 +9107,7 @@ class PlaybackService : MediaLibraryService() {
                 }
                 MEDIA_LOCAL_MUSIC_ID -> {
                     val local = LocalMediaRepository.getLocalMusic(this@PlaybackService)
-                    local.forEach { songCache[it.videoId] = it }
+                    local.forEach { library.songCache[it.videoId] = it }
                     if (local.isNotEmpty()) local.map { it.toMediaItem() } else listOf(
                         createInfoItem(
                             "msg:empty_local",
@@ -9267,7 +9128,7 @@ class PlaybackService : MediaLibraryService() {
                             } catch (_: Exception) {
                                 emptyList()
                             }
-                            songs.forEach { songCache[it.videoId] = it }
+                            songs.forEach { library.songCache[it.videoId] = it }
                             songs.map { it.toMediaItem() }
                         }
                         parentId.startsWith("browse:") -> {
@@ -9279,11 +9140,11 @@ class PlaybackService : MediaLibraryService() {
                             } catch (_: Exception) {
                                 emptyList()
                             }
-                            songs.forEach { songCache[it.videoId] = it }
+                            songs.forEach { library.songCache[it.videoId] = it }
                             songs.map { it.toMediaItem() }
                         }
                         else -> {
-                            val cachedSong = songCache[parentId]
+                            val cachedSong = library.songCache[parentId]
                             if (cachedSong != null) {
                                 listOf(cachedSong.toMediaItem())
                             } else {
@@ -9299,6 +9160,7 @@ class PlaybackService : MediaLibraryService() {
                     CONTENT_STYLE_LIST_ITEM_HINT_VALUE,
                 ),
             ).build()
+            if (!library.isCurrent()) return@future LibraryResult.ofError(SessionError.ERROR_INVALID_STATE)
             LibraryResult.ofItemList(ImmutableList.copyOf(paginate(items, page, pageSize)), returnParams)
         }
 
@@ -9307,6 +9169,7 @@ class PlaybackService : MediaLibraryService() {
             browser: MediaSession.ControllerInfo,
             mediaId: String,
         ): ListenableFuture<LibraryResult<MediaItem>> = scope.future(Dispatchers.IO) {
+            val library = currentLibrary()
             val item = when (mediaId) {
                 MEDIA_ROOT_ID -> MediaItem.Builder()
                     .setMediaId(MEDIA_ROOT_ID)
@@ -9339,7 +9202,7 @@ class PlaybackService : MediaLibraryService() {
                             getString(R.string.auto_unavailable_subtitle),
                         )
                     } else {
-                        val cached = songCache[mediaId]
+                        val cached = library.songCache[mediaId]
                         if (cached != null) {
                             cached.toMediaItem()
                         } else if (mediaId.startsWith("playlist:") || mediaId.startsWith("browse:")) {
@@ -9358,6 +9221,7 @@ class PlaybackService : MediaLibraryService() {
                     }
                 }
             }
+            if (!library.isCurrent()) return@future LibraryResult.ofError(SessionError.ERROR_INVALID_STATE)
             LibraryResult.ofItem(item, null)
         }
 
@@ -9365,18 +9229,18 @@ class PlaybackService : MediaLibraryService() {
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future(Dispatchers.IO) {
+            val library = currentLibrary()
             // 1. If player currently holds items in its queue, resume from it
-            val activePlayer = player
-            if (activePlayer != null && activePlayer.mediaItemCount > 0) {
+            withContext(Dispatchers.Main.immediate) {
+                val activePlayer = player ?: return@withContext null
+                if (activePlayer.mediaItemCount == 0) return@withContext null
                 val currentItems = (0 until activePlayer.mediaItemCount).map { activePlayer.getMediaItemAt(it) }
-                val startIndex = activePlayer.currentMediaItemIndex.coerceIn(0, currentItems.size - 1)
-                val startPositionMs = activePlayer.currentPosition.coerceAtLeast(0L)
-                return@future MediaSession.MediaItemsWithStartPosition(
+                MediaSession.MediaItemsWithStartPosition(
                     ImmutableList.copyOf(currentItems),
-                    startIndex,
-                    startPositionMs,
+                    activePlayer.currentMediaItemIndex.coerceIn(0, currentItems.lastIndex),
+                    activePlayer.currentPosition.coerceAtLeast(0L),
                 )
-            }
+            }?.let { return@future it }
 
             // 2. Fallback to local downloaded songs (offline-ready)
             val downloaded = Downloads.getDownloadedSongs(this@PlaybackService)
@@ -9400,19 +9264,19 @@ class PlaybackService : MediaLibraryService() {
                 )
             }
 
-            // 5. Fallback to Quick Picks / Home shelves
+            // 4. Fallback to Quick Picks / Home shelves
             val fallbackSongs = try {
                 withTimeoutOrNull(2500L) {
                     val home = YtMusicRepository.home().getOrNull()
                     home?.shelves?.flatMap { shelf ->
-                        shelf.items.mapNotNull { it.toMediaItemOrNull() }
+                        shelf.items.mapNotNull { it.toMediaItemOrNull(library) }
                     }?.distinctBy { it.mediaId }
                 } ?: emptyList()
             } catch (_: Exception) {
                 emptyList()
             }
 
-            if (fallbackSongs.isNotEmpty()) {
+            if (library.isCurrent() && fallbackSongs.isNotEmpty()) {
                 return@future MediaSession.MediaItemsWithStartPosition(
                     ImmutableList.copyOf(fallbackSongs),
                     0,
@@ -9434,8 +9298,10 @@ class PlaybackService : MediaLibraryService() {
             query: String,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<Void>> = scope.future(Dispatchers.IO) {
+            val library = currentLibrary()
             val (songs, browses) = searchAll(query)
-            storeSearchResults(query, songs, browses)
+            if (!library.isCurrent()) return@future LibraryResult.ofError(SessionError.ERROR_INVALID_STATE)
+            library.storeSearchResults(query, songs, browses, MAX_AUTO_SEARCH_CACHE_ENTRIES)
             session.notifySearchResultChanged(browser, query, songs.size + browses.size, params)
             LibraryResult.ofVoid(params)
         }
@@ -9448,15 +9314,17 @@ class PlaybackService : MediaLibraryService() {
             pageSize: Int,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future(Dispatchers.IO) {
-            val cachedSongs = searchResults[query]
-            val cachedBrowses = searchBrowseResults[query]
+            val library = currentLibrary()
+            val cachedSongs = library.searchResults[query]
+            val cachedBrowses = library.searchBrowseResults[query]
             val (songs, browses) = if (cachedSongs != null || cachedBrowses != null) {
                 cachedSongs.orEmpty() to cachedBrowses.orEmpty()
             } else {
-                searchAll(query).also { storeSearchResults(query, it.first, it.second) }
+                searchAll(query).also { library.storeSearchResults(query, it.first, it.second, MAX_AUTO_SEARCH_CACHE_ENTRIES) }
             }
-            songs.forEach { songCache[it.videoId] = it }
+            songs.forEach { library.songCache[it.videoId] = it }
             val items = songs.map { it.toMediaItem() } + browses.map(::browseItemToGridItem)
+            if (!library.isCurrent()) return@future LibraryResult.ofError(SessionError.ERROR_INVALID_STATE)
             LibraryResult.ofItemList(ImmutableList.copyOf(paginate(items, page, pageSize)), params)
         }
 
@@ -9467,19 +9335,22 @@ class PlaybackService : MediaLibraryService() {
             startIndex: Int,
             startPositionMs: Long,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future(Dispatchers.IO) {
+            val library = currentLibrary()
             // An audiobook chosen in the car starts at its own part and place, as Read left it.
             mediaItems.singleOrNull()?.mediaId?.takeIf { it.startsWith(AUDIOBOOK_PREFIX) }?.let { id ->
                 com.cosmotune.reading.ui.ReadingAndroidShelf.queue(this@PlaybackService, id.removePrefix(AUDIOBOOK_PREFIX))?.let { (songs, index, position) ->
-                    songs.forEach { songCache[it.videoId] = it }
+                    songs.forEach { library.songCache[it.videoId] = it }
+                    if (!library.isCurrent()) return@future MediaSession.MediaItemsWithStartPosition(ImmutableList.of(), 0, 0L)
                     return@future MediaSession.MediaItemsWithStartPosition(ImmutableList.copyOf(songs.map { it.toMediaItem() }), index, position)
                 }
             }
-            val resolved = resolveMediaItems(mediaItems)
+            val resolved = resolveMediaItems(mediaItems, library)
             val validIndex = startIndex.coerceIn(0, (resolved.size - 1).coerceAtLeast(0))
             // A podcast episode the car (or another app) starts from the top goes on from where it was left; Podio itself seeks.
             val podioResume = if (startPositionMs <= 0 && controller.packageName != packageName) {
-                resolved.getOrNull(validIndex)?.let { item -> podioResumeAt(item.mediaId, songCache[item.mediaId]?.durationMillis() ?: 0) } ?: 0
+                resolved.getOrNull(validIndex)?.let { item -> podioResumeAt(item.mediaId, library.songCache[item.mediaId]?.durationMillis() ?: 0) } ?: 0
             } else 0
+            if (!library.isCurrent()) return@future MediaSession.MediaItemsWithStartPosition(ImmutableList.of(), 0, 0L)
             MediaSession.MediaItemsWithStartPosition(
                 ImmutableList.copyOf(resolved),
                 validIndex,
@@ -9492,17 +9363,18 @@ class PlaybackService : MediaLibraryService() {
             controller: MediaSession.ControllerInfo,
             mediaItems: List<MediaItem>,
         ): ListenableFuture<List<MediaItem>> = scope.future(Dispatchers.IO) {
-            resolveMediaItems(mediaItems)
+            val library = currentLibrary()
+            resolveMediaItems(mediaItems, library)
         }
 
-        private suspend fun resolveMediaItems(mediaItems: List<MediaItem>): List<MediaItem> {
+        private suspend fun resolveMediaItems(mediaItems: List<MediaItem>, library: AutoLibrary): List<MediaItem> {
             val resolved = mutableListOf<MediaItem>()
             for (item in mediaItems) {
                 val id = item.mediaId
                 val searchQuery = item.requestMetadata.searchQuery
                 when {
                     !searchQuery.isNullOrBlank() -> {
-                        val cached = searchResults[searchQuery]
+                        val cached = library.searchResults[searchQuery]
                         val songs = if (!cached.isNullOrEmpty()) {
                             cached
                         } else {
@@ -9515,7 +9387,7 @@ class PlaybackService : MediaLibraryService() {
                                 emptyList()
                             }
                         }
-                        songs.forEach { songCache[it.videoId] = it }
+                        songs.forEach { library.songCache[it.videoId] = it }
                         if (songs.isNotEmpty()) {
                             resolved.addAll(songs.map { it.toMediaItem() })
                         }
@@ -9530,7 +9402,7 @@ class PlaybackService : MediaLibraryService() {
                         } catch (_: Exception) {
                             emptyList()
                         }
-                        songs.forEach { songCache[it.videoId] = it }
+                        songs.forEach { library.songCache[it.videoId] = it }
                         resolved.addAll(songs.map { it.toMediaItem() })
                     }
                     id.startsWith("browse:") -> {
@@ -9542,26 +9414,26 @@ class PlaybackService : MediaLibraryService() {
                         } catch (_: Exception) {
                             emptyList()
                         }
-                        songs.forEach { songCache[it.videoId] = it }
+                        songs.forEach { library.songCache[it.videoId] = it }
                         resolved.addAll(songs.map { it.toMediaItem() })
                     }
                     id == MEDIA_ROOT_ID || id == MEDIA_RECENTS_ID -> {
-                        val songs = cachedRecentsSongs()
+                        val songs = library.cachedRecentsSongs()
                         resolved.addAll(songs.map { it.toMediaItem() })
                     }
                     id == MEDIA_QUICK_PICKS_ID -> {
-                        val songs = cachedQuickPicksSongs()
+                        val songs = library.cachedQuickPicksSongs()
                         resolved.addAll(songs.map { it.toMediaItem() })
                     }
                     id == MEDIA_LIKED_ID -> {
-                        val songs = cachedLikedSongs()
+                        val songs = library.cachedLikedSongs()
                         if (songs.isNotEmpty()) {
                             resolved.addAll(songs.map { it.toMediaItem() })
                         }
                     }
                     id == MEDIA_DOWNLOADS_ID -> {
                         val downloaded = Downloads.getDownloadedSongs(this@PlaybackService)
-                        downloaded.forEach { songCache[it.videoId] = it }
+                        downloaded.forEach { library.songCache[it.videoId] = it }
                         resolved.addAll(downloaded.map { it.toMediaItem() })
                     }
                     id == MEDIA_PLAYLISTS_ID -> {
@@ -9577,21 +9449,21 @@ class PlaybackService : MediaLibraryService() {
                         } catch (_: Exception) {
                             emptyList()
                         }
-                        songs.forEach { songCache[it.videoId] = it }
+                        songs.forEach { library.songCache[it.videoId] = it }
                         resolved.addAll(songs.map { it.toMediaItem() })
                     }
                     id == MEDIA_LOCAL_MUSIC_ID -> {
                         val local = LocalMediaRepository.getLocalMusic(this@PlaybackService)
-                        local.forEach { songCache[it.videoId] = it }
+                        local.forEach { library.songCache[it.videoId] = it }
                         resolved.addAll(local.map { it.toMediaItem() })
                     }
                     id.startsWith(AUDIOBOOK_PREFIX) -> {
                         val songs = com.cosmotune.reading.ui.ReadingAndroidShelf.queue(this@PlaybackService, id.removePrefix(AUDIOBOOK_PREFIX))?.first.orEmpty()
-                        songs.forEach { songCache[it.videoId] = it }
+                        songs.forEach { library.songCache[it.videoId] = it }
                         resolved.addAll(songs.map { it.toMediaItem() })
                     }
-                    songCache.containsKey(id) -> {
-                        resolved.add(songCache[id]!!.toMediaItem())
+                    library.songCache.containsKey(id) -> {
+                        resolved.add(library.songCache[id]!!.toMediaItem())
                     }
                     item.localConfiguration != null -> {
                         resolved.add(item)
@@ -9600,7 +9472,7 @@ class PlaybackService : MediaLibraryService() {
                         val uri = item.requestMetadata.mediaUri!!
                         val videoId = uri.getQueryParameter("v") ?: uri.lastPathSegment.orEmpty()
                         if (videoId.isNotEmpty() && !videoId.startsWith("http")) {
-                            val cached = songCache[videoId]
+                            val cached = library.songCache[videoId]
                             if (cached != null) {
                                 resolved.add(cached.toMediaItem())
                             } else {
@@ -9611,7 +9483,7 @@ class PlaybackService : MediaLibraryService() {
                         }
                     }
                     else -> {
-                        val cached = songCache[id]
+                        val cached = library.songCache[id]
                         if (cached != null) {
                             resolved.add(cached.toMediaItem())
                         } else {
@@ -9621,6 +9493,7 @@ class PlaybackService : MediaLibraryService() {
                     }
                 }
             }
+            if (!library.isCurrent()) return emptyList()
             return if (resolved.isEmpty()) mediaItems else resolved
         }
     }
@@ -9705,16 +9578,6 @@ class PlaybackService : MediaLibraryService() {
         return songs to browses
     }
 
-    private fun storeSearchResults(query: String, songs: List<Song>, browses: List<BrowseItem>) {
-        while (searchResults.size >= MAX_AUTO_SEARCH_CACHE_ENTRIES) {
-            val key = searchResults.keys.firstOrNull() ?: break
-            searchResults.remove(key)
-            searchBrowseResults.remove(key)
-        }
-        searchResults[query] = songs
-        searchBrowseResults[query] = browses
-        songs.forEach { songCache[it.videoId] = it }
-    }
 
     private fun browseItemToGridItem(item: BrowseItem): MediaItem = createGridPlaylistItem(
         mediaId = "browse:${item.browseId}",
@@ -9776,7 +9639,7 @@ class PlaybackService : MediaLibraryService() {
             .build()
     }
 
-    private fun ShelfItem.toMediaItemOrNull(): MediaItem? {
+    private fun ShelfItem.toMediaItemOrNull(library: AutoLibrary): MediaItem? {
         val vid = videoId
         if (vid != null) {
             val song = Song(
@@ -9785,7 +9648,7 @@ class PlaybackService : MediaLibraryService() {
                 artist = InnertubeParser.artistFromSubtitle(subtitle),
                 thumbnailUrl = thumbnailUrl,
             )
-            songCache[vid] = song
+            library.songCache[vid] = song
             return song.toMediaItem()
         }
         val bid = browseId

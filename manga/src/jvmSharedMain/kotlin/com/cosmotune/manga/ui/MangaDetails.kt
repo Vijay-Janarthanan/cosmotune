@@ -336,6 +336,19 @@ private fun LazyListScope.chapterItems(scope: MangaScope, book: MangaBook, liste
         val fresh = item.id in state.newChapters
         val isNext = current?.id == item.id
         val meta = chapterSubtitle(item, state.progress[book.id], read)
+        val downloaded = item.id in state.downloads
+        var thumbnail by remember(item, downloaded) { mutableStateOf<java.io.File?>(null) }
+        if (selection.isEmpty() && !item.text && (downloaded || item.thumbnailUrl != null || item.sourceId == "local")) {
+            LaunchedEffect(item, downloaded) {
+                try {
+                    thumbnail = scope.repository.chapterThumbnail(item)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Keep the numbered placeholder when the source has no usable picture.
+                }
+            }
+        }
         val line = listOfNotNull(mangaText("Next").takeIf { isNext && meta.isBlank() }, mangaText("New").takeIf { fresh }, mangaText("Bookmarked").takeIf { item.id in state.bookmarks },
             meta.ifBlank { null }).joinToString(", ")
         ReadChapterRow(
@@ -351,6 +364,7 @@ private fun LazyListScope.chapterItems(scope: MangaScope, book: MangaBook, liste
             },
             next = isNext,
             number = chapterNumber(item, index + 1),
+            thumbnail = thumbnail,
             selected = if (selection.isEmpty()) null else item.id in selection,
             longClickLabel = "Choose chapters",
             modifier = Modifier.padding(horizontal = ReadMargin).testTag("manga:chapter:${item.id}"),

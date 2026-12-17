@@ -37,7 +37,7 @@ class KotatsuSource(override val config: MangaSourceConfig, private val context:
     override suspend fun browse(query: String, offset: Int): MangaBrowsePage = guarded {
         if (query.isNotBlank() && !parser.filterCapabilities.isSearchSupported) throw MangaSourceFailure("${config.name} does not support search. Clear the search to browse it.")
         val results = parser.getList(offset, parser.availableSortOrders.first(), MangaListFilter(query = query.takeIf { it.isNotBlank() }, locale = locale))
-        MangaBrowsePage(results.map(::convert), if (results.isEmpty()) null else offset + results.size)
+        browsePage(results, offset)
     }
     override suspend fun details(book: MangaBook): MangaBook = guarded { convert(parser.getDetails(raw(book))).copy(addedAtMs = book.addedAtMs) }
 
@@ -48,8 +48,12 @@ class KotatsuSource(override val config: MangaSourceConfig, private val context:
     override suspend fun catalogue(order: MangaListOrder, offset: Int): MangaBrowsePage = guarded {
         val sort = ORDERS[order]?.takeIf { it in parser.availableSortOrders } ?: parser.availableSortOrders.first()
         val results = parser.getList(offset, sort, MangaListFilter(locale = locale))
-        MangaBrowsePage(results.map(::convert), if (results.isEmpty()) null else offset + results.size)
+        browsePage(results, offset)
     }
+
+    // Advance by the raw server page size even when the same entry was returned twice.
+    private fun browsePage(results: List<ParserBook>, offset: Int) =
+        MangaBrowsePage(results.distinctBy { it.id }.map(::convert), if (results.isEmpty()) null else offset + results.size)
 
     private fun raw(book: MangaBook): ParserBook = ParserBook(
             id = book.id.substringAfterLast(':').toLong(), title = book.title, altTitles = book.parserData?.alternateTitles.orEmpty(),
@@ -91,7 +95,7 @@ class KotatsuSource(override val config: MangaSourceConfig, private val context:
             id = id, sourceId = config.id, title = raw.title, url = raw.url,
             coverUrl = raw.largeCoverUrl ?: raw.coverUrl, authors = raw.authors.toList(),
             description = raw.description.orEmpty(), tags = raw.tags.map { it.title }, language = config.language,
-            chapters = raw.chapters.orEmpty().map { chapter ->
+            chapters = raw.chapters.orEmpty().distinctBy { it.id }.map { chapter ->
                 MangaChapter("${config.id}:chapter:${chapter.id}", id, config.id,
                     chapter.title ?: "Chapter ${chapter.number}", chapter.url, chapter.number, chapter.branch.orEmpty(),
                     volume = chapter.volume, scanlator = chapter.scanlator, uploadDate = chapter.uploadDate, branch = chapter.branch)
@@ -115,8 +119,7 @@ class KotatsuSource(override val config: MangaSourceConfig, private val context:
         internal fun allowed(source: org.koitharu.kotatsu.parsers.model.ParserMangaSource): Boolean =
             source.contentType !in setOf(org.koitharu.kotatsu.parsers.model.ContentType.HENTAI,
                 org.koitharu.kotatsu.parsers.model.ContentType.IMAGE_SET, org.koitharu.kotatsu.parsers.model.ContentType.ARTIST_CG,
-                org.koitharu.kotatsu.parsers.model.ContentType.GAME_CG) &&
-            // Novels come as text pages the manga reader cannot show; by name, as the older parsers did not have the type.
-            source.contentType.name != "BOOK" && !MangaSourcePolicy.blocked(source.name, source.title)
+                org.koitharu.kotatsu.parsers.model.ContentType.GAME_CG, org.koitharu.kotatsu.parsers.model.ContentType.BOOK) &&
+            !MangaSourcePolicy.blocked(source.name, source.title)
     }
 }

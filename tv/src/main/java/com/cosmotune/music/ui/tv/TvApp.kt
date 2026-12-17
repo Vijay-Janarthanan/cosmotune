@@ -98,6 +98,9 @@ import com.cosmotune.music.ui.tv.screens.TvSearchScreen
 import com.cosmotune.music.ui.tv.screens.TvSettingsScreen
 import com.cosmotune.music.ui.tv.theme.TvGlass
 import com.cosmotune.music.ui.tv.theme.TvThemeColors
+import com.cosmotune.music.data.room.PhoneRooms
+import com.cosmotune.music.watch.RoomWatch
+import com.cosmotune.video.host.RoomVideo
 import com.cosmotune.ui.watch.WatchNav
 import com.cosmotune.ui.watch.WatchTab
 import kotlinx.coroutines.delay
@@ -168,7 +171,35 @@ fun TvApp(
     }
     val isCurrentProfileLocked = currentActiveProfileId != null && TvSettings.isProfileLocked(currentActiveProfileId)
     val profileNeedsUnlock = !profileAccess.allows(currentActiveProfileId, isCurrentProfileLocked, verifiedProfileId)
-    val remoteAllowed = !isRunningSetup && !profileNeedsUnlock && !showAccountDialog
+
+    // A seat follows the TV profile that joined it. Opening the account picker
+    // clears its PIN proof, and rotation recreates the UI. Neither switches users.
+    val roomCode by PhoneRooms.code.collectAsState()
+    // Use the selected IDs, never the display fallback inferred from a partly loaded list.
+    val profile = activeAccountId to activeProfileId
+    val owner = remember(roomCode) { profile }
+    val lockedWhenJoined = remember(roomCode) { isCurrentProfileLocked }
+    val signedOut = activeAccountId == null && activeProfileId == null && googleAccounts.isEmpty()
+    val changedProfile = profile != owner && (activeAccountId != null || signedOut)
+    val retiringRoom = roomCode != null && (changedProfile || (isCurrentProfileLocked && !lockedWhenJoined))
+    LaunchedEffect(profile, isCurrentProfileLocked, signedOut) {
+        if (retiringRoom) {
+            val roomToLeave = roomCode ?: return@LaunchedEffect
+            // Account and profile arrive on separate flows. Only act once settled.
+            delay(300)
+            if (PhoneRooms.code.value != roomToLeave) return@LaunchedEffect
+            RoomVideo.opening.value = null
+            RoomWatch.opening.value = null
+            RoomVideo.playback?.stop()
+            try {
+                PhoneRooms.leave()
+            } finally {
+                // Leaving normally resumes the queue the previous listener was playing.
+                mediaController?.pause()
+            }
+        }
+    }
+    val remoteAllowed = !isRunningSetup && !profileNeedsUnlock && !showAccountDialog && !retiringRoom
     val phoneRemote = com.cosmotune.tv.rememberTvPhoneRemote(viewModel, mediaController, playerState,
         activeAccountId, currentActiveProfileId, remoteAllowed, profileAccess)
     var showRemoteDialog by remember { mutableStateOf(false) }
@@ -202,10 +233,10 @@ fun TvApp(
                     viewModel = viewModel,
                     onComplete = { isRunningSetup = false },
                 )
-            } else if (profileNeedsUnlock) {
+            } else if (profileNeedsUnlock || retiringRoom) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { TvAppMark(size = 96.dp) }
             } else {
-                Box(modifier = Modifier.fillMaxSize()) {
+                TvRoomRoot(onPodcastControls = { isNowPlayingOpen = true }) {
                     // The pages stay alive under the player, so closing it comes
                     // back to the same tab, scroll position and focused card.
                     TvMainShell(
@@ -214,6 +245,7 @@ fun TvApp(
                         playerState = playerState,
                         covered = isNowPlayingOpen,
                         onOpenNowPlaying = { isNowPlayingOpen = true },
+                        onRoomMedia = { isNowPlayingOpen = false },
                         onOpenAccount = {
                             profileAccess.openAccountPicker()
                             showAccountDialog = true
@@ -288,6 +320,21 @@ private fun Modifier.tvCanvas(artworkUrl: String?): Modifier {
     }
 }
 
+@androidx.compose.runtime.Composable
+private fun TvRoomRoot(onPodcastControls: () -> Unit, content: @androidx.compose.runtime.Composable () -> Unit) {
+    val invite: @androidx.compose.runtime.Composable (String) -> Unit = { code ->
+        com.cosmotune.music.ui.tv.auth.TvQrCodeView(
+            content = com.cosmotune.music.data.listentogether.JamInvite.url(code),
+            size = 144.dp,
+        )
+    }
+    androidx.compose.runtime.CompositionLocalProvider(com.cosmotune.ui.room.LocalRoomInviteCode provides invite) {
+        com.cosmotune.music.ui.room.PhoneRoomRoot(
+            video = RoomVideo, television = true, onPodcastControls = onPodcastControls, content = content,
+        )
+    }
+}
+
 @Composable
 private fun TvMainShell(
     viewModel: MainViewModel,
@@ -295,6 +342,7 @@ private fun TvMainShell(
     playerState: PlayerState,
     covered: Boolean,
     onOpenNowPlaying: () -> Unit,
+    onRoomMedia: () -> Unit,
     onOpenAccount: () -> Unit,
     onRunSetupAgain: () -> Unit,
     onOpenRemote: () -> Unit,
@@ -359,6 +407,28 @@ private fun TvMainShell(
     // sheet waits ([com.cosmotune.ui.watch.WatchApp] draws it).
     val watchLink by com.cosmotune.watch.WatchLinks.pending.collectAsState()
     LaunchedEffect(watchLink != null) { if (watchLink != null) select(TvDestination.WATCH) }
+    // RoomVideo opens the same Video graph used by the TV tab. Only the
+    // uncovered page consumes the navigation request; the room can attach the
+    // picture first without a second player or a second playback command.
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { RoomVideo.televisionTab(null) }
+    }
+    androidx.compose.runtime.SideEffect { RoomVideo.televisionTab(destination == TvDestination.VIDEO) }
+    val roomVideo = RoomVideo.opening.collectAsState()
+    LaunchedEffect(roomVideo.value) {
+        if (roomVideo.value != null) {
+            onRoomMedia()
+            select(TvDestination.VIDEO)
+        }
+    }
+    val roomWatch by RoomWatch.opening.collectAsState()
+    LaunchedEffect(roomWatch) {
+        val (target, summary) = roomWatch ?: return@LaunchedEffect
+        onRoomMedia()
+        WatchNav.showPlaying(target, summary)
+        select(TvDestination.WATCH)
+        RoomWatch.opening.value = null
+    }
     // A video sent from a phone or computer opens Watch's player.
     TvWatchReceiver { select(TvDestination.WATCH) }
     // Continue watching on the launcher's Play next row, and a card pressed there.
@@ -502,12 +572,18 @@ private fun TvMainShell(
                                                 }
                                                 select(TvDestination.HOME)
                                             },
-                                            pauseMusic = { mediaController?.pause() },
-                                            pendingVideo = { null },
-                                            onPendingHandled = {},
+                                            pauseMusic = {
+                                                // The service already parks its player when a room starts a video.
+                                                if (!com.cosmotune.music.data.listentogether.ListenTogether.state.value.inParty) {
+                                                    mediaController?.pause()
+                                                }
+                                            },
+                                            pendingVideo = { roomVideo.value },
+                                            onPendingHandled = { RoomVideo.opening.value = null },
                                         )
                                     }
-                                    com.cosmotune.video.ui.CosmoVideoApp(maxWidth, maxHeight, links)
+                                    RoomVideo.Attach(links)
+                                    if (!RoomVideo.covered) com.cosmotune.video.ui.CosmoVideoApp(maxWidth, maxHeight, links)
                                 }
                             }
                             TvDestination.READ -> com.cosmotune.ui.theme.CosmoLookTheme(dark = true, legacy = { it() }) {
@@ -516,7 +592,7 @@ private fun TvMainShell(
                             TvDestination.MANGA -> com.cosmotune.ui.theme.CosmoLookTheme(dark = true, legacy = { it() }) {
                                 com.cosmotune.manga.ui.MangaApp(contentPadding = PaddingValues(top = TvDimensions.ContentTop))
                             }
-                            TvDestination.WATCH -> com.cosmotune.music.ui.tv.screens.TvWatchScreen()
+                            TvDestination.WATCH -> if (!RoomVideo.covered) com.cosmotune.music.ui.tv.screens.TvWatchScreen() else Unit
                             TvDestination.LIVE -> com.cosmotune.music.ui.tv.screens.TvLiveScreen()
                             TvDestination.HOME -> TvHomeScreen(
                                 viewModel = viewModel,

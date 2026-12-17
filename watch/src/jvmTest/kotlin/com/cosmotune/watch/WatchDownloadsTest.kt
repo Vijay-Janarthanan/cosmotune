@@ -91,6 +91,13 @@ class WatchDownloadsTest {
                 assertFalse(server.url("/film.mp4") in text, "the address is never written down")
                 val again = WatchDownloads(dir, OkHttpClient())
                 assertEquals(done.id, again.doneFor(film.key)?.id)
+                val requests = server.requests.size
+                assertTrue(downloads.retry(done.id))
+                assertEquals(requests, server.requests.size)
+                file.writeBytes(byteArrayOf(1))
+                assertNull(again.doneFor(film.key))
+                val restored = WatchDownloads(dir, OkHttpClient())
+                assertEquals(WatchDownload.Status.FAILED, restored.items.value.single().status)
                 again.remove(done.id)
                 assertFalse(file.exists())
                 assertTrue(again.items.value.isEmpty())

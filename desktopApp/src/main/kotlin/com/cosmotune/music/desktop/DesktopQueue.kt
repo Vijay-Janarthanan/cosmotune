@@ -197,7 +197,8 @@ internal data class DesktopQueue(
         val from = index + 1
         if (from >= songs.size) return this
         val upcoming = songs.drop(from)
-        val order = QueueTimeline.shuffledUpcomingOrder(upcoming.map(Song::queueTier), upcoming.map(Song::videoId))
+        val order = QueueTimeline.shuffledUpcomingOrder(upcoming.map(Song::queueTier), upcoming.map(Song::videoId),
+            upcoming.map(Song::artist), current?.artist)
         return copy(songs = songs.take(from) + order.map(upcoming::get))
     }
 

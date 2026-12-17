@@ -5,6 +5,16 @@ import org.junit.Test
 import kotlin.test.*
 
 class ProviderCatalogueTest {
+    @Test fun bestArtworkRemainsBehindTheArtworkPermissionAndEmptyTracksUseTopTracks() {
+        val page = Json.parseToJsonElement("""{"id":"p","name":"Playlist","tracks":[],"top_tracks":[
+            {"id":"s","title":"Test","images":[{"url":"https://example.org/s","width":64},
+              {"url":"file:///secret","width":2000},{"url":"https://example.org/l","width":1280}]}
+        ]}""").jsonObject
+        val track = assertNotNull(ProviderCatalogue.collection("fixture", "playlist", page)).tracks.single()
+        assertEquals("https://example.org/l", track.artwork)
+        assertNull(track.song().thumbnailUrl)
+    }
+
     @Test fun exactPageRequestsRejectNamesakesAndTranslatedLabelsRetainTheirOriginalIds() {
         val wrong = Json.parseToJsonElement("""{"id":"other-singer","name":"Same Name"}""").jsonObject
         assertNull(ProviderCatalogue.collection("fixture", "artist", wrong, "chosen-singer"))

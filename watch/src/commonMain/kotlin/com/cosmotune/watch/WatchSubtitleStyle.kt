@@ -10,6 +10,9 @@ enum class SubtitleColour(val label: String, val argb: Long) {
 /** What sits behind the words: nothing (a soft shadow keeps them readable), a box, or a band the width of the picture. */
 enum class SubtitleBackground(val label: String) { NONE("None"), BOX("Box"), BAND("Band") }
 
+enum class SubtitleAlignment(val label: String) { LEFT("Left"), CENTRE("Centre"), RIGHT("Right") }
+enum class SubtitleMotion(val label: String) { NONE("Off"), FADE("Fade"), RISE("Slide up") }
+
 /** The face subtitles are set in: the app's own, a serif, or a fixed-width one. */
 /** The face subtitles are set in: the app's own, a serif, a fixed-width one, or a font file the viewer imported. */
 enum class SubtitleFont(val label: String) { APP("App font"), SERIF("Serif"), MONO("Typewriter"), YOURS("Your font") }
@@ -35,6 +38,8 @@ data class WatchSubtitleStyle(
     val fontName: String? = null,
     /** The language (as the subtitle lists give it) of a second line drawn smaller above the first; null for none. */
     val secondLanguage: String? = null,
+    val alignment: SubtitleAlignment = SubtitleAlignment.CENTRE,
+    val motion: SubtitleMotion = SubtitleMotion.NONE,
 ) {
     /** The same style with every number inside its range, for a file written by an older or edited copy. */
     fun coerced(): WatchSubtitleStyle = copy(
@@ -57,7 +62,7 @@ data class WatchSubtitleStyle(
     companion object {
         val SIZES = listOf(75, 100, 125, 150, 200)
         val BACKGROUNDS = listOf(20, 40, 60, 80, 100)
-        val LIFTS = listOf(2, 8, 15, 25, 40)
+        val LIFTS = listOf(2, 8, 15, 25, 40, 75)
         /** How low and how high a dragged subtitle may sit, as a percentage of the picture's height above its foot. */
         const val LIFT_MIN = 0
         const val LIFT_MAX = 85

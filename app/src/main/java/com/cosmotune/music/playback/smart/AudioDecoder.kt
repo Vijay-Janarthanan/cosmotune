@@ -23,14 +23,13 @@
 
 package com.cosmotune.music.playback.smart
 
+import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaDataSource
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.util.Log
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import kotlin.math.max
+import com.cosmotune.music.playback.audio.AudioBlock
 
 /**
  * Decodes a region of a cached track to mono float PCM, for [TrackAnalyzer].
@@ -114,8 +113,8 @@ object AudioDecoder {
         abort: () -> Boolean = { false },
     ): Pair<Pcm, Double>? {
         val chunks = ArrayList<FloatArray>()
-        val decoded = decodeRaw(source, startSeconds, endSeconds, abort) { buffer, info, channels, _ ->
-            chunks += toMono(buffer, info, channels)
+        val decoded = decodeRaw(source, startSeconds, endSeconds, abort) { block, _ ->
+            chunks += toMono(block)
         } ?: return null
         return Pcm(flatten(chunks), decoded.first) to decoded.second
     }
@@ -127,13 +126,13 @@ object AudioDecoder {
     fun decodeWhole(source: MediaDataSource, endSeconds: Double, rate: Double, abort: () -> Boolean = { false }): Pcm? {
         var pieces: PiecewiseResampler? = null
         var failed = false
-        decodeRaw(source, 0.0, endSeconds, { failed || abort() }) { buffer, info, channels, sourceRate ->
+        decodeRaw(source, 0.0, endSeconds, { failed || abort() }) { block, sourceRate ->
             if (pieces == null && sourceRate > 0) {
                 pieces = PiecewiseResampler(sourceRate, rate.toInt()) { samples, from, to ->
                     if (from == to) samples.copyOf() else TrackFeatures.resample(samples, from, to)
                 }
             }
-            if (pieces?.add(toMono(buffer, info, channels)) != true) failed = true
+            if (pieces?.add(toMono(block)) != true) failed = true
         } ?: return null
         return pieces?.finish()?.let { Pcm(it, rate) }
     }
@@ -154,10 +153,26 @@ object AudioDecoder {
     ): Pair<StereoPcm, Double>? {
         val left = ArrayList<FloatArray>()
         val right = ArrayList<FloatArray>()
-        val decoded = decodeRaw(source, startSeconds, endSeconds, abort) { buffer, info, channels, _ ->
-            toStereo(buffer, info, channels, left, right)
+        val decoded = decodeRaw(source, startSeconds, endSeconds, abort) { block, _ ->
+            val channels = block.channelCount
+            left += FloatArray(block.frameCount) { block.samples[it * channels] }
+            val rightIndex = if (channels > 1) 1 else 0
+            right += FloatArray(block.frameCount) { block.samples[it * channels + rightIndex] }
         } ?: return null
         return StereoPcm(flatten(left), flatten(right), decoded.first) to decoded.second
+    }
+
+    /** Stream one PCM buffer at a time, so a long karaoke track never lives entirely on the heap. */
+    fun renderStereo(
+        source: MediaDataSource?,
+        context: android.content.Context,
+        uri: android.net.Uri,
+        consume: (FloatArray, Int, Int) -> Unit,
+    ) {
+        val pcm = CodecPcm()
+        checkNotNull(decodeRaw(source, 0.0, 601.0, { false }, { it.setDataSource(context, uri, null) }, pcm) { block, rate ->
+            consume(pcm.stereoSamples(block), block.frameCount * 2, rate)
+        })
     }
 
     /** Concatenates the decoded chunks into one contiguous buffer. */
@@ -180,17 +195,19 @@ object AudioDecoder {
      * between them is how a buffer is reduced, which is what [onBuffer] owns.
      */
     private fun decodeRaw(
-        source: MediaDataSource,
+        source: MediaDataSource?,
         startSeconds: Double,
         endSeconds: Double,
         abort: () -> Boolean,
-        onBuffer: (ByteBuffer, MediaCodec.BufferInfo, Int, Int) -> Unit,
+        local: ((MediaExtractor) -> Unit)? = null,
+        pcm: CodecPcm = CodecPcm(),
+        onBuffer: (AudioBlock, Int) -> Unit,
     ): Pair<Double, Double>? {
         if (endSeconds <= startSeconds) return null
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {
-            extractor.setDataSource(source)
+            if (source == null) requireNotNull(local).invoke(extractor) else extractor.setDataSource(source)
             val trackIndex = (0 until extractor.trackCount).firstOrNull { index ->
                 extractor.getTrackFormat(index).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
             } ?: return null
@@ -211,6 +228,11 @@ object AudioDecoder {
             val bufferInfo = MediaCodec.BufferInfo()
             var outputChannels = format.intOrNull(MediaFormat.KEY_CHANNEL_COUNT) ?: 1
             var outputRate = format.intOrNull(MediaFormat.KEY_SAMPLE_RATE) ?: 0
+            // Encoded bit depth is not the decoder's PCM sample layout. Only
+            // raw input can describe it before the first output format change.
+            var outputEncoding = if (mime == MediaFormat.MIMETYPE_AUDIO_RAW) {
+                format.intOrNull(MediaFormat.KEY_PCM_ENCODING) ?: AudioFormat.ENCODING_PCM_16BIT
+            } else AudioFormat.ENCODING_PCM_16BIT
             var actualStartSeconds = -1.0
             var sawFirstSample = false
             var inputDone = false
@@ -248,6 +270,7 @@ object AudioDecoder {
                         val newFormat = codec.outputFormat
                         outputRate = newFormat.intOrNull(MediaFormat.KEY_SAMPLE_RATE) ?: outputRate
                         outputChannels = newFormat.intOrNull(MediaFormat.KEY_CHANNEL_COUNT) ?: outputChannels
+                        outputEncoding = newFormat.intOrNull(MediaFormat.KEY_PCM_ENCODING) ?: outputEncoding
                     }
                     MediaCodec.INFO_TRY_AGAIN_LATER, MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED -> Unit
                     else -> if (outputIndex >= 0) {
@@ -260,7 +283,7 @@ object AudioDecoder {
                                 sawFirstSample = true
                             }
                             codec.getOutputBuffer(outputIndex)?.let { output ->
-                                onBuffer(output, bufferInfo, outputChannels, outputRate)
+                                onBuffer(pcm.read(output, bufferInfo.offset, bufferInfo.size, outputChannels, outputEncoding), outputRate)
                             }
                             if (bufferInfo.presentationTimeUs > endUs) outputDone = true
                         }
@@ -281,60 +304,13 @@ object AudioDecoder {
         }
     }
 
-    /** Downmixes one 16-bit PCM output buffer to mono float in [-1, 1]. */
-    private fun toMono(buffer: ByteBuffer, info: MediaCodec.BufferInfo, channels: Int): FloatArray {
-        val safeChannels = max(1, channels)
-        val shorts = buffer.duplicate().apply {
-            order(ByteOrder.LITTLE_ENDIAN)
-            position(info.offset)
-            limit(info.offset + info.size)
-        }.asShortBuffer()
-        val frames = shorts.remaining() / safeChannels
-        val mono = FloatArray(frames)
-        val frame = ShortArray(safeChannels)
-        for (index in 0 until frames) {
-            shorts.get(frame, 0, safeChannels)
-            var sum = 0
-            for (value in frame) sum += value
-            mono[index] = (sum / safeChannels.toFloat()) / 32768f
+    private fun toMono(block: AudioBlock): FloatArray {
+        val channels = block.channelCount
+        return FloatArray(block.frameCount) { frame ->
+            var sum = 0f
+            for (channel in 0 until channels) sum += block.samples[frame * channels + channel]
+            sum / channels
         }
-        return mono
-    }
-
-    /**
-     * Splits one 16-bit PCM output buffer into planar left/right float in
-     * [-1, 1], appending each to its own accumulator.
-     *
-     * A mono source is widened by giving both sides the same samples, and
-     * anything above two channels keeps only the first two: the model's input
-     * is stereo, and a downmix of a 5.1 track would put the centre channel —
-     * where the vocal usually is — into both sides at half level, which is
-     * the opposite of helpful for telling a vocal apart from the bed.
-     */
-    private fun toStereo(
-        buffer: ByteBuffer,
-        info: MediaCodec.BufferInfo,
-        channels: Int,
-        left: MutableList<FloatArray>,
-        right: MutableList<FloatArray>,
-    ) {
-        val safeChannels = max(1, channels)
-        val shorts = buffer.duplicate().apply {
-            order(ByteOrder.LITTLE_ENDIAN)
-            position(info.offset)
-            limit(info.offset + info.size)
-        }.asShortBuffer()
-        val frames = shorts.remaining() / safeChannels
-        val leftChunk = FloatArray(frames)
-        val rightChunk = FloatArray(frames)
-        val frame = ShortArray(safeChannels)
-        for (index in 0 until frames) {
-            shorts.get(frame, 0, safeChannels)
-            leftChunk[index] = frame[0] / 32768f
-            rightChunk[index] = (if (safeChannels > 1) frame[1] else frame[0]) / 32768f
-        }
-        left += leftChunk
-        right += rightChunk
     }
 
     private fun MediaFormat.intOrNull(key: String): Int? = if (containsKey(key)) getInteger(key) else null

@@ -159,6 +159,26 @@ class PrecisionAudioSinkTest {
         .setSampleRate(48000)
         .build()
 
+    @Test
+    fun mixerIsPreparedForTheDelegateFormatBeforeFirstWriteAndOnlyByTheAudibleSink() {
+        val prepared = mutableListOf<BitPerfectMixerPolicy.TrackFormat>()
+        var audible = true
+        val sink = PrecisionAudioSink(
+            delegate = FakeAudioSink(),
+            dspChain = idleDspChain(),
+            enableFloatOutput = true,
+            preferredOutputEncodingProvider = { PcmEncoding.PCM_FLOAT },
+            prepareMixer = { prepared.add(it) },
+            isAudible = { audible },
+        )
+        val input = AudioSink.AudioSinkConfig.Builder(rawFormat(C.ENCODING_PCM_24BIT)).build()
+        sink.configure(input)
+        assertEquals(listOf(BitPerfectMixerPolicy.TrackFormat(C.ENCODING_PCM_FLOAT, 48000, 2)), prepared)
+        audible = false
+        sink.configure(input)
+        assertEquals(1, prepared.size)
+    }
+
     // ---- Bit-exactness -----------------------------------------------------
     //
     // These assert on the *samples handed to the delegate*, not on flags. The

@@ -36,6 +36,7 @@ import kotlin.concurrent.thread
     val title: String = "Nothing playing", val artist: String = "", val playing: Boolean = false,
     val positionMs: Long = 0, val durationMs: Long? = null, val volume: Float? = null,
     val shuffle: Boolean? = null, val repeat: RemoteRepeat? = null, val liked: Boolean? = null,
+    val lyric: String? = null, val handoffId: String? = null,
 )
 @Serializable data class RemoteTrack(val id: String, val title: String, val artist: String)
 

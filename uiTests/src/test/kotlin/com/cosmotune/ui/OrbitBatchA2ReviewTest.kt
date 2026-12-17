@@ -134,8 +134,8 @@ class OrbitBatchA2ReviewTest {
         override fun seekTo(positionMs: Long) {}
         override fun next() {}
         override fun previous() {}
-        override fun playTrack(track: PartyTrack) {}
-        override fun removeFromQueue(videoId: String) {}
+        override fun playTrack(track: PartyTrack, index: Int?) {}
+        override fun removeFromQueue(videoId: String, index: Int) {}
         override fun clearQueue() {}
         override fun sendChat(text: String) {}
         override fun askToPlay() {}

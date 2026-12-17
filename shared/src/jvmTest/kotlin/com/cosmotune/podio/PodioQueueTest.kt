@@ -9,6 +9,18 @@ class PodioQueueTest {
     private fun entry(id: String, seconds: Long = 600) = PodioQueueEntry(PodcastEpisode(id, "Episode $id", "Show", "https://publisher.example/$id.mp3", durationSeconds = seconds), show)
     private fun ids(state: PodioQueueState) = state.entries.map { it.episode.id }
 
+    @Test fun lockingDuringPlaybackPreventsStaleMovesButStillAdvancesTheQueue() {
+        val unlocked = PodioQueueState(entries = listOf(entry("a"), entry("b")))
+        val locked = unlocked.copy(gesturesLocked = true)
+        assertEquals(locked, PodioQueueOrder.move(locked, 0, 1))
+        assertEquals(locked, PodioQueueOrder.moveToEdge(locked, setOf(locked.entries.last().id), top = true))
+        assertEquals(locked, PodioQueueOrder.shuffle(locked))
+        val next = PodioQueueOrder.started(locked, locked.entries.first().id)
+        assertEquals(listOf("b"), ids(next))
+        assertTrue(next.gesturesLocked)
+        assertEquals(listOf("b", "a"), ids(PodioQueueOrder.move(unlocked, 0, 1)))
+    }
+
     @Test fun playNextGoesAfterTheOtherPlayNextEpisodesAndAheadOfUpNext() {
         var state = PodioQueueState()
         state = PodioQueueOrder.add(state, entry("a"))

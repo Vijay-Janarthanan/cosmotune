@@ -30,7 +30,10 @@ class YouTubePodcasts(private val request: suspend (String, JsonObject) -> JsonO
         if (URI(address).path == "/playlist") require(hasPodcastEvidence(root, id)) {
             "This YouTube playlist is not identified as a podcast show. Open a podcast show link instead."
         }
-        parseFeed(root, id, fallback)
+        val page = parseFeed(root, id, fallback)
+        // Some continuation responses advertise the same cursor again forever.
+        if (token != null && page.nextPage?.toHttpUrlOrNull()?.queryParameter("continuation") == token)
+            page.copy(nextPage = null) else page
     }
 
     companion object {
@@ -65,8 +68,18 @@ class YouTubePodcasts(private val request: suspend (String, JsonObject) -> JsonO
             return (header != null && (marked(header) || strings(header, "browseId").any { it == id })) || marked(episodeArea(root))
         }
 
-        private fun episodeArea(root: JsonElement): JsonElement = nodes(root).mapNotNull { (it["musicShelfRenderer"] ?: it["musicPlaylistShelfRenderer"]) as? JsonObject }
-            .firstOrNull { shelf -> nodes(shelf).any { "musicMultiRowListItemRenderer" in it || "musicResponsiveListItemRenderer" in it } } ?: root
+        private fun episodeArea(root: JsonElement): JsonElement {
+            var fallback: JsonObject? = null
+            for (node in nodes(root)) {
+                val shelf = (node["musicShelfRenderer"] ?: node["musicPlaylistShelfRenderer"] ?:
+                    node["musicShelfContinuation"] ?: node["musicPlaylistShelfContinuation"]) as? JsonObject ?: continue
+                val contents = shelf["contents"] as? JsonArray ?: continue
+                // A show can start with a shelf of ordinary music or related shows.
+                if (contents.any { it is JsonObject && "musicMultiRowListItemRenderer" in it }) return shelf
+                if (fallback == null && contents.any { it is JsonObject && "musicResponsiveListItemRenderer" in it }) fallback = shelf
+            }
+            return fallback ?: root
+        }
 
         internal fun parseShows(root: JsonElement): List<PodcastShow> = nodes(root).mapNotNull { node ->
             val renderer = (node["musicTwoRowItemRenderer"] ?: node["musicResponsiveListItemRenderer"]) as? JsonObject ?: return@mapNotNull null
@@ -85,9 +98,12 @@ class YouTubePodcasts(private val request: suspend (String, JsonObject) -> JsonO
             val show = PodcastShow("youtube:$showId", title, header?.let { text(it["subtitle"]) }.orEmpty().ifBlank { fallback?.author.orEmpty() },
                 address, header?.let(::artwork).orEmpty().ifBlank { fallback?.artwork.orEmpty() }, address, "YouTube Music, public podcast")
             val episodeShelf = episodeArea(root)
-            val multiRows = nodes(episodeShelf).mapNotNull { it["musicMultiRowListItemRenderer"] as? JsonObject }.toList()
-            val rows = multiRows.ifEmpty { nodes(episodeShelf).mapNotNull { it["musicResponsiveListItemRenderer"] as? JsonObject }.toList() }
+            val rows = nodes(episodeShelf).mapNotNull { node ->
+                (node["musicMultiRowListItemRenderer"] ?: node["musicResponsiveListItemRenderer"]) as? JsonObject
+            }.toList()
             val episodes = rows.mapNotNull { renderer ->
+                val type = (renderer["musicVideoType"] as? JsonPrimitive)?.contentOrNull
+                if (type != null && type.startsWith("MUSIC_VIDEO_TYPE_") && !type.contains("PODCAST")) return@mapNotNull null
                 fun endpoint(name: String): String? = (((renderer[name] as? JsonObject)?.get("watchEndpoint") as? JsonObject)?.get("videoId") as? JsonPrimitive)?.contentOrNull
                 val direct = endpoint("onTap") ?: endpoint("navigationEndpoint") ?: endpoint("doubleTapCommand")
                     ?: ((renderer["playlistItemData"] as? JsonObject)?.get("videoId") as? JsonPrimitive)?.contentOrNull

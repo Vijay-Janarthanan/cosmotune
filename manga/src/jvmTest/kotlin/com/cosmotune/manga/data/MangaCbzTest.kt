@@ -33,6 +33,20 @@ class MangaCbzTest {
         } finally { dir.deleteRecursively() }
     }
 
+    @Test fun failedSliceNeverReplacesAnExistingArchive() {
+        val dir = kotlin.io.path.createTempDirectory("cbz").toFile()
+        try {
+            val page = File(dir, "page").apply { writeText("page") }
+            val target = File(dir, "existing.cbz").apply { writeText("saved") }
+            kotlin.test.assertFailsWith<IllegalStateException> {
+                MangaCbz.write(target, listOf(page), split = true, sizeOf = { 100 to 700 },
+                    slice = { _, top, _, out -> out.writeText("partial"); top == 0 })
+            }
+            assertEquals("saved", target.readText())
+            assertEquals(setOf(page, target), dir.listFiles()?.toSet())
+        } finally { dir.deleteRecursively() }
+    }
+
     @Test fun aTallPageBecomesNumberedPieces() {
         val dir = kotlin.io.path.createTempDirectory("cbz").toFile()
         try {

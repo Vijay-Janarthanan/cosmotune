@@ -5,7 +5,7 @@ on:
       revision:
         description: Reviewed Kotatsu parser commit (full SHA)
         required: true
-        default: 8e4b04f3df0c49ac7bc3fea8202c9c7e81a4e626
+        default: 895f1329fc1df643246569127e27bb093a07cffa
 permissions:
   contents: write
 concurrency:
@@ -30,7 +30,7 @@ jobs:
           INPUT_REVISION: ${{ inputs.revision }}
         shell: bash
         run: |
-          revision="${INPUT_REVISION:-8e4b04f3df0c49ac7bc3fea8202c9c7e81a4e626}"
+          revision="${INPUT_REVISION:-895f1329fc1df643246569127e27bb093a07cffa}"
           [[ "$revision" =~ ^[a-f0-9]{40}$ ]] || { echo 'A full reviewed commit SHA is required'; exit 1; }
           echo "sha=$revision" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
@@ -64,6 +64,8 @@ jobs:
         working-directory: parser-source
         shell: bash
         run: |
+          # A new parser API requires an app update. Leave older channels intact.
+          git grep -Eq 'const val VERSION: Int = 2[[:space:]]*$' -- '*/ParsersBundle.kt' || { echo 'Incompatible parser contract'; exit 1; }
           chmod +x gradlew
           ./gradlew parsersBundleJar parsersBundleZip -PandroidJar="$PARSER_ANDROID_JAR" --no-daemon --max-workers=2
           echo "version=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"

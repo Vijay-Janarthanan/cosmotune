@@ -14,6 +14,7 @@ import com.cosmotune.music.data.DebugLog as Log
 import com.cosmotune.music.data.listentogether.ListenTogether
 import com.cosmotune.music.data.listentogether.PartyTrack
 import com.cosmotune.music.playback.PartyFollow
+import com.cosmotune.music.playback.RoomVideoPace
 import com.cosmotune.music.playback.RoomKinds
 import com.cosmotune.music.playback.RoomNotices
 import com.cosmotune.music.ui.room.RoomVideoHost
@@ -97,10 +98,18 @@ object RoomVideo : RoomVideoHost {
     /** A video the room wants on the watch page; [PhoneModeHost] hands it to Video and makes Video the mode, then clears it. */
     val opening = MutableStateFlow<PendingVideo?>(null)
 
-    /** Whether this phone plays videos at all: Video needs the look's shell, and Video mode switched on. */
-    fun available(): Boolean = settings != null && AppModes.available(AppMode.VIDEO)
+    // Android TV has its own tab navigation instead of the phone's CosmoLookSettings.
+    // null means no television shell is attached. False means another TV tab is visible.
+    private var televisionVideoTab: Boolean? = null
 
-    fun inVideoMode(): Boolean = settings?.mode?.value == AppMode.VIDEO
+    fun televisionTab(showingVideo: Boolean?) {
+        televisionVideoTab = showingVideo
+        if (showingVideo == null) cover(false)
+    }
+
+    fun available(): Boolean = televisionVideoTab != null || (settings != null && AppModes.available(AppMode.VIDEO))
+
+    fun inVideoMode(): Boolean = televisionVideoTab ?: (settings?.mode?.value == AppMode.VIDEO)
 
     /** Keeps Video's player in reach once Video's screen has built its graph. Called beside Video's screen, with the same links. */
     @Composable
@@ -143,6 +152,7 @@ object RoomVideo : RoomVideoHost {
 
     private var alignedSeq = -1L
     private var lastAnchor: Triple<Long, Long, Boolean>? = null
+    private val pace = RoomVideoPace()
     private var driftStrikes = 0
     private var driftCooldownUntilMs = 0L
 
@@ -180,7 +190,7 @@ object RoomVideo : RoomVideoHost {
             return
         }
         val target = party.playback
-        val track = target.track ?: return
+        val track = target.track ?: run { pace.reset(); return }
         val pb = playback
         val state = pb?.state?.value
         val loadedId = state?.item?.id
@@ -188,6 +198,9 @@ object RoomVideo : RoomVideoHost {
 
         // A new item: whatever this device did about the last one (a pause of its own, a failed load) is forgotten.
         if (track.videoId != roomItem) {
+            pace.reset()
+            driftStrikes = 0
+            driftCooldownUntilMs = 0L
             roomItem = track.videoId
             locallyPaused = false
             openedFor = null
@@ -197,6 +210,8 @@ object RoomVideo : RoomVideoHost {
         }
 
         if (RoomKinds.playerOf(track) != RoomKinds.Player.VIDEO) {
+            pace.reset()
+            opening.value = null
             // The room moved on to music, a station or an episode, which the music player plays: the room's video stops here.
             if (pb != null && roomVideoId != null && loadedId == roomVideoId) {
                 Log.i(TAG, "the room moved on from its video; stopping it here")
@@ -219,6 +234,7 @@ object RoomVideo : RoomVideoHost {
         }
         lastSeenId = loadedId
         if (endedSeq == target.seq) {
+            pace.reset()
             if (pb != null && loadedId != null && loadedId != track.videoId) pb.stop()
             if (advancedSeq != target.seq && !party.controlsLocked) {
                 advancedSeq = target.seq
@@ -248,18 +264,20 @@ object RoomVideo : RoomVideoHost {
         }
 
         val anchor = Triple(target.anchorMs, target.positionMs, target.isPlaying)
+        val desired = if (party.clockSynced && target.isPlaying) ListenTogether.partyPositionMs() else null
+        val position = pb?.positionMs() ?: 0L
         val step = PartyFollow.decide(
             shared = PartyFollow.Shared(
                 playback = target,
                 clockSynced = party.clockSynced,
-                wantMs = if (party.clockSynced && target.isPlaying) ListenTogether.partyPositionMs() else null,
+                wantMs = desired,
                 msUntilStart = ListenTogether.msUntilStart(),
             ),
             local = PartyFollow.Local(
                 mediaId = loadedId,
                 playWhenReady = state?.playing == true,
                 ready = state?.status == PlayerStatus.READY,
-                positionMs = pb?.positionMs() ?: 0L,
+                positionMs = position,
                 ownPace = state != null && state.speed != 1f,
             ),
             locallyPaused = locallyPaused,
@@ -269,6 +287,12 @@ object RoomVideo : RoomVideoHost {
             player = RoomKinds.Player.VIDEO,
         )
 
+        if (step == PartyFollow.Step.InStep && pb != null && state?.playing == true && state.speed == 1f &&
+            !track.isLive && desired != null && party.connection == ListenTogether.Connection.LIVE && now >= driftCooldownUntilMs
+        ) {
+            pace.follow(pb.engine, position - desired, now)
+        } else pace.reset()
+        if (step !is PartyFollow.Step.Drift) driftStrikes = 0
         when (step) {
             PartyFollow.Step.Leave, PartyFollow.Step.Elsewhere, PartyFollow.Step.Ended, PartyFollow.Step.Muted,
             PartyFollow.Step.AwaitClock, PartyFollow.Step.NoPosition -> Unit
@@ -363,6 +387,8 @@ object RoomVideo : RoomVideoHost {
     }
 
     private fun reset() {
+        pace.reset()
+        opening.value = null
         roomVideoId = null
         roomItem = null
         openedFor = null

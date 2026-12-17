@@ -65,6 +65,8 @@ class PrecisionAudioSink(
     private val enableFloatOutput: Boolean,
     val directAudioOutput: DirectAudioOutput? = null,
     private val preferredOutputEncodingProvider: ((Format) -> PcmEncoding?)? = null,
+    /** The settled delegate format, before its first write can open an AudioTrack. */
+    private val prepareMixer: ((BitPerfectMixerPolicy.TrackFormat) -> Unit)? = null,
     /**
      * Whether this sink is the one the listener can currently hear.
      *
@@ -657,6 +659,16 @@ class PrecisionAudioSink(
 
     private fun publishTelemetry(inEncoding: PcmEncoding, outEncoding: PcmEncoding) {
         if (!isAudible()) return
+        // DefaultAudioSink opens its AudioTrack on the first buffer. Request the
+        // exact format here so even the first track can use the USB preference.
+        val format = activeFormat
+        val prepare = prepareMixer
+        if (prepare != null && format != null) {
+            val track = BitPerfectMixerPolicy.TrackFormat(
+                mapFromPcmEncoding(outEncoding), format.sampleRate, format.channelCount,
+            )
+            runCatching { prepare(track) }
+        }
         publishOutputExactness(inEncoding, outEncoding)
         AudioOutputStatus.publishDsp(
             decoderOutputEncoding = encodingLabel(mapFromPcmEncoding(inEncoding)),

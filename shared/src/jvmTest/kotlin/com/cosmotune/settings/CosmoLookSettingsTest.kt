@@ -22,6 +22,18 @@ class CosmoLookSettingsTest {
         override fun putBoolean(key: String, value: Boolean) { map[key] = value }
     }
 
+    @Test fun artistVideosCanBeTurnedOffIndependentlyAcrossRestarts() {
+        val store = MapStore()
+        val settings = CosmoLookSettings(store)
+        assertTrue(settings.artistLoops.value)
+        settings.setArtistLoops(false)
+        assertEquals(false, settings.artistLoops.value)
+        assertEquals(false, CosmoLookSettings(store).artistLoops.value)
+        assertTrue(settings.coverColours.value)
+        settings.setArtistLoops(true)
+        assertTrue(CosmoLookSettings(store).artistLoops.value)
+    }
+
     @Test fun startsFromTheDefaultsAndRemembersChanges() {
         val store = MapStore()
         val settings = CosmoLookSettings(store)

@@ -142,18 +142,25 @@ private fun Label(text: String, fonts: OrbitFonts, look: OrbitLook) {
     Text(text.asLabel(), style = fonts.label, color = look.dim, modifier = Modifier.padding(start = 6.dp, top = 4.dp, bottom = 4.dp).semantics { heading() })
 }
 
+/** A television can display the invite for a phone to scan instead of invoking a system share sheet. */
+val LocalRoomInviteCode = androidx.compose.runtime.staticCompositionLocalOf<(@Composable (String) -> Unit)?> { null }
+
 /** The code to share, in the wide face, with copy and share, and the line that says who may join. */
 @Composable
 private fun Invite(code: String, actions: RoomActions, fonts: OrbitFonts, look: OrbitLook) {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Label(stringResource(Res.string.cosmo_room_invite), fonts, look)
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(look.row).padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 14.dp)) {
+            val scan = LocalRoomInviteCode.current
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(code, style = fonts.heroTitle.copy(letterSpacing = 2.sp), color = look.ink, maxLines = 1, modifier = Modifier.weight(1f))
-                OrbitRoundButton(RoomIcons.Copy, stringResource(Res.string.cosmo_room_copy_code), look.ink, { actions.copyInviteCode(code) })
-                Spacer(Modifier.width(6.dp))
-                OrbitRoundButton(CosmoIcons.Share, stringResource(Res.string.cosmo_room_share_invite), look.ink, { actions.shareInvite(code) })
+                if (scan == null) {
+                    OrbitRoundButton(RoomIcons.Copy, stringResource(Res.string.cosmo_room_copy_code), look.ink, { actions.copyInviteCode(code) })
+                    Spacer(Modifier.width(6.dp))
+                    OrbitRoundButton(CosmoIcons.Share, stringResource(Res.string.cosmo_room_share_invite), look.ink, { actions.shareInvite(code) })
+                }
             }
+            if (scan != null) scan(code)
             Text(stringResource(Res.string.cosmo_room_invite_hint), style = fonts.body.copy(fontSize = 12.5.sp), color = look.dim, modifier = Modifier.padding(top = 6.dp, end = 6.dp))
         }
     }

@@ -108,7 +108,12 @@ class AndroidEngineStructureTest {
         assertTrue("setMimeType(MimeTypes.APPLICATION_M3U8)" in after(engine, "is MediaInput.Hls ->", 200))
         assertTrue("setSubtitleConfigurations(request.subtitles.map(::subtitleOf) +" in text)
         val factory = flat(sources)
-        assertTrue("DefaultMediaSourceFactory(dataSourceFactory).setLiveTargetOffsetMs(LIVE_OFFSET_MS)" in factory)
+        assertTrue("private val extractors = VideoExtractors()" in factory)
+        assertTrue("DefaultMediaSourceFactory(dataSourceFactory, extractors).setLiveTargetOffsetMs(LIVE_OFFSET_MS)" in factory)
+        val extractors = flat(read("$dir/VideoExtractors.kt"))
+        assertTrue("private val network: DefaultExtractorsFactory = DefaultExtractorsFactory()" in extractors)
+        assertTrue("if (uri.scheme != \"file\" && uri.scheme != \"content\") return network.createExtractors(uri, responseHeaders)" in extractors,
+            "the data manifest and network requests use stock extractors, with extra seek reads restricted to local media")
         assertTrue("const val LIVE_OFFSET_MS = 10_000L" in factory, "live 10 s behind the edge")
         assertTrue("return default.createMediaSource(mediaItem)" in factory, "everything but the pair scheme goes through the default factory")
         assertTrue(
@@ -119,6 +124,7 @@ class AndroidEngineStructureTest {
 
     @Test fun thePairSchemeMergesProgressiveSourcesWithTheSubtitlesAsTheirOwnSources() {
         val factory = flat(sources)
+        assertTrue("private val progressive = ProgressiveMediaSource.Factory(dataSourceFactory, extractors)" in factory)
         assertTrue("const val PAIR_SCHEME = \"cosmotune-video\"" in factory)
         assertTrue("if (uri != null && uri.scheme == PAIR_SCHEME) return pair(mediaItem, uri)" in factory)
         assertTrue("/* adjustPeriodTimeOffsets = */ true, /* clipDurations = */ true" in sources)

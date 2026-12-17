@@ -404,6 +404,12 @@ internal fun OrbitMoodTile(
  */
 @Composable
 internal fun OrbitArtistDisc(name: String, url: String?, size: Dp, modifier: Modifier = Modifier, artistIdentity: String? = null) {
+    val loops = com.cosmotune.ui.theme.LocalCosmoShell.current?.settings?.artistLoops
+        ?.collectAsStateWithLifecycle()?.value ?: true
+    if (!loops) {
+        Disc(url, size, modifier)
+        return
+    }
     var art by remember(artistIdentity ?: name) { mutableStateOf(AppleArtistArtRepository.cached(name, artistIdentity)) }
     LaunchedEffect(artistIdentity, name) { if (name.isNotBlank()) art = AppleArtistArtRepository.artFor(name, artistIdentity) ?: art }
     val settings = PlayerPlatform.host.settings

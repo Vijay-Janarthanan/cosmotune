@@ -54,6 +54,7 @@ internal fun MangaSources(repository: MangaRepository, bottom: androidx.compose.
     val look = orbitLook()
     var query by remember { mutableStateOf("") }
     var language by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf(MangaSourceFilter.ALL) }
     var error by remember { mutableStateOf<String?>(null) }
     fun action(block: suspend () -> Unit) = scope.launch {
         error = null
@@ -62,8 +63,10 @@ internal fun MangaSources(repository: MangaRepository, bottom: androidx.compose.
         catch (failure: Exception) { error = failure.message ?: "Source settings could not be saved" }
     }
     val languages = remember(catalogue) { catalogue.map { it.language }.filter { it.isNotBlank() }.distinct().sorted() }
-    val shown = catalogue.filter { it.title.contains(query, true) && it.language.contains(language, true) }
-        .sortedByDescending { source -> state.sources.any { it.id == source.id && it.enabled } }
+    val enabledIds = remember(state.sources) { state.sources.filter { it.enabled }.mapTo(mutableSetOf()) { it.id } }
+    val shown = remember(catalogue, query, language, filter, enabledIds, state.pinnedSources) {
+        filterSources(catalogue, enabledIds, state.pinnedSources.toSet(), query, language, filter)
+    }
     val on = state.sources.count { it.enabled }
     Column(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.weight(1f).fillMaxWidth().readScrollbar(list.scrollIndicatorState, bottomInset = bottom).testTag("manga:sources:list"), state = list, contentPadding = PaddingValues(bottom = bottom)) {
@@ -74,13 +77,25 @@ internal fun MangaSources(repository: MangaRepository, bottom: androidx.compose.
                     ReadSection("Catalogue", subtitle = if (shown.size == 1) mangaText("1 source") else "${shown.size} " + mangaText("sources"))
                     ReadSearchField(query, { query = it.take(500) }, mangaText("Find source"), Modifier.testTag("manga:sources:query"))
                     ReadChipRow {
+                        MangaSourceFilter.entries.forEach { choice ->
+                            ReadChip(mangaText(choice.label), filter == choice, { filter = choice })
+                        }
+                    }
+                    ReadChipRow {
                         ReadChip(mangaText("All languages"), language.isBlank(), { language = "" })
                         languages.forEach { tag -> ReadChip(languageName(tag), language == tag, { language = if (language == tag) "" else tag }) }
                     }
                 }
             }
+            if (shown.isEmpty()) item(key = "empty") {
+                ReadInlineBanner("No sources match these filters.", actionLabel = mangaText("Clear filters"), onAction = {
+                    query = ""
+                    language = ""
+                    filter = MangaSourceFilter.ALL
+                })
+            }
             items(shown, key = { it.id }) { source ->
-                val enabled = state.sources.any { it.id == source.id && it.enabled }
+                val enabled = source.id in enabledIds
                 Row(Modifier.fillMaxWidth().padding(horizontal = ReadMargin).heightIn(min = com.cosmotune.ui.orbit.orbitRowHeight()).clip(ReadShape.sm)
                     .testTag("manga:source:${source.id}")
                     .toggleable(value = enabled, role = Role.Switch, onValueChange = { value -> action {
@@ -99,3 +114,22 @@ internal fun MangaSources(repository: MangaRepository, bottom: androidx.compose.
         }
     }
 }
+
+internal enum class MangaSourceFilter(val label: String) {
+    ALL("All"), ENABLED("Enabled"), PINNED("Pinned"), MANGA("Manga"), NOVELS("Novels")
+}
+
+internal fun filterSources(
+    catalogue: List<MangaSourceDescriptor>, enabled: Set<String>, pinned: Set<String>,
+    query: String, language: String, filter: MangaSourceFilter,
+): List<MangaSourceDescriptor> = catalogue.filter { source ->
+    source.title.contains(query.trim(), ignoreCase = true) &&
+        (language.isEmpty() || source.language.equals(language, ignoreCase = true)) &&
+        when (filter) {
+            MangaSourceFilter.ALL -> true
+            MangaSourceFilter.ENABLED -> source.id in enabled
+            MangaSourceFilter.PINNED -> source.id in pinned
+            MangaSourceFilter.MANGA -> source.kind != WikisourceNovelSource.KIND
+            MangaSourceFilter.NOVELS -> source.kind == WikisourceNovelSource.KIND
+        }
+}.sortedWith(compareByDescending<MangaSourceDescriptor> { it.id in pinned }.thenByDescending { it.id in enabled })

@@ -40,8 +40,9 @@ class VideoMediaSourceFactory(
     private val dataSourceFactory: DataSource.Factory = dataSourceFactory(context),
 ) : MediaSource.Factory {
 
-    private val default = DefaultMediaSourceFactory(dataSourceFactory).setLiveTargetOffsetMs(LIVE_OFFSET_MS)
-    private val progressive = ProgressiveMediaSource.Factory(dataSourceFactory)
+    private val extractors = VideoExtractors()
+    private val default = DefaultMediaSourceFactory(dataSourceFactory, extractors).setLiveTargetOffsetMs(LIVE_OFFSET_MS)
+    private val progressive = ProgressiveMediaSource.Factory(dataSourceFactory, extractors)
     private val subtitleParsers = DefaultSubtitleParserFactory()
     private var drmProvider: DrmSessionManagerProvider? = null
     private var loadErrorPolicy: LoadErrorHandlingPolicy? = null

@@ -47,6 +47,7 @@ data class MangaChapter(
     val sourceMemo: JsonObject = JsonObject(emptyMap()),
     /** A text chapter (a novel's): the reader lays out its words ([MangaTextSource]) instead of showing page images. */
     val text: Boolean = false,
+    val thumbnailUrl: String? = null,
 )
 
 @Serializable

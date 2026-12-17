@@ -32,7 +32,10 @@ class RowsHeadersUndoContractTest {
         assertTrue("OrbitBackHeader(kind, onBack" in body("$podio/PodioChrome.kt", "PodioBackHead"), "a page over a section has the shared back head")
         assertTrue("OrbitRowSkeleton(" in body("$podio/PodioChrome.kt", "PodioSkeletonRows"), "placeholders in the flat row's shape")
         val queue = body("$podio/PodioQueuePage.kt", "PodioQueuePage")
-        assertTrue("PodioBackHead(\"Podio\", onBack" in queue && "OrbitPageHeading(\"Up next\", queueLabel(state)" in queue, "the queue's head")
+        assertTrue("PodioBackHead(\"Podio\", { if (selecting) endSelection() else onBack() }, fonts, look, side)" in queue &&
+            "OrbitPageHeading(\"Up next\", queueLabel(state)" in queue, "the shared queue header leaves selection before closing the page")
+        assertTrue("PlayerBackHandler(enabled = selecting) { endSelection() }" in queue &&
+            "fun endSelection() { selecting = false; chosen = emptySet() }" in queue, "device Back also exits selection and clears the marks")
         val pickUp = body("$podio/PodioPages.kt", "ContinueCard")
         assertTrue("OrbitPageHeader(" in pickUp && "OrbitHeaderSize.PICK_UP" in pickUp && "playing = now && env.playback.playing" in pickUp,
             "the episode you were in the middle of is the pick-up header, pause while it plays")

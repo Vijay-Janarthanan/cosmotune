@@ -281,26 +281,34 @@ object QueueTimeline {
         val rest = songs.filterIndexed { i, _ -> i != at }
         return listOf(songs[at]) +
             rest.filter { it.queueTier == QueueTier.USER_QUEUE } +
-            fresh(rest.filter { it.queueTier == QueueTier.CONTEXT }) { it.videoId } +
-            fresh(rest.filter { it.queueTier == QueueTier.AUTOPLAY }) { it.videoId }
+            fresh(rest.filter { it.queueTier == QueueTier.CONTEXT }, Song::artist, songs[at].artist) { it.videoId } +
+            fresh(rest.filter { it.queueTier == QueueTier.AUTOPLAY }, Song::artist) { it.videoId }
     }
 
     /** A shuffled [items], with songs heard lately further back while Fresh shuffle is on ([FreshShuffle]). */
-    fun <T> fresh(items: List<T>, id: (T) -> String?): List<T> {
+    fun <T> fresh(items: List<T>, artist: (T) -> String? = { null }, previousArtist: String? = null, id: (T) -> String?): List<T> {
         val settings = com.cosmotune.settings.Extras.settings
-        return FreshShuffle.order(items) { item -> id(item)?.let(settings::lastPlayedAt) }
+        if (!settings.freshShuffle.value) return items.shuffled()
+        return FreshShuffle.order(items, artist = artist, previousArtist = previousArtist,
+            skippedAt = { item -> id(item)?.let(com.cosmotune.music.data.recommendations.LocalPreferenceLearning::skippedAt) }
+        ) { item -> id(item)?.let(settings::lastPlayedAt) }
     }
 
     /**
      * Shuffle applied to what is still to come: USER_QUEUE is never shuffled, CONTEXT and AUTOPLAY
      * are shuffled within their own sections. Returned as a permutation of indices into [upcoming].
      */
-    fun shuffledUpcomingOrder(upcoming: List<QueueTier>, ids: List<String>? = null): List<Int> {
+    fun shuffledUpcomingOrder(upcoming: List<QueueTier>, ids: List<String>? = null, artists: List<String>? = null, previous: String? = null): List<Int> {
         val user = upcoming.indices.filter { upcoming[it] == QueueTier.USER_QUEUE }
         val context = upcoming.indices.filter { upcoming[it] == QueueTier.CONTEXT }
         val autoplay = upcoming.indices.filter { upcoming[it] == QueueTier.AUTOPLAY }
-        return user + avoidIdentityShuffle(context, fresh(context) { ids?.getOrNull(it) }) +
-            avoidIdentityShuffle(autoplay, fresh(autoplay) { ids?.getOrNull(it) })
+        fun shuffle(indices: List<Int>, last: String?): List<Int> {
+            val shuffled = fresh(indices, { artists?.getOrNull(it) }, last) { ids?.getOrNull(it) }
+            return if (com.cosmotune.settings.Extras.settings.freshShuffle.value) shuffled else avoidIdentityShuffle(indices, shuffled)
+        }
+        val lead = user.lastOrNull()?.let { artists?.getOrNull(it) } ?: previous
+        val mixed = shuffle(context, lead)
+        return user + mixed + shuffle(autoplay, mixed.lastOrNull()?.let { artists?.getOrNull(it) } ?: lead)
     }
 
     /**

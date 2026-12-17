@@ -7,6 +7,14 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class SpotifyLibraryTest {
+    @Test fun editsAcceptOnlyOriginalSpotifyIds() {
+        val id = "4iV5W9uYEdYUVa79Axb7Rh"
+        assertEquals("""{"uris":["spotify:track:$id"]}""", SpotifyLibrary.itemChange(id, true).toString())
+        assertEquals("""{"items":[{"uri":"spotify:track:$id"}]}""", SpotifyLibrary.itemChange(id, false).toString())
+        kotlin.test.assertFailsWith<IllegalArgumentException> { SpotifyLibrary.itemChange("../playlists", true) }
+        kotlin.test.assertFailsWith<IllegalArgumentException> { SpotifyLibrary.itemChange("ABC_def-123", false) }
+    }
+
     private val json = Json { ignoreUnknownKeys = true }
 
     @Test

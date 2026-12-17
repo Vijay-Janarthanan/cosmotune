@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 /** What an intent from outside the app turned out to be asking for. */
 sealed interface LinkRequest {
     /** A song, by video id — `watch?v=`, a `youtu.be` short link, a Short. */
-    data class Track(val videoId: String) : LinkRequest
+    data class Track(val videoId: String, val positionMs: Long = 0L) : LinkRequest
 
     /** An album, playlist or artist page, by browse id. */
     data class Page(val browseId: String) : LinkRequest
@@ -76,6 +76,7 @@ object MusicLink {
         val request = when (intent.action) {
             Intent.ACTION_VIEW -> intent.data?.let { uri ->
                 if (uri.scheme == "cosmotune" && uri.host == "signin") com.cosmotune.remote.PhoneSignIn.Link.parse(uri.toString())?.let(LinkRequest::SignInComputer)
+                else if (uri.scheme == "cosmotune" && uri.host == "handoff") parse(uri)
                 else if (uri.scheme == "cosmotune") SharedPlaylistLink.fromOpenUri(uri.toString())?.let(LinkRequest::ImportPlaylist)
                 else if (uri.scheme == "content" || uri.scheme == "file") {
                     if (isAudioFile(intent.type, uri.lastPathSegment)) LinkRequest.AudioFile(uri.toString()) else null
@@ -136,6 +137,11 @@ object MusicLink {
     fun parse(uri: Uri): LinkRequest? {
         val host = uri.host?.lowercase()?.removePrefix("www.") ?: return null
         val segments = uri.pathSegments.orEmpty()
+        if (uri.scheme == "cosmotune" && host == "handoff") {
+            val id = com.cosmotune.music.data.lyrics.publicHandoffId(segments.singleOrNull()) ?: return null
+            val offset = uri.getQueryParameter("positionMs")?.toLongOrNull()?.takeIf { it in 0L..86_400_000L } ?: return null
+            return LinkRequest.Track(id, offset)
+        }
         if (host == "youtu.be") {
             return segments.firstOrNull()?.let(::track)
         }
@@ -166,7 +172,7 @@ object MusicLink {
     }
 
     private fun track(videoId: String): LinkRequest.Track? =
-        videoId.trim().takeIf { it.isNotEmpty() }?.let(LinkRequest::Track)
+        videoId.trim().takeIf { it.isNotEmpty() }?.let { LinkRequest.Track(it) }
 
     /**
      * A playlist id as the browse id its page is fetched under.

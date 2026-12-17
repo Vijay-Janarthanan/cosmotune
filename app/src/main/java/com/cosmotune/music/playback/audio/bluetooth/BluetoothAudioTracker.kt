@@ -40,7 +40,11 @@ data class BluetoothTelemetry(
     val mode: String? = null,
     val isAuthoritative: Boolean = false,
     val lastUpdatedMs: Long = 0L,
+    val ldacSelectable: Boolean = false,
 ) {
+    val suggestLdac: Boolean
+        get() = isConnected && isAuthoritative && codecName.equals("AAC", ignoreCase = true) && ldacSelectable
+
     val isHighRes: Boolean
         get() = (sampleRateHz != null && sampleRateHz > 48000) || (bitDepth != null && bitDepth > 16)
 
@@ -235,7 +239,14 @@ class BluetoothAudioTracker(private val context: Context) {
         try {
             @SuppressLint("MissingPermission")
             val connectedDevices = a2dp.connectedDevices
-            val activeDevice = connectedDevices.firstOrNull()
+            val output = (context.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager)
+                ?.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
+                ?.filter { it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP }
+                ?.singleOrNull()
+            @SuppressLint("MissingPermission")
+            val activeDevice = connectedDevices.singleOrNull() ?: connectedDevices.firstOrNull {
+                Build.VERSION.SDK_INT >= 28 && it.address == output?.address
+            }
             if (activeDevice == null) {
                 _telemetry.value = BluetoothTelemetry()
                 return
@@ -320,11 +331,20 @@ class BluetoothAudioTracker(private val context: Context) {
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && codecStatus is android.bluetooth.BluetoothCodecStatus) {
                 val codecConfig = codecStatus.codecConfig ?: return null
-                parseCodecConfigTyped(codecConfig, deviceName)
+                val selectable = runCatching {
+                    codecStatus.codecsSelectableCapabilities.any { it.codecType == SOURCE_CODEC_TYPE_LDAC }
+                }.getOrDefault(false)
+                parseCodecConfigTyped(codecConfig, deviceName).copy(ldacSelectable = selectable)
             } else {
                 val getCodecConfigMethod = codecStatus.javaClass.getMethod("getCodecConfig")
                 val codecConfig = getCodecConfigMethod.invoke(codecStatus) ?: return null
-                parseCodecConfigReflective(codecConfig, deviceName)
+                val selectable = runCatching {
+                    val choices = codecStatus.javaClass.getMethod("getCodecsSelectableCapabilities").invoke(codecStatus)
+                    (choices as? List<*>)?.filterNotNull()?.any { candidate ->
+                        candidate.javaClass.getMethod("getCodecType").invoke(candidate) == SOURCE_CODEC_TYPE_LDAC
+                    } == true
+                }.getOrDefault(false)
+                parseCodecConfigReflective(codecConfig, deviceName).copy(ldacSelectable = selectable)
             }
         } catch (e: Throwable) {
             Log.d(TAG, "Failed to parse BluetoothCodecStatus: ${e.message}")

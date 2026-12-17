@@ -464,7 +464,7 @@ private fun BoxScope.ReaderPages(repository: MangaRepository, chapter: MangaChap
     if (library.readerBrightness < 1f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = (1f - library.readerBrightness).coerceIn(0f, 0.7f))))
     // With the card hidden, a faint "6 / 22" at the foot says where the reader is (Mihon's page number).
     if (!controls && library.readerPageNumber && pages.size > 1) Text("${page + 1} / ${pages.size}", style = ReadType.caption(), color = Color.White.copy(alpha = 0.55f),
-        modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 6.dp).testTag("manga:reader:page"))
+        modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = 6.dp).testTag("manga:reader:page"))
     val (solidFill, ink) = coverFill(book?.colourUrl(), book?.id ?: chapter.bookId)
     // The page shows through the card and the page slider as far as the listener chose (Settings › Manga, Reader settings).
     val fill = solidFill.copy(alpha = readerControlsAlpha(library.readerControlsOpacity))
@@ -475,7 +475,7 @@ private fun BoxScope.ReaderPages(repository: MangaRepository, chapter: MangaChap
     BoxWithConstraints(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
     // Zoom buttons only where there is no pinch to do it (a wide window with a mouse); a phone gets the orientation lock instead.
     val pointer = maxWidth >= 840.dp
-    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().widthIn(max = 620.dp).windowInsetsPadding(WindowInsets.navigationBars).padding(12.dp),
+    Column(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).widthIn(max = 620.dp).fillMaxWidth().padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (progressError) ReadInlineBanner(mangaText("Reading progress could not be saved."), Modifier.background(orbitLook().ground, ReadShape.md),
             actionLabel = mangaText("Retry save"), onAction = { progressRetry++ })

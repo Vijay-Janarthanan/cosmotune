@@ -79,6 +79,9 @@ interface PlayerHost {
     /** Where Automix keeps its song analyses, for the mix view; null where there is none. */
     fun analysisDirectory(): java.io.File? = null
 
+    fun karaokeDirectory(): java.io.File? = analysisDirectory()?.resolve("ai-karaoke")
+    fun karaokeSource(song: Song): com.cosmotune.audio.karaoke.KaraokeSource? = null
+
     /** The system output level the player's volume bar drives, if it drives one. */
     val volume: SystemVolume
 
@@ -379,8 +382,9 @@ fun CanvasArtworkPlayer(
     bottomFade: Float = 0f,
     bottomFadeEndPx: Float? = null,
     pausedForTransition: Boolean = false,
+    previewSync: CanvasSyncSpec? = null,
 ) {
-    val sync = rememberCanvasSync(canvas, isPlaying)
+    val sync = previewSync ?: rememberCanvasSync(canvas, isPlaying)
     PlayerPlatform.host.CanvasVideo(
         CanvasVideoSpec(
             sync = sync,

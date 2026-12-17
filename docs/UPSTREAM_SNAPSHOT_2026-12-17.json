@@ -1,0 +1,33 @@
+{
+  "reviewed": "2026-12-17",
+  "cosmotuneHead": "97a136b680bbe2d49a666d64e3e6acb821c7956c",
+  "previousReview": "2026-12-08",
+  "repositories": [
+    {"repo":"akhilrex/podgrab","branch":"master","baseline":"032248091294dbf5b6a439a5afd93788a7cc647f","head":"032248091294dbf5b6a439a5afd93788a7cc647f","status":"identical","ahead":0},
+    {"repo":"AntennaPod/AntennaPod","branch":"develop","baseline":"08d5fba29907fdbe2f39e27afaa5b7b5873604a9","head":"3ba7f7d7caa931238bb46afd4deff78bab4e1af2","status":"ahead","ahead":6},
+    {"repo":"AsHfIEXE/Dotify","branch":"main","baseline":"ba64f4d7853910fd60b0f1644f2df30ed45982a5","head":null,"status":"unavailable","ahead":null},
+    {"repo":"audaro/audimo","branch":"main","baseline":"076d7d778af8f9039e7a30def136399199a478a3","head":"076d7d778af8f9039e7a30def136399199a478a3","status":"identical","ahead":0},
+    {"repo":"Clash-Projects/LastWave-Desktop","branch":"main","baseline":"f0534794a0e8e65318c3cd70ab7a5ff2ba538fd1","head":"be91f4aa42f74ffeb71cf92415da330b36888b03","status":"ahead","ahead":48},
+    {"repo":"Clash-Projects/LastWave-Native","branch":"main","baseline":"f24e7331fa3d8a35ce2a765c3cf4bf48ad34fa4d","head":"fcba20c8d3543a3dd5e0a4a2c4b44e067bc7207c","status":"ahead","ahead":345},
+    {"repo":"Doctorstra/p-fm-bot","branch":"main","baseline":"b8cd828c4684c9a071ebda6241f70c044b5f37a3","head":"b8cd828c4684c9a071ebda6241f70c044b5f37a3","status":"identical","ahead":0},
+    {"repo":"GHOSTxASR/AETHER","branch":"main","baseline":"9e5dac6735971fd2a2eb3b191e05de8829c58ae1","head":"bc0acb192f027af0f21f13b0482157e0136d6b03","status":"ahead","ahead":1},
+    {"repo":"glomatico/votify","branch":"main","baseline":"db14e4d1aa01456e0ec3b55d6f7268787ba2e2c4","head":"db14e4d1aa01456e0ec3b55d6f7268787ba2e2c4","status":"identical","ahead":0},
+    {"repo":"gpodder/gpodder","branch":"master","baseline":"0132680e439523f8fa9d515b6b0d56ae3757b031","head":"808a919242ca78c9de7f5e6fa61c43b2a3fda572","status":"ahead","ahead":23},
+    {"repo":"impin2rex/Laya","branch":"main","baseline":null,"head":"a05ffb61cebfa07bf3d615586949060b6047a22c","status":"new","ahead":null},
+    {"repo":"Kotatsu-Redo/kotatsu-parsers-redo","branch":"master","baseline":"7106b015db2e4d8033a26410e225ca8bbccdd90c","head":"895f1329fc1df643246569127e27bb093a07cffa","status":"ahead","ahead":30},
+    {"repo":"kushagrasinghx/BitChord","branch":"main","baseline":"06b658585891248bb7dafa117000b22540a96673","head":"2e7d9d3718bb143187a31696a71728050c5b863e","status":"ahead","ahead":306},
+    {"repo":"lokal-music/desktop","branch":"main","baseline":"07fd9786e12e1b722e93e4333cb0e1f0bdf17180","head":"7e647c6e5e19e87920fe800945ace9b6060fd320","status":"ahead","ahead":6},
+    {"repo":"lokal-music/mobile","branch":"main","baseline":"b764cc63f773b18192ad2951b7d26d207e02eb5c","head":"69d104658a6e2343f59a2ed597d20926b0b72a5e","status":"ahead","ahead":22},
+    {"repo":"mihonapp/mihon","branch":"main","baseline":"0ea2a8a7f971fa198f2cc0d36213de57dedb4430","head":"e432937015fd6a8ba91f9cfec4e1692e6a265c3c","status":"ahead","ahead":35},
+    {"repo":"mornyeapp/Mornye","branch":"main","baseline":"a5ee06b1ab1a385b0fb62167c609be3309a2a5a4","head":"a5ee06b1ab1a385b0fb62167c609be3309a2a5a4","status":"identical","ahead":0},
+    {"repo":"mornyeapp/Mornye-Extension","branch":"main","baseline":"0700737340fa7d4ab26f630ac8ad74857af397ea","head":"f296e68a18428a94a97df5c65b43efe604abe92f","status":"ahead","ahead":1},
+    {"repo":"realidkroo/Mochy-Music","branch":"main","baseline":"c534cb8566d544e48a311062b4d08c0df84c5171","head":"2961b853b937c99aef86232406f4e6ec9fb68255","status":"ahead","ahead":189},
+    {"repo":"TeamBitChord/BitChord-PC","branch":"main","baseline":null,"head":"4fa90c32383839963c84ea8b2722350d0571f32e","status":"new","ahead":null},
+    {"repo":"TheARCreactorGUY/Euthopiar","branch":"main","baseline":"6af8f642dc0c4723f21885e2677a23e7423f12dd","head":"c6fccd3f749060c50b87a412ded9245f9cc27e9e","status":"ahead","ahead":5},
+    {"repo":"thurstonsand/anypod","branch":"main","baseline":"534792e1c90e7afe6f7fe992ddb295b882bf16f2","head":"208cb61de0daa0a64ba229cbe5e58a2cfc9b887d","status":"ahead","ahead":3},
+    {"repo":"timdorr/spotifeed","branch":"master","baseline":"7ad607bc41369af7981023de03f606f96f95cecc","head":"7ad607bc41369af7981023de03f606f96f95cecc","status":"identical","ahead":0},
+    {"repo":"TsukiAndroid/Tsuki","branch":"devel","baseline":"d229047c4695ebe4097795eeb7db2bc3d4f10e95","head":"a44eeb704ad323bb2984134652f069fb74929303","status":"ahead","ahead":516},
+    {"repo":"Vijay-Janarthanan/OpenCanvas","branch":"main","baseline":"1d5c7b0cb6d5a16b1e8d2904256aa6eef56862e2","head":"84fe79e20f1b933cfaf564445552b6092c2e9dcd","status":"ahead","ahead":3},
+    {"repo":"xiaoleiy/podpull","branch":"main","baseline":"7ba067437df29f5e6cfdd59afcff8b4e6816f753","head":"7ba067437df29f5e6cfdd59afcff8b4e6816f753","status":"identical","ahead":0}
+  ]
+}

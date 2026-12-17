@@ -41,6 +41,7 @@ fun PhoneListeningTools(
     openOn: com.cosmotune.ui.listening.ListeningTab? = null,
     /** Likes the songs another music app's backup had liked (Backup > From another music app). */
     likeSongs: (suspend (List<Song>) -> Unit)? = null,
+    lyricAt: (String?, Long) -> String? = { _, _ -> null },
 ) {
     val context = LocalContext.current
     var pending by remember { mutableStateOf<CompletableDeferred<Uri?>?>(null) }
@@ -66,6 +67,7 @@ fun PhoneListeningTools(
         library.copy(songs = (deviceSongs + library.songs).distinctBy { it.videoId }, downloadedIds = downloaded.keys)
     }
     val latestController by rememberUpdatedState(controller)
+    val currentLyric by rememberUpdatedState(lyricAt)
     val latestLibrary by rememberUpdatedState(completeLibrary)
     val remotePlayback = remember { kotlinx.coroutines.flow.MutableStateFlow(com.cosmotune.remote.RemotePlayback()) }
     LaunchedEffect(controller) {
@@ -74,7 +76,9 @@ fun PhoneListeningTools(
             remotePlayback.value = if (player == null) com.cosmotune.remote.RemotePlayback() else
                 com.cosmotune.remote.RemotePlayback(player.mediaMetadata.title?.toString().orEmpty(), player.mediaMetadata.artist?.toString().orEmpty(),
                     player.isPlaying, player.currentPosition.coerceAtLeast(0), player.duration.takeIf { it > 0 }, player.volume,
-                    player.shuffleModeEnabled, when (player.repeatMode) { 1 -> com.cosmotune.remote.RemoteRepeat.ONE; 2 -> com.cosmotune.remote.RemoteRepeat.ALL; else -> com.cosmotune.remote.RemoteRepeat.OFF })
+                    player.shuffleModeEnabled, when (player.repeatMode) { 1 -> com.cosmotune.remote.RemoteRepeat.ONE; 2 -> com.cosmotune.remote.RemoteRepeat.ALL; else -> com.cosmotune.remote.RemoteRepeat.OFF },
+                    lyric = currentLyric(player.currentMediaItem?.mediaId, player.currentPosition),
+                    handoffId = com.cosmotune.music.data.lyrics.publicHandoffId(player.currentMediaItem?.mediaId))
             kotlinx.coroutines.delay(500)
         }
     }

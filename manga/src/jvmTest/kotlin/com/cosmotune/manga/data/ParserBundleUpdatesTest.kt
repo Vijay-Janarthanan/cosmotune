@@ -27,7 +27,7 @@ class ParserBundleUpdatesTest {
 
     private fun envelope(archive: ByteArray, version: Long = builtIn.version + 1, runtime: String = "jvm", extra: Map<String, JsonElement> = emptyMap()): String {
         val payload = buildJsonObject {
-            put("format", 1); put("api", 1); put("version", version); put("revision", revision)
+            put("format", 1); put("api", builtIn.apiVersion); put("version", version); put("revision", revision)
             put("runtime", runtime); put("minSdk", 26); put("file", if (runtime == "jvm") "fixture.jar" else "fixture.zip")
             put("size", archive.size); put("sha256", ParserBundleVerifier.hash(archive))
             extra.forEach { (name, value) -> put(name, value) }
@@ -60,12 +60,13 @@ class ParserBundleUpdatesTest {
 
     @Test fun signatureApiPlatformVersionSizeAndArchiveBoundariesAreCheckedBeforeLoading() {
         val bytes = zip("org/koitharu/kotatsu/parsers/core/ParsersBundleImpl.class" to byteArrayOf(1))
-        val verifier = ParserBundleVerifier(publicKey, "jvm", Int.MAX_VALUE, 1)
+        val verifier = ParserBundleVerifier(publicKey, "jvm", Int.MAX_VALUE, builtIn.apiVersion)
         assertEquals(revision, verifier.manifest(envelope(bytes)).revision)
         val signed = Json.parseToJsonElement(envelope(bytes)).jsonObject
         val corrupted = JsonObject(signed + ("payload" to JsonPrimitive(Base64.getEncoder().encodeToString("{}".toByteArray())))).toString()
         assertFailsWith<IllegalArgumentException> { verifier.manifest(corrupted) }
-        assertFailsWith<IllegalArgumentException> { verifier.manifest(envelope(bytes, extra = mapOf("api" to JsonPrimitive(2)))) }
+        assertFailsWith<IllegalArgumentException> { verifier.manifest(envelope(bytes, extra = mapOf("api" to JsonPrimitive(builtIn.apiVersion + 1)))) }
+        assertFailsWith<IllegalArgumentException> { verifier.manifest(envelope(bytes, extra = mapOf("api" to JsonPrimitive(1)))) }
         assertFailsWith<IllegalArgumentException> { verifier.manifest(envelope(bytes, runtime = "android")) }
         assertFailsWith<IllegalArgumentException> { verifier.manifest(envelope(bytes, extra = mapOf("file" to JsonPrimitive("../code.jar")))) }
         assertFailsWith<IllegalArgumentException> { verifier.manifest(envelope(bytes, extra = mapOf("size" to JsonPrimitive(ParserBundleVerifier.MAX_ARCHIVE + 1)))) }
@@ -110,6 +111,26 @@ class ParserBundleUpdatesTest {
         }
     }
 
+    @Test fun upgradeFromSignedV1UsesBundledParsersAndOnlyChecksTheV2Channel() = runBlocking {
+        val root = Files.createTempDirectory("parser-upgrade").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val old = envelope(byteArrayOf(1), extra = mapOf("api" to JsonPrimitive(1)))
+            File(root, "active.json").writeText(old)
+            val requests = mutableListOf<String>()
+            val updates = ParserBundleUpdates(root, ParserUpdateChannel("https://fixtures.invalid", publicKey),
+                scope = scope, fetch = { url, _ -> requests += url; old.toByteArray() })
+            updates.awaitReady()
+            assertEquals(builtIn, updates.bundle.value)
+            assertFalse(updates.check(force = true))
+            assertEquals(listOf("https://fixtures.invalid/parsers-jvm-v2.json"), requests)
+            assertEquals(builtIn, updates.bundle.value)
+        } finally {
+            scope.coroutineContext[Job]!!.cancelAndJoin()
+            root.deleteRecursively()
+        }
+    }
+
     @Test fun incompatibleCodeAndTwoInterruptedParserSessionsReturnToTheBundledParsers() = runBlocking {
         val root = Files.createTempDirectory("parser-rollback").toFile()
         val scopes = mutableListOf<CoroutineScope>()
@@ -146,7 +167,8 @@ class ParserBundleUpdatesTest {
 
     @Test fun everyActiveCatalogueAppliesAdultAndNameExclusions() {
         fun source(name: String, title: String, type: ContentType) = object : ParserMangaSource(name, title, "en", type, false) {}
-        val sources = listOf(source("SAFE", "Safe", ContentType.MANGA), source("ADULT", "Adult catalogue", ContentType.HENTAI), source("EXCLUDED", "Hènt library", ContentType.MANGA))
+        val sources = listOf(source("SAFE", "Safe", ContentType.MANGA), source("ADULT", "Adult catalogue", ContentType.HENTAI),
+            source("TEXT", "Text only", ContentType.BOOK), source("EXCLUDED", "Hènt library", ContentType.MANGA))
         val bundle = object : ParsersBundle by builtIn { override val sources = sources }
         assertEquals(listOf("kotatsu:SAFE"), KotatsuSource.catalogue(bundle).map { it.id })
     }
@@ -164,14 +186,14 @@ class ParserBundleUpdatesTest {
         val archive = zip("classes.dex" to dex)
         val extra = mapOf("dex" to buildJsonArray { add(buildJsonObject { put("name", "classes.dex"); put("size", dex.size); put("sha256", ParserBundleVerifier.hash(dex)) }) })
         val signed = envelope(archive, runtime = "android", extra = extra)
-        val android = ParserBundleVerifier(publicKey, "android", 26, 1)
+        val android = ParserBundleVerifier(publicKey, "android", 26, builtIn.apiVersion)
         val manifest = android.manifest(signed)
         val root = Files.createTempDirectory("parser-dex").toFile()
         try {
             val file = File(root, "fixture.zip").apply { writeBytes(archive) }
             assertEquals(setOf(ParserBundleVerifier.IMPLEMENTATION), android.archive(file, manifest))
-            assertFailsWith<IllegalArgumentException> { ParserBundleVerifier(publicKey, "jvm", Int.MAX_VALUE, 1).manifest(signed) }
-            assertFailsWith<IllegalArgumentException> { ParserBundleVerifier(publicKey, "android", 25, 1).manifest(signed) }
+            assertFailsWith<IllegalArgumentException> { ParserBundleVerifier(publicKey, "jvm", Int.MAX_VALUE, builtIn.apiVersion).manifest(signed) }
+            assertFailsWith<IllegalArgumentException> { ParserBundleVerifier(publicKey, "android", 25, builtIn.apiVersion).manifest(signed) }
             dex[100] = 127
             assertFailsWith<IllegalArgumentException> { DexParserClasses.names(dex) }
         } finally { root.deleteRecursively() }
@@ -185,7 +207,7 @@ class ParserBundleUpdatesTest {
             public final class ParsersBundleImpl implements org.koitharu.kotatsu.parsers.ParsersBundle {
                 public static final ParsersBundleImpl INSTANCE = new ParsersBundleImpl();
                 private final org.koitharu.kotatsu.parsers.ParsersBundle delegate = com.cosmotune.manga.data.ParserUpdateTestBridge.bundle;
-                public int getApiVersion() { return 1; }
+                public int getApiVersion() { return delegate.getApiVersion(); }
                 public long getVersion() { return ${version}L; }
                 public String getRevision() { return "$revision"; }
                 public java.util.List<org.koitharu.kotatsu.parsers.model.ParserMangaSource> getSources() { return delegate.getSources(); }

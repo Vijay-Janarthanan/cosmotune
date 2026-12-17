@@ -246,6 +246,15 @@ class MangaRepository(val store: MangaStore,
 
     suspend fun pageFile(page: MangaPage, sourceId: String): File = pageFile(page, sourceId, null)
 
+    /** Use the local opening page or an explicit thumbnail. Browsing must never download whole chapters. */
+    suspend fun chapterThumbnail(chapter: MangaChapter): File? = withContext(Dispatchers.IO) {
+        if (chapter.text) return@withContext null
+        val page = store.state.value.downloads[chapter.id]?.firstOrNull()
+            ?: if (chapter.sourceId == "local") store.archives.chapterPages(chapter).firstOrNull()
+            else chapter.thumbnailUrl?.let { MangaPage("${chapter.id}:thumb:$it", it) }
+        page?.let { pageFile(it, chapter.sourceId) }
+    }
+
     private suspend fun pageFile(page: MangaPage, sourceId: String, pinChapter: String?): File {
         page.localFile?.let { path ->
             val file = File(path).canonicalFile
@@ -390,13 +399,17 @@ class MangaRepository(val store: MangaStore,
     private suspend fun saveCbz(chapter: MangaChapter, pages: List<MangaPage>) {
         val state = store.state.value
         if (!state.saveCbz) return
-        val folder = MangaCbz.folder(state) ?: return
+        val folder = MangaCbz.folder(state) ?: error("Pages saved. Choose a writable CBZ folder in Manga settings.")
         val series = state.books.find { it.id == chapter.bookId }?.title ?: chapter.bookId
         withContext(Dispatchers.IO) {
-            runCatching {
-                val files = pages.mapNotNull { page -> page.localFile?.let(::File)?.takeIf { it.isFile } }
+            try {
+                val files = pages.map { page -> page.localFile?.let(::File)?.takeIf { it.isFile } ?: error("A saved page is missing") }
                 MangaCbz.write(File(File(folder, MangaCbz.safeName(series)), MangaCbz.safeName(chapter.title) + ".cbz"), files, state.cbzSplitTall,
                     sizeOf = MangaPageImages::size, slice = MangaPageImages::slice)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                throw java.io.IOException("Pages saved. CBZ export failed. ${failure.message ?: "Check storage and folder access."}", failure)
             }
         }
     }

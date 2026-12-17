@@ -48,6 +48,25 @@ object ProviderCatalogue {
     private fun JsonObject.text(vararg names: String): String? = names.firstNotNullOfOrNull { key ->
         (get(key) as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() && it.length <= 8_192 && it !in setOf("null", "undefined") }
     }
+    // Only catalogue metadata here. CatalogueArtwork still owns permission, network and image validation.
+    private fun JsonObject.cover(): String? {
+        val variants = when (val images = get("images")) {
+            is JsonArray -> images.take(32)
+            is JsonObject -> listOf(images)
+            else -> emptyList()
+        }
+        val best = variants.mapNotNull { variant ->
+            val image = variant as? JsonObject
+            val src = image?.text("url", "src", "large", "original", "medium", "small")
+                ?: (variant as? JsonPrimitive)?.contentOrNull?.trim() ?: return@mapNotNull null
+            if (src.length !in 1..8192 || !src.startsWith("https://", ignoreCase = true)) return@mapNotNull null
+            val width = image?.text("width", "size")?.toIntOrNull()?.takeIf { it in 1..16384 } ?: 0
+            src to width
+        }.maxByOrNull { it.second }
+        return text("cover_xl", "cover_big") ?: best?.takeIf { it.second >= 640 }?.first
+            ?: text("cover_url", "coverUrl", "artworkURL", "images") ?: best?.first ?: text("thumbnail")
+    }
+
     fun track(provider: String, raw: JsonObject, namespace: String = "provider"): ProviderTrack? {
         val kind = raw.text("item_type", "itemType", "type")
         if (kind != null && kind !in setOf("track", "song")) return null
@@ -76,7 +95,7 @@ object ProviderCatalogue {
         return ProviderTrack(provider, id, title, credit, artists,
             raw.text("album_name", "albumName", "album_title", "albumTitle") ?: album?.text("name", "title") ?: raw.text("album"),
             raw.text("album_id", "albumId") ?: album?.text("id", "album_id"),
-            raw.text("cover_url", "coverUrl", "artworkURL", "thumbnail", "images"), duration?.takeIf { it in 1..86_400_000 }, quality, raw, namespace)
+            raw.cover() ?: (raw["album"] as? JsonObject)?.cover(), duration?.takeIf { it in 1..86_400_000 }, quality, raw, namespace)
     }
 
     /** Catalogue availability for this track, never inherited from its album or neighbours. */
@@ -90,13 +109,17 @@ object ProviderCatalogue {
         }
     }
 
-    fun tracks(provider: String, result: JsonElement, namespace: String = "provider"): List<ProviderTrack> {
+    fun tracks(provider: String, result: JsonElement, namespace: String = "provider", playlist: Boolean = false): List<ProviderTrack> {
         val values = if (result is JsonArray) result else (result as? JsonObject)?.let { root ->
-            root["tracks"] as? JsonArray ?: (root["album"] as? JsonObject)?.get("tracks") as? JsonArray
+            (root["tracks"] as? JsonArray)?.takeIf { it.isNotEmpty() } ?: (root["album"] as? JsonObject)?.get("tracks") as? JsonArray
                 ?: root["top_tracks"] as? JsonArray ?: root["topTracks"] as? JsonArray
                 ?: (root["artist"] as? JsonObject)?.get("top_tracks") as? JsonArray
                 ?: (root["track"] as? JsonObject)?.let { JsonArray(listOf(it)) }
         } ?: JsonArray(emptyList())
+        if (playlist) {
+            require(values.size <= 10_000) { "Playlist exceeds 10,000 tracks" }
+            return values.mapNotNull { (it as? JsonObject)?.let { raw -> track(provider, raw, namespace) } }
+        }
         return values.take(1_000).mapNotNull { (it as? JsonObject)?.let { raw -> track(provider, raw, namespace) } }.distinctBy { it.id }
     }
 
@@ -105,13 +128,13 @@ object ProviderCatalogue {
         // A request for an exact page cannot accept a namesake or a provider's default page.
         if (fallbackId != null && id != fallbackId) return null
         val title = raw.text("name", "title") ?: return null
-        val songs = tracks(provider, raw, namespace).ifEmpty { (raw["top_tracks"] as? JsonArray)?.let { tracks(provider, it, namespace) }.orEmpty() }
+        val songs = tracks(provider, raw, namespace, playlist = kind == "playlist")
             .map { track -> if (kind == "album") track.copy(album = track.album ?: title, albumId = track.albumId ?: id) else track }
         val related = if (kind == "artist") (raw["albums"] as? JsonArray).orEmpty().take(100).mapNotNull { album ->
             (album as? JsonObject)?.let { collection(provider, "album", it, namespace = namespace) }
         }.distinctBy { it.key } else emptyList()
         return ProviderCollection(ProviderBrowseKey(provider, kind, id, namespace), title,
-            raw.text("artist", "artists", "description").orEmpty(), raw.text("cover_url", "coverUrl", "artworkURL", "images"), songs, related)
+            raw.text("artist", "artists", "description").orEmpty(), raw.cover(), songs, related)
     }
 
     fun home(provider: String, result: JsonElement, namespace: String = "provider"): List<ProviderHomeSection> {

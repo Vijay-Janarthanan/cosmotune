@@ -137,7 +137,7 @@ internal fun RoomNowPlayingPage(
         // A queue may hold the same song twice, so the key is its place as well as its id.
         itemsIndexed(queue, key = { index, item -> "q:$index:${item.videoId}" }) { index, item ->
             val known = if ((item.durationMs ?: 0L) > 0L) item else lengths[item.videoId]?.let { item.copy(durationMs = it) } ?: item
-            QueueRow(known, index, current = index == room.queue.index, playing = room.playback.isPlaying, canControl = canControl, actions = actions, fonts = fonts, look = look)
+            QueueRow(known, index, currentIndex = room.queue.index, playing = room.playback.isPlaying, canControl = canControl, actions = actions, fonts = fonts, look = look)
         }
     }
 }
@@ -404,28 +404,30 @@ private fun QueueHeader(showClear: Boolean, actions: RoomActions, fonts: OrbitFo
  * another plays it now in the room, and its round button takes it out. Without control the rows are only a list to read.
  */
 @Composable
-private fun QueueRow(track: PartyTrack, index: Int, current: Boolean, playing: Boolean, canControl: Boolean, actions: RoomActions, fonts: OrbitFonts, look: OrbitLook) {
+private fun QueueRow(track: PartyTrack, index: Int, currentIndex: Int, playing: Boolean, canControl: Boolean, actions: RoomActions, fonts: OrbitFonts, look: OrbitLook) {
+    val current = index == currentIndex
+    val removable = canControl && index > currentIndex
     OrbitSongRow(
         title = track.title,
         subtitle = track.artist,
         cover = track.thumbnailUrl,
         fonts = fonts,
         look = look,
-        onClick = if (canControl && !current) ({ actions.playTrack(track) }) else null,
+        onClick = if (canControl && !current) ({ actions.playTrack(track, index) }) else null,
         modifier = Modifier.fillMaxWidth().testTag(RoomTags.queueRow(index)).semantics { if (current) selected = true },
         now = current,
         playing = playing && current,
         height = 64.dp,
-        endPadding = if (canControl && !current) 8.dp else 16.dp,
+        endPadding = if (removable) 8.dp else 16.dp,
         trailingText = track.durationMs?.takeIf { it > 0L }?.let(::formatRoomClock),
-        trailing = if (canControl && !current) {
+        trailing = if (removable) {
             {
                 Spacer(Modifier.width(6.dp))
                 OrbitRoundButton(
                     CosmoIcons.Close,
                     stringResource(Res.string.cosmo_room_queue_remove, track.title),
                     look.ink,
-                    { actions.removeFromQueue(track.videoId) },
+                    { actions.removeFromQueue(track.videoId, index) },
                     Modifier.testTag(RoomTags.queueRemove(index)),
                     size = 36.dp,
                 )

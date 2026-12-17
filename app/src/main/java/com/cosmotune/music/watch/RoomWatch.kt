@@ -4,11 +4,13 @@ import android.content.Context
 import android.os.SystemClock
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import com.cosmotune.music.data.DebugLog as Log
 import com.cosmotune.music.data.listentogether.ListenTogether
 import com.cosmotune.music.data.listentogether.PartyTrack
 import com.cosmotune.music.playback.PartyFollow
+import com.cosmotune.music.playback.RoomVideoPace
 import com.cosmotune.music.playback.RoomKinds
 import com.cosmotune.music.playback.RoomNotices
 import com.cosmotune.video.graph.androidVideoGraph
@@ -51,6 +53,7 @@ object RoomWatch {
     private var locallyPaused = false
     private var alignedSeq = -1L
     private var lastAnchor: Triple<Long, Long, Boolean>? = null
+    private val pace = RoomVideoPace()
     private var driftStrikes = 0
     private var driftCooldownUntilMs = 0L
     private var advancedSeq = -1L
@@ -76,10 +79,14 @@ object RoomWatch {
     }
 
     /** The room screen's picture while this phone plays the room's Watch item; null draws the artwork. */
+    @Composable
     fun media(track: PartyTrack?): (@Composable () -> Unit)? {
-        val context = app ?: return null
         if (track?.kind != PartyTrack.KIND_WATCH) return null
-        if (player?.state?.value?.target?.key?.value != track.videoId) return null
+        val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+        val current = player ?: return null
+        // The room may arrive before Watch has resolved the item. Recompose
+        // when it attaches rather than waiting for an unrelated room update.
+        if (current.state.collectAsStateWithLifecycle().value.target?.key?.value != track.videoId) return null
         val surface = androidVideoGraph(context).surface ?: return null
         return { surface.Surface(Modifier.fillMaxSize(), VideoScale.FIT) }
     }
@@ -87,15 +94,18 @@ object RoomWatch {
     private fun reconcile() {
         val party = ListenTogether.state.value
         val p = player
-        if (!party.inParty || p == null) { if (!party.inParty) reset(); return }
+        if (!party.inParty || p == null) { pace.reset(); if (!party.inParty) reset(); return }
         val target = party.playback
-        val track = target.track ?: return
+        val track = target.track ?: run { pace.reset(); return }
         val state = p.state.value
         val snapshot = p.engine.snapshot.value
         val loadedId = state.target?.key?.value
         val now = SystemClock.elapsedRealtime()
 
         if (track.videoId != roomItem) {
+            pace.reset()
+            driftStrikes = 0
+            driftCooldownUntilMs = 0L
             roomItem = track.videoId
             locallyPaused = false
             loadingId = null
@@ -103,6 +113,8 @@ object RoomWatch {
             announcedSkip = null
         }
         if (RoomKinds.playerOf(track) != RoomKinds.Player.WATCH) {
+            pace.reset()
+            opening.value = null
             // The room moved on to something another player plays: the room's Watch item stops here.
             if (roomItemOpened != null && loadedId == roomItemOpened) {
                 Log.i(TAG, "the room moved on from its Watch item; stopping it here")
@@ -118,6 +130,7 @@ object RoomWatch {
         if (loadedId == track.videoId) roomItemOpened = track.videoId
         if (loadedId == track.videoId && (state.status == WatchPlayerStatus.NOT_FOUND || state.status == WatchPlayerStatus.ERROR)) unplayable += track.videoId
         if (loadedId == track.videoId && state.status == WatchPlayerStatus.ENDED && target.isPlaying && advancedSeq != target.seq && !party.controlsLocked) {
+            pace.reset()
             advancedSeq = target.seq
             ListenTogether.nextAfter(target.seq)
             return
@@ -134,17 +147,24 @@ object RoomWatch {
             }
         }
         val anchor = Triple(target.anchorMs, target.positionMs, target.isPlaying)
+        val desired = if (party.clockSynced && target.isPlaying) ListenTogether.partyPositionMs() else null
+        val position = p.engine.positionMs()
         val step = PartyFollow.decide(
-            shared = PartyFollow.Shared(target, party.clockSynced,
-                if (party.clockSynced && target.isPlaying) ListenTogether.partyPositionMs() else null, ListenTogether.msUntilStart()),
-            local = PartyFollow.Local(mediaId = loadedId, playWhenReady = playing, ready = ready, positionMs = p.engine.positionMs(),
-                ownPace = snapshot.speed != 1f),
+            shared = PartyFollow.Shared(target, party.clockSynced, desired, ListenTogether.msUntilStart()),
+            local = PartyFollow.Local(mediaId = loadedId, playWhenReady = playing, ready = ready, positionMs = position,
+                ownPace = pace.ownPace(snapshot.speed)),
             locallyPaused = locallyPaused,
             unplayableHere = !RoomKinds.playableHere(track, true) || track.videoId in unplayable,
             alignedSeq = alignedSeq,
             anchorChanged = anchor != lastAnchor,
             player = RoomKinds.Player.WATCH,
         )
+        if (step == PartyFollow.Step.InStep && playing && !track.isLive && desired != null &&
+            party.connection == ListenTogether.Connection.LIVE && now >= driftCooldownUntilMs
+        ) {
+            pace.follow(p.engine, position - desired, now)
+        } else pace.reset()
+        if (step !is PartyFollow.Step.Drift) driftStrikes = 0
         when (step) {
             PartyFollow.Step.Leave, PartyFollow.Step.Elsewhere, PartyFollow.Step.Ended, PartyFollow.Step.Muted,
             PartyFollow.Step.AwaitClock, PartyFollow.Step.NoPosition -> Unit
@@ -192,6 +212,11 @@ object RoomWatch {
      * Where this phone is in the Watch item [key] (a film, an episode), when that is what its player holds; null otherwise, and for
      * a live channel, which has no position to share. "Watch together" from a playing item starts the room from here, not from 0.
      */
+    fun showControls(track: PartyTrack) {
+        val current = player?.state?.value?.target ?: return
+        if (current.key.value == track.videoId) opening.value = current to WatchRoom.summaryOf(track)
+    }
+
     fun positionOf(key: String): Long? {
         val p = player ?: return null
         if (p.state.value.target?.key?.value != key) return null
@@ -226,12 +251,16 @@ object RoomWatch {
             val context = app ?: return@launch
             val target = WatchRoom.targetOf(track, AndroidWatch.repository(context)) ?: return@launch
             val summary = WatchRoom.summaryOf(track)
+            // Resolving metadata can outlive this room or the selected item.
+            val current = ListenTogether.state.value
+            if (!current.inParty || current.playback.track?.videoId != track.videoId || roomItemOpened != track.videoId) return@launch
             p.open(target, summary, startMs = start, hint = WatchRoom.hintOf(track), fallback = WatchRoom.fallbackOf(track))
             opening.value = target to summary
         }
     }
 
     private fun reset() {
+        opening.value = null
         roomItem = null; loadingId = null; commandedPlaying = false; locallyPaused = false; alignedSeq = -1L; lastAnchor = null
         driftStrikes = 0; advancedSeq = -1L; announcedSkip = null; unplayable.clear(); startJob?.cancel()
         roomItemOpened?.let { player?.stop(); closePage() }

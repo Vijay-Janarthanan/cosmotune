@@ -179,6 +179,18 @@ class RoomLogicTest {
         assertEquals("t10", bounded[index].videoId, "the playing track is still the same one")
     }
 
+    @Test fun repeatsRespectTheChosenOccurrenceAndProtectHistory() {
+        val repeated = queue.copy(items = listOf("a", "a", "a", "b", "a", "c").map { track(it) })
+        assertEquals(4, run(RoomControl.SetTrack(track("a"), queueIndex = 4), q = repeated)!!.playback.queueIndex)
+        assertEquals(2, run(RoomControl.SetTrack(track("a"), queueIndex = 3), q = repeated)!!.playback.queueIndex)
+        val expected = listOf("a", "a", "a", "b", "c")
+        assertEquals(expected, run(RoomControl.QueueRemove("a", 4), q = repeated)!!.queue!!.items.map { it.videoId })
+        val move = RoomControl.QueueMove(fromIndex = 4, toIndex = 5, videoId = "a")
+        assertEquals(expected + "a", run(move, q = repeated)!!.queue!!.items.map { it.videoId })
+        assertNull(run(RoomControl.QueueRemove("z", 0)))
+        assertEquals(listOf("a", "a", "b", "a", "c"), run(RoomControl.QueueRemove("a"), q = repeated)!!.queue!!.items.map { it.videoId })
+    }
+
     @Test fun movingByTrackIdSurvivesAShiftedIndex() {
         // the index in the request is stale (it names "b"), but the id names "c", which is what moves
         val moved = run(RoomControl.QueueMove(fromIndex = 2, toIndex = 2, videoId = "c"))!!.queue!!

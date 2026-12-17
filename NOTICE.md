@@ -2,6 +2,11 @@
 
 Cosmotune is free software under the GNU General Public License, version 3 (see `LICENSE`).
 
+Optional AI karaoke adapts the MDX separator and mixed-radix FFT from
+[Laya v1.9.9](https://github.com/impin2rex/Laya/tree/v1.9.9), by impin2rex and contributors
+(GPLv3). It uses the [UVR-MDX-NET 9482](https://github.com/Anjok07/ultimatevocalremovergui)
+vocal model by Kim / Anjok07, downloaded separately on request.
+
 It started as a fork of **BitChord** by kushagrasinghx and its contributors,
 https://github.com/kushagrasinghx/BitChord, also GPLv3, and much of its playback engine is still
 theirs. The full history of that code is in BitChord's repository. Changes made for Cosmotune are listed
@@ -211,8 +216,8 @@ One optional test, `ThirdPartyFixturesTest`, also reads the files that NewPipe a
 ## Manga source parsers
 
 Manga mode uses the GPL-3.0 Kotatsu parser fork at
-https://github.com/Kotatsu-Redo/kotatsu-parsers-redo/tree/8a38d7bc71,
-published as `com.github.Kotatsu-Redo:kotatsu-parsers-redo:8a38d7bc71`. Copyright belongs to its upstream
+https://github.com/Kotatsu-Redo/kotatsu-parsers-redo/tree/895f1329fc,
+published as `com.github.Kotatsu-Redo:kotatsu-parsers-redo:895f1329fc`. Copyright belongs to its upstream
 authors and contributors. The parser architecture was reviewed through the GPL-3.0 Tsuki project at
 https://github.com/TsukiAndroid/Tsuki/tree/89b8d9cf6bb53303f340505f46c2ad2c1c8ac5b7.
 Cosmotune's shared adapter, stores and reader are implemented in this repository's `manga/` module.

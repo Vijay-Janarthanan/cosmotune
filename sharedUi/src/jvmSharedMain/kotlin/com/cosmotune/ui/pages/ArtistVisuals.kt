@@ -70,7 +70,9 @@ fun rememberArtistVisuals(name: String, identity: String? = null): ArtistVisuals
             if (base != null) launch { signature = ArtistSignatureRepository.signatureFor(name, base) ?: signature }
         }
     }
-    return ArtistVisuals(art, signature)
+    val loops = com.cosmotune.ui.theme.LocalCosmoShell.current?.settings?.artistLoops
+        ?.collectAsStateWithLifecycle()?.value ?: true
+    return ArtistVisuals(if (loops) art else art?.copy(videoUrl = null), signature)
 }
 
 /** The still remains behind the muted loop until frames arrive or if video fails. */

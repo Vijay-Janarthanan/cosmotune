@@ -37,7 +37,10 @@ class WatchHttp(
 ) {
     private class Cached(val body: String, val atMs: Long)
 
-    private val memory = ConcurrentHashMap<String, Cached>()
+    private val memory = java.util.Collections.synchronizedMap(object : LinkedHashMap<String, Cached>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Cached>?) = size > 32
+    })
+    internal fun clearMemory() = memory.clear()
     private val inFlight = ConcurrentHashMap<String, CompletableDeferred<String>>()
     val json = Json { ignoreUnknownKeys = true; isLenient = true; explicitNulls = false; coerceInputValues = true }
 
@@ -50,7 +53,9 @@ class WatchHttp(
         memory[key]?.takeIf { ttlMs > 0 && now() - it.atMs < ttlMs }?.let { return it.body }
         diskRead(key, ttlMs)?.let { if (it.first.length <= MEMORY_MAX_CHARS) memory[key] = Cached(it.first, it.second); return it.first }
         val mine = CompletableDeferred<String>()
-        val running = inFlight.putIfAbsent(key, mine)
+        // A live request must never join a request allowed to fall back to stale data.
+        val flight = "$key:$maxBytes:$staleOk"
+        val running = inFlight.putIfAbsent(flight, mine)
         if (running != null) return running.await()
         try {
             val body = try {
@@ -58,14 +63,17 @@ class WatchHttp(
             } catch (e: IOException) {
                 // Offline or the server is down: an expired copy is better than nothing.
                 if (!staleOk) throw e
-                diskRead(key, Long.MAX_VALUE)?.first ?: memory[key]?.body ?: throw e
+                val stale = diskRead(key, Long.MAX_VALUE)?.first ?: memory[key]?.body ?: throw e
+                mine.complete(stale)
+                // Preserve its real age so the next online request can refresh it.
+                return stale
             }
             if (ttlMs > 0) { if (body.length <= MEMORY_MAX_CHARS) memory[key] = Cached(body, now()); diskWrite(key, body) }
             mine.complete(body)
             return body
         } catch (e: Throwable) {
             mine.completeExceptionally(e); throw e
-        } finally { inFlight.remove(key, mine) }
+        } finally { inFlight.remove(flight, mine) }
     }
 
     suspend fun getJson(url: String, headers: Map<String, String> = emptyMap(), ttlMs: Long = DEFAULT_TTL, staleOk: Boolean = true): JsonElement =

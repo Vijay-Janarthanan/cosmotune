@@ -41,8 +41,11 @@ object MangaCbz {
 
     /** Writes [pages] into [target] (through a temporary file, so a half-written archive never stands under the real name). */
     fun write(target: File, pages: List<File>, split: Boolean, sizeOf: (File) -> Pair<Int, Int>?, slice: (File, Int, Int, File) -> Boolean) {
-        target.parentFile?.mkdirs()
-        val temporary = File(target.path + ".part")
+        require(pages.isNotEmpty()) { "There are no pages to archive." }
+        target.parentFile?.let { folder ->
+            check(folder.isDirectory || folder.mkdirs()) { "Cannot create the CBZ folder. Check folder access." }
+        }
+        val temporary = File.createTempFile("chapter-", ".part", target.absoluteFile.parentFile)
         val scratch = File(target.parentFile, ".pieces-" + System.nanoTime())
         try {
             ZipOutputStream(temporary.outputStream().buffered()).use { zip ->
@@ -54,9 +57,8 @@ object MangaCbz {
                         scratch.mkdirs()
                         plan.forEachIndexed { part, rows ->
                             val piece = File(scratch, "$number-${part + 1}")
-                            if (slice(page, rows.first, rows.last + 1, piece)) {
-                                zip.putNextEntry(ZipEntry("$number-${part + 1}.jpg")); piece.inputStream().use { it.copyTo(zip) }; zip.closeEntry()
-                            }
+                            check(slice(page, rows.first, rows.last + 1, piece)) { "Page ${index + 1} could not be split. Turn off tall-page splitting and retry." }
+                            zip.putNextEntry(ZipEntry("$number-${part + 1}.jpg")); piece.inputStream().use { it.copyTo(zip) }; zip.closeEntry()
                             piece.delete()
                         }
                     } else {
@@ -64,7 +66,7 @@ object MangaCbz {
                     }
                 }
             }
-            if (!temporary.renameTo(target)) { target.delete(); check(temporary.renameTo(target)) { "The archive could not be saved" } }
+            MangaArchive.move(temporary, target)
         } finally {
             temporary.delete()
             scratch.deleteRecursively()

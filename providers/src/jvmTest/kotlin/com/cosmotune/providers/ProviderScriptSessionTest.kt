@@ -6,6 +6,35 @@ import org.junit.Test
 import kotlin.test.*
 
 class ProviderScriptSessionTest {
+    @Test fun anAlbumOnlyPackageCanPagePlaylistsAndRejectOversizedResponses() = runBlocking<Unit> {
+        val code = """
+            registerExtension({getAlbum(id) {
+              const rows = Array.from({length: Number(id)}, (_,i) => ({id:String(i),title:"Song"}));
+              return {album:{id, title:"Fixture", tracks:rows}};
+            }});
+        """.trimIndent()
+        createProviderScriptSession(code, config, host) {}.use { session ->
+            assertEquals(0, session.readPlaylist("0").getValue("tracks").jsonArray.size)
+            assertEquals(101, session.readPlaylist("101").getValue("tracks").jsonArray.size)
+            assertFails { session.readPlaylist("10001") }
+        }
+    }
+
+    @Test fun largePlaylistsCrossTheBridgeInPagesAndKeepRepeatPositions() = runBlocking<Unit> {
+        val code = """
+            registerExtension({getPlaylist: async function(id) {
+              return {playlist:{id, title:"Fixture", tracks:Array.from({length:2000}, (_,i) =>
+                ({id:String(i === 901 ? 1 : i), title:"Song", note:"x".repeat(1200)}))}};
+            }});
+        """.trimIndent()
+        createProviderScriptSession(code, config, host) {}.use { session ->
+            val raw = session.readPlaylist("list")
+            val page = assertNotNull(ProviderCatalogue.collection("fixture", "playlist", raw, "list"))
+            assertEquals(2000, page.tracks.size)
+            assertEquals("1", page.tracks[901].id)
+            assertEquals("1999", page.tracks.last().id)
+        }
+    }
     private val config = buildJsonObject {
         putJsonObject("permissions") { putJsonArray("network") { add("example.com") }; put("storage", false); put("file", false) }
         putJsonObject("settings") { put("region", "IN") }

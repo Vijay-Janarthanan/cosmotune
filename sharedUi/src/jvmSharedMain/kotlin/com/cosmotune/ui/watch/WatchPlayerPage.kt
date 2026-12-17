@@ -339,13 +339,13 @@ internal fun WatchPlayerScreen(
     val (fill, _) = coverFill(summary?.backdropUrl ?: summary?.posterUrl, summary?.key?.value ?: "watch")
     val pipHandle = pip?.handle
     val inPip = pipHandle?.active == true
-    val picture: @Composable (Modifier, Dp, VideoView) -> Unit = { m, radius, shown ->
+    val picture: @Composable (Modifier, Dp, VideoView, Dp) -> Unit = { m, radius, shown, clearance ->
         val placed = if (pip != null && !inPip) m.onGloballyPositioned { pip.bounds(it.boundsInWindow()) } else m
         if (inPip && pipHandle?.manual == true) {
             WatchPipStandIn(summary?.backdropUrl ?: summary?.posterUrl, summary?.key?.value ?: "watch", radius, fonts, onReturn = { pipHandle.exit() }, modifier = placed)
         } else {
             // In full screen the shared player takes the taps; on the page a double tap goes full screen.
-            WatchVideo(shown, aspect, radius, surface, still = summary?.backdropUrl, key = summary?.key?.value ?: "watch", modifier = placed)
+            WatchVideo(shown, aspect, radius, surface, still = summary?.backdropUrl, key = summary?.key?.value ?: "watch", modifier = placed, clearance = clearance)
         }
     }
     var subtitleLook by remember { mutableStateOf(false) }
@@ -362,7 +362,10 @@ internal fun WatchPlayerScreen(
         PlayerLayer(
             spec(full), layout = layout,
             modifier = m.clip(RoundedCornerShape(radius)).testTag(if (full) "watch:fullscreen" else "watch:picture"), fullScreen = full,
-            picture = { picture(Modifier.fillMaxSize(), radius, if (full && view == VideoView.FILL) VideoView.FILL else if (full) VideoView.WHOLE else view) },
+            picture = { visible ->
+                val clearance = com.cosmotune.ui.videoplayer.bottomClearance(layout, visible)
+                picture(Modifier.fillMaxSize(), radius, if (full && view == VideoView.FILL) VideoView.FILL else if (full) VideoView.WHOLE else view, clearance)
+            },
         ) { over ->
             if (!over.controlsShown) WatchLoading(state, fonts)
             if (!failed && !state.isLive && durationMs > 0) {
@@ -404,7 +407,7 @@ internal fun WatchPlayerScreen(
     }
     when {
         // The phone's picture-in-picture window is the app itself: the picture alone, nothing over it.
-        inPip && pipHandle?.manual != true -> Box(Modifier.fillMaxSize().background(Color.Black)) { picture(Modifier.fillMaxSize(), 0.dp, view) }
+        inPip && pipHandle?.manual != true -> Box(Modifier.fillMaxSize().background(Color.Black)) { picture(Modifier.fillMaxSize(), 0.dp, view, 0.dp) }
         // Full screen: the one plain player Now Playing and Video use, in the host's full window (a wide film held in landscape).
         cinema -> com.cosmotune.ui.fullscreen.FullScreenWindow({ cinema = false }, landscape = aspect >= 1f) {
             Box(Modifier.fillMaxSize().background(Color.Black).onPreviewKeyEvent(keyHandler)) { FullScreenLayoutBox { layout -> layer(Modifier.fillMaxSize(), 0.dp, true, layout) } }
@@ -551,10 +554,11 @@ private fun WatchLoading(state: WatchPlayerState, fonts: OrbitFonts) {
 
 /** The picture in its box: Whole at its own shape and centred (never cut), Fill cut to the box. Nothing is drawn on it. */
 @Composable
-private fun WatchVideo(view: VideoView, aspect: Float, radius: Dp, surface: @Composable (WatchSurfaceScale, Modifier) -> Unit, still: String?, key: String, modifier: Modifier, onDoubleTap: (() -> Unit)? = null) {
+private fun WatchVideo(view: VideoView, aspect: Float, radius: Dp, surface: @Composable (WatchSurfaceScale, Modifier) -> Unit, still: String?, key: String, modifier: Modifier, clearance: Dp, onDoubleTap: (() -> Unit)? = null) {
     val doubled by rememberUpdatedState(onDoubleTap)
     BoxWithConstraints(modifier) {
         val box = watchPictureFrame(view, maxWidth.value, maxHeight.value, aspect)
+        val captionClearance = (clearance - (maxHeight - box[1].dp - box[3].dp)).coerceAtLeast(0.dp)
         Box(
             Modifier.offset(box[0].dp, box[1].dp).size(box[2].dp, box[3].dp).clip(RoundedCornerShape(radius)).background(Color.Black)
                 .then(if (onDoubleTap != null) Modifier.pointerInput(Unit) { detectTapGestures(onDoubleTap = { doubled?.invoke() }) } else Modifier),
@@ -573,6 +577,7 @@ private fun WatchVideo(view: VideoView, aspect: Float, radius: Dp, surface: @Com
                 val repository = watchRepository()
                 val keepStyle = rememberCoroutineScope()
                 WatchEngineSubtitles(playback.player.engine, preferences.subtitles, playing.subtitles, playing.selectedSubtitleId, playing.subtitleDelayMs,
+                    bottomClearance = captionClearance,
                     onStyle = { style -> keepStyle.launch { repository.setPreferences(repository.preferences.value.copy(subtitles = style)) } })
             }
         }

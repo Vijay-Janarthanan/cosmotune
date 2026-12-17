@@ -1,29 +1,16 @@
 package com.cosmotune.music.ui.player
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,44 +20,125 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.cosmotune.audio.KaraokeDsp
+import com.cosmotune.audio.karaoke.prepareInstrumental
+import com.cosmotune.music.data.model.Song
 import com.cosmotune.ui.components.CosmoIcons
+import com.cosmotune.ui.orbit.*
+import com.cosmotune.ui.sheets.CosmoDialog
+import java.io.File
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
 
-/**
- * Karaoke on the lyrics: a round microphone button that opens a slider for how far the singing is turned down
- * ([KaraokeDsp.level]). Shown when the lyrics are word-timed, and while karaoke is on, so it can always be turned off.
- */
-@Composable
-internal fun KaraokeControl(wordTimed: Boolean, modifier: Modifier = Modifier) {
-    val level by KaraokeDsp.level.collectAsState()
-    if (!wordTimed && level == 0f) return
-    var open by remember { mutableStateOf(false) }
-    val on = level > 0f
-    Row(
-        modifier.clip(CircleShape).background(Color.Black.copy(alpha = if (open) 0.82f else 0.35f)).padding(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        AnimatedVisibility(open, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Voice", color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp, modifier = Modifier.padding(start = 12.dp, end = 6.dp))
-                Slider(
-                    value = 1f - level,
-                    onValueChange = { KaraokeDsp.level.value = 1f - it },
-                    modifier = Modifier.width(150.dp).semantics {
-                        contentDescription = "Singing volume"
-                        stateDescription = "${((1f - level) * 100).toInt()} percent"
-                    },
-                    colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.25f)),
-                )
+/** Follow the main deck even when the lyrics panel is closed, cancelling as soon as the song changes. */
+private class KaraokeSession(val song: Song, private val scope: CoroutineScope, val play: (Song) -> Unit) {
+    val source = PlayerPlatform.host.karaokeSource(song)
+    var job by mutableStateOf<Job?>(null)
+    val status = MutableStateFlow<String?>(null)
+    var result by mutableStateOf<File?>(null)
+
+    fun prepare() {
+        val input = source ?: return
+        val folder = PlayerPlatform.host.karaokeDirectory() ?: return
+        if (job != null) return
+        job = scope.launch {
+            try {
+                result = withContext(Dispatchers.IO) {
+                    prepareInstrumental(folder, input) { status.value = it }
+                }
+                status.value = "Ready to play from the beginning."
+            } catch (cancelled: CancellationException) {
+                status.value = null
+                throw cancelled
+            } catch (_: Throwable) {
+                ensureActive()
+                status.value = "Couldn’t prepare this track. Try a fully cached song or local file. Live reduction still works."
+            } finally {
+                job = null
             }
         }
-        Box(
-            Modifier.size(40.dp).clip(CircleShape).background(if (on) Color.White else Color.Transparent)
-                .clickable(role = Role.Button, onClickLabel = if (open) "Close karaoke" else "Open karaoke") { open = !open }
-                .semantics { contentDescription = if (on) "Karaoke on" else "Karaoke" },
-            contentAlignment = Alignment.Center,
-        ) { Icon(CosmoIcons.Mic, null, tint = if (on) Color.Black else Color.White, modifier = Modifier.size(22.dp)) }
+    }
+}
+
+private var activeSession by mutableStateOf<KaraokeSession?>(null)
+
+@Composable
+fun BindKaraoke(song: Song?, onPlay: (Song) -> Unit) {
+    val play by rememberUpdatedState(onPlay)
+    val scope = rememberCoroutineScope()
+    DisposableEffect(song?.videoId, song?.localUri) {
+        val current = song?.takeUnless { it.videoId.startsWith("local:karaoke-") }
+            ?.let { KaraokeSession(it, scope) { track -> play(track) } }
+        activeSession = current
+        onDispose {
+            current?.job?.cancel()
+            if (activeSession === current) activeSession = null
+        }
+    }
+}
+
+@Composable
+internal fun KaraokeControl(wordTimed: Boolean, modifier: Modifier = Modifier) {
+    val session = activeSession
+    val level by KaraokeDsp.level.collectAsState()
+    if (!wordTimed && level == 0f && session?.source == null) return
+    var open by remember(session) { mutableStateOf(false) }
+    val on = level > 0f
+    Box(
+        modifier.size(48.dp).clip(CircleShape).background(if (on) Color.White else Color.Black.copy(alpha = 0.35f))
+            .clickable(role = Role.Button, onClickLabel = "Open karaoke") { open = true }
+            .semantics { contentDescription = if (on) "Karaoke on" else "Karaoke" },
+        contentAlignment = Alignment.Center,
+    ) { Icon(CosmoIcons.Mic, null, tint = if (on) Color.Black else Color.White, modifier = Modifier.size(22.dp)) }
+    if (!open) return
+    val look = orbitLook()
+    val fonts = orbitFonts()
+    CosmoDialog(onDismiss = { open = false }) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Karaoke", style = fonts.section, color = look.ink, modifier = Modifier.weight(1f))
+                OrbitRoundButton(CosmoIcons.Close, "Close karaoke", look.ink, { open = false })
+            }
+            Text("Live voice volume · ${((1f - level) * 100).toInt()}%", style = fonts.label, color = look.ink)
+            Slider(
+                value = 1f - level,
+                onValueChange = { KaraokeDsp.level.value = 1f - it },
+                modifier = Modifier.fillMaxWidth().semantics {
+                    contentDescription = "Singing volume"
+                    stateDescription = "${((1f - level) * 100).toInt()} percent"
+                },
+                colors = SliderDefaults.colors(thumbColor = look.ink, activeTrackColor = look.ink,
+                    inactiveTrackColor = look.ink.copy(alpha = 0.25f)),
+            )
+            if (session?.source != null) {
+                val status by session.status.collectAsState()
+                val result = session.result
+                Text("AI instrumental", style = fonts.section, color = look.ink)
+                Text("Separate vocals on this device for songs up to 10 minutes. The first run downloads a verified 30 MB model. Preparing the song may use data and temporary storage.",
+                    style = fonts.body, color = look.dim)
+                status?.let { Text(it, style = fonts.label, color = look.ink) }
+                when {
+                    result != null -> OrbitPillButton("Play instrumental", {
+                        if (result.isFile) {
+                            KaraokeDsp.level.value = 0f
+                            session.play(session.song.copy(
+                                videoId = "local:karaoke-${result.nameWithoutExtension}",
+                                localPath = result.path, localUri = result.toURI().toString(),
+                                isVideo = false, isVideoOrigin = false, queueEntryId = null, setVideoId = null,
+                            ))
+                            open = false
+                        } else {
+                            session.result = null
+                            session.status.value = "Temporary file removed. Prepare the song again."
+                        }
+                    }, fonts, look, Modifier.fillMaxWidth(), primary = true)
+                    session.job != null -> OrbitPillButton("Cancel preparation", { session.job?.cancel() },
+                        fonts, look, Modifier.fillMaxWidth())
+                    else -> OrbitPillButton("Prepare instrumental", { session.prepare() },
+                        fonts, look, Modifier.fillMaxWidth(), primary = true)
+                }
+            }
+        }
     }
 }

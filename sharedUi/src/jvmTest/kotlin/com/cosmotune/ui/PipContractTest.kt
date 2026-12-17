@@ -109,8 +109,8 @@ class PipContractTest {
 
     @Test fun inPictureInPictureThePagesShowThePictureAlone() {
         assertTrue(
-            "inPip && pipHandle?.manual != true -> Box(Modifier.fillMaxSize().background(Color.Black)) { picture(Modifier.fillMaxSize(), 0.dp, view) }" in flat(watchPage),
-            "Watch: the picture alone, no card, no rows",
+            "inPip && pipHandle?.manual != true -> Box(Modifier.fillMaxSize().background(Color.Black)) { picture(Modifier.fillMaxSize(), 0.dp, view, 0.dp) }" in flat(watchPage),
+            "Watch: the picture alone, with no card, rows, rounded corners or reserved transport space",
         )
         val np = flat(nowPlaying)
         val alone = np.indexOf("if (pip.active && !pip.manual && musicVideo && canvas != null) { NowPlayingPipPicture(")

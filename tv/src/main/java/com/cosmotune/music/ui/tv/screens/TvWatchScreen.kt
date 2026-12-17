@@ -181,7 +181,7 @@ private fun rememberTvWatchPlayback(context: Context, wanted: Boolean): WatchPla
     }
     return remember(player) {
         player?.let { p ->
-            WatchPlayback(p) { scale, surfaceModifier ->
+            WatchPlayback(p, roomHolds = { key -> com.cosmotune.music.watch.RoomWatch.holds(key.value) }) { scale, surfaceModifier ->
                 androidVideoGraph(context.applicationContext).surface?.Surface(
                     surfaceModifier,
                     if (scale == WatchSurfaceScale.CROP) VideoScale.FILL else VideoScale.FIT,

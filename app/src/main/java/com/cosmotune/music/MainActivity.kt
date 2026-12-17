@@ -293,6 +293,7 @@ class MainActivity : AppCompatActivity() {
         // Before super: the launch screen's exit is taken over here, so it dissolves over the first frame instead of cutting to it.
         LaunchHandoff.install(this)
         super.onCreate(savedInstanceState)
+        com.cosmotune.music.widget.PreviewTile.consume(this, intent)
         // Room voice asks for the microphone through this, the first time someone unmutes.
         com.cosmotune.music.data.room.voice.MicPermission.attach(this)
         enableEdgeToEdge()
@@ -414,6 +415,7 @@ class MainActivity : AppCompatActivity() {
      */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        com.cosmotune.music.widget.PreviewTile.consume(this, intent)
         // Replaces what getIntent() returns, so the extra this consumes is the
         // one that just arrived and not the one the task was started with.
         setIntent(intent)
@@ -979,6 +981,23 @@ private fun CosmotuneApp(
     // and handed to every surface, so the player, the mini player and the glass
     // bar can never disagree about whether this device may drive the music.
     val controlsLocked = partyState.controlsLocked
+    val previewRequested by com.cosmotune.music.widget.PreviewTile.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(previewRequested) {
+        if (previewRequested) {
+            closeCommonSettings()
+            dismissPlayer()
+            showSettings = false
+            showSources = false
+            showHistory = false
+            showReplay = false
+            showSpotify = false
+            showDiscord = false
+            showEqualizer = false
+            libraryShowAll = null
+            viewModel.clearDetail()
+            selectedTab = TAB_HOME
+        }
+    }
     var queueNotice by remember { mutableStateOf<QueueActionNotice?>(null) }
     var queueNoticeId by remember { mutableIntStateOf(0) }
     val showQueueNotice: (String) -> Unit = { message ->
@@ -1473,6 +1492,9 @@ private fun CosmotuneApp(
         )
         playFrom(songs, index, source)
     }
+    com.cosmotune.music.ui.player.BindKaraoke(
+        player.song?.takeUnless { ListenTogether.state.value.inParty || com.cosmotune.music.playback.cast.CastController.state.value.casting },
+    ) { track -> playFrom(listOf(track), 0, QueueSource("Karaoke", PlaybackSourceType.BROWSE)) }
     LaunchedEffect(player.song?.videoId) {
         if (optimisticVersionSong?.videoId == player.song?.videoId ||
             (optimisticVersionSong != null && player.song?.videoId != convertedAudioId && player.song?.videoId != convertedVideoId && player.song?.videoId != keepVideoId)
@@ -1897,10 +1919,15 @@ private fun CosmotuneApp(
                     // A link is one song named on purpose, which is exactly the
                     // case [playRadio] exists for: play it and let AutoPlay
                     // carry on, rather than queueing something around it.
-                    playRadio(
-                        song,
-                        QueueSource(sharedLinkLabel, PlaybackSourceType.SHARED_LINK, song.videoId),
-                    )
+                    val source = QueueSource(sharedLinkLabel, PlaybackSourceType.SHARED_LINK, song.videoId)
+                    if (request.positionMs <= 0) playRadio(song, source)
+                    else if (!refusedByHost()) {
+                        playRequestGeneration++
+                        activeRadioSeed = null
+                        val queue = QueueCoordinator.buildOneOffQueue(currentTimeline = player.queue,
+                            currentIndex = session.currentMediaItemIndex, tappedSong = song, source = source)
+                        session.playSongs(queue, 0, request.positionMs)
+                    }
                 }
             }
             is LinkRequest.Page -> {
@@ -2404,7 +2431,16 @@ private fun CosmotuneApp(
                 downloaded = savedDownloads.keys,
             )
         }
-        androidx.compose.runtime.CompositionLocalProvider(com.cosmotune.ui.orbit.LocalQueueMarks provides queueMarks, com.cosmotune.ui.kit.LocalModeGlances provides modeGlances) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.cosmotune.ui.orbit.LocalQueueMarks provides queueMarks,
+            com.cosmotune.ui.kit.LocalModeGlances provides modeGlances,
+            com.cosmotune.ui.providers.LocalSaveCataloguePlaylist provides { title, songs ->
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    com.cosmotune.music.data.spotify.LocalPlaylistStore.savePlaylist(title, songs)
+                    Unit
+                }
+            },
+        ) {
         NowPlayingSwitch(
             song = displayedSong,
             playedBy = playedBy,
@@ -2667,6 +2703,9 @@ private fun CosmotuneApp(
     val listeningLibraryKnown = listeningSettleFloor && (listeningSettleCeiling || (controller != null &&
         (!signedIn || (libraryState !is UiState.Loading && historyState !is UiState.Loading))))
     com.cosmotune.listening.PhoneListeningTools(
+        lyricAt = { id, position ->
+            if (id == player.song?.videoId) com.cosmotune.music.data.lyrics.remoteLine(lyrics, position, AppSettings.lyricsOffsetMs.value) else null
+        },
         open = listeningToolsOpen,
         onDismiss = { listeningToolsOpen = false; listeningToolsOpenOn = null },
         openOn = listeningToolsOpenOn,
@@ -3385,6 +3424,9 @@ private fun CosmotuneApp(
                         )
                     } else when (key.removePrefix(TAB_KEY).toIntOrNull() ?: selectedTab) {
                         TAB_HOME -> com.cosmotune.ui.home.HomeSwitch(
+                            previewRequested = previewRequested,
+                            onPreviewHandled = { com.cosmotune.music.widget.PreviewTile.pending.value = false },
+                            previewAudio = if (partyState.inParty) null else remember(context) { com.cosmotune.music.widget.PhonePreviewAudio(context) },
                             onShowAll = { shelf -> libraryShowAll = shelf },
                             continueEntries =
                                 (if (com.cosmotune.design.AppModes.available(AppMode.WATCH)) {

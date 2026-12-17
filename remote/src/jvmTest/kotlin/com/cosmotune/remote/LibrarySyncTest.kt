@@ -62,6 +62,39 @@ class LibrarySyncTest {
         assertEquals(listOf("playlist:mix0"), a.page(after).records.map { it.id })
     }
 
+    @Test fun providerRepeatsSurvivePairedSyncAndJournalReload() = runBlocking<Unit> {
+        val phone = store()
+        val desktop = store()
+        val mixes = listOf("qobuz", "tidal", "ytmusic").map { provider ->
+            val tracks = List(2000) { i ->
+                val id = if (i == 901) 1 else i
+                SyncTrack("src:sflx-$provider::$id", "Song $id", "Artist")
+            }
+            SyncPlaylist(provider, "Mix $provider", tracks)
+        }
+        mixes.forEach(phone::publish)
+        val host = object : LanRemoteHost {
+            override val librarySync = desktop
+            override fun playback() = RemotePlayback()
+            override suspend fun command(command: RemoteCommand) = Unit
+        }
+        LanRemoteServer.start(host).use { server ->
+            val client = LibrarySyncClient(server.session.pairingUrl)
+            client.apply(phone, client.preview(phone), files = false)
+        }
+        val saved = LibrarySyncStore(desktop.directory).records().mapNotNull { it.playlist }.associateBy { it.id }
+        for (mix in mixes) assertEquals(mix, saved.getValue(mix.id))
+    }
+
+    @Test fun syncPagesRespectEncodedBytesAndKeepRecordOrder() {
+        val source = store()
+        repeat(3) { source.publish(playlist("id$it", "界".repeat(200), "track")) }
+        val rows = source.records()
+        val pages = rows.wireBatches(kotlinx.serialization.json.Json, 16, byteBudget = 1024).toList()
+        assertEquals(3, pages.size)
+        assertEquals(rows, pages.flatten())
+    }
+
     @Test fun pairedExchangeMovesPlaylistsAndVerifiedFilesInBothDirectionsThenBecomesIncremental() = runBlocking<Unit> {
         val a = store(); val b = store()
         val leftBytes = ByteArray(110_000) { (it % 251).toByte() }

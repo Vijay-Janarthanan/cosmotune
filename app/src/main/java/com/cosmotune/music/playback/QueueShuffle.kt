@@ -205,10 +205,10 @@ object QueueShuffle {
         val context = rest.filter { it.queueTier == QueueTier.CONTEXT }
         val shuffledContext = if (context.size > 1) {
             // Fresh shuffle: songs heard lately tend to come later (Player options).
-            val s = QueueTimeline.fresh(context) { it.videoId }
+            val s = QueueTimeline.fresh(context, Song::artist, songs[startIndex].artist) { it.videoId }
             if (s == context) s.drop(1) + s.first() else s
         } else context
-        val autoplay = QueueTimeline.fresh(rest.filter { it.queueTier == QueueTier.AUTOPLAY }) { it.videoId }
+        val autoplay = QueueTimeline.fresh(rest.filter { it.queueTier == QueueTier.AUTOPLAY }, Song::artist) { it.videoId }
         return listOf(songs[startIndex]) + userQueue + shuffledContext + autoplay
     }
 
@@ -255,7 +255,9 @@ object QueueShuffle {
         val autoplayIndices = upcoming.indices.filter { upcoming[it].queueTier == QueueTier.AUTOPLAY }
 
         val shuffledContext = if (contextIndices.size > 1) {
-            avoidIdentityShuffle(contextIndices, QueueTimeline.fresh(contextIndices) { upcoming[it].mediaId })
+            val previous = (userQueueIndices.lastOrNull()?.let { upcoming[it] } ?: items[from - 1]).mediaMetadata.artist?.toString()
+            val mixed = QueueTimeline.fresh(contextIndices, { upcoming[it].mediaMetadata.artist?.toString() }, previous) { upcoming[it].mediaId }
+            if (com.cosmotune.settings.Extras.settings.freshShuffle.value) mixed else avoidIdentityShuffle(contextIndices, mixed)
         } else {
             contextIndices
         }

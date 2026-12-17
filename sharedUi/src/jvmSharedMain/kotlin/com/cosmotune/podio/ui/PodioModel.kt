@@ -325,6 +325,7 @@ internal class PodioModel(
 
     /** The chosen queue entries to the top (or the end) of their group. */
     fun moveQueuedToEdge(ids: Set<String>, top: Boolean) {
+        if (queue.state.value.gesturesLocked) return
         changeQueue { PodioQueueOrder.moveToEdge(it, ids, top) }
         notice = (if (ids.size == 1) "1 episode" else "${ids.size} episodes") + if (top) " moved to the top" else " moved to the end"
     }
@@ -374,6 +375,7 @@ internal class PodioModel(
     }
     fun shuffleQueue() = changeQueue { PodioQueueOrder.shuffle(it) }
     fun setKeepGoing(on: Boolean) = changeQueue { it.copy(keepGoing = on) }
+    fun setQueueGesturesLocked(on: Boolean) = changeQueue { it.copy(gesturesLocked = on) }
 
     /** Plays a queued episode at once (a tap on its row in Up next). */
     fun playQueued(entry: PodioQueueEntry) = playEpisode(InboxEpisode(entry.episode, entry.show))
@@ -811,6 +813,6 @@ object PodioLocal {
  * [count] (all loaded when null), leaving out what is downloaded already or downloading.
  */
 internal fun episodesToDownload(feed: PodcastFeed, chosen: Set<String>?, count: Int? = null, downloaded: Set<String>, running: Set<String>): List<PodioItem> =
-    PodioRefresh.newestFirst(feed.episodes).map { InboxEpisode(it, feed.show).item() }
+    PodioRefresh.newestFirst(feed.episodes).map { InboxEpisode(it, feed.show).item() }.distinctBy { it.id }
         .let { items -> if (chosen != null) items.filter { it.id in chosen } else if (count != null) items.take(count) else items }
         .filter { it.id !in downloaded && it.id !in running }

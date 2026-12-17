@@ -356,7 +356,13 @@ class WatchDownloads(
     fun find(target: PlayTarget, stream: Stream): WatchDownload? = state.value.firstOrNull { it.id == idOf(target.key, stream) }
 
     /** Downloads of [key] that are done. */
-    fun doneFor(key: WatchKey): WatchDownload? = state.value.firstOrNull { it.key == key && it.status == WatchDownload.Status.DONE && fileOf(it).isFile }
+    private fun intact(d: WatchDownload): Boolean {
+        val file = fileOf(d)
+        if (!file.isFile) return false
+        return d.torrent != null || file.length().let { it > 0 && (d.bytes <= 0 || it == d.bytes) }
+    }
+
+    fun doneFor(key: WatchKey): WatchDownload? = state.value.firstOrNull { it.key == key && it.status == WatchDownload.Status.DONE && intact(it) }
 
     /**
      * Starts keeping [stream] of [target]; an existing download of the same copy is returned as it is (or started again when it
@@ -371,13 +377,12 @@ class WatchDownloads(
         val existing = state.value.firstOrNull { it.id == id }
         if (existing != null) {
             if (existing.status == WatchDownload.Status.FAILED || existing.status == WatchDownload.Status.PAUSED ||
-                (existing.status == WatchDownload.Status.DONE && !fileOf(existing).isFile)) {
+                (existing.status == WatchDownload.Status.DONE && !intact(existing))) {
                 val changed = existing.sourceFingerprint != fingerprint(stream)
-                if (changed) partOf(existing).delete()
                 run(existing.copy(status = WatchDownload.Status.DOWNLOADING, error = null,
-                    bytes = if (changed) 0 else existing.bytes,
+                    bytes = if (changed) 0 else partOf(existing).length(),
                     totalBytes = if (changed) stream.sizeBytes?.takeIf { it > 0 } else existing.totalBytes,
-                    sourceFingerprint = fingerprint(stream)), stream)
+                    sourceFingerprint = fingerprint(stream)), stream, fresh = changed)
             }
             return existing
         }
@@ -406,8 +411,11 @@ class WatchDownloads(
     fun retry(id: String): Boolean {
         val d = state.value.firstOrNull { it.id == id } ?: return false
         if (d.torrent != null) return resumeTorrent(id)
+        if (d.status == WatchDownload.Status.DONE && intact(d)) return true
         val stream = streams[id] ?: return false
-        run(d.copy(status = WatchDownload.Status.DOWNLOADING, error = null), stream)
+        val changed = d.sourceFingerprint != fingerprint(stream)
+        run(d.copy(status = WatchDownload.Status.DOWNLOADING, error = null, sourceFingerprint = fingerprint(stream),
+            bytes = if (changed) 0 else partOf(d).length()), stream, fresh = changed)
         return true
     }
 
@@ -489,7 +497,10 @@ class WatchDownloads(
                 try {
                     previous?.join()
                     val part = partOf(start)
-                    if (fresh) part.delete()
+                    if (fresh && part.exists() && !part.delete()) {
+                        current(id)?.let { put(it.copy(sourceFingerprint = null)) }
+                        error("Cannot replace the old partial download. Check folder access.")
+                    }
                     var last = 0L
                     val folder = part.parentFile
                     check(folder.isDirectory || folder.mkdirs()) { "The download folder is unavailable. Choose a writable folder and retry." }
@@ -532,8 +543,14 @@ class WatchDownloads(
         if (!isCurrentJob(start.id, job)) return
         val current = current(start.id) ?: return
         val file = fileOf(start)
-        if (file.exists()) file.delete()
-        if (!part.renameTo(file)) { part.copyTo(file, overwrite = true); part.delete() }
+        check(length > 0 && part.length() == length) { "Download is incomplete. Retry to resume." }
+        // Both files are siblings. Never delete the previous copy before publishing a completed replacement.
+        try {
+            java.nio.file.Files.move(part.toPath(), file.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+            java.nio.file.Files.move(part.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        }
         put(current.copy(status = WatchDownload.Status.DONE, bytes = length, totalBytes = length, error = null))
     }
 
@@ -564,7 +581,10 @@ class WatchDownloads(
                 it.torrent != null && it.status == WatchDownload.Status.DOWNLOADING -> it.copy(status = WatchDownload.Status.PAUSED, error = STOPPED_ON_CLOSE,
                     torrent = it.torrent.copy(rate = 0, peers = 0, seeding = false))
                 it.torrent != null -> it.copy(torrent = it.torrent.copy(rate = 0, peers = 0, seeding = false))
-                it.status == WatchDownload.Status.DOWNLOADING -> it.copy(status = WatchDownload.Status.FAILED, error = "Stopped when Cosmotune closed.")
+                it.status == WatchDownload.Status.DONE && !intact(it) -> it.copy(status = WatchDownload.Status.FAILED,
+                    bytes = partOf(it).length(), error = "The saved video is missing or incomplete. Download it again from its page.")
+                it.status == WatchDownload.Status.DOWNLOADING -> it.copy(status = WatchDownload.Status.FAILED,
+                    bytes = partOf(it).length(), error = "Stopped when Cosmotune closed.")
                 else -> it
             }
         }

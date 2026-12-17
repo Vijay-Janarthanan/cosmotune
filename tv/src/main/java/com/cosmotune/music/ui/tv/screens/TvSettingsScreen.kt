@@ -156,6 +156,7 @@ fun TvSettingsScreen(
     val autoplay by AppSettings.autoplay.collectAsState()
     val skipSilence by AppSettings.skipSilence.collectAsState()
     val receiver by TvSettings.tvWatchReceiver.collectAsState()
+    val rooms = com.cosmotune.ui.room.LocalRoomLauncher.current
     val eqEnabled by AppSettings.equalizerEnabled.collectAsState()
     val spatial by TvSettings.spatialAudioEnabled.collectAsState()
     val loudness by AppSettings.loudnessNormalization.collectAsState()
@@ -224,6 +225,11 @@ fun TvSettingsScreen(
             }
 
             item { TvListHeader("Connections") }
+            if (rooms != null) item {
+                TvListRow(title = "Listen Together", value = if (rooms.inRoom) "Open room" else "Create or join",
+                    onFocused = { blurb = "Play music together. Join with a code or invite others from the People tab." },
+                    onClick = rooms::openRoom)
+            }
             item {
                 TvListRow(title = "Phone remote", value = "Pair browser",
                     onFocused = { blurb = "Pair a phone on your local network for playback, volume and music search. Changing profiles disconnects clients." },

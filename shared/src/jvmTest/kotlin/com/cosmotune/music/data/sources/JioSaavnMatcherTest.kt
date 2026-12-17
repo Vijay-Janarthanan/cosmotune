@@ -8,6 +8,12 @@ class JioSaavnMatcherTest {
     private fun row(title: String, artist: String, album: String? = null, duration: String? = null) =
         Song("saavn", title, artist, null, albumName = album, durationText = duration)
 
+    @Test fun aSharedCreditCannotTurnAnEditedRecordingIntoAnAutomaticUpgrade() {
+        val target = TrackMatcher.Target("Moonlight", "Singer", 240, "One")
+        val other = row("Moonlight", "Singer", "One", "3:44")
+        assertTrue(JioSaavnMatcher.ranked(listOf(other), target).isEmpty())
+    }
+
     @Test fun albumTitleAndRuntimeWorkWithoutAKnownNameAlias() {
         val target = TrackMatcher.Target("Cheppamma", "Chitra", 289, "Murari (Original Motion Picture Soundtrack)")
         val candidate = row("Cheppamma", "Mani Sharma, K. S. Chithra", "Murari", "4:49")

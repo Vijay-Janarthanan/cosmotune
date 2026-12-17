@@ -11,6 +11,20 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class YoutubeFeedParserTest {
+    @Test fun shortsUseTheNewViewCountRowAndRetainLegacySupportForBothAdapters() {
+        fun body(count: String) = """{"contents":[{"shortsLockupViewModel":{"entityId":"shorts-shelf-item-abcdefghijk",
+            "overlayMetadata":{"primaryText":{"content":"A Short"},"secondaryText":{"content":"9 views"},
+            "secondRow":{"metadataParts":[{"text":{"content":"$count"}}]}}}}]}"""
+        fun count(value: String) = YoutubeFeedParser.parse(Json.parseToJsonElement(body(value)) as JsonObject).videos.single().viewCount
+        assertEquals(12_000L, count("12K views"))
+        assertEquals(0L, count("No views"))
+        assertNull(count("✪ 15K"))
+        assertEquals(9L, count(""))
+        val updated = com.cosmotune.video.source.newpipe.ShortsOverlay.legacy(body("12K views"))
+        assertTrue("\"secondaryText\":{\"content\":\"12K views\"}" in updated)
+        assertEquals(body(""), com.cosmotune.video.source.newpipe.ShortsOverlay.legacy(body("")))
+    }
+
     private fun parse(name: String) = YoutubeFeedParser.parse(AccountFixtures.json(name))
 
     // ---- Real anonymous answers ---------------------------------------------------------------------------------------

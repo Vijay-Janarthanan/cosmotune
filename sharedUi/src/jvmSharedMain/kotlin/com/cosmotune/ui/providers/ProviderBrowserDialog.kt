@@ -3,6 +3,7 @@ package com.cosmotune.ui.providers
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,7 +27,11 @@ import com.cosmotune.ui.sheets.CosmoActionRow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
+
+/** Persist a snapshot through the active platform's normal playlist store. */
+val LocalSaveCataloguePlaylist = staticCompositionLocalOf<(suspend (String, List<Song>) -> Unit)?> { null }
 
 /** Regional feeds and provider catalogue navigation share the app's existing song rows and playback queue. */
 @Composable
@@ -75,6 +80,11 @@ fun CatalogueBrowserDialog(access: CatalogueBrowserAccess, onDismiss: () -> Unit
     var heading by remember(name) { mutableStateOf(access.title) }
     var selectedTrack by remember(name) { mutableStateOf<ProviderTrack?>(null) }
     val key = path.lastOrNull()
+    val save = LocalSaveCataloguePlaylist.current
+    val scope = rememberCoroutineScope()
+    var saving by remember { mutableStateOf(false) }
+    var savedPlaylist by remember { mutableStateOf<ProviderBrowseKey?>(null) }
+    var failedPlaylist by remember { mutableStateOf<ProviderBrowseKey?>(null) }
     LaunchedEffect(access.enabled) { if (!access.enabled) onDismiss() }
     LaunchedEffect(name, key, submitted, revision, access.revision) {
         val request = ++generation
@@ -115,10 +125,10 @@ fun CatalogueBrowserDialog(access: CatalogueBrowserAccess, onDismiss: () -> Unit
     val fonts = orbitFonts()
     val look = orbitLook()
     // A song of the page: Home's row, a tap plays it, its album and artists behind More (or a hold) when there are any.
-    @Composable fun TrackRow(track: ProviderTrack, rows: List<ProviderTrack>) {
+    @Composable fun TrackRow(track: ProviderTrack, rows: List<ProviderTrack>, index: Int) {
         val song = access.song(track)
         val more = links(track).isNotEmpty()
-        OrbitSongRowFor(song, fonts, look, onClick = { play(rows, rows.indexOf(track)) }, modifier = Modifier.testTag("provider:track:${track.id}"),
+        OrbitSongRowFor(song, fonts, look, onClick = { play(rows, index) }, modifier = Modifier.testTag("provider:track:${track.id}"),
             onLongClick = if (more) ({ selectedTrack = track }) else null,
             trailing = {
                 OrbitRowTime(song.durationText, fonts, look)
@@ -152,16 +162,45 @@ fun CatalogueBrowserDialog(access: CatalogueBrowserAccess, onDismiss: () -> Unit
                 if (loading) OrbitBusyRing(Modifier.padding(vertical = 8.dp))
                 if (failure) OrbitErrorText("This provider could not load the page. Check its connection settings and retry.", Modifier.padding(vertical = 12.dp))
                 LazyColumn(Modifier.weight(1f).padding(top = 8.dp), contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (save != null && key?.kind == "playlist" && key == collection?.key &&
+                        tracks.isNotEmpty() && !failure && !loading) {
+                        item(key = "save:${key.encode()}") {
+                            val saved = savedPlaylist == key
+                            ProviderButton(when {
+                                saved -> "Saved to Library"
+                                saving -> "Saving…"
+                                failedPlaylist == key -> "Retry saving playlist"
+                                else -> "Save playlist · ${tracks.size} songs"
+                            }, onClick = {
+                                if (!saving && !saved) {
+                                    saving = true
+                                    val title = heading
+                                    val rows = tracks
+                                    scope.launch {
+                                        try {
+                                            val songs = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { rows.map(access::song) }
+                                            save(title, songs)
+                                            savedPlaylist = key
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (_: Exception) {
+                                            failedPlaylist = key
+                                        } finally { saving = false }
+                                    }
+                                }
+                            }, enabled = !saving && !saved, icon = CosmoIcons.Library, modifier = Modifier.testTag("provider:savePlaylist"))
+                        }
+                    }
                     if (tracks.isEmpty() && sections.isEmpty() && collection?.collections.isNullOrEmpty() && !loading && !failure) item {
                         Text(if (submitted.isNotBlank()) "No songs found." else "Search this provider to find songs.", color = look.dim, modifier = Modifier.padding(vertical = 16.dp))
                     }
-                    items(tracks, key = { "track:${it.id}" }) { track -> TrackRow(track, tracks) }
+                    itemsIndexed(tracks, key = { index, track -> "track:$index:${track.id}" }) { index, track -> TrackRow(track, tracks, index) }
                     items(collection?.collections.orEmpty(), key = { "collection:${it.key.encode()}" }) { page ->
                         CollectionRow(page, Modifier.testTag("provider:collection:${page.key.id}"))
                     }
                     sections.forEachIndexed { sectionIndex, section ->
                         item("heading:$sectionIndex") { OrbitPageSection(section.title, Modifier.padding(top = 20.dp, bottom = 4.dp)) }
-                        items(section.tracks, key = { "s$sectionIndex:track:${it.id}" }) { track -> TrackRow(track, section.tracks) }
+                        itemsIndexed(section.tracks, key = { index, track -> "s$sectionIndex:track:$index:${track.id}" }) { index, track -> TrackRow(track, section.tracks, index) }
                         items(section.collections, key = { "s$sectionIndex:collection:${it.key.encode()}" }) { page -> CollectionRow(page) }
                     }
                 }

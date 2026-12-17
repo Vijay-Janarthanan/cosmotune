@@ -61,7 +61,11 @@ internal class VideoDownloader(private val client: OkHttpClient = newClient()) :
                 r.code,
                 r.message,
                 r.headers.toMultimap(),
-                r.body.string(),
+                r.body.string().let { body ->
+                    if (r.request.url.encodedPath.startsWith("/youtubei/v1/") &&
+                        (r.request.url.host == "youtube.com" || r.request.url.host.endsWith(".youtube.com")))
+                        ShortsOverlay.legacy(body) else body
+                },
                 r.request.url.toString(),
             )
         }

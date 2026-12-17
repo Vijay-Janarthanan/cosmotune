@@ -19,6 +19,8 @@ button[aria-pressed=true]{background:#eeb798;color:#24140d;border-color:transpar
 <div class="controls"><button data-action="SHUFFLE" id="shuffle" aria-pressed="false" hidden>Shuffle</button><button data-action="REPEAT" id="repeat" hidden>Repeat off</button><button data-action="LIKE" id="like" aria-pressed="false" hidden>Love</button></div>
 <label for="seek">Position <output id="time">0:00</output></label><input id="seek" type="range" min="0" max="1" value="0" disabled>
 <label for="volume">Volume</label><input id="volume" type="range" min="0" max="100" value="100" disabled>
+<p id="lyric" hidden></p>
+<div class="controls"><button id="handoff" hidden>Continue in Cosmotune on Android</button></div>
 <label for="query">Find music</label><form id="search"><input id="query" type="search" maxlength="300" placeholder="Title or artist"><button>Search</button></form><ul id="songs"></ul>
 <section id="upnext" hidden><h2>Up next</h2><ul id="queue"></ul></section>
 <p><small>Keep this page open to control the app. Stop the remote in Cosmotune to disconnect every browser.</small></p>
@@ -32,6 +34,8 @@ async function action(value){if(pending||!paired)return;pending=true;controls();
 const stamp=ms=>{const seconds=Math.floor(ms/1000);return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')};
 async function refresh(){if(document.hidden||editing)return;const generation=++refreshGeneration;try{const s=await request('/api/status');if(generation!==refreshGeneration)return;lastState=s;paired=true;if(statusError)message('');statusError=false;el('title').textContent=s.title;el('artist').textContent=s.artist;el('toggle').textContent=s.playing?'Pause':'Play';el('time').textContent=stamp(s.positionMs)+(s.durationMs?' / '+stamp(s.durationMs):'');el('seek').max=s.durationMs||1;el('seek').value=s.positionMs;el('volume').value=(s.volume??1)*100;
 const mode=(id,value,show)=>{const b=el(id);b.hidden=value==null;if(value!=null)show(b,value)};
+el('lyric').textContent=s.lyric||'';el('lyric').hidden=!s.lyric;
+el('handoff').hidden=!/^[A-Za-z0-9_-]{11}$/.test(s.handoffId||'')||!/android/i.test(navigator.userAgent);
 mode('shuffle',s.shuffle,(b,v)=>b.setAttribute('aria-pressed',String(v)));
 mode('repeat',s.repeat,(b,v)=>b.textContent='Repeat '+({OFF:'off',ALL:'all',ONE:'one'})[v]);
 mode('like',s.liked,(b,v)=>{b.setAttribute('aria-pressed',String(v));b.textContent=v?'Loved':'Love'});
@@ -40,6 +44,19 @@ async function loadQueue(){if(!paired)return;try{const q=await request('/api/que
 document.querySelectorAll('[data-action]').forEach(button=>button.addEventListener('click',()=>action({action:button.dataset.action})));
 for(const id of ['seek','volume']){el(id).addEventListener('input',()=>editing=true);el(id).addEventListener('change',()=>{editing=false;action(id==='seek'?{action:'SEEK',positionMs:Number(el(id).value)}:{action:'VOLUME',volume:Number(el(id).value)/100})});el(id).addEventListener('blur',()=>editing=false)}
 el('search').addEventListener('submit',async event=>{event.preventDefault();if(pending||!paired)return;pending=true;controls();try{const tracks=await request('/api/search?q='+encodeURIComponent(el('query').value));el('songs').replaceChildren();for(const track of tracks){const row=document.createElement('li'),label=document.createElement('span'),button=document.createElement('button');label.textContent=track.title+'\n'+track.artist;button.textContent='Play';button.setAttribute('aria-label','Play '+track.title);button.onclick=()=>action({action:'PLAY_TRACK',trackId:track.id});row.append(label,button);el('songs').append(row)}message(tracks.length?'':'No matching tracks in the host library.')}catch(error){message(error.message)}finally{pending=false;controls()}});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});controls();refresh();setInterval(refresh,1500);
+el('handoff').onclick=async()=>{
+  if(!paired||pending||!lastState||!lastState.handoffId)return;
+  const id=lastState.handoffId;if(!/^[A-Za-z0-9_-]{11}$/.test(id))return;
+  pending=true;controls();
+  try{
+    await request('/api/action',{action:'PAUSE'});
+    const current=await request('/api/status');
+    if(current.handoffId!==id){message('The song changed. Please try again.');return}
+    const position=Math.max(0,Math.min(86400000,Math.floor(current.positionMs||0)));
+    message('Host paused. If Cosmotune didn’t open here, press Play to resume on the host.');
+    location.href='cosmotune://handoff/'+id+'?positionMs='+position;
+  }catch(error){message(error.message)}finally{pending=false;controls()}
+};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});controls();refresh();setInterval(refresh,750);
 </script></body></html>"""
 }

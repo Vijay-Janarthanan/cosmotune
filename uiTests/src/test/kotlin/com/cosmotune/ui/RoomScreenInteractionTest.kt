@@ -72,8 +72,8 @@ class RoomScreenInteractionTest {
         override fun seekTo(positionMs: Long) { calls += "seekTo($positionMs)" }
         override fun next() { calls += "next" }
         override fun previous() { calls += "previous" }
-        override fun playTrack(track: PartyTrack) { calls += "playTrack(${track.videoId})" }
-        override fun removeFromQueue(videoId: String) { calls += "removeFromQueue($videoId)" }
+        override fun playTrack(track: PartyTrack, index: Int?) { calls += "playTrack(${track.videoId})" }
+        override fun removeFromQueue(videoId: String, index: Int) { calls += "removeFromQueue($videoId)" }
         override fun clearQueue() { calls += "clearQueue" }
         override fun sendChat(text: String) { calls += "sendChat($text)" }
         override fun askToPlay() { calls += "askToPlay" }

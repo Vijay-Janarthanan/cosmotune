@@ -109,7 +109,9 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
      */
     private val resolver by lazy { context.contentResolver }
 
-    private val results = ConcurrentHashMap<String, TrackAnalysis>()
+    // Full analyses can hold beat times and per-section arrays. Keep recent entries in RAM,
+    // allowing ResultsStore to restore an older song when it returns to the queue.
+    private val results = AnalysisMemory<TrackAnalysis>(64, ::forgetAnalysisState)
     private val running = ConcurrentHashMap.newKeySet<String>()
     private val sourceAnalysisUris = ConcurrentHashMap<String, Uri>()
     private val sourceResolutions = ConcurrentHashMap.newKeySet<String>()
@@ -1301,8 +1303,17 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         return fed > 0
     }
 
+    private fun forgetAnalysisState(trackId: String) {
+        restoreAttempted.remove(trackId)
+        provisional.remove(trackId)
+        sourceAnalysisUris.remove(trackId)
+        sourceResolutionAttempted.remove(trackId)
+        shortDecodes.remove(trackId)
+    }
+
     fun release() {
         executor.shutdownNow()
+        results.clear()
         sourceResolutionScope.cancel()
         sourceAnalysisUris.clear()
         sourceResolutions.clear()

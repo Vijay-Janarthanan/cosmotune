@@ -40,7 +40,8 @@ class WatchSubtitleStyleTest {
     }
 
     @Test fun resetPutsTheLineBackAndTheSecondLanguageSurvivesAFile() {
-        val dragged = WatchSubtitleStyle(liftPercent = 53, secondLanguage = "es")
+        val dragged = WatchSubtitleStyle(liftPercent = 53, secondLanguage = "es",
+            alignment = SubtitleAlignment.RIGHT, motion = SubtitleMotion.RISE)
         assertEquals(true, dragged.moved)
         assertEquals(false, dragged.withUsualHeight().moved)
         assertEquals(8, dragged.withUsualHeight().liftPercent)

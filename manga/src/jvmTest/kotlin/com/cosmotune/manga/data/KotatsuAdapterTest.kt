@@ -51,6 +51,7 @@ class KotatsuAdapterTest {
         }
         override suspend fun getDetails(manga: Manga) = manga.copy(description = "Described", chapters = listOf(
             ParserChapter(11, "One", 1f, 0, "/c/1", "Team A", 0, "English", source),
+            ParserChapter(11, "Duplicate", 1f, 0, "/c/1", "Team A", 0, "English", source),
             ParserChapter(12, null, 2f, 0, "/c/2", null, 0, "Tamil", source),
         ))
         override suspend fun getPages(chapter: ParserChapter) = listOf(ParserPage(chapter.id * 10, "/p/${chapter.id}", null, source))

@@ -292,6 +292,16 @@ private fun RoomHeader(room: RoomState, actions: RoomActions, side: Dp, onClose:
     val copy = stringResource(Res.string.cosmo_room_copy_code)
     val share = stringResource(Res.string.cosmo_room_share_invite)
     val leave = stringResource(Res.string.cosmo_room_leave_room)
+    val scan = LocalRoomInviteCode.current
+    var showingInvite by remember(room.code) { mutableStateOf(false) }
+    if (scan != null && showingInvite) {
+        com.cosmotune.ui.sheets.CosmoAlertDialog(
+            onDismissRequest = { showingInvite = false },
+            title = "Join room ${room.code}",
+            confirmLabel = stringResource(Res.string.cosmo_close),
+            onConfirm = { showingInvite = false },
+        ) { Box(Modifier.align(Alignment.CenterHorizontally)) { scan(room.code) } }
+    }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = side, end = side, top = 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -316,11 +326,15 @@ private fun RoomHeader(room: RoomState, actions: RoomActions, side: Dp, onClose:
             OrbitMenu(
                 open = more,
                 onDismiss = { more = false },
-                items = listOf(
-                    OrbitMenuItem(copy, detail = room.code, icon = RoomIcons.Copy) { actions.copyInviteCode(room.code) },
-                    OrbitMenuItem(share, icon = CosmoIcons.Share) { actions.shareInvite(room.code) },
-                    OrbitMenuItem(leave, icon = RoomIcons.Leave) { actions.leave() },
-                ),
+                items = buildList {
+                    if (scan == null) {
+                        add(OrbitMenuItem(copy, detail = room.code, icon = RoomIcons.Copy) { actions.copyInviteCode(room.code) })
+                        add(OrbitMenuItem(share, icon = CosmoIcons.Share) { actions.shareInvite(room.code) })
+                    } else {
+                        add(OrbitMenuItem(share, detail = room.code, icon = CosmoIcons.Share) { showingInvite = true })
+                    }
+                    add(OrbitMenuItem(leave, icon = RoomIcons.Leave) { actions.leave() })
+                },
                 fonts = fonts,
                 look = look,
                 header = "Room ${room.code}",

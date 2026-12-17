@@ -14,7 +14,7 @@ object ProviderHome {
         val ready = manager ?: withTimeoutOrNull(5_000) { ProviderHub.state.first { !it.loading }.manager } ?: return
         val state = ready.store.state.value
         coroutineScope {
-            state.installed.filter { it.enabled && it.manifest.homeFeed }.take(8).forEach { installed -> launch {
+            state.installed.filter { it.enabled && it.showOnHome && it.manifest.homeFeed }.take(8).forEach { installed -> launch {
                 val name = installed.manifest.name
                 val settings = state.settings[name]
                 val effective = installed.manifest.effectiveSettings(settings.orEmpty())

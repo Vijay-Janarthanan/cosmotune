@@ -11,6 +11,36 @@ interface ProviderScriptSession : Closeable {
     suspend fun invoke(method: String, args: JsonArray, timeoutMs: Long = 30_000): String
 }
 
+/** Called within ProviderManager's per-package lock. Each page also passes validateResult. */
+internal suspend fun ProviderScriptSession.readPlaylist(id: String): JsonObject {
+    val empty = JsonArray(emptyList())
+    val tracks = mutableListOf<kotlinx.serialization.json.JsonElement>()
+    var bytes = 0
+    var method = "__playlistStart"
+    var metadata: JsonObject? = null
+    try {
+        while (true) {
+            val args = if (metadata == null) JsonArray(listOf(JsonPrimitive(id))) else empty
+            val result = invoke(method, args)
+            bytes += result.toByteArray().size
+            require(bytes <= 16 * 1024 * 1024) { "Playlist metadata exceeds 16 MiB" }
+            val page = Json.parseToJsonElement(result) as JsonObject
+            if (metadata == null) metadata = page.getValue("metadata") as JsonObject
+            val rows = page.getValue("tracks") as JsonArray
+            require(rows.size <= 100 && tracks.size + rows.size <= 10_000)
+            tracks.addAll(rows)
+            if (page["more"] != JsonPrimitive(true)) {
+                return JsonObject(metadata + ("tracks" to JsonArray(tracks)))
+            }
+            require(rows.size == 100)
+            method = "__playlistNext"
+        }
+    } catch (failure: Exception) {
+        if (failure !is kotlinx.coroutines.CancellationException) runCatching { invoke("__playlistClose", empty) }
+        throw failure
+    }
+}
+
 /** Only strings cross the VM boundary; extensions never receive Java/Android objects. */
 internal expect suspend fun createProviderScriptSession(code: String, config: JsonObject,
     bridge: (String, String) -> String, cancelHost: () -> Unit): ProviderScriptSession

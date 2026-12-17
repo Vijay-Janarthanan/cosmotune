@@ -81,7 +81,8 @@ class KomgaSource(override val config: MangaSourceConfig, client: OkHttpClient) 
                 val id = item.text("id")
                 val metadata = item["metadata"]?.jsonObject ?: JsonObject(emptyMap())
                 MangaChapter("${config.id}:book:$id", book.id, config.id, metadata.text("title").ifBlank { item.text("name") }, id,
-                    metadata["numberSort"]?.jsonPrimitive?.floatOrNull ?: 0f, language = book.language)
+                    metadata["numberSort"]?.jsonPrimitive?.floatOrNull ?: 0f, language = book.language,
+                    thumbnailUrl = base.newBuilder().addPathSegments("api/v1/books").addPathSegment(id).addPathSegment("thumbnail").build().toString())
             }
             page++
         } while (root["last"]?.jsonPrimitive?.booleanOrNull == false && items.isNotEmpty() && page < 100)
