@@ -1190,6 +1190,18 @@ class SourcesTest {
     private fun raceTarget() = TrackMatcher.Target(RACE_TITLE, RACE_ARTIST, durationSec = 120)
 
     @Test
+    fun `a cancelled lookup still cancels the comparison instead of reporting an unavailable song`() = runBlocking {
+        val source = object : MusicSource by FakeSource("Cancelled", 0, null, SourceKind.ADDON) {
+            override suspend fun search(query: String, limit: Int, waitForAll: Boolean, request: StreamRequest?): List<Song> =
+                throw CancellationException("Playback stopped")
+        }
+        val failure = runCatching {
+            SourceResolver.bestAcross(listOf(source), raceTarget(), StreamRequest.Lossless)
+        }.exceptionOrNull()
+        assertTrue(failure is CancellationException)
+    }
+
+    @Test
     fun `JioSaavn substitution refuses conflicting albums without a target album`() = runBlocking {
         val source = FakeSource(
             displayName = "JioSaavn",

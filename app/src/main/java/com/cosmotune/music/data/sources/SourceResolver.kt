@@ -168,11 +168,8 @@ object SourceResolver {
     ): SourceStream? {
         val request = requestForNow()
         if (configId.startsWith("sflx-")) {
-            val manager = com.cosmotune.providers.ProviderHub.state.value.manager ?: return null
-            val stream = manager.stream(configId.removePrefix("sflx-"), trackId,
-                maxKbps = (request as? StreamRequest.Capped)?.maxKbps, lossless = request is StreamRequest.Lossless)
-            return SourceStream(stream.url, StreamFormat(stream.codec, stream.kbps, stream.sampleRateHz, stream.bitDepth),
-                sourceConfigId = configId, durationSec = stream.durationMs?.div(1000)?.toInt())
+            val pinned = PackageMusicSource.enabled().firstOrNull { it.configId == configId } ?: return null
+            return attempt(pinned) { pinned.stream(trackId, request) }
         }
         val active = SourceRegistry.activeForPlayback()
         // A pin identifies where the row originally came from; it does not
@@ -952,6 +949,11 @@ object SourceResolver {
             AudioSourceComparisons.finish(ticket, if (cancelled is kotlinx.coroutines.TimeoutCancellationException)
                 AudioSourceComparisons.Status.TIMEOUT else AudioSourceComparisons.Status.CANCELLED)
             throw cancelled
+        } catch (error: Exception) {
+            // A package can reject its capability or ISRC lookup before search/stream.
+            // Finish just this offer so a failed lookup cannot cancel the other sources.
+            AudioSourceComparisons.failed(ticket, error)
+            return null
         }
     }
 
@@ -1281,7 +1283,8 @@ object SourceResolver {
         throw e
     } catch (e: Exception) {
         ticket?.let { AudioSourceComparisons.failed(it, e) }
-        TrackLog.w(TAG, "${source.displayName} failed: ${e.javaClass.simpleName}: ${e.message}")
+        // A script's exception message can include a signed stream URL or credentials.
+        TrackLog.w(TAG, "${source.displayName} failed: ${e.javaClass.simpleName}")
         null
     }
 
