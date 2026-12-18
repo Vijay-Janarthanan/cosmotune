@@ -197,6 +197,8 @@ class PipContractTest {
     @Test fun theNextChannelIsTheOneAfterInItsPlaylistRoundToTheFirst() {
         val list = listOf(channel("a"), channel("b"), channel("c"))
         assertEquals("b", channelAfter(list, WatchKey("c:p:a"))?.name)
+        assertEquals("c", channelAfter(list.asReversed(), WatchKey("c:p:a"))?.name, "previous wraps to the last channel")
+        assertNull(channelAfter(listOf(channel("a"), channel("a")), WatchKey("c:p:a")), "duplicate entries are not a second channel")
         assertEquals("a", channelAfter(list, WatchKey("c:p:c"))?.name, "round from the last to the first")
         assertEquals("a", channelAfter(list, WatchKey("c:p:z"))?.name, "a channel not in the list: the first")
         assertNull(channelAfter(listOf(channel("a")), WatchKey("c:p:a")), "no other channel")

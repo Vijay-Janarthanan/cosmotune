@@ -47,6 +47,8 @@ data class WatchPlayerState(
     /** In a room: "Your copy is 4 min longer: a different cut, so positions may not line up". */
     val lengthNote: String? = null,
     val muted: Boolean = false,
+    /** The last resolver answer, including pending providers, individual failures and external services. */
+    val sources: SourcesState? = null,
 )
 
 /**
@@ -66,6 +68,8 @@ interface WatchPlayer {
     fun open(target: PlayTarget, summary: TitleSummary? = null, stream: Stream? = null, startMs: Long? = null, hint: StreamHint? = null,
         fallback: Stream? = null)
     fun switchStream(stream: Stream)
+    /** Refresh failed providers without restarting playback or selecting a new copy. */
+    fun retrySources(ids: Set<String>) {}
     fun toggleMute() {}
     fun setRemotePlayback(active: Boolean) {}
     fun selectAudio(trackId: String)

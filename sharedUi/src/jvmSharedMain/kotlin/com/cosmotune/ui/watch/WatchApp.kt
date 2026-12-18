@@ -44,7 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.cosmotune.ui.blocks.LocalModeProfileAction
@@ -62,6 +62,7 @@ import com.cosmotune.watch.model.Stream
 import com.cosmotune.watch.model.Title
 import com.cosmotune.watch.model.TitleSummary
 import com.cosmotune.watch.model.TitleType
+import com.cosmotune.watch.WatchKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -135,6 +136,8 @@ fun WatchApp(
         retained = titleKeys
     }
     androidx.compose.runtime.CompositionLocalProvider(
+        LocalWatchTv provides pageUnderPlayer,
+        LocalWatchActions provides actions,
         com.cosmotune.ui.orbit.LocalWatchCardScale provides preferences.density.scale,
         com.cosmotune.ui.orbit.LocalWatchSaved provides savedKeys,
     ) {
@@ -152,8 +155,8 @@ fun WatchApp(
             top != null -> ({ WatchBackHeader(when { top is WatchRoute.Playlists -> if (top.id == null) "" else "Watch playlists"; top is WatchRoute.Torrent -> "Torrent"; top is WatchRoute.Calendar || top is WatchRoute.History || top is WatchRoute.Shelf -> ""; top is WatchRoute.Page && top.summary.type == TitleType.SERIES -> "Series"; else -> "Film" }, fonts, look) })
             // Downloads, Plugins and Settings are reached from the profile menu on the phone: they come back with a back button.
             showNavigation && tab in WATCH_MENU_PAGES -> ({ WatchBackHeader("", fonts, look) })
-            // A tab's own heading carries the live chip, the profile and the account; Search has no heading, so they stand over its field.
-            showNavigation -> ({ if (tab == WatchTab.SEARCH) WatchPhoneHeader(fonts, look) else Spacer(Modifier.height(2.dp)) })
+            // Home draws its wordmark over the backdrop. The other tabs keep it above the filters.
+            showNavigation -> ({ if (tab != WatchTab.HOME) WatchPhoneHeader(fonts, look, inset = tab == WatchTab.LIVE) else Spacer(Modifier.height(2.dp)) })
             else -> null
         }
         // The small player: a film or an episode closed while it plays goes on in the capsule at the foot of every page.
@@ -186,7 +189,7 @@ fun WatchApp(
         )
         val pages: @Composable () -> Unit = {
             val headActions: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? =
-                if (showNavigation && top == null && tab !in WATCH_MENU_PAGES) ({ WatchHeadActions(fonts) }) else null
+                if (showNavigation && top == null && tab == WatchTab.HOME) ({ WatchHeadActions(fonts, overArt = true) }) else null
             androidx.compose.runtime.CompositionLocalProvider(LocalWatchKeepsPlaying provides keepsPlaying, com.cosmotune.ui.orbit.LocalOrbitHeadActions provides headActions) {
             when (top) {
                 is WatchRoute.Shelf -> WatchShelfGrid(top, actions, fonts, look, frame)
@@ -199,12 +202,14 @@ fun WatchApp(
                 is WatchRoute.Calendar -> androidx.compose.runtime.key(repository, profile, revision) { WatchCalendarPage(actions, fonts, look, frame) }
                 is WatchRoute.History -> WatchHistoryPage(actions, fonts, look, frame)
                 null -> when (tab) {
-                    WatchTab.HOME -> WatchHomePage(null, actions, fonts, look, frame)
-                    WatchTab.FILMS -> WatchHomePage(com.cosmotune.watch.HomeFilter.FILMS, actions, fonts, look, frame)
-                    WatchTab.SERIES -> WatchHomePage(com.cosmotune.watch.HomeFilter.SERIES, actions, fonts, look, frame)
+                    WatchTab.HOME -> WatchHomePage(actions, fonts, look, frame)
+                    WatchTab.FILMS -> WatchBrowsePage(actions, fonts, look, frame)
+                    WatchTab.SERIES -> WatchBrowsePage(actions, fonts, look, frame, initialKind = WatchKind.SERIES)
                     WatchTab.LIVE -> androidx.compose.runtime.key(repository, profile, revision) { WatchLivePage(actions, fonts, look, frame) }
                     WatchTab.SEARCH -> androidx.compose.runtime.key(repository, profile, revision) { WatchSearchPage(actions, fonts, look, frame) }
-                    WatchTab.MY_LIST -> WatchMyListPage(actions, fonts, look, frame)
+                    WatchTab.MY_LIST -> titleStates.SaveableStateProvider("watch:my-list") {
+                        WatchMyListPage(actions, fonts, look, frame)
+                    }
                     WatchTab.DOWNLOADS -> WatchDownloadsPage(actions, fonts, look, frame)
                     WatchTab.PLUGINS -> WatchPluginsPage(fonts, look, frame)
                     WatchTab.SETTINGS -> WatchSettingsPage(fonts, look, frame)
@@ -276,6 +281,9 @@ internal class WatchFrame(
     val chrome: Boolean = false,
 )
 
+val LocalWatchTv = androidx.compose.runtime.staticCompositionLocalOf { false }
+internal val LocalWatchActions = androidx.compose.runtime.staticCompositionLocalOf<WatchActions?> { null }
+
 /**
  * The first item of every page's list, wrapped round its [content] (the page's header, or nothing): tells [onScrolled] whether the
  * list has moved off its top, from where this item sits against the list's top padding, and that it has once it scrolls away.
@@ -286,7 +294,7 @@ private fun WatchScrollMark(padding: PaddingValues, onScrolled: (Boolean) -> Uni
     val density = androidx.compose.ui.platform.LocalDensity.current
     val rest = with(density) { padding.calculateTopPadding().toPx() - 24.dp.toPx() }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { report(true) } }
-    Box(Modifier.fillMaxWidth().onGloballyPositioned { report(it.positionInParent().y < rest) }) { content() }
+    Box(Modifier.fillMaxWidth().onGloballyPositioned { report(it.positionInRoot().y < rest) }) { content() }
 }
 
 /**
@@ -330,7 +338,8 @@ internal class WatchActions(
         WatchNav.open(WatchRoute.Play(repository.targetOf(series, episode), series.summary, episode = episode))
     }
 
-    fun playStream(summary: TitleSummary, target: PlayTarget, stream: Stream) = WatchNav.open(WatchRoute.Play(target, summary, stream))
+    fun playStream(summary: TitleSummary, target: PlayTarget, stream: Stream, episode: Episode? = null) =
+        WatchNav.open(WatchRoute.Play(target, summary, stream, episode = episode))
 
     fun playChannel(channel: com.cosmotune.watch.model.Channel) = WatchNav.playChannel(PlayTarget.Live(channel), channel.asSummary())
 
@@ -391,19 +400,20 @@ private fun watchNavTabs(): List<com.cosmotune.ui.shell.CosmoTab> = remember {
 /** The pages the profile menu opens on the phone (they are not tabs there). */
 internal val WATCH_MENU_PAGES = setOf(WatchTab.DOWNLOADS, WatchTab.PLUGINS, WatchTab.SETTINGS)
 
-/** What ends a tab's heading on the phone: the live chip, the Watch profile (its menu holds Plugins and Settings) and the account. */
+/** One download action and one profile menu across the compact Watch tabs. */
 @Composable
-private fun WatchHeadActions(fonts: OrbitFonts) {
-    com.cosmotune.ui.live.LiveNowChip()
+private fun WatchHeadActions(fonts: OrbitFonts, overArt: Boolean = false) {
+    val downloads = { WatchNav.go(WatchTab.DOWNLOADS) }
+    if (overArt) StageButton(CosmoIcons.Download, "Downloads", downloads)
+    else com.cosmotune.ui.orbit.OrbitRoundButton(CosmoIcons.Download, "Downloads", orbitLook().ink, downloads, size = 44.dp)
     WatchProfileButton(fonts, orbitLook())
-    LocalModeProfileAction.current?.invoke()
 }
 
-/** Search's head on the phone, which has no heading of its own to carry them: [WatchHeadActions] on one line. */
+/** Watch identity and direct access to downloads, viewer and account on compact layouts. */
 @Composable
-private fun WatchPhoneHeader(fonts: OrbitFonts, look: OrbitLook) {
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Spacer(Modifier.weight(1f))
+private fun WatchPhoneHeader(fonts: OrbitFonts, look: OrbitLook, inset: Boolean) {
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp).padding(horizontal = if (inset) 16.dp else 0.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        WatchWordmark(fonts, look, Modifier.weight(1f))
         WatchHeadActions(fonts)
     }
 }
@@ -421,6 +431,20 @@ private fun WatchProfileButton(fonts: OrbitFonts, look: OrbitLook) {
     val name = profiles.firstOrNull { it.id == active }?.name ?: "Watch"
     val openSettings = com.cosmotune.ui.settings.LocalOpenCommonSettings.current
     val settingsAction = { if (openSettings != null) openSettings(com.cosmotune.ui.settings.SettingsCategory.WATCH) else WatchNav.go(WatchTab.SETTINGS) }
+    val account = LocalModeProfileAction.current
+    if (account != null) {
+        // The phone's account drawer supports mode-specific entries. Keep viewer management here instead of a second avatar.
+        val entries = listOf(
+            com.cosmotune.ui.chrome.CosmoDrawerEntry(androidx.compose.material.icons.Icons.Rounded.Person,
+                "Switch profile", name, settingsAction),
+            com.cosmotune.ui.chrome.CosmoDrawerEntry(androidx.compose.material.icons.Icons.Rounded.Extension,
+                "Plugins", "${plugins.count { it.enabled }} on") { WatchNav.go(WatchTab.PLUGINS) },
+        )
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.cosmotune.ui.chrome.LocalModeMenuEntries provides (entries + com.cosmotune.ui.chrome.LocalModeMenuEntries.current),
+        ) { account() }
+        return
+    }
     val (fill, ink) = com.cosmotune.ui.orbit.coverFill(null, "profile:$active")
     var open by remember { mutableStateOf(false) }
     Box {

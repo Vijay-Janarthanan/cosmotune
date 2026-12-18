@@ -144,6 +144,20 @@ class PluginClientsTest {
         }
     }
 
+    @Test fun archiveKeepsTheOriginalWhenFourOrMoreTranscodesExist() = runBlocking<Unit> {
+        TestServer().use { s ->
+            val transcodes = (1..5).joinToString(",") {
+                """{"name":"derivative_$it.mp4","height":"480","source":"derivative","size":"570000000","sha1":"same-content"}"""
+            }
+            s.json("/metadata/film", """{"files":[$transcodes,
+                {"name":"original.mkv","source":"original","height":"1080","size":"11523767255"},
+                {"name":"second.mkv","source":"original","height":"720","size":"8647523638"}]}""")
+            val copies = InternetArchivePlugin(s.http(), s.base).files("film")
+            assertEquals(listOf(1080, 720, 480), copies.map { it.height })
+            assertEquals(11_523_767_255L, copies.first().sizeBytes)
+        }
+    }
+
     @Test fun archiveFindsPublicFiles() = runBlocking<Unit> {
         TestServer().use { s ->
             s.json("/advancedsearch.php", """{"response":{"docs":[{"identifier":"nosferatu1922","title":"Nosferatu","year":"1922","description":"<b>Silent</b> classic"}]}}""")

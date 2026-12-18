@@ -2,68 +2,72 @@ package com.cosmotune.ui.watch
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
-import com.cosmotune.ui.components.CosmoIcons
-import com.cosmotune.ui.orbit.WatchCardChip
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.cosmotune.ui.components.CosmoIcons
+import com.cosmotune.ui.orbit.OrbitChipRow
 import com.cosmotune.ui.orbit.OrbitFonts
 import com.cosmotune.ui.orbit.OrbitLook
+import com.cosmotune.ui.orbit.OrbitMenu
+import com.cosmotune.ui.orbit.OrbitMenuItem
 import com.cosmotune.ui.orbit.OrbitPageHeading
-import com.cosmotune.ui.orbit.WatchCard
+import com.cosmotune.ui.orbit.OrbitRoundButton
+import com.cosmotune.ui.orbit.WatchCardChip
 import com.cosmotune.ui.orbit.WatchMessage
-import kotlinx.coroutines.launch
+import com.cosmotune.watch.aliasKeys
 
 /** How My list is sorted. */
 private enum class MyListSort(val label: String) { ADDED("Recently added"), NAME("A to Z"), YEAR("Year") }
 
-/**
- * My list (board frame 10): the heading with how many are saved and in progress, a row of tabs with counts (My list, Playlists,
- * Downloads; the last two open their pages), the sort and Select, then the posters in a grid with how far each is watched. Select
- * picks several to remove at once; removing says so on the window's "Removed · Undo" snackbar instead of asking first.
- */
+private enum class LibraryTab(val label: String) { SAVED("Saved"), PROGRESS("In progress"), DOWNLOADS("Downloads") }
+
+/** Each viewer's saved titles, resume queue and on-device downloads share one library header. */
 @Composable
 internal fun WatchMyListPage(actions: WatchActions, fonts: OrbitFonts, look: OrbitLook, frame: WatchFrame) {
+    val profile by actions.repository.activeProfile.collectAsState()
     val list by actions.repository.myList.collectAsState()
-    val going by actions.repository.continueWatching.collectAsState()
+    val live by actions.repository.continueWatching.collectAsState()
+    val going = remember(live) { live.filterNot { it.progress.completed } }
     val playlists by actions.repository.playlists.collectAsState()
     val kept = actions.downloads?.items?.collectAsState()?.value.orEmpty()
-    val side = frame.side
-    var sort by rememberSaveable { mutableStateOf(MyListSort.ADDED) }
-    var sortMenu by remember { mutableStateOf(false) }
-    var selecting by rememberSaveable { mutableStateOf(false) }
-    val selected = remember { mutableStateListOf<String>() }
+    var tab by rememberSaveable(profile) { mutableStateOf(LibraryTab.SAVED) }
+    var sort by rememberSaveable(profile) { mutableStateOf(MyListSort.ADDED) }
+    var grid by rememberSaveable(profile) { mutableStateOf(true) }
+    var selecting by remember(profile, tab) { mutableStateOf(false) }
+    val selected = remember(profile, tab) { mutableStateListOf<String>() }
+    val savedGrid = rememberLazyGridState()
+    val progressGrid = rememberLazyGridState()
     val undo = com.cosmotune.ui.orbit.LocalOrbitUndo.current
-    val watched = remember(going) { going.associate { it.summary.key to it.progress } }
+    val watched = remember(going) { going.flatMap { item -> item.summary.aliasKeys().map { it to item.progress } }.toMap() }
     val shown = remember(list, sort) {
         when (sort) {
             MyListSort.ADDED -> list.sortedByDescending { it.addedAtMs }
@@ -71,68 +75,105 @@ internal fun WatchMyListPage(actions: WatchActions, fonts: OrbitFonts, look: Orb
             MyListSort.YEAR -> list.sortedByDescending { it.summary.year ?: 0 }
         }
     }
-    Box(Modifier.fillMaxSize()) {
-        WatchWash(Color(0xFF1C4C49), look)
-        LazyVerticalGrid(
-            GridCells.Adaptive((if (frame.wide) 150.dp else 104.dp) * com.cosmotune.ui.orbit.LocalWatchCardScale.current), Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = side, end = side, top = frame.padding.calculateTopPadding(), bottom = frame.padding.calculateBottomPadding() + 40.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            frame.header?.let { header -> item(key = "list:header", span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.padding(horizontal = 0.dp)) { header() } } }
-            item(key = "list:heading", span = { GridItemSpan(maxLineSpan) }) {
-                val inProgress = list.count { it.summary.key in watched }
-                val label = listOfNotNull(if (list.size == 1) "1 saved" else "${list.size} saved", inProgress.takeIf { it > 0 }?.let { "$it in progress" }).joinToString(", ")
-                OrbitPageHeading("My list", label, fonts, look, Modifier.padding(start = 6.dp, top = if (frame.wide) 24.dp else 10.dp),
-                    trailing = if (list.isEmpty()) null else ({ com.cosmotune.ui.orbit.OrbitViewToggle(MyListView.grid, { MyListView.grid = it }, look) }))
-            }
-            item(key = "list:tabs", span = { GridItemSpan(maxLineSpan) }) {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    com.cosmotune.ui.orbit.OrbitSelectChip("Titles", true, fonts, look, onClick = {}, haptic = false, count = list.size)
-                    com.cosmotune.ui.orbit.OrbitSelectChip("Playlists", false, fonts, look, onClick = { WatchNav.open(WatchRoute.Playlists()) }, haptic = false, count = playlists.size)
-                    com.cosmotune.ui.orbit.OrbitSelectChip("Calendar", false, fonts, look, onClick = { WatchNav.open(WatchRoute.Calendar) }, haptic = false)
-                    com.cosmotune.ui.orbit.OrbitSelectChip("History", false, fonts, look, onClick = { WatchNav.open(WatchRoute.History) }, haptic = false)
-                    if (actions.downloads != null) com.cosmotune.ui.orbit.OrbitSelectChip("Downloads", false, fonts, look, onClick = { WatchNav.go(WatchTab.DOWNLOADS) }, haptic = false, count = kept.size)
+    val saved = tab == LibraryTab.SAVED
+    val count = when (tab) {
+        LibraryTab.SAVED -> list.size
+        LibraryTab.PROGRESS -> going.size
+        LibraryTab.DOWNLOADS -> kept.size
+    }
+    val heading: @Composable () -> Unit = {
+        Column {
+            frame.header?.invoke()
+            Row(Modifier.fillMaxWidth().padding(top = if (LocalWatchTv.current) 4.dp else 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                OrbitPageHeading("My list", "", fonts, look, Modifier.weight(1f))
+                Box {
+                    var options by remember { mutableStateOf(false) }
+                    OrbitRoundButton(CosmoIcons.More, "My list options", look.ink, { options = true }, bare = true, glyph = 22.dp)
+                    OrbitMenu(options, { options = false }, fonts = fonts, look = look, header = "My list", items = buildList {
+                        if (saved && count > 0 && !selecting) add(OrbitMenuItem("Select", "Remove several titles", CosmoIcons.Check) { selecting = true })
+                        add(OrbitMenuItem("Playlists", playlists.size.takeIf { it > 0 }?.toString(), CosmoIcons.List) { WatchNav.open(WatchRoute.Playlists()) })
+                        add(OrbitMenuItem("Calendar", icon = CosmoIcons.Bell) { WatchNav.open(WatchRoute.Calendar) })
+                        add(OrbitMenuItem("History", icon = CosmoIcons.Clock) { WatchNav.open(WatchRoute.History) })
+                    })
                 }
             }
-            if (list.isNotEmpty()) item(key = "list:tools", span = { GridItemSpan(maxLineSpan) }) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (selecting) {
-                        WatchCardChip(if (selected.isEmpty()) "Remove" else "Remove ${selected.size}", look.ink, fonts, enabled = selected.isNotEmpty(), icon = CosmoIcons.Close, onClick = {
+            OrbitChipRow(0.dp, Modifier.padding(top = 14.dp)) {
+                LibraryTab.entries.forEach { choice ->
+                    WatchChoice(choice.label, choice == tab, fonts, look, Modifier.testTag("watch:list:${choice.name}")) { tab = choice }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (selecting) {
+                    WatchCardChip(if (selected.isEmpty()) "Remove" else "Remove ${selected.size}", look.ink, fonts,
+                        enabled = selected.isNotEmpty(), icon = CosmoIcons.Close, onClick = {
                             val gone = list.filter { it.key.value in selected }.map { it.summary }
                             gone.forEach { actions.setInMyList(it, false) }
-                            selected.clear(); selecting = false
-                            // "Removed · Undo" for 10 s: Undo puts the titles back on the list.
+                            selected.clear()
+                            selecting = false
                             val putBack = { gone.forEach { actions.setInMyList(it, true) } }
                             if (gone.size == 1) undo?.removed(gone.single().name, putBack) else undo?.show("Removed ${gone.size} from My list", putBack)
                         })
-                        Spacer(Modifier.weight(1f))
-                        WatchCardChip("Done", look.ink, fonts, onClick = { selected.clear(); selecting = false })
-                    } else {
+                    Spacer(Modifier.weight(1f))
+                    WatchCardChip("Done", look.ink, fonts, onClick = { selected.clear(); selecting = false })
+                } else {
+                    val line = if (tab == LibraryTab.DOWNLOADS) {
+                        val done = kept.count { it.status == com.cosmotune.watch.WatchDownload.Status.DONE }
+                        if (count == 0) "On this device" else "$done of $count ready on this device"
+                    } else watchTitleCount(count)
+                    Text(line, style = fonts.body, color = look.dim, modifier = Modifier.weight(1f).padding(vertical = 5.dp))
+                    if (saved && list.isNotEmpty()) {
                         Box {
-                            WatchCardChip(sort.label, look.ink, fonts, onClick = { sortMenu = true }, icon = CosmoIcons.Sort)
-                            com.cosmotune.ui.orbit.OrbitMenu(sortMenu, { sortMenu = false }, fonts = fonts, look = look, header = "Sort", items =
-                                MyListSort.entries.map { s -> com.cosmotune.ui.orbit.OrbitMenuItem(s.label, selected = s == sort) { sort = s } })
+                            var sorting by remember { mutableStateOf(false) }
+                            OrbitRoundButton(CosmoIcons.Sort, "Sort by ${sort.label}", look.dim, { sorting = true }, bare = true, size = 34.dp, glyph = 19.dp)
+                            OrbitMenu(sorting, { sorting = false }, fonts = fonts, look = look, header = "Sort", items =
+                                MyListSort.entries.map { value -> OrbitMenuItem(value.label, selected = value == sort) { sort = value } })
                         }
-                        Spacer(Modifier.weight(1f))
-                        WatchCardChip("Select", look.ink, fonts, onClick = { selecting = true }, icon = CosmoIcons.Check)
+                        OrbitRoundButton(if (grid) CosmoIcons.List else CosmoIcons.Grid, if (grid) "List view" else "Grid view",
+                            look.dim, { grid = !grid }, bare = true, size = 34.dp, glyph = 19.dp)
                     }
                 }
             }
-            if (list.isEmpty()) item(key = "list:empty", span = { GridItemSpan(maxLineSpan) }) {
-                WatchMessage("My list", "Nothing kept yet", "Use My list on a film or a series to keep it here, on every device you sign in on.", fonts, look,
-                    action = "Browse films", onAction = { WatchNav.go(WatchTab.FILMS) })
+        }
+    }
+    if (tab == LibraryTab.DOWNLOADS) {
+        WatchDownloadsPage(actions, fonts, look, frame, libraryHeading = heading)
+        return
+    }
+    LazyVerticalGrid(
+        watchGridCells(frame, landscape = !saved), Modifier.fillMaxSize().testTag("watch:list:results"),
+        state = if (saved) savedGrid else progressGrid,
+        contentPadding = frame.gridPadding(),
+        horizontalArrangement = Arrangement.spacedBy(if (frame.wide) 20.dp else 13.dp),
+        verticalArrangement = Arrangement.spacedBy(if (frame.wide) 23.dp else 16.dp),
+    ) {
+        item(key = "list:heading", span = { GridItemSpan(maxLineSpan) }) { heading() }
+        if (count == 0) item(key = "list:empty", span = { GridItemSpan(maxLineSpan) }) {
+            WatchMessage("My list", if (saved) "Nothing saved yet" else "Nothing in progress",
+                if (saved) "Add a film or series to My list to keep it here." else "Start a film or episode to pick it up here later.",
+                fonts, look, action = "Browse titles", onAction = { WatchNav.go(WatchTab.FILMS) })
+        }
+        if (!saved) {
+            itemsIndexed(going, key = { _, item -> "resume:" + item.key.value }) { _, item ->
+                ContinueCard(item, fonts, look, actions)
             }
-            itemsIndexed(shown, key = { _, e -> e.key.value }, span = if (MyListView.grid) null else ({ _, _ -> GridItemSpan(maxLineSpan) })) { _, entry ->
+        } else {
+            itemsIndexed(shown, key = { _, entry -> entry.key.value }, span = if (grid) null else ({ _, _ -> GridItemSpan(maxLineSpan) })) { _, entry ->
                 val s = entry.summary
-                val progress = watched[s.key]
-                val line = progress?.takeIf { !it.completed }?.let { leftText(it.remainingMs) } ?: if (progress?.completed == true) "Watched" else posterLine(s)
+                val progress = s.aliasKeys().firstNotNullOfOrNull { watched[it] }
                 val picked = entry.key.value in selected
-                val open = { if (selecting) { if (picked) selected.remove(entry.key.value) else selected.add(entry.key.value); Unit } else actions.open(s) }
-                val how = progress?.let { if (it.completed) 1f else it.fraction }?.takeIf { it > 0f }
-                if (MyListView.grid) Box {
-                    WatchCard(s.name, line, s.posterUrl ?: s.backdropUrl, s.key.value, fonts, look, width = null, onClick = open, progress = how)
+                val open = {
+                    if (selecting) {
+                        if (picked) selected.remove(entry.key.value) else selected.add(entry.key.value)
+                        Unit
+                    } else actions.open(s)
+                }
+                val how = progress?.fraction?.takeIf { it > 0f }
+                if (grid) Box {
+                    WatchPoster(s, fonts, look, progress = how, showSaved = !selecting, onClick = open)
                     if (selecting) PickMark(picked, look, Modifier.align(Alignment.TopEnd).padding(6.dp))
                 } else com.cosmotune.ui.orbit.WatchRowFrame(look, height = 72.dp, onClick = open) {
+                    val line = progress?.remainingMs?.takeIf { it > 0 }?.let(::leftText) ?: posterLine(s)
                     com.cosmotune.ui.orbit.WatchPicture(s.backdropUrl ?: s.posterUrl, s.key.value, Modifier.size(104.dp, 58.dp), radius = 12.dp)
                     Column(Modifier.weight(1f)) {
                         Text(s.name, style = fonts.title.copy(fontSize = 14.5.sp, lineHeight = 18.sp), color = look.ink, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -144,9 +185,6 @@ internal fun WatchMyListPage(actions: WatchActions, fonts: OrbitFonts, look: Orb
         }
     }
 }
-
-/** How My list is drawn, kept while the app runs: posters, or a list with wide stills. */
-private object MyListView { var grid by mutableStateOf(true) }
 
 /** The mark on a title while choosing several: an empty disc, or a tick once it is chosen. */
 @Composable
@@ -165,19 +203,25 @@ internal const val WATCH_DOWNLOAD_RULE = "Direct files only: MP4, MKV and WebM f
  * in Watch settings.
  */
 @Composable
-internal fun WatchDownloadsPage(actions: WatchActions, fonts: OrbitFonts, look: OrbitLook, frame: WatchFrame) {
+internal fun WatchDownloadsPage(
+    actions: WatchActions, fonts: OrbitFonts, look: OrbitLook, frame: WatchFrame, libraryHeading: (@Composable () -> Unit)? = null,
+) {
     val side = frame.side
     val downloads = actions.downloads
     val list = downloads?.items?.collectAsState()?.value.orEmpty()
     val profile by actions.repository.activeProfile.collectAsState()
     val batches = downloads?.batches?.items?.collectAsState()?.value.orEmpty().filter { it.profileId == profile }
     Box(Modifier.fillMaxSize()) {
-        WatchWash(Color(0xFF4E3C12), look)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = frame.padding) {
-            frame.header?.let { header -> item(key = "dl:header") { header() } }
-            item(key = "dl:heading") {
-                val done = list.count { it.status == com.cosmotune.watch.WatchDownload.Status.DONE }
-                OrbitPageHeading("Downloads", if (list.isEmpty()) "On this device" else "On this device, $done kept", fonts, look, Modifier.padding(start = side + 6.dp, end = side, top = if (frame.wide) 24.dp else 18.dp))
+            if (libraryHeading != null) {
+                item(key = "dl:heading") { Box(Modifier.padding(horizontal = side)) { libraryHeading() } }
+            } else {
+                frame.header?.let { header -> item(key = "dl:header") { header() } }
+                item(key = "dl:heading") {
+                    val done = list.count { it.status == com.cosmotune.watch.WatchDownload.Status.DONE }
+                    OrbitPageHeading("Downloads", if (list.isEmpty()) "On this device" else "On this device, $done kept", fonts, look,
+                        Modifier.padding(start = side, end = side, top = if (frame.wide) 24.dp else 18.dp))
+                }
             }
             if (downloads != null) itemsIndexed(batches, key = { _, batch -> "batch:" + batch.id }) { _, batch ->
                 Column(Modifier.padding(horizontal = side + 6.dp)) { WatchBatchRow(batch, downloads, fonts, look) }

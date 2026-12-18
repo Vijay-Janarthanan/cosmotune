@@ -1,23 +1,14 @@
 package com.cosmotune.ui.watch
 
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.runtime.key
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.Role
-import com.cosmotune.ui.components.cosmoFocusRing
-import com.cosmotune.ui.orbit.OrbitPageSection
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,38 +24,52 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.foundation.focusGroup
-import androidx.compose.ui.focus.onFocusChanged
-import com.cosmotune.watch.ShelfLayout
-import com.cosmotune.watch.aliasKeys
-import com.cosmotune.watch.sameTitleAs
-import com.cosmotune.watch.titleType
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cosmotune.ui.components.CosmoIcons
+import com.cosmotune.ui.components.cosmoFocusRing
 import com.cosmotune.ui.orbit.OrbitFonts
 import com.cosmotune.ui.orbit.OrbitLabel
 import com.cosmotune.ui.orbit.OrbitLook
 import com.cosmotune.ui.orbit.OrbitPageHeading
+import com.cosmotune.ui.orbit.OrbitPageSection
 import com.cosmotune.ui.orbit.OrbitSectionHeader
-import com.cosmotune.ui.orbit.OrbitSelectChip
-import com.cosmotune.ui.orbit.WatchCard
 import com.cosmotune.ui.orbit.WatchCardChip
 import com.cosmotune.ui.orbit.WatchLiveLine
 import com.cosmotune.ui.orbit.WatchLogoTile
@@ -71,45 +77,34 @@ import com.cosmotune.ui.orbit.WatchMessage
 import com.cosmotune.ui.orbit.WatchRowFrame
 import com.cosmotune.ui.orbit.WatchSkeleton
 import com.cosmotune.ui.orbit.channelMark
-import com.cosmotune.ui.orbit.coverFill
-import com.cosmotune.ui.orbit.orbitCardLift
 import com.cosmotune.ui.orbit.logoFill
-import com.cosmotune.watch.ContinueItem
-import com.cosmotune.watch.Featured
-import com.cosmotune.watch.HomeFilter
-import com.cosmotune.watch.HomeRow
-import com.cosmotune.watch.LiveNowItem
-import com.cosmotune.watch.WatchHome
+import com.cosmotune.ui.orbit.orbitCardLift
 import com.cosmotune.ui.states.RefreshFailedNote
 import com.cosmotune.ui.states.collectOnPage
+import com.cosmotune.watch.Featured
+import com.cosmotune.watch.HomeFilter
+import com.cosmotune.watch.LiveNowItem
+import com.cosmotune.watch.ShelfLayout
+import com.cosmotune.watch.WatchHome
+import com.cosmotune.watch.WatchRepository
+import com.cosmotune.watch.aliasKeys
 import com.cosmotune.watch.model.TitleSummary
 import com.cosmotune.watch.model.TitleType
-import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.runtime.rememberCoroutineScope
+import com.cosmotune.watch.sameTitleAs
 import kotlinx.coroutines.launch
-import com.cosmotune.watch.WatchRepository
-
-/** The home wash (board section 1): a night blue. */
-private val HOME_WASH = Color(0xFF3C508C)
 
 /** How many titles Home's stage turns through. */
 private const val STAGE_TITLES = 5
 
-/**
- * Watch home, or the Films and Series tabs when [fixed] is set. Home opens with a stage: the featured film's picture from edge to edge
- * with Play under its name, turning through [STAGE_TITLES] titles; Continue watching, Live now and the rows stand small under it. On a
- * phone Films and Series are the two halves of Browse, which starts with its name and has no stage.
- */
+/** Play and resume use the current viewer. Each catalogue keeps its own provider paging state. */
 @Composable
-internal fun WatchHomePage(fixed: HomeFilter?, actions: WatchActions, fonts: OrbitFonts, look: OrbitLook, frame: WatchFrame) {
-    val memory = rememberHomeMemory(actions.repository, fixed ?: HomeFilter.ALL)
-    key(memory) { ViewerHome(fixed, memory, actions, fonts, look, frame) }
+internal fun WatchHomePage(actions: WatchActions, fonts: OrbitFonts, look: OrbitLook, frame: WatchFrame) {
+    val memory = rememberHomeMemory(actions.repository, HomeFilter.ALL)
+    key(memory) { ViewerHome(memory, actions, fonts, look, frame) }
 }
 
 @Composable
-private fun ViewerHome(fixed: HomeFilter?, memory: WatchHomeMemory, actions: WatchActions, fonts: OrbitFonts, look: OrbitLook, frame: WatchFrame) {
+private fun ViewerHome(memory: WatchHomeMemory, actions: WatchActions, fonts: OrbitFonts, look: OrbitLook, frame: WatchFrame) {
     val repository = actions.repository
     val filter = memory.filter
     val entry = remember(memory) { watchHomeEntry(repository, memory) }
@@ -128,49 +123,39 @@ private fun ViewerHome(fixed: HomeFilter?, memory: WatchHomeMemory, actions: Wat
         value = recapYear?.let { year -> runCatching { com.cosmotune.ui.recap.watchYearRecap(repository.history(), year) }.getOrNull()?.takeIf { !it.isEmpty } }
     }
     val data = if (cached.refreshing) preview ?: cached.data else cached.data
-    val browse = frame.chrome && fixed != null
     val shelves = data?.let(memory::rows).orEmpty()
     val visible = layout.arrange(shelves).filterNot { it.id in layout.hidden }
-    val going = live.filter { filter != HomeFilter.LIVE && (filter.titleType == null || it.summary.type == filter.titleType) }
-    val watched = live.flatMap { item -> item.summary.aliasKeys().map { it to item.progress.fraction } }.toMap()
-    val picks = remember(data, browse, layout) {
-        if (browse || data == null) emptyList() else {
+    val going = remember(live) { live.filterNot { it.progress.completed } }
+    val watched = remember(going) { going.flatMap { item -> item.summary.aliasKeys().map { it to item.progress.fraction } }.toMap() }
+    val picks = remember(data, visible) {
+        if (data == null) emptyList() else {
             val featured = data.featured?.takeIf { candidate -> visible.any { row -> row.items.any { it.sameTitleAs(candidate.summary) } } }
                 ?: visible.firstNotNullOfOrNull { it.items.firstOrNull() }?.let { Featured(it) }
             stageTitles(data.copy(featured = featured, rows = visible))
         }
     }
+    var featured by remember(picks) { mutableStateOf(picks.getOrNull(memory.stage) ?: picks.firstOrNull()) }
+    val onScreen = remember(watched, featured) { watched.keys + featured?.aliasKeys().orEmpty() }
     if (editing) ShelfEditor(shelves, layout, memory, actions, fonts, look) { editing = false }
     StageUnderBars(listState)
     Box(Modifier.fillMaxSize()) {
-        WatchWash(data?.featured?.let { coverFill(it.summary.backdropUrl ?: it.summary.posterUrl, it.summary.key.value).first } ?: HOME_WASH, look)
         LazyColumn(Modifier.fillMaxSize().testTag("watch:home:page"), state = listState, contentPadding = frame.padding) {
             if (picks.isNotEmpty()) {
                 frame.mark?.let { mark -> item(key = "watch:header") { mark() } }
                 item(key = STAGE_KEY) {
-                    HomeStage(picks, data?.featured, memory, fonts, frame, inList = { s -> myList.any { it.summary.sameTitleAs(s) } }, actions = actions)
+                    HomeStage(picks, memory, fonts, frame, inList = { s -> myList.any { it.summary.sameTitleAs(s) } }, actions = actions) { featured = it }
                 }
             } else {
                 frame.header?.let { header -> item(key = "watch:header") { header() } }
                 item(key = "watch:heading") {
-                    Column(Modifier.padding(top = if (frame.wide) 24.dp else 10.dp)) {
-                        OrbitPageHeading(
-                            when { browse -> "Browse"; fixed == HomeFilter.FILMS -> "Films"; fixed == HomeFilter.SERIES -> "Series"; else -> "Watch" }, "", fonts, look,
-                            Modifier.padding(start = side + 6.dp, end = side),
-                        )
-                        if (browse) Row(Modifier.padding(start = side, top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(WatchTab.FILMS to "Films", WatchTab.SERIES to "Series").forEach { (tab, name) ->
-                                OrbitSelectChip(name, (tab == WatchTab.FILMS) == (fixed == HomeFilter.FILMS), fonts, look, onClick = { WatchNav.go(tab) }, haptic = false)
-                            }
-                        }
-                    }
+                    OrbitPageHeading("Watch", "", fonts, look, Modifier.padding(horizontal = side).padding(top = 10.dp))
                 }
             }
-            if (fixed == null && !guideDismissed) item(key = "watch:guide") {
+            if (!guideDismissed) item(key = "watch:guide") {
                 WatchSetupCard(repository, fonts, look, Modifier.padding(horizontal = side).padding(top = 22.dp))
             }
             // The yearly recap, through December and the first week of January.
-            if (fixed == null) yearRecap?.let { recap ->
+            yearRecap?.let { recap ->
                 item(key = "watch:recap") {
                     com.cosmotune.ui.recap.OrbitYearRecapCard("Your year in Watch", recap, { "$it ${if (it == 1L) "title" else "titles"}" },
                         Modifier.padding(horizontal = side).padding(top = 22.dp), topLabel = "Watched most")
@@ -182,14 +167,27 @@ private fun ViewerHome(fixed: HomeFilter?, memory: WatchHomeMemory, actions: Wat
             // Progress belongs to the current viewer. A completed or removed title must stay gone,
             // including while an older home snapshot is being refreshed.
             if (going.isNotEmpty()) item(key = "watch:continue") {
+                val rail = rememberLazyListState()
                 Column {
-                    Section("Continue watching", null, fonts, look, side)
-                    LazyRow(contentPadding = PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        itemsIndexed(going, key = { _, item -> item.key.value }) { _, item -> ContinueCard(item, frame.wide, fonts, look, actions) }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = side).padding(top = if (picks.isNotEmpty() && guideDismissed) 6.dp else 24.dp, bottom = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        OrbitSectionHeader("Continue watching", "", fonts, look, Modifier.weight(1f))
+                        if (frame.wide) WatchRailArrows(rail, "Continue watching", look)
+                    }
+                    WatchRail(frame, landscape = true, state = rail) { width ->
+                        itemsIndexed(going, key = { _, item -> item.key.value }) { _, item ->
+                            ContinueCard(item, fonts, look, actions, Modifier.width(width))
+                        }
                     }
                 }
             }
-            if (filter == HomeFilter.ALL || filter == HomeFilter.SERIES) item(key = "watch:new-episodes") {
+            // Keep the viewer's first visible film or series shelf next to Continue watching.
+            visible.firstOrNull()?.let { row ->
+                item(key = "watch:row:" + row.id) {
+                    HomeRowShelf(row, memory, fonts, look, frame, actions, watched, onScreen) { editing = true }
+                }
+            }
+            item(key = "watch:new-episodes") {
                 WatchNewEpisodesRow(actions, fonts, look, side, frame.wide)
             }
             if (data != null && data.liveNow.isNotEmpty()) item(key = "watch:live") {
@@ -211,9 +209,9 @@ private fun ViewerHome(fixed: HomeFilter?, memory: WatchHomeMemory, actions: Wat
                         Modifier.padding(horizontal = side).padding(top = 24.dp), action = "Open Plugins", onAction = { WatchNav.go(WatchTab.PLUGINS) })
                 }
                 else -> {
-                    visible.forEach { row ->
+                    visible.drop(1).forEach { row ->
                         item(key = "watch:row:" + row.id) {
-                            HomeRowShelf(row, memory, fonts, look, side, actions, watched) { editing = true }
+                            HomeRowShelf(row, memory, fonts, look, frame, actions, watched, onScreen) { editing = true }
                         }
                     }
                     if (shelves.any { !it.id.startsWith("source:") }) item(key = "watch:shelves") {
@@ -226,79 +224,128 @@ private fun ViewerHome(fixed: HomeFilter?, memory: WatchHomeMemory, actions: Wat
     }
 }
 
-@Composable
-internal fun Section(title: String, subtitle: String?, fonts: OrbitFonts, look: OrbitLook, side: Dp, modifier: Modifier = Modifier) {
-    OrbitSectionHeader(title, subtitle.orEmpty(), fonts, look, modifier.padding(horizontal = side + 6.dp).padding(top = 26.dp, bottom = 12.dp))
-}
-
 /** What Home's stage turns through: the featured title, then the first titles of the rows that have a wide picture of their own. */
 internal fun stageTitles(home: WatchHome): List<TitleSummary> {
     val rest = home.rows.asSequence().filter { !it.deferred }.flatMap { row -> row.items.asSequence().filter { !it.backdropUrl.isNullOrBlank() }.take(2) }
     return (listOfNotNull(home.featured?.summary).asSequence() + (if (home.featured == null) emptySequence() else rest)).distinctBy { it.key }.take(STAGE_TITLES).toList()
 }
 
-/** "Drama, 2021, 1h 52m": what a title is, in a few words. */
-internal fun stageLine(s: TitleSummary, more: List<String> = emptyList()): String = (listOfNotNull(
-    s.genres.firstOrNull() ?: if (s.type == TitleType.FILM) "Film" else "Series",
-    s.year?.toString(),
-    if (s.type == TitleType.FILM) runtimeText(s.runtimeMin) else null,
-) + more).joinToString(", ")
+/** The stage only uses metadata from the active title. Episode information belongs to that same series. */
+internal fun stageLine(s: TitleSummary, wide: Boolean, episode: String? = null): String =
+    titleMetadata(s, null, wide, episode = episode).ifBlank { if (s.type == TitleType.FILM) "Film" else "Series" }
 
-/** Home's stage: the pictures fade into each other as the words are swiped, and a dot for each title goes straight to it. */
 @Composable
-private fun HomeStage(available: List<TitleSummary>, featured: Featured?, memory: WatchHomeMemory, fonts: OrbitFonts, frame: WatchFrame, inList: (TitleSummary) -> Boolean, actions: WatchActions) {
+private fun HomeStage(
+    available: List<TitleSummary>, memory: WatchHomeMemory, fonts: OrbitFonts, frame: WatchFrame,
+    inList: (TitleSummary) -> Boolean, actions: WatchActions, onShown: (TitleSummary) -> Unit,
+) {
     var focused by remember { mutableStateOf<List<TitleSummary>?>(null) }
     val picks = focused ?: available
     val pager = rememberPagerState(initialPage = memory.stage.coerceIn(picks.indices)) { picks.size }
     val scope = rememberCoroutineScope()
-    val height = stageHeight(frame)
-    LaunchedEffect(pager, memory) { snapshotFlow { pager.settledPage }.collect { memory.stage = it } }
-    val dots: @Composable (Modifier) -> Unit = { m ->
-        if (picks.size > 1) StageDots(picks.map { it.name }, pager.currentPage, { scope.launch { pager.animateScrollToPage(it) } }, m)
+    val tv = LocalWatchTv.current
+    val wide = frame.wide
+    val arrow = remember { FocusRequester() }
+    val height = when {
+        tv -> (frame.height * 0.56f).coerceIn(260.dp, 460.dp)
+        wide -> (frame.height * 0.59f).coerceIn(394.dp, 650.dp)
+        else -> (frame.height * 0.54f).coerceIn(390.dp, 505.dp)
+    } - frame.padding.calculateTopPadding()
+    val foot = when { tv -> 24.dp; wide -> 46.dp; else -> if (picks.size > 1) 45.dp else 24.dp }
+    LaunchedEffect(pager, memory, picks) {
+        snapshotFlow { pager.settledPage.coerceIn(picks.indices) }.collect {
+            memory.stage = it
+            onShown(picks[it])
+        }
     }
+    fun show(index: Int) { scope.launch { pager.animateScrollToPage((index + picks.size) % picks.size) } }
     WatchStage(height, frame, art = {
         val at = (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, (picks.size - 1).toFloat())
         val under = at.toInt()
         listOf(under, under + 1).forEach { i ->
             picks.getOrNull(i)?.takeIf { i == under || at > under }?.let { s ->
-                key(s.key) { StageArt(s.backdropUrl ?: s.posterUrl, s.key.value, frame.wide, Modifier.alpha(if (i == under) 1f else at - under)) }
+                key(s.key) { StageArt(s.backdropUrl ?: s.posterUrl, s.key.value, wide, Modifier.alpha(if (i == under) 1f else at - under)) }
             }
         }
     }, modifier = Modifier.onFocusChanged { focused = if (it.hasFocus) focused ?: available else null }.focusGroup(),
         top = if (frame.chrome) ({ StageHead("Watch", fonts, frame) }) else null) {
-        HorizontalPager(pager, Modifier.fillMaxWidth().heightIn(min = height), verticalAlignment = Alignment.Bottom, beyondViewportPageCount = 1) { i ->
+        HorizontalPager(pager, Modifier.fillMaxWidth().heightIn(min = height), verticalAlignment = Alignment.Bottom, beyondViewportPageCount = if (tv) 0 else 1) { i ->
             val s = picks.getOrNull(i) ?: return@HorizontalPager
             val revision by actions.repository.progressRevision.collectAsState()
             val next = key(s.key) {
                 produceState<com.cosmotune.watch.NextUp?>(null, revision, i == pager.settledPage) {
-                    if (s.type == TitleType.SERIES && i == pager.settledPage) {
-                        value = runCatching { actions.repository.nextUp(s) }.getOrNull()
-                    }
+                    if (s.type == TitleType.SERIES && i == pager.settledPage) value = runCatching { actions.repository.nextUp(s) }.getOrNull()
                 }.value
             }
             val resume = s.type == TitleType.FILM && actions.repository.continueWatching.collectAsState().value.any { it.summary.sameTitleAs(s) }
-            val details = s.type == TitleType.SERIES && (next == null || next.upcoming)
-            val known = s.badge != null || s.origin !in setOf("tmdb", "cinemeta") || (s.key == featured?.summary?.key && featured.badges.isNotEmpty())
             val action = when {
-                details -> "More info"
                 next?.watchAgain == true -> "Watch again"
                 resume || next?.resume == true -> "Resume"
-                !known -> "Check sources"
                 else -> "Play"
             }
-            StageWords(
-                s.name, stageLine(s, listOfNotNull(next?.label) + if (s.key == featured?.summary?.key) featured.badges.filter { it.length <= 4 && it != "CC" } else emptyList()), height, fonts, frame,
-                Modifier.pointerInput(s.key) { detectTapGestures { actions.open(s) } }, blurb = s.overview.takeIf { frame.wide }, onName = { actions.open(s) },
-                // The dots stand still while the words move: here is only the room for them.
-                under = if (frame.wide) null else ({ Spacer(Modifier.height(24.dp)) }),
+            val press = remember { MutableInteractionSource() }
+            val open = { actions.open(s) }
+            Box(
+                Modifier.fillMaxWidth().heightIn(min = height)
+                    .focusProperties { canFocus = pager.settledPage == i }
+                    .pointerInput(s.key) { detectTapGestures { open() } },
+                contentAlignment = if (wide) Alignment.BottomStart else Alignment.BottomCenter,
             ) {
-                StagePlay(action, fonts, { if (details) actions.open(s) else actions.play(s) },
-                    icon = if (details) CosmoIcons.ChevronRight else CosmoIcons.Play)
-                val kept = inList(s)
-                StageButton(if (kept) CosmoIcons.Check else CosmoIcons.Plus, if (kept) "Remove from My list" else "Add to My list", { actions.setInMyList(s, !kept) }, on = kept, size = 50.dp)
+                Column(
+                    Modifier.padding(horizontal = frame.side).padding(top = if (frame.chrome) 74.dp else 14.dp, bottom = foot)
+                        .widthIn(max = if (tv) 425.dp else 520.dp),
+                    horizontalAlignment = if (wide) Alignment.Start else Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(if (tv) 8.dp else 13.dp),
+                ) {
+                    StageTitle(s, fonts, wide, if (tv) Modifier else Modifier.cosmoFocusRing(press, 10.dp)
+                        .clickable(press, null, onClickLabel = "View details", onClick = open), centered = !wide)
+                    val episode = next?.let { if (it.upcoming) it.label else "S${it.episode.season} E${it.episode.number}" }
+                    StageMetadata(stageLine(s, wide, episode), fonts, centered = !wide)
+                    if (wide && !s.overview.isNullOrBlank()) Text(
+                        s.overview.orEmpty(), style = fonts.body.copy(fontSize = if (tv) 15.sp else 17.sp, lineHeight = if (tv) 20.sp else 25.sp),
+                        color = ON_ART.ink, maxLines = if (tv) 2 else 3, overflow = TextOverflow.Ellipsis,
+                    )
+                    HomeActions(action, inList(s), fonts, wide, arrow.takeIf { tv && wide && picks.size > 1 }, play = { actions.play(s) }, details = open,
+                        save = { actions.setInMyList(s, !inList(s)) })
+                }
             }
         }
-        dots(Modifier.align(if (frame.wide) Alignment.BottomEnd else Alignment.BottomCenter).padding(end = if (frame.wide) frame.side + 6.dp else 0.dp, bottom = STAGE_FOOT))
+        if (picks.size > 1) Row(
+            Modifier.align(if (wide) Alignment.BottomEnd else Alignment.BottomCenter)
+                .padding(end = if (wide) frame.side else 0.dp, bottom = if (wide) foot else 0.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (wide) StageButton(CosmoIcons.ChevronLeft, "Previous feature", { show(pager.currentPage - 1) }, Modifier.focusRequester(arrow), size = 40.dp)
+            StageDots(picks.map { it.name }, pager.currentPage, ::show)
+            if (wide) StageButton(CosmoIcons.ChevronRight, "Next feature", { show(pager.currentPage + 1) }, size = 40.dp)
+        }
+    }
+}
+
+@Composable
+private fun HomeActions(
+    label: String, kept: Boolean, fonts: OrbitFonts, wide: Boolean, arrow: FocusRequester?,
+    play: () -> Unit, details: () -> Unit, save: () -> Unit,
+) {
+    val press = remember { MutableInteractionSource() }
+    val scale = LocalDensity.current.fontScale
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val compact = maxWidth < (if (label == "Watch again") 340.dp else 302.dp) * scale
+        val actionWidth = (maxWidth - if (compact) 116.dp else 184.dp).coerceAtLeast(80.dp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp,
+            if (wide) Alignment.Start else Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically) {
+            StagePlay(label, fonts, play, Modifier.widthIn(max = actionWidth).testTag("watch:featured:play"))
+            if (compact) StageButton(Icons.Outlined.Info, "Details", details, size = 48.dp)
+            else Row(Modifier.cosmoFocusRing(press, 24.dp).heightIn(min = 48.dp).clip(CircleShape).background(ON_ART.chip)
+                .clickable(press, LocalIndication.current, role = Role.Button, onClick = details).padding(horizontal = 18.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Outlined.Info, null, tint = ON_ART.ink, modifier = Modifier.size(19.dp))
+                Text("Details", style = fonts.title.copy(fontSize = 15.5.sp, lineHeight = 20.sp), color = ON_ART.ink, maxLines = 1)
+            }
+            StageButton(if (kept) CosmoIcons.Check else CosmoIcons.Plus, if (kept) "Remove from My list" else "Add to My list", save,
+                if (arrow != null) Modifier.focusProperties { right = arrow } else Modifier, on = kept, size = 48.dp)
+        }
     }
 }
 
@@ -319,8 +366,11 @@ internal fun WatchSetupCard(repository: WatchRepository, fonts: OrbitFonts, look
     val steps = com.cosmotune.watch.WatchSetupGuide.steps(plugins, profiles.size, trackers)
     if (!com.cosmotune.watch.WatchSetupGuide.shouldShow(dismissed, steps)) return
     Column(modifier.widthIn(max = 640.dp).clip(RoundedCornerShape(26.dp)).background(look.row).padding(22.dp)) {
-        OrbitLabel("Get started", fonts, look.dim)
-        Text("Set up Watch your way", style = fonts.section, color = look.ink, modifier = Modifier.padding(top = 10.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            OrbitLabel("Get started", fonts, look.dim, Modifier.weight(1f))
+            WatchCardChip("Hide guide", look.ink, fonts, onClick = { scope.launch { repository.dismissSetupGuide() } })
+        }
+        Text("Set up Watch your way", style = fonts.section, color = look.ink, modifier = Modifier.padding(top = 8.dp))
         steps.forEach { step ->
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) {
@@ -335,34 +385,7 @@ internal fun WatchSetupCard(repository: WatchRepository, fonts: OrbitFonts, look
                 })
             }
         }
-        Spacer(Modifier.height(16.dp))
-        WatchCardChip("Hide guide", look.ink, fonts, onClick = { scope.launch { repository.dismissSetupGuide() } })
     }
-}
-
-/** The line under a poster: the year and the badge (or the first genre). */
-internal fun posterLine(summary: TitleSummary): String =
-    listOfNotNull(summary.year?.toString(), summary.rating?.takeIf { it.isFinite() && it in 0.0..10.0 }?.let {
-        when (summary.origin) { "cinemeta" -> "IMDb %.1f".format(it); "tmdb" -> "TMDB %.1f".format(it); else -> null }
-    }, summary.badge ?: summary.genres.firstOrNull()).joinToString(", ")
-
-/** A Continue watching card: the still, and under it a moon for how far, "Harbour Town" and "S2 E4, 24 min left"; a press plays on. */
-@Composable
-private fun ContinueCard(item: ContinueItem, wide: Boolean, fonts: OrbitFonts, look: OrbitLook, actions: WatchActions) {
-    val line = listOfNotNull(item.episodeLabel, leftText(item.progress.remainingMs)).joinToString(", ")
-    val play = { item.episode?.let { actions.playEpisode(item.summary, it) } ?: actions.play(item.summary) }
-    WatchCard(
-        item.summary.name, line, item.summary.backdropUrl ?: item.summary.posterUrl, item.key.value, fonts, look,
-        onClick = { play() }, width = if (wide) 250.dp else 212.dp, wide = true, progress = item.progress.fraction,
-        menu = listOf(
-            com.cosmotune.ui.orbit.OrbitMenuItem(if (item.episode != null) "Mark ${item.episodeLabel} as watched" else "Mark as watched", "It leaves Continue watching", CosmoIcons.Check) {
-                actions.launch { actions.repository.setWatched(item.key, item.summary, watched = true, atMs = System.currentTimeMillis(), episodeName = item.episode?.name) }
-            },
-            com.cosmotune.ui.orbit.OrbitMenuItem("Remove from Continue watching", "Forgets where you were", CosmoIcons.Close) {
-                actions.launch { actions.repository.clearProgress(item.key) }
-            },
-        ),
-    )
 }
 
 /** A channel on now, in its own colour: its logo, what is on, and how far in it is; a press plays it. */

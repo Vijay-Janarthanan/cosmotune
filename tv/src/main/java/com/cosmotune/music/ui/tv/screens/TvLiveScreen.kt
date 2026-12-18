@@ -22,9 +22,11 @@ import com.cosmotune.ui.components.LocalFocusModality
 import com.cosmotune.ui.live.LiveNowPage
 import com.cosmotune.ui.theme.CosmoLookTheme
 
+private const val LIVE_PANEL_SCALE = 1.2f
+
 /**
  * "Live now" on the TV, the page the Live pill of the chips row opens (Canvas repo, design/cosmotune/live-strip/board.html): the
- * shared panel ([LiveNowPage]) drawn as large as Watch's pages are ([TV_WATCH_SCALE]), on the dark Orbit look, the TV's thick ring
+ * shared panel ([LiveNowPage]) enlarged for the TV, on the dark Orbit look, the TV's thick ring
  * for focus. Watch on a card or a row opens Watch's player through the host ([com.cosmotune.ui.live.LiveNowHost.play]).
  */
 @Composable
@@ -34,13 +36,13 @@ fun TvLiveScreen(modifier: Modifier = Modifier) {
         CompositionLocalProvider(LocalIndication provides TvFocusIndication) {
             Box(
                 modifier.fillMaxSize().padding(top = TvDimensions.ContentTop)
-                    .tvRingHost(cornerCap = 22.dp * TV_WATCH_SCALE)
+                    .tvRingHost(cornerCap = 22.dp * LIVE_PANEL_SCALE)
                     .focusGroup(),
             ) {
                 val base = LocalDensity.current
-                val scaled = remember(base) { Density(base.density * TV_WATCH_SCALE, base.fontScale) }
+                val scaled = remember(base) { Density(base.density * LIVE_PANEL_SCALE, base.fontScale) }
                 CompositionLocalProvider(LocalDensity provides scaled, LocalFocusModality provides remember { FocusModality() }) {
-                    val side = TvDimensions.SafeMarginHorizontal / TV_WATCH_SCALE
+                    val side = TvDimensions.SafeMarginHorizontal / LIVE_PANEL_SCALE
                     LiveNowPage(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = side, end = side, top = 8.dp, bottom = 40.dp))
                 }
             }

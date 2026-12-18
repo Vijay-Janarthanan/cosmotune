@@ -158,6 +158,7 @@ fun PlayerLayer(
     fullScreen: Boolean = layout == PlayerLayerLayout.FULL,
     picture: @Composable BoxScope.(controlsShown: Boolean) -> Unit,
     preview: PlayerLayerPreview? = null,
+    transportBelow: Boolean = false,
     overlay: @Composable BoxScope.(PlayerOverlay) -> Unit = {},
 ) {
     val chrome = remember { LayerChrome(preview?.shown ?: true) }
@@ -254,13 +255,18 @@ fun PlayerLayer(
                 onSwipeSeekActive = onScrub,
             ),
     ) {
-        picture(shown)
+        picture(shown && !transportBelow)
         // The thin progress line on the page's bottom edge while the controls are hidden (frame 2).
-        if (layout == PlayerLayerLayout.PAGE && !shown && spec.durationMs > 0 && spec.live == null) HiddenLine(spec, frame, Modifier.fillMaxSize().padding(horizontal = PAGE_BAR_SIDE))
+        if (!transportBelow && layout == PlayerLayerLayout.PAGE && !shown && spec.durationMs > 0 && spec.live == null) HiddenLine(spec, frame, Modifier.fillMaxSize().padding(horizontal = PAGE_BAR_SIDE))
         AnimatedVisibility(shown, Modifier.fillMaxSize(), enter = fadeIn(tween(CONTROLS_FADE_MS)), exit = fadeOut(tween(CONTROLS_FADE_MS * 2))) {
-            Box(Modifier.fillMaxSize().background(if (layout == PlayerLayerLayout.DESK) DESK_SCRIM else PAGE_SCRIM)) {
+            Box(Modifier.fillMaxSize().then(if (transportBelow) Modifier else Modifier.background(if (layout == PlayerLayerLayout.DESK) DESK_SCRIM else PAGE_SCRIM))) {
                 when (layout) {
-                    PlayerLayerLayout.PAGE -> PageControls(spec, scrub, frame, actions)
+                    PlayerLayerLayout.PAGE -> if (transportBelow) {
+                        BoxWithConstraints(Modifier.fillMaxSize()) {
+                            TopRightButtons(spec, actions, available = maxWidth.value - 16f, more = false,
+                                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).clip(RoundedCornerShape(24.dp)).background(Color.Black.copy(alpha = .58f)))
+                        }
+                    } else PageControls(spec, scrub, frame, actions)
                     PlayerLayerLayout.FULL -> FullControls(spec, scrub, frame, actions)
                     PlayerLayerLayout.DESK -> DeskControls(spec, scrub, frame, actions, fullScreen)
                 }
@@ -640,7 +646,11 @@ private fun SettingsButton(spec: PlayerSpec, actions: LayerActions) {
             val shownPage = page
             val items = if (shownPage != null) shownPage.items.map { item ->
                 OrbitMenuItem(item.title, item.detail, item.icon, item.selected, item.enabled, item.keepOpen, item.testTag) { item.onClick(); if (!item.keepOpen) setOpen(false) }
-            } else spec.settings.map { m -> OrbitMenuItem(m.title, m.detail, m.icon, keepOpen = true, enabled = m.items.isNotEmpty()) { page = m } }
+            } else spec.settings.map { m ->
+                OrbitMenuItem(m.title, m.detail, m.icon, keepOpen = true, enabled = m.openPicker != null || m.items.isNotEmpty()) {
+                    if (m.openPicker != null) { setOpen(false); m.openPicker.invoke() } else page = m
+                }
+            }
             OrbitMenu(open, { setOpen(false) }, items, orbitFonts(), PlayerLook, header = shownPage?.title ?: "Settings", width = 300.dp)
         }
     }

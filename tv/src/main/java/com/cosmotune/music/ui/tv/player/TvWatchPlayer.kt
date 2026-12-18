@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -42,21 +43,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,7 +71,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.cosmotune.music.ui.tv.components.TvActivityIndicator
 import com.cosmotune.music.ui.tv.components.TvArtwork
 import com.cosmotune.music.ui.tv.components.TvButton
-import com.cosmotune.music.ui.tv.components.TvColourCard
 import com.cosmotune.music.ui.tv.components.TvDialog
 import com.cosmotune.music.ui.tv.components.TvDialogList
 import com.cosmotune.music.ui.tv.components.TvListRow
@@ -76,8 +80,10 @@ import com.cosmotune.music.ui.tv.theme.TvDimensions
 import com.cosmotune.music.ui.tv.theme.TvGlass
 import com.cosmotune.music.ui.tv.theme.TvType
 import com.cosmotune.ui.components.CosmoIcons
+import com.cosmotune.ui.orbit.OrbitPlayButton
 import com.cosmotune.ui.orbit.OrbitRoundButton
-import com.cosmotune.ui.orbit.coverFill
+import com.cosmotune.ui.orbit.orbitFonts
+import com.cosmotune.ui.orbit.orbitLook
 import com.cosmotune.ui.pip.PipOwner
 import com.cosmotune.ui.pip.rememberPip
 import com.cosmotune.ui.watch.LocalWatchRepository
@@ -91,19 +97,23 @@ import kotlinx.coroutines.launch
 import com.cosmotune.ui.watch.WatchNav
 import com.cosmotune.ui.watch.WatchPlayback
 import com.cosmotune.ui.watch.WatchRoute
+import com.cosmotune.ui.watch.WatchSourcesMenu
 import com.cosmotune.ui.watch.WatchSurfaceScale
 import com.cosmotune.ui.watch.WatchTab
 import com.cosmotune.watch.LiveNowItem
+import com.cosmotune.watch.LiveShift
 import com.cosmotune.watch.liveAlternatives
 import com.cosmotune.watch.WATCH_SKIP_MS
 import com.cosmotune.watch.detail
 import com.cosmotune.watch.WatchPlayer
 import com.cosmotune.watch.WatchPlayerState
 import com.cosmotune.watch.WatchPlayerStatus
-import com.cosmotune.watch.WatchStreamFilter
 import com.cosmotune.watch.model.PlayTarget
-import com.cosmotune.watch.model.TitleType
-import com.cosmotune.watch.watchMetadata
+import com.cosmotune.watch.model.Stream
+import com.cosmotune.watch.plugin.BuiltInPlugins
+import com.cosmotune.watch.watchAudio
+import com.cosmotune.watch.watchQuality
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 /** How long the film card stays up after the last press while the film plays. */
@@ -148,10 +158,9 @@ internal fun TvWatchPlayer(route: WatchRoute.Play, playback: WatchPlayback?, mod
     val playing = snapshot.playing
     val durationMs = state.durationMs.takeIf { it > 0 } ?: snapshot.durationMs
     var scale by remember { mutableStateOf(WatchSurfaceScale.FIT) }
-    var cardUp by remember { mutableStateOf(true) }
+    var cardUp by remember(route.target.key) { mutableStateOf(true) }
     var stir by remember { mutableIntStateOf(0) }
-    var menu by remember { mutableStateOf<TvWatchMenu?>(null) }
-    var filter by remember(route.target.key) { mutableStateOf(WatchStreamFilter()) }
+    var menu by remember(state.target?.key) { mutableStateOf<TvWatchMenu?>(null) }
     var flash by remember { mutableStateOf<TvFlash?>(null) }
     var flashTick by remember { mutableIntStateOf(0) }
     var seekNote by remember { mutableStateOf<String?>(null) }
@@ -163,29 +172,31 @@ internal fun TvWatchPlayer(route: WatchRoute.Play, playback: WatchPlayback?, mod
     BackHandler(enabled = cardUp && menu == null && !failed) { cardUp = false }
 
     val playPause: () -> Unit = { if (player.engine.snapshot.value.playing) player.engine.pause() else player.engine.play() }
-    val retry: (() -> Unit)? = if (playback.roomHolds(route.target.key)) null else ({
-        val start = if (route.target is PlayTarget.Live) 0L else player.engine.positionMs().takeIf { it > 0 }
-        val selected = player.state.value.takeIf { it.target?.key == route.target.key }?.stream
-        player.open(route.target, route.summary, selected ?: route.stream, startMs = start)
+    val currentTarget = state.target ?: route.target
+    val roomActive = route.attached || playback.roomHolds(currentTarget.key)
+    val retry: (() -> Unit)? = if (roomActive) null else ({
+        val current = player.state.value
+        val target = current.target ?: route.target
+        val start = if (target is PlayTarget.Live) 0L else player.engine.positionMs().takeIf { it > 0 }
+        // Autoplay advances the engine in place. Never reopen the first episode or pass its URL to the next one.
+        player.open(target, current.summary ?: route.summary, current.tvRetryStream(route), startMs = start)
     })
     val repository = LocalWatchRepository.current ?: WatchBackend.repository
     val subtitleScope = androidx.compose.runtime.rememberCoroutineScope()
     // Picture-in-picture (Home on the remote, or the card's button): the picture alone in the system's small window, with play and
     // pause and, for an episode the next one, for a channel the next in its playlist. Closing it pauses the film.
     val pip = rememberPip(PipOwner.WATCH)
-    val liveChannel = (route.target as? PlayTarget.Live)?.channel
-    val playlist by produceState(emptyList<Channel>(), liveChannel) {
-        if (liveChannel != null) value = runCatching { repository.channels(ChannelFilter(pluginId = liveChannel.pluginId)) }.getOrDefault(emptyList())
+    val liveChannel = (currentTarget as? PlayTarget.Live)?.channel
+    val playlist by produceState(emptyList<Channel>(), repository, liveChannel?.pluginId) {
+        value = emptyList()
+        if (liveChannel != null) value = runCatching {
+            repository.channels(ChannelFilter(pluginId = liveChannel.pluginId, webcams = liveChannel.pluginId == BuiltInPlugins.WEBCAMS))
+        }.getOrDefault(emptyList())
     }
-    val nextChannel = liveChannel?.let { channelAfter(playlist, it.key) }
+    val nextChannel = remember(playlist, liveChannel?.key) { liveChannel?.let { channelAfter(playlist, it.key) } }
+    val nextEpisode = if (!roomActive && state.nextEpisode != null) player::playNextEpisode else null
     rememberWatchPip(pip, player, state, playing, snapshot.videoWidth, snapshot.videoHeight, local = true,
         nextChannel = nextChannel?.let { next -> { WatchNav.playChannel(next) } }, surface = playback.surface)
-    val channels by produceState(emptyList<LiveNowItem>(), route.target.key, menu) {
-        value = emptyList()
-        if (menu == TvWatchMenu.CHANNELS && liveChannel != null) {
-            value = runCatching { repository.liveAlternatives(liveChannel, 20) }.getOrDefault(emptyList())
-        }
-    }
     val seekBy: (Long) -> Unit = { delta ->
         val to = (player.engine.positionMs() + delta).coerceAtLeast(0L).let { if (durationMs > 0) it.coerceAtMost(durationMs) else it }
         player.engine.seekTo(to)
@@ -202,9 +213,9 @@ internal fun TvWatchPlayer(route: WatchRoute.Play, playback: WatchPlayback?, mod
     }
     LaunchedEffect(countingDown) { if (countingDown) cardUp = true }
     // Focus follows the card: its play button while it is up, the picture (which takes the remote's keys) while it is down.
-    LaunchedEffect(cardUp, failed) {
+    LaunchedEffect(cardUp, failed, pip.active, countingDown) {
         delay(16)
-        if (failed) return@LaunchedEffect
+        if (failed || pip.active || countingDown && cardUp) return@LaunchedEffect
         runCatching { if (cardUp) playFocus.requestFocus() else stage.requestFocus() }
     }
 
@@ -215,9 +226,20 @@ internal fun TvWatchPlayer(route: WatchRoute.Play, playback: WatchPlayback?, mod
             Key.MediaPlayPause -> { playPause(); true }
             Key.MediaPlay -> { player.engine.play(); true }
             Key.MediaPause -> { player.engine.pause(); true }
-            Key.MediaRewind -> { if (!state.isLive || com.cosmotune.watch.LiveShift.canShift(player.engine.snapshot.value.durationMs)) seekBy(-WATCH_SKIP_MS); true }
-            Key.MediaFastForward -> { if (!state.isLive || com.cosmotune.watch.LiveShift.canShift(player.engine.snapshot.value.durationMs)) seekBy(WATCH_SKIP_MS); true }
-            else -> if (cardUp || failed) false else stageKey(e, state, onPlayPause = {
+            Key.MediaRewind -> { if (!state.isLive || LiveShift.canShift(durationMs)) seekBy(-WATCH_SKIP_MS); true }
+            Key.MediaFastForward -> { if (!state.isLive || LiveShift.canShift(durationMs)) seekBy(WATCH_SKIP_MS); true }
+            Key.ChannelUp, Key.ChannelDown -> {
+                if (roomActive || liveChannel == null) return@onPreviewKeyEvent false
+                val channel = if (e.key == Key.ChannelUp) nextChannel else channelAfter(playlist.asReversed(), liveChannel.key)
+                if (channel == null) menu = TvWatchMenu.CHANNELS else WatchNav.playChannel(channel)
+                true
+            }
+            Key.MediaNext -> when {
+                !roomActive && nextChannel != null -> { WatchNav.playChannel(nextChannel); true }
+                nextEpisode != null -> { nextEpisode(); true }
+                else -> false
+            }
+            else -> if (cardUp || failed) false else tvWatchStageKey(e.key, state.isLive, onPlayPause = {
                 playPause()
                 flash = if (player.engine.snapshot.value.playing) TvFlash.Pause else TvFlash.Play
                 flashTick++
@@ -255,17 +277,18 @@ internal fun TvWatchPlayer(route: WatchRoute.Play, playback: WatchPlayback?, mod
         LaunchedEffect(player, watchPreferences.softwareDecoding) { player.setSoftwareDecoding(watchPreferences.softwareDecoding) }
         LaunchedEffect(player, watchPreferences.picture) { player.engine.setPictureFilter(watchPreferences.picture) }
         // The picture takes focus while the card is down, so the remote's keys reach [keys].
-        Box(Modifier.fillMaxSize().focusRequester(stage).focusable().pointerInput(failed) {
+        Box(Modifier.fillMaxSize().focusRequester(stage).focusable(enabled = !cardUp && !failed).pointerInput(failed) {
             if (!failed) detectTapGestures { cardUp = !cardUp }
         })
 
         when {
             failed -> TvWatchPlayerMessage(
-                title = if (state.status == WatchPlayerStatus.NOT_FOUND) "No playable copy yet" else "This copy did not play",
-                body = state.error ?: "Switch on more plugins, or add your own server or add-on in Plugins.",
+                title = if (state.status == WatchPlayerStatus.NOT_FOUND) "No playable sources" else "This source couldn’t play",
+                body = state.error ?: "Retry or check your providers in Plugins.",
                 action = "Retry".takeIf { retry != null },
                 onAction = retry,
-                onSources = if (state.streams.any { it.isPlayable }) ({ menu = TvWatchMenu.SOURCES }) else null,
+                onSources = if (state.sources != null || state.streams.isNotEmpty()) ({ menu = TvWatchMenu.SOURCES }) else null,
+                onGuide = if (liveChannel != null) ({ menu = TvWatchMenu.CHANNELS }) else null,
                 showPlugins = true,
             )
             state.status == WatchPlayerStatus.IDLE || state.status == WatchPlayerStatus.RESOLVING ||
@@ -275,7 +298,7 @@ internal fun TvWatchPlayer(route: WatchRoute.Play, playback: WatchPlayback?, mod
             ) {
                 TvActivityIndicator(size = 36.dp)
                 Text(
-                    if (state.status == WatchPlayerStatus.BUFFERING) "Loading" else if (state.status == WatchPlayerStatus.LOADING) "Loading the copy" else "Finding the best copy",
+                    if (state.status == WatchPlayerStatus.BUFFERING) "Buffering" else if (state.status == WatchPlayerStatus.LOADING) "Loading source" else "Finding sources",
                     style = TvType.Callout, color = TvGlass.TextSecondary, modifier = Modifier.padding(top = 14.dp),
                 )
             }
@@ -283,7 +306,7 @@ internal fun TvWatchPlayer(route: WatchRoute.Play, playback: WatchPlayback?, mod
         }
 
         TvFlashGlyph(flash, flashTick, Modifier.align(Alignment.BottomCenter))
-        TvSeekNote(seekNote, seekTick, Modifier.align(Alignment.BottomCenter))
+        TvSeekNote(seekNote, seekTick, Modifier.align(if (cardUp) Alignment.Center else Alignment.BottomCenter))
 
         // The time of day, top right, while the card is up (CloudStream's player clock).
         if (cardUp && !failed) TvPlayerClock(Modifier.align(Alignment.TopEnd).padding(top = 28.dp, end = TvDimensions.SafeMarginHorizontal))
@@ -297,8 +320,8 @@ internal fun TvWatchPlayer(route: WatchRoute.Play, playback: WatchPlayback?, mod
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))))
-                    .padding(horizontal = TvDimensions.SafeMarginHorizontal, vertical = 28.dp),
+                    .background(Brush.verticalGradient(0f to Color.Transparent, 0.36f to Color.Black.copy(alpha = 0.76f), 1f to Color.Black.copy(alpha = 0.96f)))
+                    .padding(start = TvDimensions.SafeMarginHorizontal, end = TvDimensions.SafeMarginHorizontal, top = 62.dp, bottom = 16.dp),
             ) {
                 if (countingDown) TvNextEpisode(state, player)
                 TvFilmCard(
@@ -307,11 +330,13 @@ internal fun TvWatchPlayer(route: WatchRoute.Play, playback: WatchPlayback?, mod
                     player = player,
                     playing = playing,
                     durationMs = durationMs,
+                    seekTick = seekTick,
                     playFocus = playFocus,
                     onPlayPause = playPause,
                     onSeek = seekBy,
                     onMenu = { menu = it },
                     onLive = retry,
+                    onNext = nextEpisode?.takeUnless { countingDown },
                     onFullScreen = { cardUp = false },
                     onPip = if (pip.supported) ({ pip.enter(); Unit }) else null,
                 )
@@ -320,61 +345,22 @@ internal fun TvWatchPlayer(route: WatchRoute.Play, playback: WatchPlayback?, mod
     }
 
     when (menu) {
-        TvWatchMenu.SOURCES -> TvDialog(onDismissRequest = { menu = null }, title = "Play from", message = "Best first", width = 560.dp) {
-            val providers = state.streams.map { it.source }.distinctBy { it.pluginId }
-            val qualities = WatchStreamFilter.qualities(state.streams)
-            val matches = filter.applyTo(state.streams)
-            val runtime = state.summary?.takeIf { it.type == TitleType.FILM }?.runtimeMin
-            TvSourceRows {
-                if (qualities.size > 1 || filter.quality != null) {
-                    TvListRow("Quality", value = filter.quality ?: "All", onClick = { menu = TvWatchMenu.SOURCE_QUALITY },
-                        modifier = Modifier.tvInitialFocus(true))
-                }
-                if (providers.size > 1 || filter.providerId != null) {
-                    TvListRow("Provider", value = providers.firstOrNull { it.pluginId == filter.providerId }?.pluginName ?: "All",
-                        onClick = { menu = TvWatchMenu.SOURCE_PROVIDER }, modifier = Modifier.tvInitialFocus(qualities.size <= 1 && filter.quality == null))
-                }
-                if (matches.isEmpty()) TvListRow("No streams match", subtitle = "Reset filters", onClick = { filter = WatchStreamFilter() })
-                matches.forEach { s ->
-                    TvListRow(
-                        title = "${s.source.pluginName}, ${s.label}",
-                        subtitle = listOfNotNull(
-                            s.watchMetadata(state.durationMs.takeIf { s == state.stream }, runtime),
-                            s.description?.lineSequence()?.firstOrNull { it.isNotBlank() },
-                        ).joinToString("\n"),
-                        value = if (s == state.stream) "Playing" else null,
-                        enabled = s.isPlayable,
-                        onClick = { menu = null; if (s != state.stream || failed) player.switchStream(s) },
-                        modifier = Modifier.tvInitialFocus(qualities.size <= 1 && providers.size <= 1 && s == matches.firstOrNull { it.isPlayable }),
-                    )
-                }
-            }
-        }
-        TvWatchMenu.SOURCE_QUALITY, TvWatchMenu.SOURCE_PROVIDER -> {
-            val quality = menu == TvWatchMenu.SOURCE_QUALITY
-            val options = if (quality) WatchStreamFilter.qualities(state.streams).map { it to it }
-            else state.streams.map { it.source }.distinctBy { it.pluginId }.map { it.pluginId to it.pluginName }
-            TvDialog(onDismissRequest = { menu = TvWatchMenu.SOURCES }, title = if (quality) "Quality" else "Provider") {
-                TvSourceRows {
-                    (listOf(null to "All") + options).forEach { (id, label) ->
-                        val selected = id == if (quality) filter.quality else filter.providerId
-                        TvListRow(label, value = "Selected".takeIf { selected }, modifier = Modifier.tvInitialFocus(selected), onClick = {
-                            filter = if (quality) filter.copy(quality = id) else filter.copy(providerId = id)
-                            menu = TvWatchMenu.SOURCES
-                        })
-                    }
-                }
-            }
-        }
+        TvWatchMenu.SOURCES -> WatchSourcesMenu(
+            open = true, dismiss = { menu = null }, state = state,
+            fonts = orbitFonts(), look = orbitLook(),
+            switch = player::switchStream,
+            retrySources = player::retrySources,
+        )
         TvWatchMenu.AUDIO -> TvDialog(onDismissRequest = { menu = null }, title = "Audio", width = 520.dp) {
-            TvDialogList {
+            TvPlayerRows {
+                val selectedAudio = state.audioTracks.firstOrNull { it.selected } ?: state.audioTracks.firstOrNull()
                 state.audioTracks.forEach { t ->
                     TvListRow(
                         title = t.label,
                         subtitle = listOfNotNull(t.codec, t.channels?.let { "$it ch" }).joinToString(", ").ifBlank { null },
                         value = if (t.selected) "On" else null,
                         onClick = { menu = null; player.selectAudio(t.trackId) },
-                        modifier = Modifier.tvInitialFocus(t.selected),
+                        modifier = Modifier.tvInitialFocus(t == selectedAudio),
                     )
                 }
                 val sound = repository.preferences.collectAsState().value.sound
@@ -384,18 +370,18 @@ internal fun TvWatchPlayer(route: WatchRoute.Play, playback: WatchPlayback?, mod
                         subtitle = choice.detail,
                         value = if (choice.mix == sound) "On" else null,
                         onClick = { menu = null; subtitleScope.launch { repository.setPreferences(repository.preferences.value.copy(sound = choice.mix)) } },
-                        modifier = Modifier.tvInitialFocus(state.audioTracks.size < 2 && choice.mix == sound),
+                        modifier = Modifier.tvInitialFocus(selectedAudio == null && choice.mix == sound),
                     )
                 }
             }
         }
         TvWatchMenu.SUBTITLES -> TvDialog(onDismissRequest = { menu = null }, title = "Subtitles", width = 560.dp) {
-            TvDialogList {
+            TvPlayerRows {
                 TvListRow(
                     title = "Off",
                     value = if (state.selectedSubtitleId == null) "On" else null,
                     onClick = { menu = null; player.selectSubtitle(null) },
-                    modifier = Modifier.tvInitialFocus(state.selectedSubtitleId == null),
+                    modifier = Modifier.tvInitialFocus(state.subtitles.none { it.id == state.selectedSubtitleId }),
                 )
                 state.subtitles.forEach { s ->
                     TvListRow(
@@ -437,7 +423,7 @@ internal fun TvWatchPlayer(route: WatchRoute.Play, playback: WatchPlayback?, mod
             }
         }
         TvWatchMenu.SCREEN -> TvDialog(onDismissRequest = { menu = null }, title = "Picture size", width = 480.dp) {
-            TvDialogList {
+            TvPlayerRows {
                 TvListRow(title = "Fit", subtitle = "Shows the full picture", value = if (scale == WatchSurfaceScale.FIT) "On" else null,
                     onClick = { menu = null; scale = WatchSurfaceScale.FIT }, modifier = Modifier.tvInitialFocus(scale == WatchSurfaceScale.FIT))
                 TvListRow(title = "Fill", subtitle = "Fills the screen, cuts the edges", value = if (scale == WatchSurfaceScale.CROP) "On" else null,
@@ -449,48 +435,96 @@ internal fun TvWatchPlayer(route: WatchRoute.Play, playback: WatchPlayback?, mod
                 }
             }
         }
-        TvWatchMenu.CHANNELS -> TvDialog(onDismissRequest = { menu = null },
-            title = if (liveChannel?.pluginId == com.cosmotune.watch.plugin.BuiltInPlugins.WEBCAMS) "Webcams" else "Channels", width = 560.dp) {
-            TvDialogList {
-                if (channels.isEmpty()) TvListRow(title = "Open the live guide", modifier = Modifier.tvInitialFocus(true),
-                    onClick = { menu = null; WatchNav.back(); WatchNav.go(WatchTab.LIVE) })
-                channels.forEachIndexed { index, row ->
-                    TvListRow(title = row.channel.name, subtitle = row.now?.title, modifier = Modifier.tvInitialFocus(index == 0), onClick = {
-                        menu = null
-                        WatchNav.playChannel(row.channel)
-                    })
-                }
-            }
-        }
+        TvWatchMenu.CHANNELS -> TvChannelGuide(liveChannel, dismiss = { menu = null })
         null -> Unit
     }
 }
 
 @Composable
-private fun TvSourceRows(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+private fun TvPlayerRows(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     TvDialogList(
         Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.65f).dp)
-            .verticalScroll(rememberScrollState()).padding(4.dp),
+            .verticalScroll(rememberScrollState()).padding(10.dp),
         content = content,
     )
 }
 
-private enum class TvWatchMenu { SOURCES, SOURCE_QUALITY, SOURCE_PROVIDER, AUDIO, SUBTITLES, SCREEN, CHANNELS }
+private enum class TvWatchMenu { SOURCES, AUDIO, SUBTITLES, SCREEN, CHANNELS }
+
+internal fun WatchPlayerState.tvRetryStream(route: WatchRoute.Play): Stream? =
+    stream ?: route.stream?.takeIf { target == null || target?.key == route.target.key }
+
+/** One jump back to the full guide, followed by other channels from the repository and their real programme times. */
+@Composable
+private fun TvChannelGuide(channel: Channel?, dismiss: () -> Unit) {
+    val repository = LocalWatchRepository.current ?: WatchBackend.repository
+    val cameras = channel?.pluginId == BuiltInPlugins.WEBCAMS
+    val guideFocus = remember { FocusRequester() }
+    var attempt by remember(channel) { mutableIntStateOf(0) }
+    val result by produceState<Result<List<LiveNowItem>>?>(null, channel, repository, attempt) {
+        value = null
+        value = try {
+            Result.success(if (channel == null) emptyList() else repository.liveAlternatives(channel, 20))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+    TvDialog(onDismissRequest = dismiss, title = if (cameras) "Webcams" else "Channels", width = 560.dp) {
+        TvPlayerRows {
+            TvListRow(
+                title = "Open the live guide",
+                subtitle = channel?.name,
+                modifier = Modifier.focusRequester(guideFocus).tvInitialFocus(),
+                onClick = { dismiss(); WatchNav.go(WatchTab.LIVE) },
+            )
+            val rows = result?.getOrNull()
+            when {
+                result == null -> TvActivityIndicator(size = 32.dp, modifier = Modifier.align(Alignment.CenterHorizontally))
+                rows.isNullOrEmpty() -> TvListRow(
+                    title = if (rows == null) "Couldn’t load channels" else "No other channels available",
+                    value = "Retry", onClick = { guideFocus.requestFocus(); attempt++ },
+                )
+                else -> rows.forEach { row ->
+                    val details = if (cameras) row.channel.countries.joinToString(", ") { it.uppercase() }
+                    else listOfNotNull(
+                        row.now?.let { "${hourMinute(it.startMs)}  ${it.title}" },
+                        row.next?.let { "Next  ${hourMinute(it.startMs)}  ${it.title}" },
+                    ).joinToString("\n").ifBlank { "No guide information" }
+                    TvListRow(
+                        title = row.channel.name, subtitle = details,
+                        value = row.channel.maxHeight.takeIf { it > 0 }?.let { "${it}p" },
+                        onClick = { dismiss(); WatchNav.playChannel(row.channel) },
+                    )
+                }
+            }
+        }
+    }
+}
 
 /** The remote with the card down: centre plays and pauses, left and right seek (not live), up brings up the card. */
-private fun stageKey(e: KeyEvent, state: WatchPlayerState, onPlayPause: () -> Unit, onSeek: (Long) -> Unit, onCard: () -> Unit): Boolean = when (e.key) {
-    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { if (state.isLive) onCard() else onPlayPause(); true }
+internal fun tvWatchStageKey(key: Key, live: Boolean, onPlayPause: () -> Unit, onSeek: (Long) -> Unit, onCard: () -> Unit): Boolean = when (key) {
+    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { if (live) onCard() else onPlayPause(); true }
     Key.Spacebar -> { onPlayPause(); true }
-    Key.DirectionLeft -> { if (state.isLive) onCard() else onSeek(-WATCH_SKIP_MS); true }
-    Key.DirectionRight -> { if (state.isLive) onCard() else onSeek(WATCH_SKIP_MS); true }
+    Key.DirectionLeft -> { if (live) onCard() else onSeek(-WATCH_SKIP_MS); true }
+    Key.DirectionRight -> { if (live) onCard() else onSeek(WATCH_SKIP_MS); true }
     Key.DirectionUp, Key.DirectionDown -> { onCard(); true }
     else -> false
 }
 
-/**
- * The film card (the shared player's, made for the sofa): the time and what is left, the title and the episode, the orbit round
- * the poster as how far in, back 10 and forward 30, Sources, Audio, Subtitles and Screen; play in the bite.
- */
+/** Playback details reflect the selected tracks when known. A source's offered captions are shown in Sources. */
+internal fun WatchPlayerState.tvSourceLine(): String? {
+    val source = stream ?: return null
+    val audio = audioTracks.firstOrNull { it.selected }?.label?.takeIf { it.isNotBlank() } ?: source.watchAudio
+    val captions = subtitles.firstOrNull { it.id == selectedSubtitleId }?.label?.takeIf { it.isNotBlank() }
+    return listOfNotNull(
+        source.source.pluginName.ifBlank { "Provider unknown" }, source.watchQuality,
+        source.hdr?.takeIf { it.isNotBlank() }, audio, captions?.let { "CC $it" },
+    ).joinToString(" · ")
+}
+
+/** The film title, active source, timeline and transport stay together at the foot of the picture. */
 @Composable
 private fun TvFilmCard(
     state: WatchPlayerState,
@@ -498,21 +532,23 @@ private fun TvFilmCard(
     player: WatchPlayer,
     playing: Boolean,
     durationMs: Long,
+    seekTick: Int,
     playFocus: FocusRequester,
     onPlayPause: () -> Unit,
     onSeek: (Long) -> Unit,
     onMenu: (TvWatchMenu) -> Unit,
     onLive: (() -> Unit)?,
+    onNext: (() -> Unit)?,
     onFullScreen: () -> Unit,
     onPip: (() -> Unit)? = null,
 ) {
     val summary = state.summary ?: route.summary
     // A channel: what is on it now and what comes next, from the guide, asked again as each programme ends.
-    val channel = (route.target as? PlayTarget.Live)?.channel
+    val channel = ((state.target ?: route.target) as? PlayTarget.Live)?.channel
     val repository = LocalWatchRepository.current ?: WatchBackend.repository
     val onAir by produceState<LiveNowItem?>(null, channel, repository) {
         value = null
-        if (channel == null || channel.pluginId == com.cosmotune.watch.plugin.BuiltInPlugins.WEBCAMS) return@produceState
+        if (channel == null || channel.pluginId == BuiltInPlugins.WEBCAMS) return@produceState
         while (true) {
             val now = runCatching { repository.nowNext(channel) }.getOrNull()
             value = now
@@ -521,73 +557,114 @@ private fun TvFilmCard(
         }
     }
     val programme = onAir?.now
-    // The label is redrawn every half second, not every frame.
-    var tick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(playing) { while (playing) { delay(500); tick++ } }
-    // The orbit is drawn from the engine's own clock every frame (read in the draw pass), so it glides between those half seconds.
-    val ringFrame = remember { mutableLongStateOf(0L) }
-    LaunchedEffect(playing) { while (playing) withInfiniteAnimationFrameNanos { ringFrame.longValue = it } }
-    val label = run {
-        tick
-        val p = player.engine.positionMs()
-        when {
-            state.isLive -> com.cosmotune.watch.LiveShift.label(durationMs, p) + if (programme != null) ", " + (summary?.name ?: channel?.name.orEmpty()) else ""
-            state.status == WatchPlayerStatus.RESOLVING -> "Finding the best copy"
-            state.status == WatchPlayerStatus.LOADING || state.status == WatchPlayerStatus.BUFFERING -> "Loading, ${clock(p)}"
-            durationMs > 0 -> "${clock(p)} / ${clock(durationMs)}" + if (durationMs > p) ", " + left(durationMs - p) else ""
-            else -> clock(p)
-        }
-    }
-    val ink = coverFill(summary?.backdropUrl ?: summary?.posterUrl, summary?.key?.value ?: route.target.key.value).second
     val liveLine = if (state.isLive) {
         listOfNotNull(
+            channel?.name?.takeIf { programme != null },
             programme?.let { hourMinute(it.startMs) + " – " + hourMinute(it.stopMs) },
-            onAir?.next?.let { "Next " + hourMinute(it.startMs) + " " + it.title.substringAfter(": ") },
-        ).joinToString(", ").ifBlank { null }
+            onAir?.next?.let { "Next  " + hourMinute(it.startMs) + "  " + it.title.substringAfter(": ") },
+        ).joinToString(" · ").ifBlank { null }
     } else null
-    // A channel's own "Live" line says nothing the label does not; the programme's times and what is next say more.
-    val subtitle = listOfNotNull(liveLine ?: state.subtitleLine.takeUnless { state.isLive && it.equals("Live", ignoreCase = true) }, state.failover, state.lengthNote)
-        .joinToString(", ").ifBlank { null }
-    TvColourCard(
-        cover = summary?.posterUrl ?: summary?.backdropUrl,
-        key = summary?.key?.value ?: route.target.key.value,
-        label = label,
-        title = programme?.title?.substringAfter(": ") ?: summary?.name ?: "Watch",
-        subtitle = subtitle,
-        playing = playing,
-        onPlay = onPlayPause,
-        height = 236.dp,
-        progress = if (durationMs > 0 && (!state.isLive || com.cosmotune.watch.LiveShift.canShift(durationMs))) ({ ringFrame.longValue; (player.engine.positionMs().toFloat() / durationMs).coerceIn(0f, 1f) }) else null,
-        spinning = playing,
-        playFocus = playFocus,
-        below = {
-            // The row scrolls, so it keeps room inside itself for its buttons' focus rings.
-            Row(
-                Modifier.padding(top = 6.dp).offset(x = (-10).dp).horizontalScroll(rememberScrollState()).padding(10.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (!state.isLive) {
-                    TvWatchRound(CosmoIcons.Replay30, "Back 30 seconds", ink) { onSeek(-WATCH_SKIP_MS) }
-                    TvWatchRound(CosmoIcons.Forward30, "Forward 30 seconds", ink) { onSeek(WATCH_SKIP_MS) }
-                } else {
-                    TvButton("Channels", onClick = { onMenu(TvWatchMenu.CHANNELS) })
-                    // A channel whose window the player keeps can be rewound in it, and goes back to live in it.
-                    if (com.cosmotune.watch.LiveShift.canShift(durationMs)) {
-                        TvWatchRound(CosmoIcons.Replay30, "Back 30 seconds", ink) { onSeek(-WATCH_SKIP_MS) }
-                        TvWatchRound(CosmoIcons.Forward30, "Forward 30 seconds", ink) { onSeek(WATCH_SKIP_MS) }
-                        TvButton("Jump to live", onClick = { player.engine.seekTo(durationMs) })
-                    } else onLive?.let { TvButton("Jump to live", onClick = it) }
+    val episode = liveLine ?: state.subtitleLine.takeUnless { state.isLive && it.equals("Live", ignoreCase = true) }
+    val source = remember(state.stream, state.audioTracks, state.subtitles, state.selectedSubtitleId) { state.tvSourceLine() }
+    val ink = Color.White
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+        Text(
+            programme?.title?.substringAfter(": ") ?: summary?.name ?: "Watch", modifier = Modifier.weight(1f),
+            style = TvType.Title, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        TvPlaybackTime(player, state, playing, durationMs, seekTick)
+    }
+    if (!episode.isNullOrBlank()) {
+        Text(episode, style = TvType.Headline, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    val note = listOfNotNull(state.failover, state.lengthNote, source).joinToString(" · ")
+    if (note.isNotBlank()) {
+        Text(note, style = TvType.Body, color = ink.copy(alpha = 0.82f), maxLines = 1,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+    }
+    val seekable = !state.isLive || LiveShift.canShift(durationMs)
+    if (seekable && durationMs > 0) TvTimeline(player, playing, durationMs, seekTick, playFocus, onSeek)
+    Row(
+        Modifier.offset(x = (-10).dp).horizontalScroll(rememberScrollState()).padding(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (seekable) TvWatchRound(CosmoIcons.Replay30, "Back 30 seconds", ink) { onSeek(-WATCH_SKIP_MS) }
+        OrbitPlayButton(
+            playing, onPlayPause, orbitLook(), size = 48.dp,
+            modifier = Modifier.focusRequester(playFocus).tvFocusRing(CircleShape),
+        )
+        if (seekable) TvWatchRound(CosmoIcons.Forward30, "Forward 30 seconds", ink) { onSeek(WATCH_SKIP_MS) }
+        if (channel != null) TvButton("Channels", onClick = { onMenu(TvWatchMenu.CHANNELS) })
+        else if (state.isLive) TvButton("Live guide", onClick = { WatchNav.go(WatchTab.LIVE) })
+        if (state.sources != null || state.streams.isNotEmpty()) {
+            val count = state.streams.count { it.isPlayable }
+            TvButton(if (count > 0) "Sources  $count" else "Sources", onClick = { onMenu(TvWatchMenu.SOURCES) })
+        }
+        TvButton("Audio", onClick = { onMenu(TvWatchMenu.AUDIO) })
+        TvButton("Subtitles", onClick = { onMenu(TvWatchMenu.SUBTITLES) })
+        onNext?.let { TvButton(if (state.target is PlayTarget.Item) "Next video" else "Next episode", onClick = it) }
+        if (state.isLive) {
+            if (seekable) TvButton("Jump to live", onClick = { player.engine.seekTo(durationMs) })
+            else onLive?.let { TvButton("Jump to live", onClick = it) }
+        }
+        TvButton(if (state.muted) "Unmute" else "Mute", onClick = player::toggleMute)
+        TvWatchRound(CosmoIcons.Canvas, "Picture size", ink) { onMenu(TvWatchMenu.SCREEN) }
+        TvWatchRound(CosmoIcons.Expand, "Full screen", ink, onFullScreen)
+        onPip?.let { TvWatchRound(CosmoIcons.Pip, "Picture in picture", ink, it) }
+    }
+}
+
+@Composable
+private fun TvPlaybackTime(player: WatchPlayer, state: WatchPlayerState, playing: Boolean, durationMs: Long, seekTick: Int) {
+    val position by produceState(player.engine.positionMs(), state.target?.key, playing, state.status, seekTick) {
+        do {
+            value = player.engine.positionMs().coerceAtLeast(0L)
+            delay(500)
+        } while (playing)
+    }
+    val label = when {
+        state.isLive -> LiveShift.label(durationMs, position)
+        state.status == WatchPlayerStatus.RESOLVING -> "Finding sources"
+        durationMs > 0 -> "${clock(position)} / ${clock(durationMs)}" + if (durationMs > position) " · " + left(durationMs - position) else ""
+        else -> clock(position)
+    }
+    Text(label, style = TvType.Body, color = TvGlass.TextPrimary, maxLines = 1)
+}
+
+/** Up from transport focuses the timeline. Left and right scrub while Select returns to Play. */
+@Composable
+private fun TvTimeline(player: WatchPlayer, playing: Boolean, durationMs: Long, seekTick: Int, playFocus: FocusRequester, onSeek: (Long) -> Unit) {
+    val frame = remember { mutableLongStateOf(0L) }
+    LaunchedEffect(playing, seekTick) {
+        do { withInfiniteAnimationFrameNanos { frame.longValue = it } } while (playing)
+    }
+    Box(
+        Modifier.fillMaxWidth().padding(top = 10.dp).height(18.dp)
+            .tvFocusRing(CircleShape, gap = 1.dp)
+            .focusProperties { down = playFocus }
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (event.key) {
+                    Key.DirectionLeft -> onSeek(-WATCH_SKIP_MS)
+                    Key.DirectionRight -> onSeek(WATCH_SKIP_MS)
+                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> playFocus.requestFocus()
+                    else -> return@onPreviewKeyEvent false
                 }
-                TvWatchRound(CosmoIcons.Expand, "Full screen", ink, onFullScreen)
-                onPip?.let { TvWatchRound(CosmoIcons.Pip, "Picture in picture", ink, it) }
-                TvButton(if (state.muted) "Unmute" else "Mute", onClick = player::toggleMute)
-                if (state.streams.isNotEmpty()) TvButton("Sources", onClick = { onMenu(TvWatchMenu.SOURCES) })
-                TvButton("Audio", onClick = { onMenu(TvWatchMenu.AUDIO) })
-                TvButton("Subtitles", onClick = { onMenu(TvWatchMenu.SUBTITLES) })
-                TvWatchRound(CosmoIcons.Canvas, "Screen", ink) { onMenu(TvWatchMenu.SCREEN) }
+                true
             }
-        },
+            .semantics { contentDescription = "Seek in 30 second steps" }
+            .focusable()
+            .padding(horizontal = 6.dp)
+            .drawBehind {
+                frame.longValue
+                val fraction = (player.engine.positionMs().toFloat() / durationMs).coerceIn(0f, 1f)
+                val start = Offset(0f, center.y)
+                val head = Offset(size.width * fraction, center.y)
+                drawLine(Color.White.copy(alpha = 0.35f), start, Offset(size.width, center.y), 3.dp.toPx(), StrokeCap.Round)
+                drawLine(TvGlass.Peach, start, head, 3.dp.toPx(), StrokeCap.Round)
+                drawCircle(TvGlass.Peach, radius = 5.dp.toPx(), center = head)
+            },
     )
 }
 
@@ -612,7 +689,7 @@ private fun TvNextEpisode(state: WatchPlayerState, player: WatchPlayer) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Column(Modifier.widthIn(max = 520.dp)) {
+        Column(Modifier.weight(1f)) {
             val queued = state.target is PlayTarget.Item
             Text(if (asking) "Still watching?" else (if (queued) "Next video in " else "Next episode in ") + "${((inMs ?: 0) + 999) / 1000} s", style = TvType.Label, color = TvGlass.Peach)
             Text(if (queued) next.name else "S${next.season} E${next.number}, ${next.name}", style = TvType.Headline, color = TvGlass.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -655,16 +732,17 @@ private fun TvSeekNote(note: String?, tick: Int, modifier: Modifier = Modifier) 
 /** A message in the middle of the player (no copy, the player missing), with one button and Back to leave. */
 @Composable
 private fun TvWatchPlayerMessage(title: String, body: String, modifier: Modifier = Modifier, action: String? = null,
-    onAction: (() -> Unit)? = null, onSources: (() -> Unit)? = null, showPlugins: Boolean = false) {
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    onAction: (() -> Unit)? = null, onSources: (() -> Unit)? = null, onGuide: (() -> Unit)? = null, showPlugins: Boolean = false) {
+    Box(modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.72f)), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 560.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(title, style = TvType.Title, color = TvGlass.TextPrimary, textAlign = TextAlign.Center)
             Text(body, style = TvType.Callout, color = TvGlass.TextSecondary, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
-            Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.padding(top = 16.dp).horizontalScroll(rememberScrollState()).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (action != null && onAction != null) TvButton(action, onClick = onAction, isPrimary = true, modifier = Modifier.tvInitialFocus())
                 if (onSources != null) TvButton("Sources", onClick = onSources, modifier = Modifier.tvInitialFocus(action == null))
-                if (showPlugins) TvButton("Open Plugins", onClick = { WatchNav.back(); WatchNav.go(WatchTab.PLUGINS) })
-                TvButton("Back", onClick = { WatchNav.back() }, modifier = Modifier.tvInitialFocus(action == null && onSources == null))
+                if (onGuide != null) TvButton("Channels", onClick = onGuide, modifier = Modifier.tvInitialFocus(action == null && onSources == null))
+                if (showPlugins) TvButton("Open Plugins", onClick = { WatchNav.go(WatchTab.PLUGINS) })
+                TvButton("Back", onClick = { WatchNav.back() }, modifier = Modifier.tvInitialFocus(action == null && onSources == null && onGuide == null))
             }
         }
     }

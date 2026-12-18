@@ -297,6 +297,8 @@ data class Stream(
     val defaultSubtitleId: String? = null,
     /** The language of the server's default subtitle when it sits inside the video, where the player knows it only by language. */
     val defaultSubtitleLanguage: String? = null,
+    /** This viewer's explicit Audio filter, for this play only. It must never be shared or saved with the source. */
+    @kotlinx.serialization.Transient val requestedAudioLanguage: String? = null,
 ) {
     val isPlayable: Boolean get() = protocol != StreamProtocol.EXTERNAL
     val isTorrent: Boolean get() = url.startsWith("magnet:?xt=urn:btih:")

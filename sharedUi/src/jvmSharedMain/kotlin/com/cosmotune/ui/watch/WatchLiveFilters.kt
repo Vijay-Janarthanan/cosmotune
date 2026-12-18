@@ -158,27 +158,31 @@ internal fun LiveControls(
             DirectorySearch(filter.query.orEmpty(), queryHint, "live:search", fonts, look, Modifier.weight(1f)) {
                 onChange(filter.copy(query = it.takeUnless(String::isEmpty)))
             }
+            if (compact && !largeText && !filter.webcams) {
+                LiveChip("Language", languages != null, fonts, look, "Language", opens = true) { sheet = LivePanel.Language }
+            }
             if (!compact) {
                 LiveChip("Country", country != null, fonts, look, "Country", opens = true) { sheet = LivePanel.Country }
                 if (!filter.webcams) LiveChip("Language", languages != null, fonts, look, "Language", opens = true) { sheet = LivePanel.Language }
                 LiveChip("Category", genre != null, fonts, look, "Category", opens = true) { sheet = LivePanel.Category }
             }
-            if (!largeText) LiveChip("Filters", panelActive, fonts, look, "Filters", icon = CosmoIcons.Sort) { sheet = LivePanel.Filters }
+            if (!compact) LiveChip("Filters", panelActive, fonts, look, "Filters", icon = CosmoIcons.Sort) { sheet = LivePanel.Filters }
         }
         OrbitChipRow(frame.side) {
-            if (largeText) LiveChip("Filters", panelActive, fonts, look, "Filters", icon = CosmoIcons.Sort) { sheet = LivePanel.Filters }
-            LiveChip("Channels", !filter.webcams, fonts, look, "channels") { if (filter.webcams) onChange(ChannelFilter()) }
+            LiveChip(if (filter.webcams) "Channels" else "All", !filter.webcams && !filter.favouritesOnly && genre == null, fonts, look, "channels") {
+                onChange(if (filter.webcams) ChannelFilter() else filter.copy(favouritesOnly = false, category = null))
+            }
+            if (compact) LiveChip("Filters", panelActive, fonts, look, "Filters", icon = CosmoIcons.Sort) { sheet = LivePanel.Filters }
             LiveChip("Webcams", filter.webcams, fonts, look, "webcams") { if (!filter.webcams) onChange(ChannelFilter(webcams = true)) }
             LiveChip("Favourites", filter.favouritesOnly, fonts, look, "favourites", icon = CosmoIcons.Pin) {
                 onChange(filter.copy(favouritesOnly = !filter.favouritesOnly))
             }
-            if (!compact) QuickPicks(filter, facets, fonts, look, onChange)
-        }
-        if (compact) OrbitChipRow(frame.side) {
-            LiveChip("Category", genre != null, fonts, look, "Category", opens = true) { sheet = LivePanel.Category }
+            if (largeText && !filter.webcams) LiveChip("Language", languages != null, fonts, look, "Language", opens = true) { sheet = LivePanel.Language }
             QuickPicks(filter, facets, fonts, look, onChange)
-            LiveChip("Country", country != null, fonts, look, "Country", opens = true) { sheet = LivePanel.Country }
-            if (!filter.webcams) LiveChip("Language", languages != null, fonts, look, "Language", opens = true) { sheet = LivePanel.Language }
+            if (compact) {
+                LiveChip("Category", genre != null, fonts, look, "Category", opens = true) { sheet = LivePanel.Category }
+                LiveChip("Country", country != null, fonts, look, "Country", opens = true) { sheet = LivePanel.Country }
+            }
         }
         if (panelActive) OrbitChipRow(frame.side) {
             LiveChip("Clear filters", false, fonts, look, "clear", icon = CosmoIcons.Close) {

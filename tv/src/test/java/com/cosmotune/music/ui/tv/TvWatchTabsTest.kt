@@ -6,12 +6,16 @@ import org.junit.Test
 
 class TvWatchTabsTest {
     @Test
-    fun watchSearchComesFirstAfterTheWatchChipAndSaysWhatItFinds() {
-        val tabs = tvWatchSubTabs()
-        assertEquals(WatchTab.SEARCH, tabs.first())
-        // Home is the Watch chip itself, Live TV has its own, and Watch's settings live in the common Settings screen.
-        assertEquals(WatchTab.entries.filter { it != WatchTab.HOME && it != WatchTab.LIVE && it != WatchTab.SETTINGS }, tabs.sorted())
+    fun browseCombinesFilmsAndSeriesInOneRemoteRow() {
+        assertEquals(listOf("Home", "Browse", "Live TV", "My list"), tvWatchTabs.map(::tvWatchTabLabel))
+        assertEquals(WatchTab.FILMS, tvWatchSelectedTab(WatchTab.SERIES))
+    }
+
+    @Test
+    fun everyRouteHasATargetForBackFocus() {
+        val targets = tvWatchTabs + listOf(WatchTab.SEARCH, WatchTab.DOWNLOADS, WatchTab.SETTINGS)
+        assertEquals(targets.toSet(), WatchTab.entries.map(::tvWatchSelectedTab).toSet())
+        assertEquals(WatchTab.SETTINGS, tvWatchSelectedTab(WatchTab.PLUGINS))
         assertEquals("Search films & TV", tvWatchTabLabel(WatchTab.SEARCH))
-        assertEquals("Films", tvWatchTabLabel(WatchTab.FILMS))
     }
 }

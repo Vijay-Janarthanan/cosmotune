@@ -1,20 +1,30 @@
 package com.cosmotune.ui.watch
 
-import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,44 +35,60 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.cosmotune.ui.components.CosmoIcons
+import com.cosmotune.ui.orbit.LocalOrbitUndo
+import com.cosmotune.ui.orbit.OrbitChipRow
 import com.cosmotune.ui.orbit.OrbitFonts
 import com.cosmotune.ui.orbit.OrbitLabel
 import com.cosmotune.ui.orbit.OrbitLook
+import com.cosmotune.ui.orbit.OrbitPageHeading
+import com.cosmotune.ui.orbit.OrbitRoundButton
 import com.cosmotune.ui.orbit.OrbitSelectChip
-import com.cosmotune.ui.orbit.WatchCard
+import com.cosmotune.ui.orbit.WatchCardChip
+import com.cosmotune.ui.orbit.WatchMessage
+import com.cosmotune.ui.orbit.removeAfterUndo
 import com.cosmotune.ui.search.CosmoRecent
 import com.cosmotune.ui.search.CosmoSearchChoice
 import com.cosmotune.ui.search.CosmoSearchFilter
-import com.cosmotune.ui.search.CosmoSearchPage
-import com.cosmotune.ui.search.CosmoSearchRecents
-import com.cosmotune.ui.search.CosmoSearchStatus
-import com.cosmotune.ui.search.rememberCosmoSearchFocus
+import com.cosmotune.ui.search.RecentChip
 import com.cosmotune.watch.LiveNowItem
+import com.cosmotune.watch.SearchCatalogue
 import com.cosmotune.watch.WatchDiscovery
 import com.cosmotune.watch.WatchFound
-import com.cosmotune.watch.SearchCatalogue
 import com.cosmotune.watch.WatchGenre
 import com.cosmotune.watch.WatchKind
-import com.cosmotune.watch.plugin.Capability
 import com.cosmotune.watch.WatchLanguage
 import com.cosmotune.watch.WatchQuery
 import com.cosmotune.watch.WatchSearchRules
 import com.cosmotune.watch.WatchSort
 import com.cosmotune.watch.WatchYears
 import com.cosmotune.watch.model.TitleSummary
-import kotlinx.coroutines.delay
+import com.cosmotune.watch.plugin.Capability
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Watch search's box, chips and last answers, kept for the process per repository: coming back from a title finds the same search. */
-internal class WatchSearchMemory(private val profile: String, private val sources: List<String>, private val revision: Long) {
+internal class WatchSearchMemory(private val profile: String, private val sources: List<String>, private val revision: Long, initialKind: WatchKind?) {
     val text = mutableStateOf("")
-    val kind = mutableStateOf(WatchKind.ALL)
+    val kind = mutableStateOf(initialKind ?: WatchKind.ALL)
     val genre = mutableStateOf<WatchGenre?>(null)
     val years = mutableStateOf<WatchYears?>(null)
     val language = mutableStateOf<WatchLanguage?>(null)
@@ -70,13 +96,10 @@ internal class WatchSearchMemory(private val profile: String, private val source
     @Volatile var found: WatchFound? = null
     private var gridQuery: WatchQuery? = null
     private var gridState = LazyGridState()
-    var header = ScrollState(0)
-        private set
     fun grid(query: WatchQuery): LazyGridState {
         if (gridQuery != query) {
             gridQuery = query
             gridState = LazyGridState()
-            header = ScrollState(0)
         }
         return gridState
     }
@@ -84,10 +107,11 @@ internal class WatchSearchMemory(private val profile: String, private val source
     val popular = java.util.concurrent.ConcurrentHashMap<WatchKind, WatchFound>()
 
     companion object {
-        private val all = java.util.WeakHashMap<Any, WatchSearchMemory>()
-        fun of(owner: Any, profile: String, sources: List<String>, revision: Long): WatchSearchMemory = synchronized(all) {
-            all[owner]?.takeIf { it.profile == profile && it.sources == sources && it.revision == revision }
-                ?: WatchSearchMemory(profile, sources, revision).also { all[owner] = it }
+        private val all = java.util.WeakHashMap<Any, MutableMap<WatchKind?, WatchSearchMemory>>()
+        fun of(owner: Any, profile: String, sources: List<String>, revision: Long, initialKind: WatchKind? = null): WatchSearchMemory = synchronized(all) {
+            val tabs = all.getOrPut(owner) { mutableMapOf() }
+            tabs.values.removeAll { it.profile != profile || it.sources != sources || it.revision != revision }
+            tabs.getOrPut(initialKind) { WatchSearchMemory(profile, sources, revision, initialKind) }
         }
     }
 }
@@ -99,24 +123,28 @@ internal val WATCH_BROWSE_LANGUAGES = listOf(WatchLanguage.TAMIL, WatchLanguage.
     WatchLanguage.KOREAN, WatchLanguage.JAPANESE)
 internal val WATCH_BROWSE_YEARS = listOf(WatchYears.THIS_YEAR, WatchYears.TEENS, WatchYears.NINETIES)
 
-/**
- * Search (search-spotlight board, items 2 and 3): the shared [CosmoSearchPage] with "N sources on" over the title, the box, the kind
- * chips (All, Films, Series, Anime, Live TV), then Genre, Year, Language and Source (Source only with more than one source on), the
- * count with how many sources answered and the Sort (kept per viewer), and the posters in a grid with their year and rating. A
- * filter a source cannot apply leaves it out, and the page says how many were. Before typing: recent searches, Browse chips that
- * browse a genre, a language or years, and Popular now. The Search button pressed again clears the box and shows the keyboard.
- */
+@Composable
+internal fun WatchBrowsePage(
+    actions: WatchActions, fonts: OrbitFonts, look: OrbitLook, frame: WatchFrame, initialKind: WatchKind = WatchKind.ALL,
+) = DiscoveryPage(actions, fonts, look, frame, initialKind)
+
+@Composable
+internal fun WatchSearchPage(actions: WatchActions, fonts: OrbitFonts, look: OrbitLook, frame: WatchFrame) =
+    DiscoveryPage(actions, fonts, look, frame, initialKind = null)
+
+/** A blank provider query browses catalogues. Each tab keeps its own filters, page and selection. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun WatchSearchPage(actions: WatchActions, fonts: OrbitFonts, look: OrbitLook, frame: WatchFrame) {
+private fun DiscoveryPage(actions: WatchActions, fonts: OrbitFonts, look: OrbitLook, frame: WatchFrame, initialKind: WatchKind?) {
+    val browse = initialKind != null
     val repository = actions.repository
     val clock = LocalWatchClock.current
     val profile by repository.activeProfile.collectAsState()
     val plugins by repository.plugins.collectAsState()
     val revision by repository.sessionRevision.collectAsState()
     val allSources = remember(repository, plugins, revision) { repository.searchSources() }
-    val memory = remember(repository, profile, allSources, revision) {
-        WatchSearchMemory.of(repository, profile, allSources.map { it.id }, revision)
+    val memory = remember(repository, profile, allSources, revision, initialKind) {
+        WatchSearchMemory.of(repository, profile, allSources.map { it.id }, revision, initialKind)
     }
     var text by memory.text
     var kind by memory.kind
@@ -144,16 +172,17 @@ internal fun WatchSearchPage(actions: WatchActions, fonts: OrbitFonts, look: Orb
     val query = WatchQuery(text, kind, genre, years, language, source?.let { setOf(it) } ?: emptySet(), preferences.searchSort)
     // A magnet link or an info hash pasted in the box is a torrent the listener has: it opens, it is not searched for.
     val torrent = remember(text) { if (repository.canOpenTorrents) com.cosmotune.watch.torrent.TorrentLinks.parse(text) else null }
-    val pickTorrent = rememberTorrentFilePicker { bytes -> WatchNav.open(WatchRoute.Torrent(fileKey = WatchTorrentInbox.put(bytes))) }
-    // Something to ask: words in the box, a filter set (an empty box then browses what matches), or Live TV (its channels).
-    val active = torrent == null && (query.trimmed.isNotEmpty() || query.hasFilters || kind == WatchKind.LIVE)
-    var found by remember(memory, query) { mutableStateOf(memory.found?.takeIf { it.query == query }) }
+    val pickTorrent = if (browse || !repository.canOpenTorrents) null else rememberTorrentFilePicker { bytes -> WatchNav.open(WatchRoute.Torrent(fileKey = WatchTorrentInbox.put(bytes))) }
+    val idle = torrent == null && query.browsing && !query.hasFilters && kind != WatchKind.LIVE
+    val cached = remember(memory, query) {
+        (memory.found?.takeIf { it.query == query } ?: memory.popular[kind]?.takeIf { it.query == query })
+    }
+    var found by remember(memory, query) { mutableStateOf(cached) }
     val gridState = remember(memory, query) { memory.grid(query) }
     var requested by remember(memory, query) { mutableStateOf<SearchCatalogue?>(null) }
     val listings = remember(repository) { Semaphore(3) }
     var searching by remember(memory, query) { mutableStateOf(false) }
     var retry by remember(memory, query) { mutableIntStateOf(0) }
-    val focus = rememberCosmoSearchFocus(focusOnOpen = !active)
 
     fun keep(words: String) = actions.launch { repository.setRecentSearches(WatchSearchRules.remember(repository.recentSearches.value, words)) }
     fun open(summary: TitleSummary) {
@@ -163,8 +192,8 @@ internal fun WatchSearchPage(actions: WatchActions, fonts: OrbitFonts, look: Orb
     fun clearFilters() { genre = null; years = null; language = null; source = null }
 
     LaunchedEffect(memory, query, retry) {
-        if (!active) { searching = false; return@LaunchedEffect }
-        if (memory.found?.let { it.query == query && it.failed == 0 } == true && retry == 0) { found = memory.found; searching = false; return@LaunchedEffect }
+        if (torrent != null) { searching = false; return@LaunchedEffect }
+        if (cached?.failed == 0 && retry == 0) { found = cached; searching = false; return@LaunchedEffect }
         searching = true
         if (query.trimmed.isNotEmpty()) {
             val candidates = memory.found?.titles.orEmpty().asSequence() +
@@ -187,6 +216,7 @@ internal fun WatchSearchPage(actions: WatchActions, fonts: OrbitFonts, look: Orb
         if (revision != repository.sessionRevision.value || profile != repository.activeProfile.value) return@LaunchedEffect
         found = answer
         memory.found = answer.takeUnless { it.error }
+        if (idle && answer.failed == 0) memory.popular[query.kind] = answer
         searching = false
     }
     LaunchedEffect(memory, query, requested) {
@@ -207,169 +237,281 @@ internal fun WatchSearchPage(actions: WatchActions, fonts: OrbitFonts, look: Orb
             }
         } finally { requested = null }
     }
-    // The Search button pressed again while on Search: the box is cleared and focused.
-    val again by WatchNav.searchAgain.collectAsState()
-    var seenAgain by remember { mutableIntStateOf(again) }
-    LaunchedEffect(again) { if (again != seenAgain) { seenAgain = again; text = ""; focus.request() } }
-
-    val popularKind = if (kind == WatchKind.LIVE) WatchKind.ALL else kind
-    var popular by remember(memory, popularKind) { mutableStateOf(memory.popular[popularKind]) }
-    LaunchedEffect(memory, popularKind, active) {
-        if (active || popular != null) return@LaunchedEffect
-        runCatching { repository.find(WatchQuery(kind = popularKind), year) }.getOrNull()
-            ?.takeIf { !it.isEmpty && it.failed == 0 && revision == repository.sessionRevision.value }
-            ?.let { memory.popular[popularKind] = it; popular = it }
-    }
-
-    val shown = found?.takeIf { it.query == query }
-    val status = when {
-        torrent != null -> CosmoSearchStatus.Results(1, "A torrent link")
-        !active -> CosmoSearchStatus.Idle
-        searching || shown == null -> CosmoSearchStatus.Searching
-        shown.error -> CosmoSearchStatus.Failed(shown.catalogues.mapNotNull { c -> c.problem?.let { "${c.label} · $it" } }
-            .joinToString("\n", limit = 3).ifEmpty { "Your sources didn't answer. Check the connection." }) { retry++ }
-        shown.isEmpty && shown.catalogues.none { it.next != null } -> CosmoSearchStatus.Empty(shown.leftOutNote?.let { "Nothing found. $it." })
-        else -> CosmoSearchStatus.Results(shown.titles.size + shown.channels.size,
-            "${shown.countLabel}, ${shown.answered} ${if (shown.answered == 1) "source" else "sources"}")
-    }
     val any = "any"
     val filters = buildList {
+        add(CosmoSearchFilter("language", "Language", listOf(CosmoSearchChoice(any, "Any language")) + WatchLanguage.entries.map { CosmoSearchChoice(it.name, it.label) },
+            language?.name ?: any) { id -> language = WatchLanguage.entries.firstOrNull { it.name == id } })
         if (kind != WatchKind.LIVE) {
             add(CosmoSearchFilter("genre", "Genre", listOf(CosmoSearchChoice(any, "Any genre")) + WatchGenre.entries.map { CosmoSearchChoice(it.name, it.label) },
                 genre?.name ?: any) { id -> genre = WatchGenre.entries.firstOrNull { it.name == id } })
-            add(CosmoSearchFilter("year", "Year", listOf(CosmoSearchChoice(any, "Any year")) + WatchYears.entries.map { CosmoSearchChoice(it.name, it.label) },
+            if (!browse) add(CosmoSearchFilter("year", "Year", listOf(CosmoSearchChoice(any, "Any year")) + WatchYears.entries.map { CosmoSearchChoice(it.name, it.label) },
                 years?.name ?: any) { id -> years = WatchYears.entries.firstOrNull { it.name == id } })
         }
-        add(CosmoSearchFilter("language", "Language", listOf(CosmoSearchChoice(any, "Any language")) + WatchLanguage.entries.map { CosmoSearchChoice(it.name, it.label) },
-            language?.name ?: any) { id -> language = WatchLanguage.entries.firstOrNull { it.name == id } })
-        if (sources.size > 1) add(CosmoSearchFilter("source", "Source", listOf(CosmoSearchChoice(any, "All sources")) + sources.map { CosmoSearchChoice(it.id, it.name) },
+        if (!browse && sources.size > 1) add(CosmoSearchFilter("source", "Source", listOf(CosmoSearchChoice(any, "All sources")) + sources.map { CosmoSearchChoice(it.id, it.name) },
             source ?: any) { id -> source = id.takeIf { it != any } })
     }
-    val sort = CosmoSearchFilter("sort", "Sort", WatchSort.entries.map { CosmoSearchChoice(it.name, it.label) }, preferences.searchSort.name) { id ->
+    val sort = CosmoSearchFilter("sort", "Sort", WatchSort.entries.map { CosmoSearchChoice(it.name, if (it == WatchSort.BEST && query.browsing) "Featured" else it.label) }, preferences.searchSort.name) { id ->
         val chosen = WatchSort.entries.first { it.name == id }
         actions.launch { repository.setPreferences(repository.preferences.value.copy(searchSort = chosen)) }
     }
-    val cardWidth = (if (frame.wide) 150.dp else 104.dp) * com.cosmotune.ui.orbit.LocalWatchCardScale.current
+    val base = if (browse) "watch:browse" else "watch:search"
+    val r = found?.takeIf { it.query == query }
+    val result = when {
+        torrent != null -> "A torrent link"
+        searching || r == null -> if (browse) "Loading titles…" else "Searching…"
+        r.isEmpty -> null
+        browse -> watchTitleCount(r.titles.size)
+        idle -> "Popular now"
+        else -> "${r.countLabel} · ${r.answered} ${if (r.answered == 1) "source" else "sources"}"
+    }
+    val largeText = !frame.wide && LocalDensity.current.fontScale > 1.15f
+    val tv = LocalWatchTv.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val field = remember(memory) { FocusRequester() }
+    var requestFocus by remember(memory) { mutableStateOf(!browse && !tv && idle && gridState.firstVisibleItemIndex == 0) }
+    val again by WatchNav.searchAgain.collectAsState()
+    var seenAgain by remember { mutableIntStateOf(again) }
+    LaunchedEffect(again) {
+        if (!browse && seenAgain != again) {
+            seenAgain = again
+            text = ""
+            requestFocus = true
+            gridState.scrollToItem(0)
+        }
+    }
 
-    CosmoSearchPage(
-        eyebrow = "${sources.size} ${if (sources.size == 1) "source" else "sources"} on",
-        query = text, onQueryChange = { text = it }, onSubmit = { keep(text) },
-        placeholder = "Films, series, channels",
-        status = status,
-        modifier = Modifier.testTag("watch:search"),
-        mode = com.cosmotune.design.AppMode.WATCH,
-        focus = focus,
-        contentPadding = PaddingValues(top = frame.padding.calculateTopPadding(), bottom = frame.padding.calculateBottomPadding()),
-        leading = frame.header,
-        headerScroll = memory.header,
-        kinds = WatchKind.entries.map { CosmoSearchChoice(it.name, it.label) },
-        kind = kind.name,
-        onKind = { id -> chooseKind(WatchKind.valueOf(id)) },
-        filters = filters,
-        sort = if (kind == WatchKind.LIVE) null else sort,
-        onClearFilters = if (query.hasFilters) ({ clearFilters() }) else null,
-        recents = CosmoSearchRecents(
-            items = recent.map { CosmoRecent(it, it) },
-            onPick = { text = it.title },
-            onRemove = { r -> actions.launch { repository.setRecentSearches(repository.recentSearches.value.filterNot { it == r.id }) } },
-            onClear = { actions.launch { repository.setRecentSearches(emptyList()) } },
-        ),
-        browse = { side ->
-            item(key = "watch:browse") {
-                FlowRow(Modifier.fillMaxWidth().padding(horizontal = side).testTag("watch:browse"),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WATCH_BROWSE_GENRES.forEach { g -> OrbitSelectChip(g.label, false, fonts, look, onClick = { genre = g }, haptic = false) }
-                    WATCH_BROWSE_LANGUAGES.forEach { l -> OrbitSelectChip(l.label, false, fonts, look, onClick = { language = l }, haptic = false) }
-                    WATCH_BROWSE_YEARS.forEach { y -> OrbitSelectChip(y.name(year), false, fonts, look, onClick = { years = y }, haptic = false) }
-                }
-            }
-            if (repository.canOpenTorrents) item(key = "watch:torrent-file") {
-                Column(Modifier.padding(horizontal = side).padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    com.cosmotune.ui.orbit.WatchCardChip("Open a .torrent file", look.ink, fonts, onClick = pickTorrent, icon = com.cosmotune.ui.components.CosmoIcons.Download)
-                    Text("Or paste a magnet link in the box.", style = fonts.body, color = look.dim, modifier = Modifier.padding(start = 6.dp))
-                }
-            }
-            popular?.takeIf { it.titles.isNotEmpty() }?.let { p ->
-                item(key = "watch:popular") {
-                    Column(Modifier.padding(top = 24.dp)) {
-                        OrbitLabel("Popular now", fonts, look.dim, Modifier.padding(start = side + 4.dp, end = side, bottom = 8.dp))
-                        LazyRow(contentPadding = PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(p.titles.take(20), key = { it.key.value }) { s ->
-                                WatchCard(s.name, posterLine(s), s.posterUrl ?: s.backdropUrl, s.key.value, fonts, look, onClick = { actions.open(s) }, width = cardWidth)
+    Box(Modifier.fillMaxSize().testTag(base)) {
+        LazyVerticalGrid(
+            watchGridCells(frame), Modifier.fillMaxSize().testTag(if (r == null) "$base:loading" else "$base:results"), state = gridState,
+            contentPadding = frame.gridPadding(),
+            horizontalArrangement = Arrangement.spacedBy(if (frame.wide) 20.dp else 13.dp),
+            verticalArrangement = Arrangement.spacedBy(if (frame.wide) 23.dp else 18.dp),
+        ) {
+            item(key = "controls", span = { GridItemSpan(maxLineSpan) }) {
+                Column {
+                    frame.header?.invoke()
+                    val sourcesOn = "${sources.size} ${if (sources.size == 1) "source" else "sources"} on"
+                    Row(Modifier.fillMaxWidth().padding(top = if (tv) 4.dp else 18.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OrbitPageHeading(if (browse) "Browse" else "Search", "", fonts, look, Modifier.weight(1f))
+                        if (!largeText) {
+                            if (browse) WatchFilterMenu(sort, fonts, look, Modifier.widthIn(max = 178.dp))
+                            else Text(sourcesOn, style = fonts.body, color = look.dim)
+                        }
+                    }
+                    if (largeText && !browse) Text(sourcesOn, style = fonts.body, color = look.dim)
+                    if (!browse) {
+                        SearchBox(text, { text = it }, { if (torrent == null) keep(text) }, field, fonts, look)
+                        LaunchedEffect(requestFocus) {
+                            if (requestFocus) {
+                                field.requestFocus()
+                                keyboard?.show()
+                                requestFocus = false
                             }
                         }
                     }
+                    DiscoveryFilters(browse, frame.wide, kind, ::chooseKind, filters, sort, fonts, look)
+                    if (largeText && browse) WatchFilterMenu(sort, fonts, look, Modifier.padding(top = 10.dp))
+                    if (idle && !browse) Column(Modifier.testTag("search:idle")) {
+                        RecentQueries(recent, fonts, look, onPick = { text = it }, onRemove = { words ->
+                            actions.launch { repository.setRecentSearches(repository.recentSearches.value.filterNot { it == words }) }
+                        }, onClear = {
+                            if (profile == repository.activeProfile.value && revision == repository.sessionRevision.value) {
+                                repository.setRecentSearches(emptyList())
+                            }
+                        })
+                        OrbitChipRow(0.dp, Modifier.padding(top = 10.dp).testTag("watch:browse")) {
+                            OrbitLabel("Browse", fonts, look.dim)
+                            WATCH_BROWSE_GENRES.forEach { g -> WatchChoice(g.label, false, fonts, look) { genre = g } }
+                            WATCH_BROWSE_LANGUAGES.forEach { l -> WatchChoice(l.label, false, fonts, look) { language = l } }
+                            WATCH_BROWSE_YEARS.forEach { y -> WatchChoice(y.name(year), false, fonts, look) { years = y } }
+                        }
+                        if (pickTorrent != null) {
+                            WatchCardChip("Open a .torrent file", look.ink, fonts, onClick = pickTorrent, icon = CosmoIcons.Download,
+                                modifier = Modifier.padding(top = 10.dp))
+                            Text("Or paste a magnet link in the box.", style = fonts.body, color = look.dim, modifier = Modifier.padding(top = 4.dp))
+                        }
+                    }
+                    if (result != null) Text(result, style = fonts.body, color = look.dim,
+                        modifier = Modifier.padding(top = if (tv) 10.dp else 18.dp).testTag("search:count"))
                 }
             }
-        },
-        results = { modifier, side ->
             if (torrent != null) {
-                Column(modifier.padding(horizontal = side).padding(top = 4.dp)) {
-                    com.cosmotune.ui.orbit.WatchMessage("Torrent", torrent.name ?: "A torrent link",
+                item(key = "torrent", span = { GridItemSpan(maxLineSpan) }) {
+                    WatchMessage("Torrent", torrent.name ?: "A torrent link",
                         "Open it to see the files inside, play any of them or download them.", fonts, look,
                         action = "Open", onAction = { WatchNav.open(WatchRoute.Torrent(text = text.trim())) })
                 }
-                return@CosmoSearchPage
+                return@LazyVerticalGrid
             }
-            val r = shown ?: return@CosmoSearchPage
-            LazyVerticalGrid(
-                GridCells.Adaptive(cardWidth), modifier.testTag("watch:search:results"),
-                state = gridState,
-                contentPadding = PaddingValues(start = side, end = side, top = 4.dp, bottom = 40.dp + frame.padding.calculateBottomPadding()),
-                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(18.dp),
-            ) {
-                r.leftOutNote?.let { note ->
-                    item(key = "search:left-out", span = { GridItemSpan(maxLineSpan) }) {
-                        Text(note, style = fonts.body, color = look.dim, modifier = Modifier.padding(start = 4.dp).testTag("watch:search:left-out"))
-                    }
+            if (r == null) return@LazyVerticalGrid
+            if (!searching && r.error) {
+                item(key = "error", span = { GridItemSpan(maxLineSpan) }) {
+                    val message = r.catalogues.mapNotNull { c -> c.problem?.let { "${c.label} · $it" } }
+                        .joinToString("\n", limit = 3).ifEmpty { "Your sources didn't answer. Check the connection." }
+                    WatchMessage(if (browse) "Browse" else "Search", "Couldn’t load titles", message,
+                        fonts, look, Modifier.testTag("search:error"), action = "Try again", onAction = { retry++ })
                 }
-                val pages = r.catalogues.filter { it.next != null }
-                fun androidx.compose.foundation.lazy.grid.LazyGridScope.pageControls(errors: Boolean) {
-                    pages.filter { (it.problem != null) == errors }.forEach { page ->
-                        item(key = "page:${page.source.length}:${page.source}:${page.id}", span = { GridItemSpan(maxLineSpan) }) {
-                            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(listOfNotNull(page.label, page.problem).joinToString(" · "),
-                                    style = fonts.body, color = look.dim, modifier = Modifier.padding(top = 8.dp))
-                                com.cosmotune.ui.orbit.WatchCardChip(
-                                    if (requested == page) "Checking…" else if (errors) "Retry" else "More results",
-                                    look.ink, fonts, onClick = { requested = page }, enabled = !searching && requested == null,
-                                    modifier = Modifier.testTag("watch:search:page:${page.source}:${page.id}"))
+                return@LazyVerticalGrid
+            }
+            if (!searching && r.isEmpty && r.catalogues.none { it.next != null }) {
+                item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
+                    val reset = query.hasFilters || kind != WatchKind.ALL
+                    val configure = !reset && query.browsing
+                    WatchMessage(if (browse) "Browse" else "Search", if (text.isBlank()) "Nothing found" else "No results for “${query.trimmed}”",
+                        r.leftOutNote ?: if (configure) "Check that your sources are enabled." else "Try other words or fewer filters.",
+                        fonts, look, Modifier.testTag("search:empty"),
+                        action = if (reset) "Clear filters" else if (configure) "Open Plugins" else "Clear search",
+                        onAction = {
+                            when {
+                                reset -> { clearFilters(); chooseKind(WatchKind.ALL) }
+                                configure -> WatchNav.go(WatchTab.PLUGINS)
+                                else -> text = ""
                             }
-                        }
-                    }
+                        })
                 }
-                pageControls(true)
-                if (r.channels.isNotEmpty() && r.titles.isNotEmpty()) {
-                    item(key = "search:channel-shortcut", span = { GridItemSpan(maxLineSpan) }) {
-                        val label = if (r.channels.size == 1) "Show 1 channel" else "Show ${r.channels.size} channels"
-                        OrbitSelectChip(label, false, fonts, look, onClick = { chooseKind(WatchKind.LIVE) },
-                            modifier = Modifier.testTag("watch:search:show-channels"), haptic = false)
-                    }
+                return@LazyVerticalGrid
+            }
+            r.leftOutNote?.let { note ->
+                item(key = "search:left-out", span = { GridItemSpan(maxLineSpan) }) {
+                    Text(note, style = fonts.body, color = look.dim, modifier = Modifier.padding(start = 4.dp).testTag("watch:search:left-out"))
                 }
-                items(r.titles, key = { "t:" + it.key.value }) { s ->
-                    WatchCard(s.name, posterLine(s), s.posterUrl ?: s.backdropUrl, s.key.value, fonts, look, onClick = { open(s) }, width = null)
-                }
-                pageControls(false)
-                if (r.channels.isNotEmpty()) {
-                    item(key = "search:channels", span = { GridItemSpan(maxLineSpan) }) {
-                        OrbitLabel("Channels", fonts, look.dim, Modifier.padding(start = 4.dp, top = if (r.titles.isEmpty()) 0.dp else 8.dp))
-                    }
-                    items(r.channels, key = { "c:" + it.key.value }, span = { GridItemSpan(maxLineSpan) }) { channel ->
-                        val item by produceState(LiveNowItem(channel), repository, channel) {
-                            value = LiveNowItem(channel)
-                            try {
-                                listings.withPermit { withTimeoutOrNull(4_000) { repository.nowNext(channel) } }?.let { value = it }
-                            } catch (cancelled: CancellationException) { throw cancelled }
-                            catch (_: Exception) { /* The channel can still play without a listing. */ }
-                        }
-                        LiveRow(item, fonts, look, clock) {
-                            if (query.trimmed.isNotEmpty()) keep(query.trimmed)
-                            actions.playChannel(channel)
+            }
+            val pages = r.catalogues.filter { it.next != null }
+            fun androidx.compose.foundation.lazy.grid.LazyGridScope.pageControls(errors: Boolean) {
+                pages.filter { (it.problem != null) == errors }.forEach { page ->
+                    item(key = "page:${page.source.length}:${page.source}:${page.id}", span = { GridItemSpan(maxLineSpan) }) {
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(listOfNotNull(page.label, page.problem).joinToString(" · "),
+                                style = fonts.body, color = look.dim, modifier = Modifier.padding(top = 8.dp))
+                            WatchCardChip(
+                                if (requested == page) "Checking…" else if (errors) "Retry" else "More results",
+                                look.ink, fonts, onClick = { requested = page }, enabled = !searching && requested == null,
+                                modifier = Modifier.testTag("$base:page:${page.source}:${page.id}"))
                         }
                     }
                 }
             }
-        },
-    )
+            pageControls(true)
+            if (r.channels.isNotEmpty() && r.titles.isNotEmpty()) {
+                item(key = "search:channel-shortcut", span = { GridItemSpan(maxLineSpan) }) {
+                    val label = if (r.channels.size == 1) "Show 1 channel" else "Show ${r.channels.size} channels"
+                    OrbitSelectChip(label, false, fonts, look, onClick = { chooseKind(WatchKind.LIVE) },
+                        modifier = Modifier.testTag("watch:search:show-channels"), haptic = false)
+                }
+            }
+            items(r.titles, key = { "t:" + it.key.value }) { s ->
+                WatchPoster(s, fonts, look) { open(s) }
+            }
+            pageControls(false)
+            if (r.channels.isNotEmpty()) {
+                item(key = "search:channels", span = { GridItemSpan(maxLineSpan) }) {
+                    OrbitLabel("Channels", fonts, look.dim, Modifier.padding(start = 4.dp, top = if (r.titles.isEmpty()) 0.dp else 8.dp))
+                }
+                items(r.channels, key = { "c:" + it.key.value }, span = { GridItemSpan(maxLineSpan) }) { channel ->
+                    val item by produceState(LiveNowItem(channel), repository, channel) {
+                        value = LiveNowItem(channel)
+                        try {
+                            listings.withPermit { withTimeoutOrNull(4_000) { repository.nowNext(channel) } }?.let { value = it }
+                        } catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) { /* The channel can still play without a listing. */ }
+                    }
+                    LiveRow(item, fonts, look, clock) {
+                        if (query.trimmed.isNotEmpty()) keep(query.trimmed)
+                        actions.playChannel(channel)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiscoveryFilters(
+    browse: Boolean, wide: Boolean, kind: WatchKind, choose: (WatchKind) -> Unit, filters: List<CosmoSearchFilter>,
+    sort: CosmoSearchFilter, fonts: OrbitFonts, look: OrbitLook,
+) {
+    val tv = LocalWatchTv.current
+    val gap = if (tv) 8.dp else 16.dp
+    val kinds = if (browse) listOf(WatchKind.ALL, WatchKind.FILMS, WatchKind.SERIES) else WatchKind.entries
+    if (wide && browse) {
+        Row(Modifier.fillMaxWidth().padding(top = gap), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            kinds.forEach { value -> WatchChoice(value.label, value == kind, fonts, look) { choose(value) } }
+            Spacer(Modifier.weight(1f))
+            filters.forEach { WatchFilterMenu(it, fonts, look) }
+        }
+        return
+    }
+    if (browse) {
+        Row(Modifier.fillMaxWidth().padding(top = gap), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            kinds.forEach { value -> WatchChoice(value.label, value == kind, fonts, look, Modifier.weight(1f)) { choose(value) } }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = gap), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            filters.forEach { WatchFilterMenu(it, fonts, look, Modifier.weight(1f), fill = true) }
+        }
+    } else {
+        OrbitChipRow(0.dp, Modifier.padding(top = gap).testTag("search:kinds")) {
+            kinds.forEach { value -> WatchChoice(value.label, value == kind, fonts, look) { choose(value) } }
+        }
+        OrbitChipRow(0.dp, Modifier.padding(top = 10.dp).testTag("search:filters")) {
+            filters.take(2).forEach { WatchFilterMenu(it, fonts, look) }
+            if (kind != WatchKind.LIVE) WatchFilterMenu(sort, fonts, look)
+            filters.drop(2).forEach { WatchFilterMenu(it, fonts, look) }
+        }
+    }
+}
+
+@Composable
+private fun SearchBox(
+    text: String, change: (String) -> Unit, submit: () -> Unit, field: FocusRequester, fonts: OrbitFonts, look: OrbitLook,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val manager = LocalFocusManager.current
+    val shape = RoundedCornerShape(16.dp)
+    val style = fonts.body.copy(fontSize = 16.sp, lineHeight = 22.sp)
+    Row(
+        Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 52.dp).clip(shape).background(look.chip)
+            .border(if (focused) 2.dp else 1.dp, if (focused) look.accent else look.ink.copy(alpha = 0.1f), shape)
+            .clickable { field.requestFocus(); keyboard?.show() }.padding(start = 14.dp, end = 6.dp).testTag("search:field"),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(CosmoIcons.Search, null, tint = look.dim, modifier = Modifier.size(21.dp))
+        BasicTextField(
+            value = text, onValueChange = change, singleLine = true,
+            modifier = Modifier.weight(1f).focusRequester(field).onFocusChanged { focused = it.isFocused }.padding(vertical = 8.dp),
+            textStyle = style.copy(color = look.ink), cursorBrush = SolidColor(look.accent),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { submit(); keyboard?.hide(); manager.clearFocus() }),
+            decorationBox = { input ->
+                Box {
+                    if (text.isEmpty()) Text("Films, series and channels", style = style, color = look.dim,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    input()
+                }
+            },
+        )
+        if (text.isNotEmpty()) OrbitRoundButton(CosmoIcons.Close, "Clear search", look.ink, { change("") }, bare = true)
+    }
+}
+
+@Composable
+private fun RecentQueries(
+    recent: List<String>, fonts: OrbitFonts, look: OrbitLook, onPick: (String) -> Unit,
+    onRemove: (String) -> Unit, onClear: suspend () -> Unit,
+) {
+    val undo = LocalOrbitUndo.current
+    var hidden by remember { mutableStateOf(false) }
+    if (recent.isEmpty() || hidden) return
+    OrbitChipRow(0.dp, Modifier.padding(top = 12.dp).testTag("search:recent")) {
+        OrbitLabel("Recent", fonts, look.dim)
+        recent.forEach { words ->
+            RecentChip(CosmoRecent(words, words), fonts, look, { onPick(words) }, { onRemove(words) })
+        }
+        WatchCardChip("Clear", look.ink, fonts, modifier = Modifier.testTag("search:recent:clear"), onClick = {
+            undo.removeAfterUndo("recent searches", hide = { hidden = true }, restore = { hidden = false },
+                commit = { onClear(); hidden = false })
+        })
+    }
 }

@@ -107,7 +107,7 @@ private const val GUIDE_PAST_MS = 15 * 60_000L
 /** Keep the viewer's search, filters and scroll position while a player occupies the page. */
 private class LiveDirectory(val profile: String) {
     var filter by mutableStateOf(ChannelFilter())
-    var compact by mutableStateOf(false)
+    var compact by mutableStateOf(true)
     val list = androidx.compose.foundation.lazy.LazyListState()
     var played: String? by mutableStateOf(null)
 
@@ -267,10 +267,7 @@ internal fun WatchLivePage(actions: WatchActions, fonts: OrbitFonts, look: Orbit
     val guide = liveListings(repository, listState, if (webcams) emptyList() else channels.orEmpty(), from, to,
         guideKey.takeIf { filter.atHome() })
     val first = guide[0].orEmpty()
-    val lead = remember(first, directory.played, favourites, now) {
-        val on = first.values.filter { row -> row.programmes.any { it.isOnAt(now) } }
-        on.firstOrNull { it.channel.key.value == directory.played } ?: on.firstOrNull { it.channel.key in favourites } ?: on.firstOrNull()
-    }
+    // The first programme must not push the directory and search below the fold.
     // Split once for known schedules. Scrolling in fresh data must not shuffle rows under a remote's focus.
     val (scheduled, other) = remember(channels, first) {
         channels.orEmpty().withIndex().partition { it.value.hasGuide || !first[it.value.key]?.programmes.isNullOrEmpty() }
@@ -278,31 +275,19 @@ internal fun WatchLivePage(actions: WatchActions, fonts: OrbitFonts, look: Orbit
     val title = if (webcams) "Webcams" else "Live TV"
     val noun = if (webcams) "webcams" else "channels"
     val compact = directory.compact
-    StageUnderBars(listState)
     Box(Modifier.fillMaxSize()) {
-        WatchWash(lead?.let { channelFill(it.channel) } ?: LIVE_WASH, look)
+        WatchWash(LIVE_WASH, look)
         LazyColumn(Modifier.fillMaxSize().testTag("live:directory"), state = listState, contentPadding = frame.padding) {
-            if (lead != null && filter.atHome()) {
-                frame.mark?.let { mark -> item(key = "live:header") { mark() } }
-                item(key = STAGE_KEY) {
-                    LiveStage(lead.channel, lead.programmes.first { it.isOnAt(now) }, now, fonts, frame) { playChannel(lead.channel) }
-                }
-            } else {
-                frame.header?.let { header -> item(key = "live:header") { header() } }
-                item(key = "live:heading") {
-                    val label = when {
-                        all == null -> ""
-                        filter.atHome() && facets != null -> listOfNotNull(
-                            facets?.countries?.size?.takeIf { it > 0 }?.let { if (it == 1) "1 country" else "$it countries" },
-                            facets?.categories?.size?.takeIf { it > 0 }?.let { if (it == 1) "1 category" else "$it categories" },
-                        ).joinToString(" · ")
-                        else -> "%,d $noun".format(all.size)
-                    }
-                    OrbitPageHeading(title, label, fonts, look, Modifier.padding(start = side + 6.dp, end = side, top = if (frame.wide) 24.dp else 10.dp))
+            frame.header?.let { header -> item(key = "live:header") { header() } }
+            item(key = "live:heading") {
+                Row(Modifier.fillMaxWidth().padding(horizontal = side).padding(top = if (frame.wide) 18.dp else 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, style = fonts.greeting, color = look.ink, modifier = Modifier.weight(1f).semantics { heading() })
+                    if (!webcams) com.cosmotune.ui.live.LiveNowChip()
                 }
             }
             item(key = "live:filters") {
-                Box(Modifier.padding(top = if (lead != null && filter.atHome()) 2.dp else 16.dp)) {
+                Box(Modifier.padding(top = 14.dp)) {
                     LiveControls(filter, facets, frame, fonts, look) { directory.filter = it }
                 }
             }
@@ -368,7 +353,7 @@ internal fun WatchLivePage(actions: WatchActions, fonts: OrbitFonts, look: Orbit
                                     modifier = Modifier.padding(horizontal = side).fillMaxWidth().height(channelRowHeight()).then(focus))
                             } else if (compact) {
                                 Box(Modifier.padding(horizontal = side, vertical = 3.dp)) {
-                                    GuideList(row, now, fonts, look, clock, actions, channel.key in favourites, focus, playChannel)
+                                    GuideList(row, now, fonts, look, frame.wide, actions, channel.key in favourites, focus, playChannel)
                                 }
                             } else Box(Modifier.padding(start = side)) {
                                 GuideGrid(GuideWindow(from, to, listOf(row)), now, favourites, frame.wide, scroll, fonts, look,
@@ -378,7 +363,7 @@ internal fun WatchLivePage(actions: WatchActions, fonts: OrbitFonts, look: Orbit
                     }
                     group(scheduled)
                     if (scheduled.isNotEmpty() && other.isNotEmpty()) item(key = "live:channels-heading") {
-                        OrbitLabel("More channels", fonts, look.dim, Modifier.padding(horizontal = side).padding(top = 18.dp, bottom = 6.dp))
+                        OrbitLabel("More live channels", fonts, look.dim, Modifier.padding(horizontal = side).padding(top = 18.dp, bottom = 6.dp))
                     }
                     group(other)
                 }
@@ -494,37 +479,7 @@ private val GUIDE_GAP = 6.dp
 @Composable
 private fun guideRowHeight(wide: Boolean): Dp = ((if (wide) 56 else 52) + (LocalDensity.current.fontScale - 1f).coerceAtLeast(0f) * 34).dp
 
-/** The top of Live TV: the picture of what is on (its channel's colour and mark until there is one), how long it has left, and Play. */
-@Composable
-private fun LiveStage(channel: Channel, on: EpgProgramme, now: Long, fonts: OrbitFonts, frame: WatchFrame, onPlay: () -> Unit) {
-    val height = (if (frame.wide) 250.dp else 216.dp) + 72.dp * (LocalDensity.current.fontScale - 1f).coerceAtLeast(0f)
-    val fill = channelFill(channel)
-    WatchStage(height, frame, art = {
-        if (!on.iconUrl.isNullOrBlank()) Box(Modifier.fillMaxSize()) {
-            StageArt(on.iconUrl, channel.key.value, frame.wide)
-            if (frame.chrome) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
-                0f to Color.Black.copy(alpha = .48f), .42f to Color.Black.copy(alpha = .62f), .74f to Color.Transparent)))
-        }
-        else Box(Modifier.fillMaxSize()) {
-            StageArt(null, channel.key.value, frame.wide, ground = androidx.compose.ui.graphics.Brush.linearGradient(listOf(androidx.compose.ui.graphics.lerp(fill, Color.White, 0.14f), androidx.compose.ui.graphics.lerp(fill, Color.Black, 0.5f))))
-            WatchLogoTile(channelMark(channel.name), fill.copy(alpha = 0f), fonts, Modifier.align(Alignment.Center).padding(bottom = 20.dp), logoUrl = channel.logoUrl, size = 112.dp)
-        }
-    }, top = if (frame.chrome) ({ StageHead("Live TV", fonts, frame, null) }) else null) {
-        Row(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = frame.side + 4.dp, end = frame.side).padding(top = 84.dp, bottom = 34.dp),
-            verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Box(Modifier.size(7.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFFFF5347)))
-                    Text("${channel.name}, ${leftText(on.stopMs - now)}", style = fonts.title.copy(fontSize = 13.sp, lineHeight = 17.sp), color = ON_ART.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Text(on.title.substringAfter(": "), style = fonts.section, color = ON_ART.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
-            }
-            StageButton(CosmoIcons.Play, "Watch ${channel.name}", onPlay)
-        }
-    }
-}
+
 
 /** A channel's row in the lists under the guide and in Home and search. */
 @Composable
@@ -622,7 +577,7 @@ private fun GuideOrList(asList: Boolean, onChange: (Boolean) -> Unit, look: Orbi
 
 /** Compact mode keeps the same favourite, catch-up and programme reminder actions as the grid. */
 @Composable
-private fun GuideList(row: GuideRow, now: Long, fonts: OrbitFonts, look: OrbitLook, clock: () -> Long, actions: WatchActions,
+private fun GuideList(row: GuideRow, now: Long, fonts: OrbitFonts, look: OrbitLook, wide: Boolean, actions: WatchActions,
     favourite: Boolean, focus: Modifier, playChannel: (Channel) -> Unit) {
     val host = com.cosmotune.ui.live.LocalLiveNow.current
     val reminders = host?.settings?.reminders?.collectAsState()?.value.orEmpty()
@@ -632,21 +587,52 @@ private fun GuideList(row: GuideRow, now: Long, fonts: OrbitFonts, look: OrbitLo
     val channel = row.channel
     if (archive) WatchCatchupDialog(channel, now, actions, fonts, look, onLive = { archive = false; playChannel(channel) }) { archive = false }
     val on = row.programmes.firstOrNull { it.isOnAt(now) }
-    val next = row.programmes.firstOrNull { it.startMs >= (on?.stopMs ?: now) }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            LiveRow(com.cosmotune.watch.LiveNowItem(channel, on, next), fonts, look, clock,
-                Modifier.weight(1f).then(focus).semantics { contentDescription = channel.name }) {
+    val next = row.programmes.filter { it.startMs >= (on?.stopMs ?: now) }.minByOrNull { it.startMs }
+    val separate = wide && LocalDensity.current.fontScale < 1.35f
+    val press = remember(channel.key) { MutableInteractionSource() }
+    val event = if (next != null && host != null) programmeReminder(channel, next) else null
+    val reminder = event != null && reminders.any { it.id == event.id }
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).then(focus).cosmoFocusRing(press, 14.dp).clip(RoundedCornerShape(14.dp))
+            .clickable(press, androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClickLabel = "Play ${channel.name}") {
                 if (channel.keepsArchive && on != null) archive = true else playChannel(channel)
+            }.semantics { contentDescription = channel.name }.padding(vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            WatchLogoTile(channelMark(channel.name), channelFill(channel), fonts, logoUrl = channel.logoUrl, size = 42.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(channel.name, style = fonts.title, color = look.ink)
+                channel.languages.firstOrNull()?.let { Text(languageName(it), style = fonts.body, color = look.dim) }
+                if (!separate) {
+                    on?.let { ProgrammeSummary("Now", it, fonts, look, current = true) }
+                    next?.let { ProgrammeSummary("Next", it, fonts, look) }
+                }
             }
-            ChannelStar(channel, favourite, fonts, look) { actions.favourite(channel, it) }
+            if (separate) {
+                Column(Modifier.weight(1.25f)) { on?.let { ProgrammeSummary("Now", it, fonts, look, current = true) } }
+                Column(Modifier.weight(1.25f)) { next?.let { ProgrammeSummary("Next", it, fonts, look) } }
+            }
         }
-        if (next != null && host != null) {
-            val event = programmeReminder(channel, next)
-            val label = if (reminders.any { it.id == event.id }) "Reminder set" else "Remind me at ${hm(next.startMs)}"
-            WatchCardChip(label, look.ink, fonts, onClick = { remind = event }, icon = CosmoIcons.Clock)
+        if (event != null && next != null) {
+            OrbitRoundButton(CosmoIcons.Clock, if (reminder) "Reminder set" else "Remind me at ${hm(next.startMs)}",
+                look.ink, onClick = { remind = event }, size = 44.dp, on = reminder, toggled = reminder, onInk = look.ground)
         }
+        ChannelStar(channel, favourite, fonts, look) { actions.favourite(channel, it) }
     }
+}
+
+@Composable
+private fun ProgrammeSummary(label: String, programme: EpgProgramme, fonts: OrbitFonts, look: OrbitLook, current: Boolean = false) {
+    Text(androidx.compose.ui.text.buildAnnotatedString {
+        pushStyle(androidx.compose.ui.text.SpanStyle(color = if (current) look.accent else look.dim,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold))
+        append(label)
+        pop()
+        append("  ")
+        append(programme.title)
+        pushStyle(androidx.compose.ui.text.SpanStyle(color = look.dim))
+        append("  ${hm(programme.startMs)}–${hm(programme.stopMs)}")
+        pop()
+    }, style = fonts.body, color = if (current) look.ink else look.dim)
 }
 
 private fun programmeReminder(channel: Channel, programme: EpgProgramme) = com.cosmotune.watch.model.LiveEvent(

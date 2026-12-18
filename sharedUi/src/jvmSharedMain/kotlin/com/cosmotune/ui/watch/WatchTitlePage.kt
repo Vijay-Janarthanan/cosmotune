@@ -1,36 +1,33 @@
 package com.cosmotune.ui.watch
 
-import com.cosmotune.ui.orbit.OrbitCollapsedHeader
-import com.cosmotune.ui.orbit.OrbitCollapsingHeaderBar
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.ui.graphics.Color
-import com.cosmotune.ui.components.cosmoFocusRing
-import com.cosmotune.ui.orbit.OrbitMoon
-import com.cosmotune.ui.orbit.OrbitViewToggle
-import com.cosmotune.ui.orbit.orbitLook
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,40 +40,43 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cosmotune.ui.components.CosmoIcons
-import com.cosmotune.ui.orbit.OrbitChipRow
+import com.cosmotune.ui.components.cosmoFocusRing
+import com.cosmotune.ui.orbit.OrbitCollapsedHeader
+import com.cosmotune.ui.orbit.OrbitCollapsingHeaderBar
 import com.cosmotune.ui.orbit.OrbitFonts
 import com.cosmotune.ui.orbit.OrbitLabel
 import com.cosmotune.ui.orbit.OrbitLook
 import com.cosmotune.ui.orbit.OrbitMenu
 import com.cosmotune.ui.orbit.OrbitMenuItem
 import com.cosmotune.ui.orbit.OrbitPortrait
-import com.cosmotune.ui.orbit.OrbitSelectChip
 import com.cosmotune.ui.orbit.WatchCard
 import com.cosmotune.ui.orbit.WatchCardChip
 import com.cosmotune.ui.orbit.WatchLogoTile
 import com.cosmotune.ui.orbit.WatchMessage
-import com.cosmotune.ui.orbit.WatchPicture
-import com.cosmotune.ui.orbit.WatchRoundButton
+import com.cosmotune.ui.orbit.WatchProgressLine
 import com.cosmotune.ui.orbit.WatchRowFrame
 import com.cosmotune.ui.orbit.WatchSkeleton
 import com.cosmotune.ui.orbit.coverFill
 import com.cosmotune.ui.orbit.logoFill
+import com.cosmotune.ui.orbit.orbitLook
 import com.cosmotune.watch.NextUp
-import com.cosmotune.watch.isReleased
-import com.cosmotune.watch.sameTitleAs
 import com.cosmotune.watch.SourcesState
-import com.cosmotune.watch.model.PlayTarget
-import androidx.compose.ui.focus.onFocusChanged
-import com.cosmotune.watch.WatchStreamFilter
-import com.cosmotune.watch.watchMetadata
+import com.cosmotune.watch.isReleased
 import com.cosmotune.watch.model.Episode
 import com.cosmotune.watch.model.Stream
 import com.cosmotune.watch.model.Title
@@ -84,16 +84,14 @@ import com.cosmotune.watch.model.TitleSummary
 import com.cosmotune.watch.model.TitleType
 import com.cosmotune.watch.model.WatchKey
 import com.cosmotune.watch.model.WatchProgress
+import com.cosmotune.watch.sameTitleAs
+import com.cosmotune.watch.watchAudio
+import com.cosmotune.watch.watchMetadata
+import com.cosmotune.watch.watchQuality
+import com.cosmotune.watch.watchSize
 
-/** The tabs under a title's card. */
-private enum class TitleTab(val label: String) { EPISODES("Episodes"), DETAILS("Details and cast"), MORE("More like this") }
+private enum class TitleTab(val label: String) { EPISODES("Episodes"), OVERVIEW("Overview"), MORE("More like this") }
 
-/**
- * A film's or a series' page: its picture from edge to edge with the name, what it is and Play at its foot (Resume where you were, the
- * next episode, or the first one of a series not started), Download and More over the picture. A film then has its description folded
- * to three lines, the best three copies to play from, and Details and cast / More like this. A series has its season as a chip that
- * opens the others, More like this and Details, and the season's episodes side by side (or as a list) with how far each was watched.
- */
 @Composable
 internal fun WatchTitlePage(summary: TitleSummary, actions: WatchActions, fonts: OrbitFonts, look: OrbitLook, frame: WatchFrame) {
     var animeMapping by remember { mutableStateOf(false) }
@@ -102,27 +100,44 @@ internal fun WatchTitlePage(summary: TitleSummary, actions: WatchActions, fonts:
     var attempt by remember { mutableStateOf(0) }
     val title by produceState<Result<Title?>?>(null, repository, summary, attempt) { value = runCatching { repository.title(summary) } }
     val page = title?.getOrNull()
-    val shown = summary.withTitleDetails(page)
+    val shown = remember(summary, page) {
+        val detail = summary.withTitleDetails(page)
+        detail.copy(originalLanguage = detail.originalLanguage ?: page?.originalLanguage ?: summary.originalLanguage)
+    }
     LaunchedEffect(page, shown.type) { if (page != null && shown.type != summary.type) WatchNav.retype(summary.key, shown.type) }
     val myList by repository.myList.collectAsState()
     val inList = myList.any { it.summary.sameTitleAs(shown) }
-    val (fill, ink) = coverFill(shown.posterUrl ?: shown.backdropUrl, shown.key.value)
+    val (fill, _) = coverFill(shown.posterUrl ?: shown.backdropUrl, shown.key.value)
     val series = shown.type == TitleType.SERIES
     val progressRevision by repository.progressRevision.collectAsState()
     val nextUp by produceState<NextUp?>(null, shown, page, progressRevision) {
         if (series && page != null) value = runCatching { repository.nextUp(shown) }.getOrNull()
     }
     val playable = !series || nextUp?.upcoming == false
-    val target = remember(shown) { repository.targetOf(shown) }
-    val lookup = rememberSourceLookup(actions, target.takeUnless { series })
+    val current = nextUp?.episode?.takeIf { series && playable }
+    val target = remember(shown, page, current) {
+        when {
+            !series -> repository.targetOf(shown)
+            current != null && page != null -> repository.targetOf(page, current)
+            else -> null
+        }
+    }
+    val lookup = rememberSourceLookup(actions, target)
     val sources = lookup.state
-    val resume by produceState<WatchProgress?>(null, shown.key, progressRevision) { if (!series) value = runCatching { repository.progress(shown.key) }.getOrNull() }
+    val resume = (if (series) nextUp?.progress?.takeIf { nextUp?.resume == true } else lookup.progress)
+        ?.takeIf { !it.completed && it.positionMs > 0L }
     val side = frame.side
-    var tab by rememberSaveable(summary.key.value) { mutableStateOf(if (series) TitleTab.EPISODES else TitleTab.DETAILS) }
-    val details: @Composable (Modifier) -> Unit = { modifier ->
-        Column(modifier.padding(top = 18.dp).testTag("watch:title:facts"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            WatchTitleFacts(shown, page, fonts, look, showMissingPlot = title != null)
-            TitleNote(shown.key, repository, actions, fonts, look)
+    var tab by rememberSaveable(summary.key.value, series) { mutableStateOf(if (series) TitleTab.EPISODES else TitleTab.OVERVIEW) }
+    var sourceKey by rememberSaveable(summary.key.value) { mutableStateOf<String?>(null) }
+    val season = rememberSeason(summary.key, page, nextUp, progressRevision, actions)
+    sourceKey?.let { selected ->
+        val close = { sourceKey = null }
+        when {
+            target != null && selected == target.key.value -> WatchResolvedSources(shown, target, current, lookup, actions, fonts, look, close)
+            page != null -> season.episodes?.firstOrNull { it.key.value == selected }?.let { episode ->
+                WatchTitleSources(shown, repository.targetOf(page, episode), episode, actions, fonts, look, close)
+            }
+            else -> Unit
         }
     }
 
@@ -136,46 +151,37 @@ internal fun WatchTitlePage(summary: TitleSummary, actions: WatchActions, fonts:
     }
     val downloads = actions.downloads
     val best = sources?.best
-    val download: (() -> Unit)? = if (!series && downloads != null && best != null && downloads.canDownload(best)) ({
-        downloads.start(target, shown, best, listOfNotNull(best.source.pluginName, best.label).joinToString(", "))
+    val download: (() -> Unit)? = if (!series && target != null && downloads != null && best != null && downloads.canDownload(best)) ({
+        downloads.start(target, shown, best, "${best.source.pluginName}, ${best.label}")
     }) else null
-
-    val season = rememberSeason(summary.key, page, nextUp, progressRevision, actions)
     var batchOpen by remember { mutableStateOf(false) }
-    if (batchOpen && page != null && season.number != null) WatchBatchSheet(page, season.number!!, season.aired, actions, fonts, look) { batchOpen = false }
-    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    if (batchOpen && page != null && season.number != null) WatchBatchSheet(page, season.number, season.aired, actions, fonts, look) { batchOpen = false }
+    val more = if (page?.moreLikeThis.isNullOrEmpty()) rememberRelatedTitles(shown, actions) else page!!.moreLikeThis
+    val list = rememberLazyListState()
+    val tv = LocalWatchTv.current
     StageUnderBars(list)
-    Box(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val available = maxWidth - side * 2
+        val columns = if (available >= 1000.dp || tv && available >= 800.dp) 2 else 1
+        val posters = (available.value / (if (frame.wide) 168 else 124)).toInt().coerceIn(2, 8)
         WatchWash(fill, look)
         LazyColumn(Modifier.fillMaxSize().testTag("watch:title:page"), state = list, contentPadding = frame.padding) {
             frame.mark?.let { mark -> item(key = "title:header") { mark() } }
             item(key = STAGE_KEY) {
                 TitleStage(
-                    shown, page, series, fonts, frame, inList, nextUp, resume?.takeIf { !it.completed && it.positionMs > 0 },
-                    best, season, onPlay = play, onMyList = { actions.setInMyList(shown, it) }, watchTogether = actions.watchTogetherReady && playable,
+                    shown, page, series, fonts, frame, inList, nextUp, resume, sources, season,
+                    onSources = { sourceKey = target?.key?.value },
+                    onPlay = play, onMyList = { actions.setInMyList(shown, it) },
+                    watchTogether = actions.watchTogetherReady && playable,
                     onWatchTogether = { actions.watchTogether(shown, page, best) },
-                    canDownload = downloads != null,
                     onDownload = if (series) ({ batchOpen = true }).takeIf { downloads != null && season.aired.isNotEmpty() } else download,
                     onTrailer = { actions.playTrailer(shown, it) },
                     onAnimeMapping = { animeMapping = true },
                     onPlaylist = { playlistPicker = true },
-                    onRandom = { page?.let { p -> actions.launch { randomEpisode(p, actions.repository)?.let { e -> actions.playEpisode(p.summary, e) } } } },
+                    onRandom = { page?.let { p -> actions.launch { randomEpisode(p, repository)?.let { e -> actions.playEpisode(p, e) } } } },
                 )
             }
-            if (!series) {
-                shown.overview?.takeIf { it.isNotBlank() }?.let { text ->
-                    item(key = "title:overview") { FoldedText(text, fonts, look, Modifier.padding(horizontal = side + 4.dp).padding(top = 14.dp).widthIn(max = 780.dp)) }
-                }
-                item(key = "title:sources") { Column(Modifier.padding(horizontal = side).widthIn(max = 780.dp)) { PlayFrom(lookup, shown, actions, fonts, look) } }
-            }
-            item(key = "title:tabs") {
-                OrbitChipRow(side, Modifier.padding(top = if (series) 6.dp else 22.dp)) {
-                    if (series) SeasonChip(page, season, tab == TitleTab.EPISODES, fonts, look) { tab = TitleTab.EPISODES }
-                    val tabs = if (series) listOf(TitleTab.MORE, TitleTab.DETAILS) else listOf(TitleTab.DETAILS, TitleTab.MORE)
-                    tabs.forEach { t -> OrbitSelectChip(if (t == TitleTab.DETAILS && series) "Details" else t.label, tab == t, fonts, look, onClick = { tab = t }, haptic = false) }
-                    if (series && tab == TitleTab.EPISODES && !season.episodes.isNullOrEmpty()) OrbitViewToggle(EpisodeView.cards, { EpisodeView.cards = it }, look)
-                }
-            }
+            item(key = "title:tabs") { TitleTabs(series, tab, fonts, look, frame) { tab = it } }
             when {
                 series && tab == TitleTab.EPISODES -> when {
                     title == null -> item(key = "title:loading") {
@@ -187,19 +193,35 @@ internal fun WatchTitlePage(summary: TitleSummary, actions: WatchActions, fonts:
                         WatchMessage("Episodes", "Could not load episodes", "Episode details are unavailable from this catalogue.", fonts, look,
                             Modifier.padding(horizontal = side).padding(top = 18.dp), action = "Try again", onAction = { attempt++ })
                     }
-                    else -> item(key = "title:episodes") { SeriesBody(page, nextUp, season, actions, fonts, look, frame) }
+                    else -> episodeRows(page, nextUp, season, actions, fonts, look, frame, columns) { sourceKey = it.key.value }
                 }
-                tab == TitleTab.MORE -> item(key = "title:more") {
-                    val more = if (page?.moreLikeThis.isNullOrEmpty()) rememberRelatedTitles(shown, actions) else page!!.moreLikeThis
-                    if (more.isEmpty()) Text(if (title == null) "Loading…" else "Nothing like this yet.", style = fonts.body, color = look.dim,
-                        modifier = Modifier.padding(horizontal = side + 6.dp).padding(top = 18.dp))
-                    else MoreLikeThis(more, actions, fonts, look, side)
-                }
-                else -> item(key = "title:details") {
-                    Column {
-                        details(Modifier.padding(horizontal = side + 6.dp).widthIn(max = 780.dp))
-                        page?.let { Cast(it, fonts, look, side) }
+                tab == TitleTab.MORE -> {
+                    if (more.isEmpty()) item {
+                        Text(if (title == null) "Loading…" else "Nothing like this yet.", style = fonts.body, color = look.dim,
+                            modifier = Modifier.padding(horizontal = side).padding(top = 18.dp))
                     }
+                    items((more.size + posters - 1) / posters) { row ->
+                        Row(Modifier.padding(horizontal = side).padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            repeat(posters) { i ->
+                                val card = more.getOrNull(row * posters + i)
+                                if (card != null) WatchPoster(card, fonts, look, Modifier.weight(1f)) { actions.open(card) }
+                                else Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+                else -> {
+                    item(key = "title:overview") {
+                        TitleOverview(shown, page, sources, series, playable, frame, fonts, look, { sourceKey = target?.key?.value })
+                    }
+                    if (sources != null && sourceKey == null) {
+                        val failures = (sources.timedOut + sources.errors.keys).toList()
+                        itemsIndexed(failures, key = { _, id -> "failed:$id" }) { _, id ->
+                            SourceFailure(sources, id, lookup::request, fonts, look, Modifier.padding(horizontal = side, vertical = 6.dp))
+                        }
+                    }
+                    if (more.isNotEmpty()) item(key = "title:related") { TitleRelated(more, actions, frame, fonts, look) }
+                    item(key = "title:notes") { TitleNote(shown.key, repository, actions, fonts, look, Modifier.padding(horizontal = side)) }
                 }
             }
             item(key = "title:end") { Spacer(Modifier.height(40.dp)) }
@@ -222,13 +244,14 @@ internal fun WatchTitlePage(summary: TitleSummary, actions: WatchActions, fonts:
     if (playlistPicker) WatchPlaylistPicker(shown, actions, fonts, look) { playlistPicker = false }
 }
 
+
 /** A description folded to three lines, with More to open it (and Less to fold it again) when it runs longer. */
 @Composable
 private fun FoldedText(text: String, fonts: OrbitFonts, look: OrbitLook, modifier: Modifier = Modifier) {
     var open by rememberSaveable(text) { mutableStateOf(false) }
     var long by remember(text) { mutableStateOf(false) }
     Column(modifier) {
-        Text(text, style = fonts.body.copy(fontSize = 14.sp, lineHeight = 20.sp), color = look.dim, maxLines = if (open) Int.MAX_VALUE else 3,
+        Text(text, style = fonts.body.copy(fontSize = 15.5.sp, lineHeight = 23.sp), color = look.ink, maxLines = if (open) Int.MAX_VALUE else 3,
             overflow = TextOverflow.Ellipsis, onTextLayout = { if (!open) long = it.hasVisualOverflow })
         if (long || open) Text(if (open) "Less" else "More", style = fonts.title.copy(fontSize = 14.sp), color = look.ink,
             modifier = Modifier.padding(top = 4.dp).clickable(role = androidx.compose.ui.semantics.Role.Button) { open = !open })
@@ -246,9 +269,6 @@ internal fun pageLine(s: TitleSummary, page: Title?): String {
         listOfNotNull(s.genres.firstOrNull() ?: "Film", s.year?.toString(), runtimeText(s.runtimeMin), rating).joinToString(", ")
     }
 }
-
-/** What the best copy is: its quality, its range, its sound. */
-private fun streamBadges(best: Stream?): List<String> = if (best == null) emptyList() else listOfNotNull(best.qualityBadge, best.hdr, best.audioChannels)
 
 /**
  * What Play will do, said under the title: "Resume at 40:12, 1h 12m left" for a film part-watched, "Resume S1 E3,
@@ -270,7 +290,22 @@ internal fun playLabel(series: Boolean, nextUp: NextUp?, first: Episode?, resume
     return if (seasons > 1) "$verb S${e.season} E${e.number}" else "$verb episode ${e.number}"
 }
 
-/** The top of the page: the picture under the bars, Back, Download and More over it, and the name with Play and My list at its foot. */
+internal fun titleMetadata(s: TitleSummary, page: Title?, wide: Boolean, includeRating: Boolean = true, episode: String? = null): String {
+    val seasons = page?.seasons?.count { it.number > 0 } ?: 0
+    val length = when {
+        s.type == TitleType.FILM -> runtimeText(s.runtimeMin)
+        episode != null -> episode
+        seasons > 0 -> if (seasons == 1) "1 season" else "$seasons seasons"
+        else -> "Series"
+    }
+    return listOfNotNull(
+        s.rating?.takeIf { includeRating && it.isFinite() && it > 0 && it <= 10 }?.let { "★ %.1f".format(it) },
+        (s.year ?: page?.firstYear)?.toString(), length,
+        (s.originalLanguage ?: page?.originalLanguage)?.takeIf { it.isNotBlank() }?.let { languageName(it) },
+        s.genres.take(2).joinToString(" · ").takeIf { wide && it.isNotBlank() },
+    ).joinToString("   ·   ")
+}
+
 @Composable
 private fun TitleStage(
     s: TitleSummary,
@@ -281,13 +316,13 @@ private fun TitleStage(
     inList: Boolean,
     nextUp: NextUp?,
     resume: WatchProgress?,
-    best: Stream?,
+    sources: SourcesState?,
     season: SeasonState,
     onPlay: () -> Unit,
     onMyList: (Boolean) -> Unit,
     watchTogether: Boolean,
     onWatchTogether: () -> Unit,
-    canDownload: Boolean,
+    onSources: () -> Unit,
     onDownload: (() -> Unit)?,
     onTrailer: (com.cosmotune.watch.model.Trailer) -> Unit,
     onAnimeMapping: () -> Unit,
@@ -300,18 +335,27 @@ private fun TitleStage(
     val trailer = page?.trailers?.firstOrNull()
     val numbered = page?.seasons?.filter { it.number > 0 }.orEmpty()
     val episodes = numbered.sumOf { it.episodeCount }.takeIf { it > 0 }
-    val height = stageHeight(frame)
-    val tools: @Composable RowScope.(Dp) -> Unit = { size ->
-        if (canDownload) StageButton(CosmoIcons.Download, if (series) "Download episodes" else "Download the best copy", { onDownload?.invoke() }, enabled = onDownload != null, size = size)
+    val tv = LocalWatchTv.current
+    val height = when {
+        tv -> (frame.height * 0.56f).coerceIn(260.dp, 405.dp)
+        frame.wide -> (frame.height * 0.56f).coerceIn(340.dp, 515.dp)
+        else -> (frame.height * 0.54f - frame.padding.calculateTopPadding()).coerceIn(380.dp, 510.dp)
+    }
+    val downloadLabel = if (series) "Download episodes" else "Download the best copy"
+    val tools: @Composable () -> Unit = {
         Box {
-            StageButton(CosmoIcons.More, "More", { more = true }, size = size)
+            StageButton(CosmoIcons.More, "More", { more = true }, size = 46.dp)
             OrbitMenu(
                 more, onDismiss = { more = false }, fonts = fonts, look = look, header = s.name,
                 items = buildList {
+                    if (onDownload != null) add(OrbitMenuItem(downloadLabel, null, CosmoIcons.Download) { onDownload() })
                     add(OrbitMenuItem("Watch together", "Everyone plays their own copy, in step", CosmoIcons.Together, enabled = watchTogether) { onWatchTogether() })
                     trailer?.let { t -> add(OrbitMenuItem("Trailer", t.name, CosmoIcons.Video) { onTrailer(t) }) }
                     add(OrbitMenuItem("Add to Watch playlist", null, CosmoIcons.Plus) { onPlaylist() })
                     if (series) {
+                        add(OrbitMenuItem(if (EpisodeView.cards) "Show episode list" else "Show episode cards", icon = if (EpisodeView.cards) CosmoIcons.List else CosmoIcons.Grid) {
+                            EpisodeView.cards = !EpisodeView.cards
+                        })
                         val name = season.name(page)
                         if (!season.episodes.isNullOrEmpty()) {
                             add(OrbitMenuItem("Mark $name as watched", "${season.aired.size} episodes", CosmoIcons.Check, enabled = season.aired.isNotEmpty()) { season.mark(season.aired, true) })
@@ -320,163 +364,171 @@ private fun TitleStage(
                         if (episodes != null) add(OrbitMenuItem("Play a random episode", "From any season that has aired", CosmoIcons.Shuffle) { onRandom() })
                         add(OrbitMenuItem("Anime opening and ending skips", "Match this season to MyAnimeList", CosmoIcons.Settings) { onAnimeMapping() })
                     }
-                    page?.whereToWatch?.forEach { w -> add(OrbitMenuItem("On ${w.name}", "Opens outside the app", CosmoIcons.Share, enabled = w.link != null) { w.link?.let(uri::openUri) }) }
+                    page?.whereToWatch?.forEach { w -> add(OrbitMenuItem("On ${w.name}", "Opens outside the app", CosmoIcons.Share, enabled = w.link?.startsWith("https://") == true) { runCatching { w.link?.let(uri::openUri) } }) }
                 },
             )
         }
     }
-    val told = playLine(series, nextUp, null, resume, episodes)
+    val playable = !series || nextUp?.upcoming == false
+    val count = remember(sources?.streams) { sources?.streams?.count { it.isPlayable } ?: 0 }
+    val sourceLabel = when (count) { 0 -> "Sources"; 1 -> "1 source"; else -> "$count sources" }
     WatchStage(
-        height, frame, art = { StageArt(s.backdropUrl ?: s.posterUrl, s.key.value, frame.wide) },
-        // The phone's page has its tools over the picture, beside Back; a wide page keeps them with Play.
-        top = if (frame.chrome) ({ StageBar(frame, { WatchNav.back() }) { if (!frame.wide) tools(44.dp) } }) else null,
+        height, frame,
+        art = {
+            // Keep light-theme text legible as the image fades into the page.
+            Box(Modifier.fillMaxSize().background(ON_ART.ground)) {
+                StageArt(s.backdropUrl ?: s.posterUrl, s.key.value, frame.wide,
+                    modifier = if (frame.wide) Modifier else Modifier.heightIn(max = 392.dp))
+            }
+        },
+        top = {
+            Row(Modifier.fillMaxWidth().padding(horizontal = frame.side).padding(top = if (frame.wide) 16.dp else 10.dp)
+                .testTag("watch:back-head"), verticalAlignment = Alignment.CenterVertically) {
+                SourcePill("Back", CosmoIcons.ArrowLeft, fonts, ON_ART, fill = if (frame.wide) Color.Transparent else Color.Black.copy(alpha = 0.48f)) {
+                    WatchNav.back()
+                }
+                Spacer(Modifier.weight(1f))
+                tools()
+            }
+        },
     ) {
-        StageWords(
-            s.name, (listOf(pageLine(s, page)) + listOfNotNull(page?.certification?.let { if (it.all(Char::isDigit)) "$it+" else it }) + streamBadges(best).take(2)).joinToString(", "), height, fonts, frame,
-            blurb = if (nextUp?.upcoming == true) told else if (series) s.overview?.ifBlank { null } ?: told else told ?: page?.tagline,
-        ) {
-            // The page's one main action: there for a film always, and for a series once it knows which episode.
-            val playable = !series || nextUp?.upcoming == false
-            if (playable) StagePlay(playLabel(series, nextUp, null, resume, numbered.size), fonts, onPlay)
-            StageButton(if (inList) CosmoIcons.Check else CosmoIcons.Plus, if (inList) "Remove from My list" else "Add to My list", { onMyList(!inList) }, on = inList, size = 50.dp)
-            if (frame.wide || !frame.chrome) tools(50.dp)
+        val top = if (frame.wide) 78.dp else (frame.height * 0.23f - frame.padding.calculateTopPadding()).coerceIn(130.dp, 204.dp)
+        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = frame.side)
+            .padding(top = top, bottom = if (frame.wide) 29.dp else 18.dp).widthIn(max = if (tv) 450.dp else 535.dp),
+            verticalArrangement = Arrangement.spacedBy(if (tv) 8.dp else 12.dp)) {
+            StageTitle(s, fonts, frame.wide)
+            StageMetadata(titleMetadata(s, page, frame.wide), fonts)
+            val plot = s.overview?.takeIf { it.isNotBlank() } ?: page?.tagline
+            if (!plot.isNullOrBlank()) FoldedText(plot, fonts, ON_ART, Modifier.widthIn(max = 484.dp))
+            if (nextUp?.upcoming == true) Text(nextUp.label, style = fonts.title, color = ON_ART.ink)
+            if (resume != null) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (series && nextUp != null) Text("S${nextUp.episode.season} E${nextUp.episode.number} · ${nextUp.episode.name}",
+                        style = fonts.title, color = ON_ART.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (resume.durationMs > 0) WatchProgressLine(resume.fraction, ON_ART, Modifier.width(106.dp))
+                        Text(if (resume.durationMs > 0) leftText(resume.remainingMs) else longClock(resume.positionMs),
+                            style = fonts.body.copy(fontSize = 15.sp), color = ON_ART.dim)
+                    }
+                }
+            }
+            FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(if (frame.wide) 12.dp else 8.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                if (playable) {
+                    val focus = remember { FocusRequester() }
+                    StagePlay(playLabel(series, nextUp, null, resume, numbered.size), fonts, onPlay,
+                        Modifier.focusRequester(focus).testTag("watch:title:play"))
+                    var initialFocus by rememberSaveable(s.key.value) { mutableStateOf(true) }
+                    if (tv && initialFocus) LaunchedEffect(focus) { focus.requestFocus(); initialFocus = false }
+                    SourcePill(sourceLabel, Icons.Outlined.Layers, fonts, ON_ART, Modifier.testTag("watch:title:sources"),
+                        label = "Choose source for ${s.name}", height = 48.dp, onClick = onSources)
+                }
+                StageButton(if (inList) CosmoIcons.Check else CosmoIcons.Plus, if (inList) "Remove from My list" else "Add to My list",
+                    { onMyList(!inList) }, on = inList, size = 48.dp)
+                if (frame.wide && onDownload != null) StageButton(CosmoIcons.Download, downloadLabel, onDownload, size = 48.dp)
+            }
         }
     }
 }
 
-/** "Play from" (board frame 7): the best three copies the plugins found, best first, the first highlighted; Show all for the rest. */
-private class SourceLookup {
-    var state by mutableStateOf<SourcesState?>(null)
-    var retry by mutableStateOf<Set<String>?>(null)
-    var attempt by mutableStateOf(0)
-    fun request(ids: Set<String>) {
-        retry = ids
-        attempt++
-    }
-}
-
 @Composable
-private fun rememberSourceLookup(actions: WatchActions, target: PlayTarget?): SourceLookup {
-    val repository = actions.repository
-    val revision by repository.sessionRevision.collectAsState()
-    val lookup = remember(repository, revision, target) { SourceLookup() }
-    LaunchedEffect(lookup, lookup.attempt) {
-        if (target == null) return@LaunchedEffect
-        val prior = lookup.state
-        val retry = lookup.retry.orEmpty()
-        try {
-            val flow = if (prior != null && retry.isNotEmpty()) repository.retrySources(prior, retry)
-                else repository.sources(target)
-            flow.collect { if (revision == repository.sessionRevision.value) lookup.state = it }
-        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-        catch (_: Exception) {
-            val current = lookup.state ?: SourcesState(target, emptyList(), emptySet())
-            lookup.state = current.copy(pending = emptySet(), errors = current.errors + ("lookup" to "Unavailable"))
+private fun TitleTabs(series: Boolean, tab: TitleTab, fonts: OrbitFonts, look: OrbitLook, frame: WatchFrame, select: (TitleTab) -> Unit) {
+    val tabs = if (series) TitleTab.entries else listOf(TitleTab.OVERVIEW, TitleTab.MORE)
+    Row(Modifier.fillMaxWidth().padding(horizontal = frame.side).drawBehind {
+        drawRect(look.chip, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx()))
+    }.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(if (frame.wide) 29.dp else 19.dp)) {
+        tabs.forEach { choice ->
+            val active = tab == choice
+            val press = remember { MutableInteractionSource() }
+            Text(choice.label, style = fonts.title.copy(fontSize = if (frame.wide) 17.sp else 15.sp, lineHeight = 22.sp),
+                color = if (active) look.ink else look.dim, modifier = Modifier.cosmoFocusRing(press, 5.dp)
+                    .selectable(active, press, LocalIndication.current, role = Role.Tab) { select(choice) }
+                    .drawBehind {
+                        if (active) drawRoundRect(look.accent, Offset(0f, size.height - 3.dp.toPx()),
+                            Size(size.width, 3.dp.toPx()), CornerRadius(2.dp.toPx()))
+                    }.padding(top = 11.dp, bottom = 14.dp))
         }
     }
-    return lookup
 }
 
 @Composable
-private fun EpisodeSourceButton(page: Title, episode: Episode, actions: WatchActions, fonts: OrbitFonts, look: OrbitLook) {
-    var open by remember(episode.key) { mutableStateOf(false) }
-    WatchCardChip("Choose source", look.ink, fonts, onClick = { open = true },
-        modifier = Modifier.padding(vertical = 5.dp).testTag("watch:choose-source:${episode.key.value}"))
-    if (open) WatchDialog("Season ${episode.season} · Episode ${episode.number}", episode.name, { open = false }) {
-        val lookup = rememberSourceLookup(actions, actions.repository.targetOf(page, episode))
-        PlayFrom(lookup, page.summary, actions, fonts, look, episode.runtimeMin) { open = false }
-        WatchCardChip("Close", look.ink, fonts, onClick = { open = false }, modifier = Modifier.padding(top = 14.dp))
-    }
-}
-
-internal fun availabilityText(sources: SourcesState?): String {
-    if (sources == null) return "Checking sources…"
-    val count = sources.streams.count { it.isPlayable }
-    val issues = sources.errors.keys + sources.timedOut
-    return when {
-        !sources.done -> "$count playable · Checking ${sources.pending.size} more"
-        count > 0 -> if (count == 1) "1 playable copy" else "$count playable copies, best first"
-        sources.whereToWatch.isNotEmpty() || sources.streams.any { it.url.startsWith("https://") } -> "Available outside Cosmotune"
-        sources.timedOut.isNotEmpty() && sources.errors.isEmpty() -> "Source check timed out"
-        issues.isNotEmpty() -> "Some sources couldn’t be checked"
-        sources.sourceNames.isEmpty() && sources.incompatible.isNotEmpty() || sources.streams.isNotEmpty() -> "No compatible source"
-        else -> "No matching streams"
-    }
-}
-
-@Composable
-private fun PlayFrom(
-    lookup: SourceLookup, summary: TitleSummary, actions: WatchActions, fonts: OrbitFonts, look: OrbitLook,
-    runtime: Int? = summary.runtimeMin, onSelected: () -> Unit = {},
+private fun TitleOverview(
+    shown: TitleSummary, page: Title?, sources: SourcesState?, series: Boolean, playable: Boolean,
+    frame: WatchFrame, fonts: OrbitFonts, look: OrbitLook, choose: () -> Unit,
 ) {
-    val sources = lookup.state
-    val uri = LocalUriHandler.current
-    var filter by remember(lookup) { mutableStateOf(WatchStreamFilter()) }
-    var all by rememberSaveable(summary.key.value) { mutableStateOf(false) }
-    val streams = sources?.streams.orEmpty()
-    val matching = filter.applyTo(streams)
-    var focused by remember(lookup) { mutableStateOf<Stream?>(null) }
-    val selectedIndex = focused?.let { matching.indexOf(it) } ?: -1
-    val expanded = all || selectedIndex >= PLAY_FROM_SHOWN
-    Column(Modifier.padding(top = 16.dp).testTag("watch:play-from"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Play from", style = fonts.section, color = look.ink)
-        Text(availabilityText(sources), style = fonts.body, color = look.dim)
-        if (sources == null) repeat(3) { com.cosmotune.ui.orbit.OrbitRowSkeleton(it) }
-        if (sources != null) {
-            fun name(id: String) = sources.sourceNames[id] ?: if (id == "lookup") "Source lookup" else id
-            if (sources.pending.isNotEmpty()) {
-                Text(sources.pending.joinToString(" · ", limit = 4) { name(it) }, style = fonts.body.copy(fontSize = 12.sp), color = look.dim)
-            }
-            val failed = sources.timedOut + sources.errors.keys
-            failed.forEach { id ->
-                androidx.compose.runtime.key("retry", id) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val cause = if (id in sources.timedOut) "Timed out" else "Unavailable"
-                        Text("${name(id)} · $cause", style = fonts.body, color = look.dim, modifier = Modifier.weight(1f))
-                        WatchCardChip("Retry", look.ink, fonts, onClick = {
-                            lookup.request(if (id == "lookup") emptySet() else setOf(id))
-                        }, enabled = sources.done, modifier = Modifier.testTag("watch:source:retry:$id"))
+    val best = sources?.best
+    val playback: @Composable (Modifier) -> Unit = { modifier ->
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (playable) {
+                val press = remember { MutableInteractionSource() }
+                Column(Modifier.fillMaxWidth().cosmoFocusRing(press, 10.dp)
+                    .clickable(press, LocalIndication.current, role = Role.Button, onClickLabel = "Choose source", onClick = choose),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text(if (best != null) "Plays from" else "Playback", style = fonts.section, color = look.ink)
+                    if (best != null) {
+                        Text(listOfNotNull(best.source.pluginName, best.watchQuality, best.hdr).joinToString(" · "),
+                            style = fonts.title.copy(fontSize = 17.sp, lineHeight = 22.sp), color = look.ink)
+                        Text("${best.watchAudio} · ${best.watchSize}", style = fonts.body.copy(fontSize = 15.sp), color = look.dim)
                     }
+                    if (best == null || sources?.done != true) Text(availabilityText(sources), style = fonts.body, color = look.dim)
                 }
             }
-            if (sources.notFound && failed.isEmpty()) {
-                WatchCardChip("Check again", look.ink, fonts, onClick = { lookup.request(emptySet()) })
+            if (series || frame.wide) shown.overview?.takeIf { it.isNotBlank() }?.let {
+                Text(it, style = fonts.body.copy(fontSize = 15.sp, lineHeight = 22.sp), color = look.ink, modifier = Modifier.padding(top = 6.dp))
             }
-            if (streams.isNotEmpty()) {
-                WatchSourceFilters(streams, filter, { filter = it }, fonts, look)
-                if (matching.isEmpty()) WatchCardChip("Reset filters", look.ink, fonts, onClick = { filter = WatchStreamFilter() })
-                if (matching.size > PLAY_FROM_SHOWN) WatchCardChip(if (expanded) "Show fewer" else "Show all ${matching.size}",
-                    look.ink, fonts, onClick = { all = !expanded; focused = null })
+            if (page != null && shown.overview.isNullOrBlank()) Text("A synopsis is unavailable for this title.", style = fonts.body, color = look.dim)
+        }
+    }
+    val credits: @Composable (Modifier) -> Unit = { modifier ->
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            page?.crew.orEmpty().take(4).groupBy { it.role?.takeIf(String::isNotBlank) ?: "Crew" }.forEach { (role, people) ->
+                SourceFact(role, people.joinToString(", ") { it.name }, fonts, look)
             }
-            (if (expanded) matching else matching.take(PLAY_FROM_SHOWN)).forEach { stream ->
-                androidx.compose.runtime.key(stream.url, stream.torrentFileIndex) {
-                    val onClick: (() -> Unit)? = when {
-                        stream.isPlayable -> ({ onSelected(); actions.playStream(summary, sources.target, stream) })
-                        stream.url.startsWith("https://") -> ({ runCatching { uri.openUri(stream.url) }; Unit })
-                        else -> null
-                    }
-                    Box(Modifier.onFocusChanged { if (it.hasFocus) focused = stream else if (focused == stream) focused = null }) {
-                        SourceRow(stream, best = stream == sources.best, fonts = fonts, look = look, titleRuntimeMin = runtime, onClick = onClick)
-                    }
+            if (page != null && page.cast.isNotEmpty()) {
+                var expanded by rememberSaveable(shown.key.value) { mutableStateOf(false) }
+                val press = remember { MutableInteractionSource() }
+                Box(Modifier.fillMaxWidth().cosmoFocusRing(press, 8.dp).clickable(press, LocalIndication.current, role = Role.Button,
+                    onClickLabel = if (expanded) "Hide cast" else "Show cast", onClick = { expanded = !expanded })) {
+                    SourceFact("Cast", page.cast.take(4).joinToString(if (frame.wide) "   " else "\n") { it.name }, fonts, look, look.accent)
                 }
+                if (expanded) Cast(page, fonts, look, 0.dp)
             }
-            sources.whereToWatch.takeIf { sources.notFound }.orEmpty().forEach { w ->
-                val destination = w.link?.takeIf { it.startsWith("https://") }
-                WatchRowFrame(look, onClick = destination?.let { link -> { runCatching { uri.openUri(link) }; Unit } }) {
-                    WatchLogoTile(w.name.take(4).uppercase(), logoFill(w.name), fonts, logoUrl = w.logoUrl)
-                    Column(Modifier.weight(1f)) {
-                        Text(w.name, style = fonts.title.copy(fontSize = 14.sp), color = look.ink, maxLines = 1)
-                        Text(if (destination != null) "Opens outside Cosmotune" else "Available on this service",
-                            style = fonts.body.copy(fontSize = 12.sp), color = look.dim)
-                    }
-                }
+            shown.originalLanguage?.takeIf { it.isNotBlank() }?.let { SourceFact("Original language", languageName(it), fonts, look) }
+            if (shown.genres.isNotEmpty()) SourceFact("Genres", shown.genres.joinToString(" · "), fonts, look)
+            val extra = listOfNotNull(page?.certification, page?.status?.takeUnless { it == "Released" }).joinToString(" · ")
+            if (extra.isNotEmpty()) SourceFact("Details", extra, fonts, look)
+            val hidden = watchRepository().preferences.collectAsState().value.hiddenRatings
+            val ratings = page?.ratings.orEmpty().filterNot { it.source in hidden }
+            if (ratings.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ratings.forEach { com.cosmotune.ui.orbit.WatchBadge("${it.source} ${it.value}", fonts, look.ink) }
             }
         }
     }
+    val body = Modifier.fillMaxWidth().padding(horizontal = frame.side).padding(top = 19.dp).testTag("watch:title:facts")
+    if (frame.wide) Row(body, horizontalArrangement = Arrangement.spacedBy(36.dp)) {
+        playback(Modifier.weight(1f))
+        credits(Modifier.weight(1f))
+    } else Column(body, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        playback(Modifier.fillMaxWidth())
+        credits(Modifier.fillMaxWidth())
+    }
 }
 
-/** How many copies "Play from" lists before Show all. */
-private const val PLAY_FROM_SHOWN = 3
+@Composable
+private fun TitleRelated(items: List<TitleSummary>, actions: WatchActions, frame: WatchFrame, fonts: OrbitFonts, look: OrbitLook) {
+    val row = rememberLazyListState()
+    Row(Modifier.fillMaxWidth().padding(horizontal = frame.side).padding(top = 24.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text("More like this", style = fonts.section, color = look.ink, modifier = Modifier.weight(1f))
+        if (frame.wide) WatchRailArrows(row, "More like this", look)
+    }
+    WatchRail(frame, landscape = false, state = row) { width ->
+        itemsIndexed(items, key = { i, card -> "${card.key.value}:$i" }) { _, card ->
+            WatchPoster(card, fonts, look, Modifier.width(width)) { actions.open(card) }
+        }
+    }
+    Spacer(Modifier.height(20.dp))
+}
 
 @Composable
 internal fun SourceRow(
@@ -538,144 +590,14 @@ private fun MoreLikeThis(items: List<TitleSummary>, actions: WatchActions, fonts
     }
 }
 
-/** How a season's episodes stand, kept while the app runs: side by side, or as a list for a long one. */
-private object EpisodeView { var cards by mutableStateOf(true) }
-
-/** The season a series' page is on: its [number], its [episodes] (null while they load), how far each was watched, and marking them. */
-private class SeasonState(
-    val today: String,
-    val number: Int?, val choose: (Int) -> Unit, val episodes: List<Episode>?, val progress: Map<WatchKey, WatchProgress>, val mark: (List<Episode>, Boolean) -> Unit,
-) {
-    val aired: List<Episode> get() = episodes.orEmpty().filter { it.isReleased(today) }
-    fun name(page: Title?): String = if (number == 0) "Specials" else page?.seasons?.firstOrNull { it.number == number }?.name ?: "Season ${number ?: 1}"
-}
-
-@Composable
-private fun rememberSeason(route: WatchKey, page: Title?, nextUp: NextUp?, revision: Long, actions: WatchActions): SeasonState {
-    val repository = actions.repository
-    val seasons = page?.seasons.orEmpty()
-    var picked by rememberSaveable(route.value) { mutableStateOf<Int?>(null) }
-    val chosen = picked?.takeIf { n -> seasons.any { it.number == n } } ?: nextUp?.episode?.season
-        ?: seasons.firstOrNull { it.number > 0 }?.number ?: seasons.firstOrNull()?.number
-    val episodes by produceState<List<Episode>?>(null, page?.key, chosen) {
-        value = null
-        if (page != null && chosen != null) value = runCatching { repository.episodes(page.key, chosen) }.getOrDefault(emptyList())
-    }
-    val progress by produceState<Map<WatchKey, WatchProgress>>(emptyMap(), episodes, revision) {
-        value = episodes.orEmpty().mapNotNull { e -> runCatching { repository.progress(e.key) }.getOrNull()?.let { e.key to it } }.toMap()
-    }
-    return SeasonState(repository.today(), chosen, { picked = it }, episodes, progress) { list, watched ->
-        if (page != null) actions.launch {
-            list.forEach { e -> repository.setWatched(e.key, page.summary, watched, System.currentTimeMillis(), e.name) }
-        }
-    }
-}
-
-/** "Season 1" with an arrow when there are others: the first press shows its episodes, the next opens the list of seasons. */
-@Composable
-private fun SeasonChip(page: Title?, season: SeasonState, shown: Boolean, fonts: OrbitFonts, look: OrbitLook, onShow: () -> Unit) {
-    val seasons = page?.seasons.orEmpty()
-    var open by remember { mutableStateOf(false) }
-    Box {
-        OrbitSelectChip(season.name(page), shown, fonts, look, onClick = { if (!shown) onShow() else if (seasons.size > 1) open = true }, haptic = false,
-            opens = seasons.size > 1)
-        OrbitMenu(open, { open = false }, fonts = fonts, look = look, header = "Seasons", items = seasons.map { s ->
-            OrbitMenuItem(if (s.number == 0) "Specials" else s.name, if (s.episodeCount == 1) "1 episode" else "${s.episodeCount} episodes", selected = s.number == season.number) { season.choose(s.number) }
-        })
-    }
-}
-
-/**
- * The season's episodes side by side, starting at the one to watch next: the still with its number, a moon for how far it was
- * watched, the name, the time left or the length, and what happens. As a list they are rows, for a season too long to swipe through.
- */
-@Composable
-private fun SeriesBody(page: Title, nextUp: NextUp?, season: SeasonState, actions: WatchActions, fonts: OrbitFonts, look: OrbitLook, frame: WatchFrame) {
-    val side = frame.side
-    val list = season.episodes
-    val width = if (frame.wide) 260.dp else 226.dp
-    if (list != null && list.isEmpty()) {
-        Text("No episodes listed for this season.", style = fonts.body, color = look.dim, modifier = Modifier.padding(horizontal = side + 6.dp).padding(top = 18.dp))
-        return
-    }
-    val next = { e: Episode -> nextUp?.episode?.key == e.key }
-    val seen = { e: Episode -> season.progress[e.key]?.completed == true }
-    if (EpisodeView.cards) {
-        if (list == null) Row(Modifier.padding(start = side, top = 16.dp).horizontalScroll(rememberScrollState(), enabled = false), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            repeat(3) { WatchSkeleton(look, Modifier.size(width, width * 9 / 16), radius = 17.dp) }
-        } else {
-            val row = androidx.compose.runtime.key(season.number) {
-                androidx.compose.foundation.lazy.rememberLazyListState(list.indexOfFirst(next).coerceAtLeast(0))
-            }
-            LazyRow(Modifier.padding(top = 16.dp).testTag("watch:episodes"), state = row, contentPadding = PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                itemsIndexed(list, key = { _, e -> e.key.value }) { _, e ->
-                    val released = e.isReleased(season.today)
-                    Column(Modifier.width(width)) {
-                        EpisodeCard(e, season.progress[e.key], next(e), seen(e), released, width, fonts, look,
-                            onMark = { season.mark(listOf(e), !seen(e)) }) { actions.playEpisode(page, e) }
-                        if (released) EpisodeSourceButton(page, e, actions, fonts, look)
-                    }
-                }
-            }
-        }
-    } else Column(Modifier.padding(horizontal = side).padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        if (list == null) repeat(4) { WatchSkeleton(look, Modifier.fillMaxWidth().height(81.dp), radius = 14.dp) }
-        else list.forEach { e ->
-            val released = e.isReleased(season.today)
-            Column(Modifier.fillMaxWidth()) {
-                EpisodeRow(e, season.progress[e.key], next(e), seen(e), released, fonts, look,
-                    onMark = { season.mark(listOf(e), !seen(e)) }) { actions.playEpisode(page, e) }
-                if (released) EpisodeSourceButton(page, e, actions, fonts, look)
-            }
-        }
-    }
-}
-
-/** An episode's line: "22 min left" while it is under way, "Watched", or its length; then its score and whether it is filler. */
-private fun episodeLine(e: Episode, progress: WatchProgress?, watched: Boolean, released: Boolean): String {
-    if (!released) return "Airs ${e.airDate?.take(10)}"
-    val going = progress != null && !progress.completed && progress.fraction > 0f
-    return listOfNotNull(if (watched) "Watched" else if (going) leftText(progress!!.remainingMs) else runtimeText(e.runtimeMin), e.rating?.let { "★ %.1f".format(it) }, e.kind?.label).joinToString(", ")
-}
-
-@Composable
-private fun EpisodeCard(e: Episode, progress: WatchProgress?, next: Boolean, watched: Boolean, released: Boolean, width: Dp, fonts: OrbitFonts, look: OrbitLook, onMark: () -> Unit, onClick: () -> Unit) {
-    val press = remember { MutableInteractionSource() }
-    Column(Modifier.width(width).cosmoFocusRing(press, 19.dp).clickable(press, null, enabled = released, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
-            WatchPicture(e.stillUrl, e.key.value, Modifier.fillMaxSize(), radius = 17.dp)
-            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(17.dp)).background(androidx.compose.ui.graphics.Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.55f))))
-            Text("${e.number}", style = fonts.number.copy(fontSize = 42.sp, lineHeight = 42.sp), color = Color.White, maxLines = 1, modifier = Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 5.dp))
-        }
-        Row(Modifier.padding(top = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-            val fraction = when { watched -> 1f; progress != null && progress.fraction > 0f -> progress.fraction; else -> null }
-            fraction?.let { OrbitMoon(it, look, Modifier.padding(end = 9.dp), size = 22.dp) }
-            Column(Modifier.weight(1f)) {
-                Text(e.name, style = fonts.title.copy(fontSize = 14.sp, lineHeight = 18.sp), color = if (next) look.accent else look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(episodeLine(e, progress, watched, released), style = fonts.body.copy(fontSize = 12.sp, lineHeight = 16.sp), color = look.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (released) Box {
-                var open by remember { mutableStateOf(false) }
-                com.cosmotune.ui.orbit.OrbitRoundButton(CosmoIcons.More, "More for episode ${e.number}", look.dim, { open = true }, size = 32.dp, bare = true)
-                OrbitMenu(open, { open = false }, fonts = fonts, look = look, header = "Episode ${e.number}", items = listOf(
-                    OrbitMenuItem(if (watched) "Mark as not watched" else "Mark as watched", null, if (watched) CosmoIcons.Close else CosmoIcons.Check) { onMark() },
-                ))
-            }
-        }
-        e.overview?.takeIf { it.isNotBlank() }?.let {
-            Text(it, style = fonts.body.copy(fontSize = 12.5.sp, lineHeight = 17.sp), color = look.dim, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, end = 6.dp))
-        }
-    }
-}
-
 /** The profile's own note on a title (where an anime left off, who recommended it): shown under the facts, Add or Edit opens it. */
 @Composable
-private fun TitleNote(key: WatchKey, repository: com.cosmotune.watch.WatchRepository, actions: WatchActions, fonts: OrbitFonts, look: OrbitLook) {
+private fun TitleNote(key: WatchKey, repository: com.cosmotune.watch.WatchRepository, actions: WatchActions, fonts: OrbitFonts, look: OrbitLook, modifier: Modifier) {
     var edits by remember(key) { mutableStateOf(0) }
     val note by produceState<String?>(null, key, edits) { value = runCatching { repository.note(key) }.getOrNull() }
     var open by remember(key) { mutableStateOf(false) }
     var text by remember(key) { mutableStateOf("") }
-    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         note?.let {
             OrbitLabel("Your note", fonts, look.dim)
             Text(it, style = fonts.body, color = look.ink)
@@ -686,28 +608,6 @@ private fun TitleNote(key: WatchKey, repository: com.cosmotune.watch.WatchReposi
         message = "Only this profile sees it.", confirmLabel = "Save", dismissLabel = "Cancel", onConfirm = {
             actions.launch { repository.setNote(key, text); edits++; open = false }
         }) { WatchField("Note", text, { text = it.take(2_000) }, fonts, look, placeholder = "Up to episode 12, recommended by Mia") }
-}
-
-@Composable
-private fun EpisodeRow(e: Episode, progress: WatchProgress?, next: Boolean, watched: Boolean, released: Boolean, fonts: OrbitFonts, look: OrbitLook, onMark: () -> Unit, onClick: () -> Unit) {
-    WatchRowFrame(look, height = 97.dp, highlighted = next, onClick = onClick.takeIf { released }) {
-        Box(Modifier.size(144.dp, 81.dp)) {
-            WatchPicture(e.stillUrl, e.key.value, Modifier.fillMaxSize(), radius = 14.dp)
-            val fraction = when { watched -> 1f; progress != null && progress.fraction > 0f -> progress.fraction; else -> null }
-            fraction?.takeIf { !watched }?.let { WatchPictureProgress(it, look.accent) }
-            if (watched) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                .background(look.accent), contentAlignment = Alignment.Center) {
-                androidx.compose.material3.Icon(CosmoIcons.Check, "Watched", tint = look.ground, modifier = Modifier.size(14.dp))
-            }
-        }
-        Column(Modifier.weight(1f)) {
-            Text("${e.number}. ${e.name}", style = fonts.title.copy(fontSize = 14.sp, lineHeight = 18.sp), color = if (next) look.accent else look.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(episodeLine(e, progress, watched, released).ifBlank { null }, e.overview?.lineSequence()?.firstOrNull { it.isNotBlank() }).joinToString(", "), style = fonts.body.copy(fontSize = 12.sp, lineHeight = 16.sp),
-                color = if (next) look.accent else look.dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
-        }
-        if (released) WatchRoundButton(CosmoIcons.Check, if (watched) "Mark episode ${e.number} as not watched" else "Mark episode ${e.number} as watched", look,
-            onClick = onMark, on = watched, size = 34.dp)
-    }
 }
 
 /** A random episode of [page] that has aired, from a random numbered season (specials left out); null when none is listed. */

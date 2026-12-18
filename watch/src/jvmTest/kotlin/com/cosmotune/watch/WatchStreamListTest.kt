@@ -1,8 +1,11 @@
 package com.cosmotune.watch
 
+import com.cosmotune.watch.model.AudioTrack
+import com.cosmotune.watch.model.Container
 import com.cosmotune.watch.model.Stream
 import com.cosmotune.watch.model.StreamProtocol
 import com.cosmotune.watch.model.StreamSource
+import com.cosmotune.watch.model.Subtitle
 import com.cosmotune.watch.plugins.StreamGuess
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -42,6 +45,41 @@ class WatchStreamListTest {
         val rich = measured.copy(hdr = "DV", videoCodec = "hevc", audioChannels = "5.1")
         assertEquals("1.5 GB · 1:02:03 · DV · HEVC · 5.1", rich.watchMetadata())
         assertEquals("1.5 GB · 1:02:03 · HEVC · 5.1", rich.copy(label = "2160p DV").watchMetadata(), "what the label already says is not said twice")
+    }
+
+    @Test fun audioAndSubtitlesUseTheCopiesOwnTrackMetadata() {
+        val multi = stream("a", 1080).copy(
+            audioLanguages = listOf("ta-IN", "tam", "und"),
+            audioTracks = listOf(AudioTrack("1", "en_US", "English", channels = 2)),
+            subtitles = listOf(Subtitle("cc", language = "eng", label = "English")),
+            defaultSubtitleLanguage = "en-GB", sizeBytes = (4L shl 30) - 1,
+        )
+        val large = multi.copy(sizeBytes = 4L shl 30)
+        val unknown = stream("b", null).copy(audioLanguages = listOf("und", ""), sizeBytes = 0)
+        val copies = listOf(multi, large, unknown)
+        assertEquals(listOf("Tamil", "English"), WatchStreamFilter.audioLanguages(copies))
+        assertEquals(listOf("English"), WatchStreamFilter.subtitleLanguages(copies))
+        assertEquals("Tamil + English · Stereo", multi.watchAudio)
+        assertEquals("Audio unknown", unknown.watchAudio)
+        val filter = WatchStreamFilter("1080p", "a", audioLanguage = "Tamil", subtitleLanguage = "en", under4GB = true)
+        assertEquals(listOf(multi), filter.applyTo(copies))
+        assertEquals(emptyList(), filter.copy(subtitleLanguage = "Tamil").applyTo(copies))
+        assertEquals(listOf(multi), WatchStreamFilter(under4GB = true).applyTo(copies))
+    }
+
+    @Test fun stableSortKeepsResolverTiesAndLeavesUnknownMetadataLast() {
+        val unknown = stream("a", null)
+        val first = stream("b", 720).copy(sizeBytes = 2048)
+        val second = stream("c", 720).copy(sizeBytes = 512)
+        val uhd = stream("b", 2160).copy(sizeBytes = 2048, container = Container.MKV, hdr = "HDR10", videoCodec = "hevc")
+        val streams = listOf(unknown, first, second, uhd)
+        assertEquals(streams, WatchStreamFilter().applyTo(streams))
+        assertEquals(listOf(uhd, first, second, unknown), WatchStreamFilter(sort = WatchStreamSort.QUALITY).applyTo(streams))
+        assertEquals(listOf(second, first, uhd, unknown), WatchStreamFilter(sort = WatchStreamSort.SIZE).applyTo(streams))
+        assertEquals("4K UHD", uhd.watchQuality)
+        assertEquals("2160p · HDR10 · HEVC · MKV", uhd.watchVideo)
+        assertEquals("Size unknown", unknown.watchSize)
+        assertEquals("Not reported", unknown.watchVideo)
     }
 
     private fun stream(provider: String, height: Int?) = Stream(

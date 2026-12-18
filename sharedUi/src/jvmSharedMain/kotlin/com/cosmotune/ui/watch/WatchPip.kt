@@ -165,11 +165,9 @@ internal fun watchPipReady(local: Boolean, playing: Boolean, status: WatchPlayer
  * there is no other channel.
  */
 fun channelAfter(channels: List<Channel>, current: WatchKey): Channel? {
-    val others = channels.filter { it.key != current }
-    if (others.isEmpty()) return null
     val at = channels.indexOfFirst { it.key == current }
-    if (at < 0) return others.first()
-    return (1 until channels.size).asSequence().map { channels[(at + it) % channels.size] }.first { it.key != current }
+    if (at < 0) return channels.firstOrNull()
+    return (1 until channels.size).asSequence().map { channels[(at + it) % channels.size] }.firstOrNull { it.key != current }
 }
 
 /**

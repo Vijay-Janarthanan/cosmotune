@@ -43,7 +43,12 @@ import androidx.compose.ui.unit.dp
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun Modifier.tvRingHost(cornerCap: Dp, lift: com.cosmotune.ui.orbit.OrbitCardLift? = null): Modifier {
+fun Modifier.tvRingHost(
+    cornerCap: Dp,
+    lift: com.cosmotune.ui.orbit.OrbitCardLift? = null,
+    ringColor: Color = Color.White,
+    gapColor: Color = Color.Transparent,
+): Modifier {
     val ring = remember { RingTarget() }
     val alpha by animateFloatAsState(if (ring.shown && lift?.lifted != true) 1f else 0f, tween(120), label = "tvRingHost")
     return this
@@ -72,8 +77,19 @@ fun Modifier.tvRingHost(cornerCap: Dp, lift: com.cosmotune.ui.orbit.OrbitCardLif
             val w = RingWidth.toPx()
             val grow = HostRingGap.toPx() + w / 2f
             val radius = minOf(rect.minDimension / 2f, cornerCap.toPx())
+            // Give focus a dark inner edge over bright film artwork.
+            if (gapColor.alpha > 0f) {
+                val gap = HostRingGap.toPx()
+                drawRoundRect(
+                    gapColor.copy(alpha = gapColor.alpha * a),
+                    topLeft = Offset(rect.left - gap / 2f, rect.top - gap / 2f),
+                    size = Size(rect.width + gap, rect.height + gap),
+                    cornerRadius = CornerRadius(radius + gap / 2f),
+                    style = Stroke(gap),
+                )
+            }
             drawRoundRect(
-                Color.White.copy(alpha = a),
+                ringColor.copy(alpha = ringColor.alpha * a),
                 topLeft = Offset(rect.left - grow, rect.top - grow),
                 size = Size(rect.width + grow * 2, rect.height + grow * 2),
                 cornerRadius = CornerRadius(radius + grow),

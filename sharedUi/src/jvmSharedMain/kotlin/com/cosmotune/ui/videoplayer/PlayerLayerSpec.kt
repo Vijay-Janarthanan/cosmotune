@@ -13,7 +13,11 @@ class PlayerChapter(val startMs: Long, val title: String)
 class PlayerSegment(val startMs: Long, val endMs: Long, val color: Color)
 
 /** One line of the settings (gear) menu that opens a list of its own: its [title], what is chosen now, the picks. */
-class PlayerMenu(val title: String, val detail: String? = null, val icon: ImageVector? = null, val items: List<OrbitMenuItem>)
+class PlayerMenu(
+    val title: String, val detail: String? = null, val icon: ImageVector? = null, val items: List<OrbitMenuItem>,
+    /** A richer picker can own its own focus and scrolling outside the compact settings popup. */
+    val openPicker: (() -> Unit)? = null,
+)
 
 /** A round button on the picture (Watch's Episodes): icon, label (its tooltip), what it does, and whether it is on. */
 class PlayerButton(val icon: ImageVector, val label: String, val onClick: () -> Unit, val on: Boolean = false, val testTag: String? = null)

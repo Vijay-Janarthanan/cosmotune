@@ -6,6 +6,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
@@ -65,6 +67,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.cosmotune.music.sharedui.resources.Res
+import com.cosmotune.music.sharedui.resources.ic_logo
+import com.cosmotune.watch.model.TitleSummary
+import org.jetbrains.compose.resources.painterResource
 import com.cosmotune.music.ui.theme.PictureUnderStatusBar
 import com.cosmotune.ui.components.CosmoIcons
 import com.cosmotune.ui.components.cosmoFocusRing
@@ -112,8 +118,8 @@ internal fun StageArt(url: Any?, key: String, wide: Boolean, modifier: Modifier 
     Box(
         modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
             drawContent()
-            drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.42f), 0.22f to Color.Transparent, 0.42f to Color.Transparent, 0.74f to Color.Black.copy(alpha = 0.70f), 1f to Color.Black.copy(alpha = 0.78f)))
-            if (wide) drawRect(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.58f), 0.62f to Color.Transparent))
+            drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.60f), 0.18f to Color.Black.copy(alpha = 0.36f), 0.36f to Color.Transparent, 0.42f to Color.Transparent, 0.74f to Color.Black.copy(alpha = 0.70f), 1f to Color.Black.copy(alpha = 0.78f)))
+            if (wide) drawRect(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.88f), 0.32f to Color.Black.copy(alpha = 0.62f), 0.75f to Color.Transparent))
             drawRect(Brush.verticalGradient(0.87f to Color.Black, 0.94f to Color.Black.copy(alpha = 0.45f), 1f to Color.Transparent), blendMode = BlendMode.DstIn)
         }.background(ground),
     ) {
@@ -180,7 +186,55 @@ internal fun StageWords(
     }
 }
 
-/** A round button on a picture: white on a dark glass disc, or black on white while it is [on]. Its name shows on hover or a long press. */
+/** A logo is optional provider artwork. Keep a readable title during fetch and after a failed image request. */
+@Composable
+internal fun StageTitle(summary: TitleSummary, fonts: OrbitFonts, wide: Boolean, modifier: Modifier = Modifier, centered: Boolean = false) {
+    val url = summary.logoUrl?.takeIf { it.isNotBlank() }
+    val tv = LocalWatchTv.current
+    val height = when { tv -> 80.dp; wide -> 116.dp; else -> 88.dp }
+    val size = when { tv -> 31.sp; wide -> 40.sp; summary.name.length <= 20 -> 32.sp; else -> 26.sp }
+    var loaded by remember(url) { mutableStateOf(false) }
+    Box(modifier.semantics(mergeDescendants = true) { heading() },
+        contentAlignment = if (centered) Alignment.BottomCenter else Alignment.BottomStart) {
+        if (url != null) AsyncImage(
+            model = url, contentDescription = if (loaded) summary.name else null,
+            modifier = Modifier.size(if (wide) 310.dp else 224.dp, height),
+            alignment = if (centered) Alignment.BottomCenter else Alignment.BottomStart,
+            contentScale = ContentScale.Fit, onSuccess = { loaded = true }, onError = { loaded = false },
+        )
+        if (!loaded) Text(summary.name, style = fonts.heroTitle.copy(fontSize = size, lineHeight = size * 1.1f),
+            color = ON_ART.ink, textAlign = if (centered) TextAlign.Center else TextAlign.Start,
+            maxLines = 3, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+internal fun StageMetadata(line: String, fonts: OrbitFonts, modifier: Modifier = Modifier, centered: Boolean = false) {
+    if (line.isBlank()) return
+    Text(buildAnnotatedString {
+        if (line.startsWith("★")) {
+            withStyle(SpanStyle(color = Color(0xFFFFCC70))) { append("★") }
+            append(line.drop(1))
+        } else append(line)
+    }, style = fonts.title.copy(fontSize = 15.sp, lineHeight = 21.sp), color = ON_ART.ink,
+        textAlign = if (centered) TextAlign.Center else TextAlign.Start, modifier = modifier)
+}
+
+/** The same mark is used in the profile drawer. Keep the text readable in both themes. */
+@Composable
+fun WatchWordmark(fonts: OrbitFonts, look: OrbitLook, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(painterResource(Res.drawable.ic_logo), null, tint = com.cosmotune.ui.chrome.brandMarkColor(look.dark),
+            modifier = Modifier.size(26.dp))
+        Text(buildAnnotatedString {
+            append("Watch")
+            withStyle(SpanStyle(color = look.accent)) { append(".") }
+        }, style = fonts.greeting.copy(fontSize = 23.sp, lineHeight = 28.sp), color = look.ink,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+    }
+}
+
+/** A round button on a picture. */
 @Composable
 internal fun StageButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, on: Boolean = false, enabled: Boolean = true, size: Dp = 44.dp) {
     Box(modifier.clip(CircleShape).background(if (on) Color.White else ON_ART.chip)) {
@@ -196,19 +250,19 @@ internal fun StageDots(names: List<String>, current: Int, onPick: (Int) -> Unit,
             val press = remember { MutableInteractionSource() }
             Box(
                 Modifier.cosmoFocusRing(press, 12.dp).clickable(press, null, onClickLabel = "Show $name", role = Role.Tab) { onPick(i) }
-                    .semantics { contentDescription = name; selected = i == current }.padding(horizontal = 3.dp).height(24.dp),
+                    .semantics { contentDescription = name; selected = i == current }.size(36.dp, 42.dp),
                 contentAlignment = Alignment.Center,
-            ) { Box(Modifier.size(if (i == current) 20.dp else 7.dp, 7.dp).clip(CircleShape).background(Color.White.copy(alpha = if (i == current) 1f else 0.45f))) }
+            ) { Box(Modifier.size(if (i == current) 20.dp else 7.dp, 7.dp).clip(CircleShape).background(if (i == current) PEACH else Color.White.copy(alpha = 0.5f))) }
         }
     }
 }
 
-/** A stage's one main button: a white pill with Play and what it will play. */
+/** The primary action stays distinct from the translucent secondary controls. */
 @Composable
 internal fun StagePlay(label: String, fonts: OrbitFonts, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector = CosmoIcons.Play) {
     val press = remember { MutableInteractionSource() }
     Row(
-        modifier.cosmoFocusRing(press, 25.dp).heightIn(min = 50.dp).clip(CircleShape).background(Color.White).clickable(press, androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClick = onClick).padding(start = 18.dp, end = 22.dp),
+        modifier.cosmoFocusRing(press, 25.dp).heightIn(min = 48.dp).clip(CircleShape).background(PEACH).clickable(press, androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClick = onClick).padding(start = 16.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(icon, null, tint = Color.Black, modifier = Modifier.size(20.dp))
@@ -224,7 +278,7 @@ internal fun StageHead(title: String, fonts: OrbitFonts, frame: WatchFrame, acti
         Modifier.fillMaxWidth().padding(start = frame.side + 6.dp, end = frame.side, top = if (frame.wide) 20.dp else 10.dp).heightIn(min = 44.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
+        if (title == "Watch") WatchWordmark(fonts, ON_ART, Modifier.weight(1f)) else Text(
             buildAnnotatedString { append(title); withStyle(SpanStyle(color = ON_ART.accent)) { append(".") } },
             style = fonts.greeting, color = ON_ART.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() },
         )

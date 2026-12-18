@@ -7,8 +7,6 @@ import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Podcasts
 import androidx.compose.material.icons.outlined.Radio
-import androidx.compose.material.icons.outlined.Movie
-import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.foundation.layout.Arrangement
@@ -266,8 +264,10 @@ private fun WatchSidebar() {
             val icons = androidx.compose.material.icons.Icons.Outlined
             OrbitNavRow(CosmoIcons.Search, "Search", null, lit == com.cosmotune.ui.watch.WatchTab.SEARCH) { com.cosmotune.ui.watch.WatchNav.tapSearch() }
             OrbitNavRow(CosmoIcons.Home, "Home", null, lit == com.cosmotune.ui.watch.WatchTab.HOME) { go(com.cosmotune.ui.watch.WatchTab.HOME) }
-            OrbitNavRow(icons.Movie, "Films", null, lit == com.cosmotune.ui.watch.WatchTab.FILMS) { go(com.cosmotune.ui.watch.WatchTab.FILMS) }
-            OrbitNavRow(icons.Tv, "Series", null, lit == com.cosmotune.ui.watch.WatchTab.SERIES) { go(com.cosmotune.ui.watch.WatchTab.SERIES) }
+            OrbitNavRow(CosmoIcons.Grid, "Browse", null,
+                lit == com.cosmotune.ui.watch.WatchTab.FILMS || lit == com.cosmotune.ui.watch.WatchTab.SERIES) {
+                go(com.cosmotune.ui.watch.WatchTab.FILMS)
+            }
             OrbitNavRow(icons.LiveTv, "Live TV", null, lit == com.cosmotune.ui.watch.WatchTab.LIVE) { go(com.cosmotune.ui.watch.WatchTab.LIVE) }
             OrbitNavRow(icons.BookmarkBorder, "My list", null, lit == com.cosmotune.ui.watch.WatchTab.MY_LIST) { go(com.cosmotune.ui.watch.WatchTab.MY_LIST) }
             OrbitNavRow(CosmoIcons.Download, "Downloads", null, lit == com.cosmotune.ui.watch.WatchTab.DOWNLOADS) { go(com.cosmotune.ui.watch.WatchTab.DOWNLOADS) }

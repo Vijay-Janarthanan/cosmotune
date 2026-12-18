@@ -1,6 +1,9 @@
 package com.cosmotune.watch
 
 import com.cosmotune.video.player.FakeVideoPlayerEngine
+import com.cosmotune.video.player.EngineTrack
+import com.cosmotune.video.player.TrackType
+import com.cosmotune.video.player.VideoPlayerEngine
 import com.cosmotune.video.player.MediaInput
 import com.cosmotune.video.player.PlayerErrorKind
 import com.cosmotune.video.player.PlayerStatus
@@ -53,6 +56,36 @@ class EngineWatchPlayerTest {
     }
 
     private suspend fun until(what: String, check: () -> Boolean) = withTimeout(5_000) { while (!check()) delay(20) }.also { assertTrue(check(), what) }
+
+    @Test fun audioFilterFollowsTheDecodedLanguageOnceAndDoesNotRestartTheSameCopy() = runBlocking<Unit> {
+        val source = stream("plex", "https://plex/ember.mkv")
+        val repo = Repo(listOf(source))
+        val base = FakeVideoPlayerEngine()
+        val selections = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val engine = object : VideoPlayerEngine by base {
+            override val tracks = kotlinx.coroutines.flow.MutableStateFlow(emptyList<EngineTrack>())
+            override fun selectAudioTrack(id: String) { selections.add(id) }
+        }
+        val player = EngineWatchPlayer(repo, engine, settleMs = 0)
+        try {
+            player.open(repo.targetOf(film), film, source.copy(requestedAudioLanguage = "Tamil"))
+            until("loaded") { base.lastRequest != null }
+            val request = base.lastRequest
+            val first = EngineTrack("17", TrackType.AUDIO, "eng", "Main audio")
+            val second = EngineTrack("42", TrackType.AUDIO, "ta_IN", "Original")
+            engine.tracks.value = listOf(first, second)
+            until("Tamil") { selections.size == 1 }
+            assertEquals(listOf("42"), selections.toList())
+            player.switchStream(source.copy(requestedAudioLanguage = "English"))
+            assertEquals(listOf("42", "17"), selections.toList())
+            assertTrue(request === base.lastRequest)
+            player.switchStream(source.copy(requestedAudioLanguage = "Hindi"))
+            player.selectAudio("42")
+            engine.tracks.value = listOf(first, second, EngineTrack("15", TrackType.AUDIO, "hin", "Hindi"))
+            until("updated tracks") { player.state.value.audioTracks.size == 3 }
+            assertEquals(listOf("42", "17", "42"), selections.toList())
+        } finally { player.stop() }
+    }
 
     @Test fun resumesTheBestCopyAsASingleAddressWithItsHeadersAndSubtitles() = runBlocking<Unit> {
         val engine = FakeVideoPlayerEngine()
@@ -126,6 +159,32 @@ class EngineWatchPlayerTest {
         } finally {
             player.stop()
         }
+    }
+
+    @Test fun retryUpdatesThePickerWithoutInterruptingThePlayingCopy() = runBlocking<Unit> {
+        val first = stream("one", "https://one/film.mp4")
+        val second = stream("two", "https://two/film.mp4")
+        val engine = FakeVideoPlayerEngine()
+        val repo = object : WatchRepository by Repo(emptyList()) {
+            override fun sources(target: PlayTarget, hint: StreamHint?) =
+                flowOf(SourcesState(target, listOf(first), emptySet(), timedOut = setOf("two")))
+            override fun retrySources(previous: SourcesState, ids: Set<String>) = flow {
+                assertEquals(setOf("two"), ids)
+                emit(previous.copy(streams = listOf(second, first), timedOut = emptySet()))
+            }
+        }
+        val player = EngineWatchPlayer(repo, engine, settleMs = 0)
+        try {
+            player.open(repo.targetOf(film), film)
+            until("started") { engine.lastRequest != null }
+            val request = engine.lastRequest
+            assertEquals(setOf("two"), player.state.value.sources?.timedOut)
+            player.retrySources(setOf("two"))
+            until("retry completed") { player.state.value.sources?.timedOut?.isEmpty() == true }
+            assertEquals(listOf(second, first), player.state.value.streams)
+            assertEquals(first, player.state.value.stream)
+            assertTrue(request === engine.lastRequest)
+        } finally { player.stop() }
     }
 
     @Test fun recoversWhenTheNextCopyArrivesAfterTheFirstHasAlreadyFailed() = runBlocking<Unit> {

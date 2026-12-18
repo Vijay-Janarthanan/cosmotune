@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -44,7 +43,6 @@ import com.cosmotune.ui.orbit.OrbitLook
 import com.cosmotune.ui.orbit.OrbitPageHeading
 import com.cosmotune.ui.orbit.OrbitSectionHeader
 import com.cosmotune.ui.orbit.OrbitSelectChip
-import com.cosmotune.ui.orbit.WatchCard
 import com.cosmotune.ui.orbit.WatchCardChip
 import com.cosmotune.ui.orbit.WatchMessage
 import com.cosmotune.ui.orbit.WatchRoundButton
@@ -64,24 +62,31 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun HomeRowShelf(
-    seed: HomeRow, memory: WatchHomeMemory, fonts: OrbitFonts, look: OrbitLook, side: Dp,
-    actions: WatchActions, watched: Map<WatchKey, Float>, manage: () -> Unit,
+    seed: HomeRow, memory: WatchHomeMemory, fonts: OrbitFonts, look: OrbitLook, frame: WatchFrame,
+    actions: WatchActions, watched: Map<WatchKey, Float>, onScreen: Set<WatchKey>, manage: () -> Unit,
 ) {
+    val side = frame.side
     val shelf = memory.shelf(seed)
     val row = shelf.current(seed)
     val scope = rememberCoroutineScope()
     val source = row.pluginId?.takeIf { row.id.startsWith("source:") }
     val busy = shelf.fetching || source?.let { memory.discovering[it] } == true
-    if (source == null) LoadNearEnd(seed, row, shelf, memory, actions, grid = false)
+    // Keep the full provider list and ranks intact for Show all. Only trim the home preview.
+    val preview = remember(row.items, onScreen) {
+        val cards = row.items.withIndex().toList()
+        cards.filterNot { card -> card.value.aliasKeys().any(onScreen::contains) }.ifEmpty { cards }
+    }
+    if (source == null) LoadNearEnd(seed, row, shelf, memory, actions, grid = false, shown = preview.size)
     if (row.pending && row.items.isEmpty()) {
         WatchSkeleton(look, Modifier.padding(start = side, top = 22.dp).width(172.dp).height(22.dp), radius = 11.dp)
         return
     }
     if (row.items.isEmpty() && row.error == null && !row.deferred) return
     Column {
-        Row(Modifier.fillMaxWidth().padding(start = side + 6.dp, end = side, top = 22.dp, bottom = 10.dp),
+        Row(Modifier.fillMaxWidth().padding(start = side, end = side, top = 22.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OrbitSectionHeader(row.title, row.subtitle.orEmpty(), fonts, look, Modifier.weight(1f))
+            if (frame.wide) WatchRailArrows(shelf.rail, row.title, look)
             if (row.items.isNotEmpty()) {
                 WatchCardChip("Show all", look.ink, fonts, {
                     WatchNav.open(WatchRoute.Shelf(memory.filter, row.id))
@@ -100,9 +105,9 @@ internal fun HomeRowShelf(
                 repeat(3) { WatchSkeleton(look, Modifier.width(if (row.wide) 212.dp else 124.dp).height(if (row.wide) 119.dp else 186.dp)) }
             }
         } else {
-            LazyRow(state = shelf.rail, contentPadding = PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                itemsIndexed(row.items, key = { _, card -> card.key.value }) { index, card ->
-                    ShelfCard(row, shelf, card, index, watched, fonts, look, actions, grid = false)
+            WatchRail(frame, row.wide, shelf.rail) { width ->
+                itemsIndexed(preview, key = { _, card -> card.value.key.value }) { _, (index, card) ->
+                    ShelfCard(row, shelf, card, index, watched, fonts, look, actions, grid = false, modifier = Modifier.width(width))
                 }
             }
         }
@@ -111,13 +116,13 @@ internal fun HomeRowShelf(
 
 /** The next provider position drives loading, independent of how many posters fit in the viewport. */
 @Composable
-private fun LoadNearEnd(seed: HomeRow, row: HomeRow, shelf: ShelfMemory, memory: WatchHomeMemory, actions: WatchActions, grid: Boolean) {
+private fun LoadNearEnd(seed: HomeRow, row: HomeRow, shelf: ShelfMemory, memory: WatchHomeMemory, actions: WatchActions, grid: Boolean, shown: Int = row.items.size) {
     if (row.pending || row.error != null || row.next == null && !row.deferred) return
-    LaunchedEffect(shelf, seed, row.next, row.deferred, grid) {
+    LaunchedEffect(shelf, seed, row.next, row.deferred, grid, shown) {
         if (!row.deferred) snapshotFlow {
             val last = if (grid) shelf.grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.minus(1)
                 else shelf.rail.layoutInfo.visibleItemsInfo.lastOrNull()?.index
-            last != null && last >= row.items.size - (if (grid) 6 else 3)
+            last != null && last >= shown - (if (grid) 6 else 3)
         }.first { it }
         shelf.request(actions.repository, memory, seed)
     }
@@ -134,7 +139,7 @@ private fun ShelfRetry(row: HomeRow, busy: Boolean, fonts: OrbitFonts, look: Orb
 
 @Composable
 private fun ShelfCard(row: HomeRow, shelf: ShelfMemory, card: TitleSummary, index: Int,
-    watched: Map<WatchKey, Float>, fonts: OrbitFonts, look: OrbitLook, actions: WatchActions, grid: Boolean,
+    watched: Map<WatchKey, Float>, fonts: OrbitFonts, look: OrbitLook, actions: WatchActions, grid: Boolean, modifier: Modifier = Modifier,
 ) {
     val focus = remember { FocusRequester() }
     if (shelf.selected == card.key && shelf.selectedInGrid == grid) LaunchedEffect(focus) {
@@ -145,16 +150,14 @@ private fun ShelfCard(row: HomeRow, shelf: ShelfMemory, card: TitleSummary, inde
             shelf.selected = null
         }
     }
-    val rank = if (row.ranked || row.id.contains(":today:")) "${index + 1}, " else ""
-    WatchCard(
-        card.name, rank + posterLine(card), if (row.wide) card.backdropUrl ?: card.posterUrl else card.posterUrl ?: card.backdropUrl,
-        card.key.value, fonts, look, modifier = Modifier.focusRequester(focus),
+    WatchPoster(
+        card, fonts, look, modifier = modifier.focusRequester(focus), landscape = row.wide,
+        rank = if (row.ranked || row.id.contains(":today:")) index + 1 else null,
         onClick = {
             shelf.selected = card.key
             shelf.selectedInGrid = grid
             actions.open(card)
         },
-        width = if (grid) null else if (row.wide) 212.dp else 124.dp, wide = row.wide,
         progress = card.aliasKeys().firstNotNullOfOrNull { watched[it] }?.takeIf { it > 0f && it < 1f },
     )
 }

@@ -379,8 +379,9 @@ class WatchVisualReviewTest {
             compose.onNodeWithText("Set up Watch your way").assertIsDisplayed()
             compose.onNodeWithText("Choose where films come from").assertIsDisplayed()
             capture("guide-$tag")
-            compose.onNodeWithText("Hide guide").performClick()
+            compose.onNodeWithText("Hide guide").assertIsDisplayed().performClick()
             compose.waitForIdle()
+            assertEquals(true, repository.dismissed.value)
             compose.onNodeWithText("Set up Watch your way").assertDoesNotExist()
         }
         // Other tabs never carry it.
@@ -490,8 +491,26 @@ class WatchVisualReviewTest {
         // The copies to play from are in Settings › Sources, each with what is known of it: the 4K copy's size.
         compose.onNodeWithTag("player:settings").performClick()
         compose.onNodeWithText("Sources").performClick()
-        compose.onNodeWithText("My Jellyfin (home), Direct play · HEVC").assertIsDisplayed()
-        compose.onNodeWithText("58.0 GB", substring = true).assertIsDisplayed()
+        compose.onNode(hasTestTag("watch:source:play:0") and hasText("My Jellyfin (home)") and
+            hasText("58.0 GB", substring = true)).assertIsDisplayed()
+        compose.onNodeWithTag("watch:source:quality").assertIsDisplayed()
+    }
+
+    @Test fun portraitTransportSitsBelowThePictureAndPreservesPositionAcrossMenus() = hosts {
+        val repository = FakeWatchRepository()
+        val player = StillPlayer(repository)
+        WatchNav.go(WatchTab.FILMS)
+        WatchNav.open(WatchRoute.Play(PlayTarget.Film(film.key, film.ids, film.name), film))
+        page(true, phone, repository, WatchPlayback(player) { _, modifier -> Box(modifier.background(Color.Black)) })
+        val transport = compose.onNodeWithContentDescription("Ahead 30 seconds")
+        val picture = compose.onNodeWithTag("watch:picture").fetchSemanticsNode().boundsInRoot
+        check(transport.fetchSemanticsNode().boundsInRoot.top >= picture.bottom)
+        transport.performClick()
+        assertEquals(1_530_000L, player.engine.positionMs())
+        compose.onNodeWithContentDescription("Back 10 seconds").performClick()
+        compose.onNodeWithText("Audio & subtitles").performClick()
+        compose.onNodeWithText("Find more subtitles").performScrollTo().assertIsDisplayed()
+        assertEquals(1_520_000L, player.engine.positionMs())
     }
 
     @Test fun filmPlaybackShowsPlotRatingCastAndRelatedTitlesBelowTheControls() = hosts {
@@ -511,7 +530,7 @@ class WatchVisualReviewTest {
 
     @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
     @Test fun shelfGridOpensFromTheKeyboardAndBackReturnsToItsShelf() = hosts {
-        WatchNav.go(WatchTab.FILMS)
+        WatchNav.go(WatchTab.HOME)
         page(true, wide, FakeWatchRepository())
         val shelf = "watch:all:pluto:films"
         val list = compose.onNodeWithTag("watch:home:page")
@@ -553,17 +572,54 @@ class WatchVisualReviewTest {
         WatchNav.openTitle(series)
         page(true, wide, repository)
         val list = compose.onNodeWithTag("watch:title:page")
-        list.performScrollToNode(hasText("Choose source"))
-        val button = compose.onAllNodes(hasText("Choose source"))[0]
+        val episode = WatchKey.tmdbEpisode(101, 2, 2)
+        val choose = hasTestTag("watch:choose-source:${episode.value}")
+        list.performScrollToNode(choose)
+        val button = compose.onNode(choose)
         button.performScrollTo().performSemanticsAction(SemanticsActions.RequestFocus)
             .assertIsFocused().performKeyInput { pressKey(Key.Enter) }
         compose.waitUntil(8_000) { compose.onAllNodes(hasTestTag("watch:source:retry:local")).fetchSemanticsNodes().isNotEmpty() }
-        assertEquals(true, requested is PlayTarget.EpisodeOf)
+        assertEquals(episode, (requested as PlayTarget.EpisodeOf).key)
         compose.onNodeWithTag("watch:source:retry:local").performScrollTo()
             .performSemanticsAction(SemanticsActions.RequestFocus).performKeyInput { pressKey(Key.Enter) }
         compose.waitUntil(5_000) { retried == setOf("local") }
         compose.onNodeWithText("No matching streams").assertExists()
         assertEquals(false, WatchNav.stack.value.lastOrNull() is WatchRoute.Play)
+    }
+
+    @Test fun sourcePickerComparesAndFiltersTheResolvedCopiesBeforePlayback() = hosts {
+        val fixture = FakeWatchRepository()
+        var checks = 0
+        val repository = object : WatchRepository by fixture {
+            override fun sources(target: PlayTarget, hint: StreamHint?) = kotlinx.coroutines.flow.flow {
+                checks++
+                emit(fixture.sourcesNow(target, hint))
+            }
+        }
+        WatchNav.go(WatchTab.FILMS)
+        WatchNav.openTitle(film)
+        page(true, phone, repository)
+        compose.waitUntil(8_000) { compose.onAllNodes(hasText("3 sources")).fetchSemanticsNodes().isNotEmpty() }
+        val initial = checks
+        compose.onNodeWithTag("watch:title:sources").performClick()
+        compose.onNodeWithTag("watch:source:play:0").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Details for My Jellyfin (home) 4K UHD").performClick()
+        compose.onNodeWithText("Ember.Road.2021.2160p.mkv").performScrollTo().assertIsDisplayed()
+        // The filter bar stays above the scrolling copies, even after opening the release details.
+        compose.onNodeWithTag("watch:source:audio").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Hindi").performClick()
+        compose.onNodeWithText("1 of 3").assertIsDisplayed()
+        compose.onNode(hasTestTag("watch:source:play:0") and hasText("Plex")).assertIsDisplayed()
+        compose.onNodeWithTag("watch:source:more").performClick()
+        compose.onNodeWithText("Under 4 GB").performClick()
+        compose.onNodeWithText("Show 0 results").performClick()
+        compose.onNodeWithText("No matching sources").assertIsDisplayed()
+        compose.onNodeWithText("Clear filters").performClick()
+        compose.onNodeWithTag("watch:source:quality").performClick()
+        compose.onNodeWithTag("watch:source:option:720p").performClick()
+        assertEquals(initial, checks)
+        compose.onNodeWithTag("watch:source:play:0").performClick()
+        assertEquals(720, (WatchNav.stack.value.last() as WatchRoute.Play).stream?.height)
     }
 
     @Test fun aLargeTextPhoneShowsFailedSourcesEvenWithZeroResults() = hosts {
@@ -578,6 +634,46 @@ class WatchVisualReviewTest {
         compose.onNodeWithTag("watch:title:page").performScrollToNode(hasTestTag("watch:source:retry:slow"))
         compose.onNodeWithTag("watch:source:retry:slow").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Home library · Timed out").assertExists()
+    }
+
+    @Test fun browseFiltersProviderTitlesAndKeepsItsSelectionUnderDetails() = hosts {
+        WatchNav.go(WatchTab.FILMS)
+        page(true, phone, FakeWatchRepository())
+        compose.waitUntil(8_000) { compose.onAllNodes(hasText("11 titles")).fetchSemanticsNodes().isNotEmpty() }
+        capture("browse-phone-dark")
+        compose.onNodeWithText("Films").performClick()
+        compose.onNodeWithTag("search:filter:language").performClick()
+        compose.onNodeWithText("Tamil").performScrollTo().performClick()
+        compose.waitUntil(8_000) { compose.onAllNodes(hasText("1 title")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Monsoon Express").assertIsDisplayed().performClick()
+        assertEquals(WatchKey.tmdbFilm(7), (WatchNav.stack.value.last() as WatchRoute.Page).summary.key)
+        compose.runOnIdle { WatchNav.back() }
+        compose.onNodeWithText("Films").assertIsSelected()
+        compose.onNodeWithText("Tamil").assertIsSelected()
+        compose.onNodeWithText("Series").performClick()
+        compose.waitUntil(8_000) { compose.onAllNodes(hasText("Clear filters")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Clear filters").performClick()
+        compose.waitUntil(8_000) { compose.onAllNodes(hasText("11 titles")).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun myListSeparatesSavedTitlesDownloadsAndActualEpisodeProgress() = hosts {
+        val repository = FakeWatchRepository()
+        WatchNav.go(WatchTab.MY_LIST)
+        page(true, phone, repository)
+        compose.onNodeWithText("Saved").assertIsSelected()
+        compose.onNodeWithText("The Cartographer").assertIsDisplayed()
+        compose.onNodeWithTag("watch:list:DOWNLOADS").performClick()
+        compose.onNodeWithText("Nothing downloaded").assertIsDisplayed()
+        compose.onNodeWithTag("watch:list:PROGRESS").performClick()
+        compose.onNodeWithText("S2 E4 · Low Water").assertIsDisplayed()
+        capture("in-progress-phone-dark")
+        compose.onNodeWithText("Harbour Town").performClick()
+        assertEquals(WatchKey.tmdbSeries(101), (WatchNav.stack.value.last() as WatchRoute.Page).summary.key)
+        compose.runOnIdle { WatchNav.back() }
+        compose.onNodeWithTag("watch:list:PROGRESS").assertIsSelected()
+        val episode = WatchKey.tmdbEpisode(101, 2, 4)
+        compose.onNodeWithTag("watch:resume:${episode.value}").performClick()
+        assertEquals(episode, (WatchNav.stack.value.last() as WatchRoute.Play).target.key)
     }
 
     @Test fun shortLandscapeSearchLetsTheResultsScrollPastTheFilterRows() = hosts {
@@ -629,27 +725,29 @@ class WatchVisualReviewTest {
         val list = compose.onNodeWithTag("watch:title:page")
         compose.onNodeWithText("7.4", substring = true).assertIsDisplayed()
         list.performScrollToNode(hasText("Two sisters drive across", substring = true))
-        // A film's details are its first tab, chosen on opening.
-        list.performScrollToNode(hasText("Details and cast") and hasClickAction())
-        compose.onNode(hasText("Details and cast") and hasClickAction()).assertIsDisplayed()
+        // A film opens on Overview with the best available copy and the cast.
+        list.performScrollToNode(hasText("Overview") and hasClickAction())
+        compose.onNode(hasText("Overview") and hasClickAction()).assertIsSelected()
         list.performScrollToNode(hasText("Cast"))
         compose.onNodeWithText("Cast").assertIsDisplayed()
-        list.performScrollToNode(hasText("Play from"))
-        compose.onNodeWithText("Play from").assertIsDisplayed()
+        list.performScrollToNode(hasText("Plays from"))
+        compose.onNodeWithText("Plays from").assertIsDisplayed()
 
         compose.runOnIdle {
             WatchNav.go(WatchTab.SERIES)
             WatchNav.openTitle(series)
         }
-        // A series opens on its episodes; its details are the Details tab.
-        list.performScrollToNode(hasText("Details") and hasClickAction())
-        compose.onNode(hasText("Details") and hasClickAction()).performClick()
+        // A series opens on Episodes, with the full plot on Overview.
+        list.performScrollToNode(hasText("Episodes") and hasClickAction())
+        compose.onNode(hasText("Episodes") and hasClickAction()).assertIsSelected()
+        compose.onNode(hasText("Overview") and hasClickAction()).performClick()
         list.performScrollToNode(androidx.compose.ui.test.hasTestTag("watch:title:facts"))
         compose.onNode(hasText("A fishing town", substring = true) and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("watch:title:facts"))).assertExists()
-        // The season's chip brings its episodes back, and pressed again it offers the other seasons.
+        // Returning to Episodes preserves the active season and offers the other seasons.
+        list.performScrollToNode(hasText("Episodes") and hasClickAction())
+        compose.onNode(hasText("Episodes") and hasClickAction()).performClick()
         val season = hasText("Season 2") and hasClickAction()
         list.performScrollToNode(season)
-        compose.onNode(season).performClick()
         compose.onNodeWithTag("watch:episodes").assertExists()
         compose.onNode(season).performClick()
         compose.onNodeWithText("Season 1").performClick()

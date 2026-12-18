@@ -143,8 +143,13 @@ class InternetArchivePlugin(
             val format = f.str("format").orEmpty().lowercase()
             (name.endsWith(".mp4") || name.endsWith(".mkv") || name.endsWith(".webm") || name.endsWith(".ogv") || name.endsWith(".avi")) &&
                 "thumb" !in format && f.str("source") != "metadata"
-        }.sortedWith(compareBy({ if (it.str("source") == "derivative" && it.str("name").orEmpty().endsWith(".mp4")) 0 else 1 }, { -(it.long("size") ?: 0) }))
-            .take(4).map { f ->
+        }.distinctBy { it.str("sha1")?.takeIf(String::isNotBlank) ?: it.str("name") }
+            // Archive generates several small MP4s per original. Don't let those fill the entire picker.
+            .sortedWith(compareByDescending<JsonElement> { it.str("height")?.toIntOrNull() ?: 0 }
+                .thenByDescending { it.str("source") == "original" }
+                .thenByDescending { it.str("name").orEmpty().endsWith(".mp4", true) }
+                .thenByDescending { it.long("size") ?: 0L })
+            .take(24).map { f ->
                 val name = f.str("name")!!
                 val url = "$server/${name.split('/').joinToString("/") { it.urlEncode() }}"
                 val height = f.str("height")?.toIntOrNull() ?: StreamGuess.height(name, f.str("format"))

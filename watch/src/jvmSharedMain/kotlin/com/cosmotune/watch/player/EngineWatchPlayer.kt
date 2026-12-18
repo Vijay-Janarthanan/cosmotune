@@ -87,6 +87,7 @@ class EngineWatchPlayer(
     override val state: StateFlow<WatchPlayerState> = mutable.asStateFlow()
 
     private var job: Job? = null
+    private var sourceRetry: Job? = null
     private var ticker: Job? = null
     private var playbackResolve: Job? = null
     private val playbackLock = Any()
@@ -115,14 +116,29 @@ class EngineWatchPlayer(
     private var stoppedReportedFor: String? = null
     /** Whether the server's default subtitle was already applied to what plays, so the person's own choice (even Off) is never undone. */
     private var serverSubtitleApplied = false
+    private var requestedAudio: String? = null
 
     init {
         scope.launch {
             engine.tracks.collect { tracks ->
                 mutable.update { it.copy(audioTracks = audioOf(tracks), subtitles = subtitlesOf(tracks)) }
+                applyRequestedAudio()
                 applyServerSubtitle()
             }
         }
+    }
+
+    /** Wait for real track IDs. A source's advertised language order need not match the decoder's. */
+    private fun applyRequestedAudio() = synchronized(playbackLock) {
+        val language = requestedAudio ?: return@synchronized
+        val tracks = engine.tracks.value.filter { track ->
+            track.type == TrackType.AUDIO && track.language?.let {
+                com.cosmotune.watch.LanguageCodes.same(it.replace('_', '-'), language)
+            } == true
+        }
+        val match = tracks.firstOrNull() ?: return@synchronized
+        requestedAudio = null
+        if (tracks.none { it.selected }) engine.selectAudioTrack(match.id)
     }
 
     /** Shows the subtitle the server names as its default for this copy, once, while the person has chosen nothing. */
@@ -147,7 +163,7 @@ class EngineWatchPlayer(
         remotePlayback = false
         skipLookupKey = null
         if (!advancing) saveNow(stopping = true)
-        job?.cancel(); ticker?.cancel(); releasePlayback()
+        job?.cancel(); sourceRetry?.cancel(); ticker?.cancel(); releasePlayback()
         engine.unload()
         tried.clear(); external = emptyList(); added.clear(); countdownCancelled = false; autoNextDone = false
         // The previous title's unpacked subtitles; Android never runs deleteOnExit, so they would pile up in its cache.
@@ -227,12 +243,7 @@ class EngineWatchPlayer(
             val sources = update.getOrNull() ?: break
             last = sources
             synchronized(playbackLock) {
-                mutable.update { current ->
-                    val active = current.stream
-                    val streams = if (active != null && sources.streams.none { it.url == active.url && it.torrentFileIndex == active.torrentFileIndex })
-                        listOf(active) + sources.streams else sources.streams
-                    current.copy(streams = streams)
-                }
+                mutable.update { it.withSources(sources) }
                 val current = state.value
                 if (started && current.status == WatchPlayerStatus.ERROR &&
                     sources.streams.any { it.isPlayable && (it.url to it.torrentFileIndex) !in tried }) {
@@ -337,6 +348,10 @@ class EngineWatchPlayer(
         engine.setMuted(state.value.muted)
         engine.setAudioMix(soundMix)
         engine.setSoftwareDecoding(softwareDecoding)
+        synchronized(playbackLock) {
+            requestedAudio = stream.requestedAudioLanguage
+            applyRequestedAudio()
+        }
         engine.play()
     }
 
@@ -482,14 +497,55 @@ class EngineWatchPlayer(
         play(next, if (s.isLive) 0 else engine.positionMs().coerceAtLeast(0))
     }
 
+    private fun WatchPlayerState.withSources(answer: SourcesState): WatchPlayerState {
+        // The playing copy may have been supplied by a room, or the provider may have issued a fresh address.
+        val active = stream
+        val copies = if (active != null && answer.streams.none { it.url == active.url && it.torrentFileIndex == active.torrentFileIndex })
+            listOf(active) + answer.streams else answer.streams
+        return copy(streams = copies, sources = answer)
+    }
+
+    override fun retrySources(ids: Set<String>) {
+        val target = state.value.target ?: return
+        val previous = state.value.sources?.takeIf { it.done } ?: return
+        if (sourceRetry?.isActive == true) return
+        val revision = repository.sessionRevision.value
+        sourceRetry = scope.launch {
+            fun publish(answer: SourcesState) {
+                mutable.update {
+                    if (isActive && it.target == target && repository.sessionRevision.value == revision) it.withSources(answer) else it
+                }
+            }
+            try {
+                repository.retrySources(previous, ids).collect { publish(it) }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                publish(previous.copy(errors = previous.errors + ids.ifEmpty { setOf("lookup") }.associateWith { "Unavailable" }))
+            }
+        }
+    }
+
     override fun switchStream(stream: Stream) {
+        val current = state.value
+        if (stream.requestedAudioLanguage != null && current.status != WatchPlayerStatus.ERROR &&
+            current.stream?.url == stream.url && current.stream?.torrentFileIndex == stream.torrentFileIndex) {
+            synchronized(playbackLock) {
+                requestedAudio = stream.requestedAudioLanguage
+                applyRequestedAudio()
+            }
+            return
+        }
         val position = if (state.value.isLive) 0 else engine.positionMs()
         saveNow()
         tried.remove(stream.url to stream.torrentFileIndex)
         play(stream, position)
     }
 
-    override fun selectAudio(trackId: String) = engine.selectAudioTrack(trackId)
+    override fun selectAudio(trackId: String) = synchronized(playbackLock) {
+        requestedAudio = null
+        engine.selectAudioTrack(trackId)
+    }
 
     override fun toggleMute() {
         val muted = !state.value.muted
@@ -657,13 +713,14 @@ class EngineWatchPlayer(
     override fun stop() {
         saveNow(stopping = true)
         preloadJob?.cancel(); preloadJob = null; preloaded = null
-        job?.cancel(); ticker?.cancel(); releasePlayback()
+        job?.cancel(); sourceRetry?.cancel(); ticker?.cancel(); releasePlayback()
         engine.unload()
         if (state.value.muted) engine.setMuted(false)
         mutable.value = WatchPlayerState()
     }
 
     private fun releasePlayback(): Long = synchronized(playbackLock) {
+        requestedAudio = null
         playbackResolve?.cancel()
         playbackResolve = null
         playbackLease?.close()

@@ -252,8 +252,9 @@ Video's own wiring. Our own files that know about the stored mode and the drawer
    `PrasarBharatiPlugin.kt` and `YouTubeLivePlugin.kt` (and the test double `watch/src/jvmTest/kotlin/com/cosmotune/watch/LiveVideoSource.kt`);
    the phone's host `app/src/main/java/com/cosmotune/music/watch/AndroidWatch.kt` and its room follower `RoomWatch.kt` (they reach
    only the engine's graph and picture scale; `ModeHooksContractTest` lists the two); the desktop's
-   `desktopApp/src/main/kotlin/com/cosmotune/desktop/DesktopWatch.kt`; the TV's
-   `tv/src/main/java/com/cosmotune/music/ui/tv/screens/TvWatchScreen.kt`; and `uiTests/src/test/kotlin/com/cosmotune/ui/WatchVisualReviewTest.kt`.
+   `desktopApp/src/main/kotlin/com/cosmotune/desktop/DesktopWatch.kt` and its optional native playback check in
+   `desktopApp/src/test/kotlin/com/cosmotune/desktop/DesktopWatchProviderLiveTest.kt`. Also update the TV screen in
+   `tv/src/main/java/com/cosmotune/music/ui/tv/screens/TvWatchScreen.kt` and `uiTests/src/test/kotlin/com/cosmotune/ui/WatchVisualReviewTest.kt`.
    Give Watch an engine of its own first, or make Watch unreachable the same way as step 1.
 5. **Find what is left**: `grep -rl "com.cosmotune.video" --include=*.kt --include=*.kts --include=*.xml .` must print nothing, then run
    `./gradlew :shared:jvmTest :sharedUi:jvmTest :desktopApp:compileKotlin :app:assembleDevDebug` and the guard. `LegalTextsTest` fails

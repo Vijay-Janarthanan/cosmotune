@@ -492,9 +492,15 @@ private fun TvMainShell(
         }
     }
 
-    LaunchedEffect(Unit) {
+    // Watch has a separate navigation row. Hand off focus when it replaces the app tabs and on return.
+    val inWatch = destination == TvDestination.WATCH
+    LaunchedEffect(inWatch, settingsCategory != null) {
+        if (settingsCategory != null) return@LaunchedEffect
         delay(60)
-        runCatching { tabFocus.requestFocus() }
+        if (inWatch && WatchNav.stack.value.isNotEmpty()) return@LaunchedEffect
+        if (!inWatch || !runCatching { contentFocus.requestFocus() }.getOrDefault(false)) {
+            runCatching { tabFocus.requestFocus() }
+        }
     }
     // The tab bar only ever sits over a page at its top: taking focus sends the
     // page home, rather than leaving the bar floating over scrolled content.
@@ -709,12 +715,11 @@ private fun TvMainShell(
  * The pill at the top: the mark, Search, Home, Music, Watch, Live TV, Video,
  * Podio, Read and Manga, the chosen one white; at the far end the live chip, Now
  * Playing (the playing cover as a small disc with its orbit), Settings and the
- * account. Most switch as focus rests on them, as TV tabs do; Search, Video, Read
- * and Manga act on select.
+ * account. Search, Watch, Live TV, Video, Read and Manga open on Select.
+ * In Watch, [TvWatchBar] replaces the app tabs until the viewer returns home.
  *
- * D-pad: Left and Right walk the chips in this order and stop at the ends; Down
- * from any of them enters the page on top ([contentFocus]); coming back up lands
- * on the selected chip ([tabFocus], by [focusRestorer]).
+ * Left and Right walk the chips and stop at the ends. Down enters the page on top ([contentFocus]).
+ * Up returns to the selected chip ([tabFocus], by [focusRestorer]).
  */
 @Composable
 private fun TvTopBar(
@@ -744,26 +749,37 @@ private fun TvTopBar(
     // Pages fill the screen from its top edge so they can scroll under the chips,
     // which puts them outside a plain "below" search from a chip. Point Down at them.
     val downToContent = Modifier.focusProperties { down = contentFocus }
-    // In Watch, Watch's own tabs follow the Watch chip in this one row (the Watch chip is Watch's home), rather than a second row; in
-    // Music, the library follows the Music chip the same way.
-    val watchTab by WatchNav.tab.collectAsState()
-    val inWatch = destination == TvDestination.WATCH
+    if (destination == TvDestination.WATCH) {
+        val stack by WatchNav.stack.collectAsState()
+        // Pushed pages carry their own Back control. Keep the app bar out of their focus search.
+        if (stack.isEmpty()) {
+            TvWatchBar(
+                tabFocus = tabFocus, contentFocus = contentFocus, modifier = modifier,
+                onHome = { onSelect(TvDestination.HOME) }, onSettings = { onSelect(TvDestination.SETTINGS) },
+                live = { TvLiveChip(false, { onSelect(TvDestination.LIVE) }, downToContent) },
+                account = {
+                    if (playerState.song != null) TvNowPlayingChip(playerState, onOpenNowPlaying, downToContent)
+                    TvAvatarButton(if (signedIn) avatarUrl else null, onOpenAccount, downToContent)
+                },
+            )
+        }
+        return
+    }
     val inMusic = destination == TvDestination.EXPLORE || destination == TvDestination.LIBRARY
     fun page(label: String, to: TvDestination, onFocus: Boolean) =
         TvNavChip(label, destination == to || (to == TvDestination.PODIO && destination == TvDestination.PODIO_TOOLS), onFocus) { onSelect(to) }
-    fun watch(label: String, tab: WatchTab, onFocus: Boolean) = TvNavChip(label, inWatch && watchTab == tab, onFocus) {
+    // Only Select enters Watch, so walking across the app's tabs never replaces the row underneath the remote.
+    fun watch(label: String, tab: WatchTab) = TvNavChip(label, selected = false, onFocus = false) {
         WatchNav.go(tab)
-        if (!inWatch) onSelect(TvDestination.WATCH)
+        onSelect(TvDestination.WATCH)
     }
     val chips = buildList {
         add(page("Search", TvDestination.SEARCH, onFocus = false))
         add(page("Home", TvDestination.HOME, onFocus = true))
         add(page("Music", TvDestination.EXPLORE, onFocus = true))
         if (inMusic) add(page("Library", TvDestination.LIBRARY, onFocus = true))
-        add(watch("Watch", WatchTab.HOME, onFocus = true))
-        // Not on Live TV, which has a chip of its own after them: they would push it, chosen, out of sight.
-        if (inWatch && watchTab != WatchTab.LIVE) tvWatchSubTabs().forEach { add(watch(tvWatchTabLabel(it), it, onFocus = it != WatchTab.SEARCH)) }
-        add(watch("Live TV", WatchTab.LIVE, onFocus = true))
+        add(watch("Watch", WatchTab.HOME))
+        add(watch("Live TV", WatchTab.LIVE))
         add(page("Video", TvDestination.VIDEO, onFocus = false))
         add(page("Podio", TvDestination.PODIO, onFocus = true))
         add(page("Read", TvDestination.READ, onFocus = false))
@@ -982,13 +998,3 @@ fun TvAppMark(modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp =
         )
     }
 }
-
-/**
- * Watch's own tabs as the TV's chip row shows them after the Watch chip: Search first, so finding a film, a series or a channel
- * is one step to the right of Watch. Live TV has a chip of its own in the pill.
- */
-internal fun tvWatchSubTabs(): List<WatchTab> =
-    listOf(WatchTab.SEARCH) + WatchTab.entries.filter { it != WatchTab.HOME && it != WatchTab.SEARCH && it != WatchTab.LIVE && it != WatchTab.SETTINGS }
-
-/** A Watch tab's chip label on the TV: Watch's search says what it finds, so it is not mistaken for Music's Search chip. */
-internal fun tvWatchTabLabel(tab: WatchTab): String = if (tab == WatchTab.SEARCH) "Search films & TV" else tab.label
