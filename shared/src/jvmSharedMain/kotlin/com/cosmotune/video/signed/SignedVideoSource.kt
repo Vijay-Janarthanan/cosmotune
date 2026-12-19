@@ -15,6 +15,7 @@ import com.cosmotune.video.model.PageToken
 import com.cosmotune.video.model.PlaylistItem
 import com.cosmotune.video.model.PlaylistPage
 import com.cosmotune.video.model.StreamSet
+import com.cosmotune.video.model.Chapter
 import com.cosmotune.video.model.VideoDetails
 import com.cosmotune.video.player.StartupTrace
 import com.cosmotune.video.source.VideoSource
@@ -98,12 +99,29 @@ class SignedVideoSource internal constructor(
         resolver.ranking.clear()
     }
 
+    private var cachedRegion: Pair<String, String>? = null
+
     override fun setRegion(country: String, language: String) {
         anonymous.setRegion(country, language)
-        synchronized(lock) { cache.clear() } // titles and descriptions come back in the new language
+        val region = country.trim().uppercase() to language.trim().lowercase()
+        synchronized(lock) {
+            if (region == cachedRegion) return
+            cachedRegion = region
+            cache.clear()
+        }
     }
 
     // ---- Watching --------------------------------------------------------------------------------------------------------
+
+    override fun cachedChapters(videoId: String): List<Chapter>? {
+        if (!signedIn()) return anonymous.cachedChapters(videoId)
+        followIdentity()
+        return cachedDetails(videoId)?.chapters ?: anonymous.cachedChapters(videoId)
+    }
+
+    private fun cachedDetails(videoId: String): VideoDetails? = synchronized(lock) {
+        cache[videoId]?.takeIf { clock() - it.fetchedAtMs in 0 until DETAILS_TTL_MS }
+    }
 
     override suspend fun details(videoId: String): VideoDetails {
         if (!signedIn()) {
@@ -111,7 +129,7 @@ class SignedVideoSource internal constructor(
             return anonymous.details(videoId)
         }
         followIdentity()
-        synchronized(lock) { cache[videoId]?.takeIf { clock() - it.fetchedAtMs in 0 until DETAILS_TTL_MS } }?.let { return it }
+        cachedDetails(videoId)?.let { return it }
         StartupTrace.mark(videoId, "source", "signed, the anonymous source in parallel after ${ANONYMOUS_AFTER_MS}ms")
         return coroutineScope {
             // The watch page's second answer goes out with the player request, not after it.
@@ -321,6 +339,8 @@ class SignedVideoSource internal constructor(
         }
     } catch (e: CancellationException) {
         throw e
+    } catch (e: VideoSourceError.BotCheck) {
+        throw e
     } catch (e: Exception) {
         TrackLog.w(TAG, "signed player: falling back to the anonymous source (${e.message})", about = videoId)
         null
@@ -328,11 +348,14 @@ class SignedVideoSource internal constructor(
 
     /** What the anonymous source could not read either ([error]) is answered by the rescue clients when they can, else [error] leaves. */
     private suspend fun <T> anonymousErrorOrRescue(videoId: String, error: VideoSourceError, rescued: suspend (SignedPlayback) -> T): T {
+        if (error is VideoSourceError.BotCheck) throw error
         StartupTrace.mark(videoId, "rescue clients", "after the anonymous source's ${error.javaClass.simpleName}")
         val playback = try {
             resolver.resolve(videoId, SignedPlayerClient.RESCUE, sittingOut(videoId).filterIsInstance<SignedPlayerClient>().toSet())
         } catch (rescue: CancellationException) {
             throw rescue
+        } catch (challenge: VideoSourceError.BotCheck) {
+            throw challenge
         } catch (rescue: Exception) {
             throw error
         }
@@ -430,6 +453,8 @@ class SignedVideoSource internal constructor(
     private inline fun <T> runCatchingSource(block: () -> T): T? = try {
         block()
     } catch (e: CancellationException) {
+        throw e
+    } catch (e: VideoSourceError.BotCheck) {
         throw e
     } catch (e: Exception) {
         TrackLog.w(TAG, "signed watch page: ${e.javaClass.simpleName}")

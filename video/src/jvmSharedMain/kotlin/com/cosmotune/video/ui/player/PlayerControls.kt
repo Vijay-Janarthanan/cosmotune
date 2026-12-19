@@ -411,6 +411,9 @@ fun performPlayerKey(
     onExitFullWindow: (() -> Unit)? = null,
     onPictureInPicture: (() -> Unit)? = null,
 ): Boolean {
+    // Let the arrow keys reach the recovery buttons instead of seeking or changing volume over an error.
+    if ((state.error != null || state.status == PlayerStatus.ERROR) &&
+        (action is PlayerKeyAction.SeekBy || action is PlayerKeyAction.Volume)) return false
     when (action) {
         PlayerKeyAction.TogglePlay -> {
             val item = state.item

@@ -45,6 +45,7 @@ import com.cosmotune.video.home.HomePlanner
 import com.cosmotune.video.model.ListItem
 import com.cosmotune.video.model.VideoItem
 import com.cosmotune.video.nav.VideoRoute
+import com.cosmotune.video.player.VideoUiError
 import com.cosmotune.video.resources.Res
 import com.cosmotune.video.resources.video_list_error
 import com.cosmotune.video.resources.video_retry
@@ -162,7 +163,9 @@ fun VideoHome(contentPadding: PaddingValues, wide: Boolean) {
     // The feed catches up when Home opens (a refresh within 10 minutes of the last is skipped by the feed itself).
     LaunchedEffect(graph, followsChannels) { if (followsChannels) refreshFeed(graph.feed) }
 
-    LaunchedEffect(model, recentIds, regionKey) { model.loadRelated(recentIds) }
+    LaunchedEffect(model, recentIds, regionKey) {
+        model.loadRelated(recentIds) { graph.playback.state.value.error != VideoUiError.BOT }
+    }
 
     val related = model.related
     val accountItems = HomePlanner.feedback(accountFeed?.items.orEmpty(), settings.homeHiddenVideos, settings.homeHiddenChannels)
@@ -298,7 +301,7 @@ fun VideoHome(contentPadding: PaddingValues, wide: Boolean) {
             val shown = rememberBranded(item)
             val watchLater by graph.library.watchLater.collectAsState()
             val progress = rememberFeaturedProgress(
-                item, history, settings.resume, detailsReady = item.id !in recentIds || item.id in related,
+                item, history, settings.resume, relatedLoaded = item.id in related, downloaded = item.id in downloaded,
                 regionKey = regionKey, account = accountState,
             )
             VideoLeadCard(

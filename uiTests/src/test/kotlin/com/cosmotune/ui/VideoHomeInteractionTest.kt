@@ -17,11 +17,18 @@ import com.cosmotune.media.segments.FakeSegmentProvider
 import com.cosmotune.media.segments.FakeVotesProvider
 import com.cosmotune.theme.OnePalette
 import com.cosmotune.ui.theme.*
+import com.cosmotune.video.downloads.DownloadContainer
+import com.cosmotune.video.downloads.DownloadController
+import com.cosmotune.video.downloads.DownloadPrefs
+import com.cosmotune.video.downloads.DownloadSidecar
+import com.cosmotune.video.downloads.DownloadState
 import com.cosmotune.video.downloads.FakeDownloadController
 import com.cosmotune.video.feed.FakeSubscriptionFeed
 import com.cosmotune.video.graph.LocalVideoGraph
 import com.cosmotune.video.graph.VideoGraph
 import com.cosmotune.video.library.FakeVideoLibrary
+import com.cosmotune.video.model.AudioCodec
+import com.cosmotune.video.model.Chapter
 import com.cosmotune.video.model.ListItem
 import com.cosmotune.video.model.Page
 import com.cosmotune.video.model.PageToken
@@ -37,7 +44,6 @@ import com.cosmotune.video.settings.VideoSettings
 import com.cosmotune.video.shorts.FakeShortsFeed
 import com.cosmotune.video.source.FakeVideoSource
 import com.cosmotune.video.source.VideoSource
-import com.cosmotune.video.source.VideoSourceError
 import com.cosmotune.video.ui.home.VideoHome
 import com.cosmotune.video.ui.shell.LocalVideoNavigator
 import com.cosmotune.video.ui.shell.VideoNavigator
@@ -45,9 +51,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -56,22 +65,26 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class VideoHomeInteractionTest {
     @get:Rule val compose = createComposeRule()
+    @get:Rule val temporary = TemporaryFolder()
     private val playerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val navigator = VideoNavigator()
     private val library = FakeVideoLibrary()
     private val engine = FakeVideoPlayerEngine()
     private val item = FakeVideoSource.videos[1].copy(channelId = null, channelAvatarUrl = null, thumbnailUrl = null)
     private val width = mutableStateOf(320.dp)
+    private val watchRequests = AtomicInteger()
 
     @After fun stopPlayer() = playerScope.cancel()
 
-    private fun showHome(detailsAvailable: Boolean = true) {
+    private fun showHome(cached: Boolean = true, downloads: DownloadController = FakeDownloadController()) {
         val backing = FakeVideoSource()
         val source = object : VideoSource by backing {
             override suspend fun kiosk(id: String, page: PageToken?) = Page(listOf(item), null)
             override suspend fun related(videoId: String) = listOf(ListItem.Video(item.copy(id = "related", title = "Another video", durationSec = 90)))
-            override suspend fun details(videoId: String) = if (detailsAvailable) backing.details(videoId)
-                else throw VideoSourceError.NotAvailable("No details")
+            override fun cachedChapters(videoId: String) =
+                if (cached && videoId == item.id) listOf(Chapter("The main part", 90_000, null)) else null
+
+            override suspend fun details(videoId: String) = backing.details(videoId).also { watchRequests.incrementAndGet() }
         }
         val settings = FakeVideoSettingsRepository(VideoSettings(deArrowThumbnails = false, deArrowTitles = false))
         val segments = FakeSegmentProvider(emptyList())
@@ -79,7 +92,7 @@ class VideoHomeInteractionTest {
             metered = { false }, scope = playerScope, clock = { FakeVideoSource.NOW_MS })
         val graph = VideoGraph(
             source, library, settings, segments, FakeBrandingProvider(), FakeVotesProvider(),
-            FakeSubscriptionFeed(FakeSubscriptionFeed.SAMPLE.copy(items = emptyList())), FakeDownloadController(),
+            FakeSubscriptionFeed(FakeSubscriptionFeed.SAMPLE.copy(items = emptyList())), downloads,
             playback, surface = null, music = object : VideoMusicBridge {
                 override fun playAsSong(item: VideoItem) = Unit
             }, metered = { false }, shorts = FakeShortsFeed(),
@@ -99,12 +112,30 @@ class VideoHomeInteractionTest {
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("video:lead-bookmark").fetchSemanticsNodes().isNotEmpty() }
     }
 
-    @Test fun aFailedChapterLookupKeepsTheTimeAndProgress() {
-        showHome(detailsAvailable = false)
+    @Test fun aChapterCacheMissKeepsTheTimeAndProgressWithoutResolvingPlayback() {
+        showHome(cached = false)
         compose.runOnIdle { library.recordWatch(item, 100_000, 600_000) }
         compose.onNodeWithText("8:20 left").assertIsDisplayed()
         compose.onNodeWithTag("video:lead-progress", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithContentDescription("Resume at 1:40").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(0, watchRequests.get()) }
+    }
+
+    @Test fun downloadedChaptersCanLabelTheFeaturedVideoWithoutOpeningTheWatchPage() {
+        val media = temporary.newFile("clip.mp4")
+        val sidecar = DownloadSidecar(
+            item, listOf(Chapter("Offline chapter", 80_000, null)), emptyList(), emptyList(), "720p",
+            DownloadContainer.MP4, null, AudioCodec.AAC, null, listOf(media.name), 0,
+        )
+        temporary.newFile(DownloadSidecar.fileName("clip")).writeText(DownloadSidecar.encode(sidecar))
+        val fake = FakeDownloadController().apply { enqueue(item, DownloadPrefs().remembered) }
+        val entry = fake.downloads.value.single().copy(state = DownloadState.Done(media.absolutePath, 100))
+        showHome(cached = false, downloads = object : DownloadController by fake {
+            override val downloads = MutableStateFlow(listOf(entry))
+        })
+        compose.runOnIdle { library.recordWatch(item, 100_000, 600_000) }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("8:20 left · Offline chapter").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(0, watchRequests.get())
     }
 
     @Test fun saveAndRemoveStayOnHomeAndClearingHistoryLeavesWatchLaterAlone() {
@@ -121,6 +152,7 @@ class VideoHomeInteractionTest {
             library.recordWatch(item, 100_000, 600_000)
         }
         compose.waitUntil(10_000) { compose.onAllNodesWithText("8:20 left · The main part").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(0, watchRequests.get())
         progress.assertIsDisplayed()
         compose.onNodeWithText("Continue watching").assertDoesNotExist()
         compose.onNodeWithText("10:00").assertIsDisplayed()
@@ -157,6 +189,7 @@ class VideoHomeInteractionTest {
         compose.runOnIdle {
             assertEquals(VideoRoute.Watch(item.id), navigator.top)
             assertEquals(100_000L, engine.lastRequest?.startMs)
+            assertEquals(1, watchRequests.get())
         }
     }
 }

@@ -199,7 +199,10 @@ fun TvApp(
             }
         }
     }
-    val remoteAllowed = !isRunningSetup && !profileNeedsUnlock && !showAccountDialog && !retiringRoom
+    val videoSignIn by com.cosmotune.music.auth.SignInRequest.pending.collectAsState()
+    val signInFromVideo = videoSignIn && !profileNeedsUnlock && !isRunningSetup
+    val accountShowing = showAccountDialog || signInFromVideo
+    val remoteAllowed = !isRunningSetup && !profileNeedsUnlock && !accountShowing && !retiringRoom
     val phoneRemote = com.cosmotune.tv.rememberTvPhoneRemote(viewModel, mediaController, playerState,
         activeAccountId, currentActiveProfileId, remoteAllowed, profileAccess)
     var showRemoteDialog by remember { mutableStateOf(false) }
@@ -272,12 +275,14 @@ fun TvApp(
             }
         }
 
-        if (showAccountDialog && !isRunningSetup) {
+        if (accountShowing && !isRunningSetup) {
             TvAccountDialog(
                 viewModel = viewModel,
                 onProfileUnlocked = profileAccess::verifiedSelection,
-                accountCard = true,
+                accountCard = !signInFromVideo,
+                directSignIn = signInFromVideo,
                 onDismiss = {
+                    if (signInFromVideo) com.cosmotune.music.auth.SignInRequest.handled()
                     showAccountDialog = false
                 },
             )
@@ -285,13 +290,13 @@ fun TvApp(
 
         val pendingUpdate = update
         if (showRemoteDialog && remoteAllowed) com.cosmotune.tv.TvPhoneRemoteDialog(phoneRemote) { showRemoteDialog = false }
-        if (pendingUpdate != null && !updateDismissed && !isRunningSetup && !showAccountDialog) {
+        if (pendingUpdate != null && !updateDismissed && !isRunningSetup && !accountShowing) {
             TvUpdateDialog(update = pendingUpdate, onDismiss = { updateDismissed = true })
         }
         // The first launch after an update says what is new in it; an offered update comes first.
         val whatsNewWelcome by com.cosmotune.music.data.AppUpdateChecker.welcome.collectAsState()
         val welcomeContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
-        if (pendingUpdate == null && !isRunningSetup && !showAccountDialog) {
+        if (pendingUpdate == null && !isRunningSetup && !accountShowing) {
             whatsNewWelcome?.let { welcome ->
                 com.cosmotune.music.ui.tv.dialogs.TvWhatsNewDialog(welcome) { com.cosmotune.music.data.AppUpdateChecker.welcomeSeen(welcomeContext) }
             }
@@ -601,7 +606,9 @@ private fun TvMainShell(
                                         )
                                     }
                                     RoomVideo.Attach(links)
-                                    if (!RoomVideo.covered) com.cosmotune.video.ui.CosmoVideoApp(maxWidth, maxHeight, links)
+                                    if (!RoomVideo.covered) {
+                                        TvVideoLinks { com.cosmotune.video.ui.CosmoVideoApp(maxWidth, maxHeight, links) }
+                                    }
                                 }
                             }
                             TvDestination.READ -> com.cosmotune.ui.theme.CosmoLookTheme(dark = true, legacy = { it() }) {

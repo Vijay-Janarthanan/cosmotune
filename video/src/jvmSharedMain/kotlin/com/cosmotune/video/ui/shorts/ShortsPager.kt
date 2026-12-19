@@ -58,6 +58,8 @@ import coil3.compose.AsyncImage
 import com.cosmotune.design.TypeScale
 import com.cosmotune.ui.sheets.CosmoToast
 import com.cosmotune.ui.theme.LocalCosmoType
+import com.cosmotune.ui.videoplayer.PlayerLayerLayout
+import com.cosmotune.ui.videoplayer.PlayerProblemCard
 import com.cosmotune.video.design.VideoMetrics
 import com.cosmotune.video.graph.LocalVideoGraph
 import com.cosmotune.video.library.VideoLibrary
@@ -88,7 +90,7 @@ import com.cosmotune.video.ui.blocks.VideoActionsSheet
 import com.cosmotune.video.ui.blocks.VideoSheetContext
 import com.cosmotune.video.ui.branding.rememberVideoTitle
 import com.cosmotune.video.ui.comments.CommentsPanel
-import com.cosmotune.video.ui.player.errorMessage
+import com.cosmotune.video.ui.player.playbackProblem
 import com.cosmotune.video.ui.shell.LocalVideoNavigator
 import com.cosmotune.video.ui.shell.VideoBackHandler
 import com.cosmotune.music.ui.components.FLOATING_BAR_MAX_WIDTH
@@ -354,14 +356,16 @@ internal class ShortsController(
             return
         }
         ShortsSession.owner = this
-        playback.play(id, short = true)
+        // A new neighbour can arrive without a scroll. Do not retry a failed Short as a side effect of paging.
+        val before = playback.state.value
+        if (changed || !before.short) playback.play(id, short = true)
         // The Short was already loaded and is paused (the last page paused it, or the app left): the controller keeps a loaded
         // video as it is, so the pager plays it again itself. Never after a user's pause: that one is only undone by a tap.
         val now = playback.state.value
         if (changed && now.item?.id == id && now.short && !now.playing && (now.status == PlayerStatus.READY || now.status == PlayerStatus.BUFFERING)) {
             playback.togglePlayPause()
         }
-        if (next != null) playback.prefetch(next)
+        if (next != null && before.error != VideoUiError.BOT && now.error != VideoUiError.BOT) playback.prefetch(next)
     }
 
     /** A tap: pauses (with the glyph) or plays the settled Short. */
@@ -450,7 +454,8 @@ internal class ShortsController(
         wentAway = false
         playback.onUiVisible(true)
         val now = playback.state.value
-        if (now.short && now.item?.id == settledId && !now.playing && !userPaused) playback.togglePlayPause()
+        if (now.short && now.item?.id == settledId && !now.playing && !userPaused &&
+            (now.status == PlayerStatus.READY || now.status == PlayerStatus.BUFFERING)) playback.togglePlayPause()
     }
 
     /**
@@ -533,7 +538,7 @@ internal fun ShortsPageContent(
 ) {
     val graph = LocalVideoGraph.current
     val title = rememberVideoTitle(item)
-    val loaded = active && state.item?.id == item.id
+    val loaded = active && (state.item?.id ?: state.failedVideoId) == item.id
     val details = if (loaded) state.details?.takeIf { it.item.id == item.id } else null
     val showSurface = loaded && state.status != PlayerStatus.LOADING && state.status != PlayerStatus.IDLE && state.status != PlayerStatus.ERROR
     var box by remember { mutableStateOf(IntSize.Zero) }
@@ -559,14 +564,10 @@ internal fun ShortsPageContent(
         if (showSurface) graph.surface?.Surface(Modifier.fillMaxSize(), shortsScale(state.aspect, box))
         Box(Modifier.fillMaxSize().shortsScrims())
         if (loaded && state.status == PlayerStatus.ERROR) {
-            val type = LocalCosmoType.current
-            Text(
-                text = stringResource(errorMessage(state.error ?: VideoUiError.STOPPED)),
-                style = type.body(TypeScale.BODY),
-                color = Color.White,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.align(Alignment.Center).padding(horizontal = 32.dp),
-            )
+            playbackProblem(controller.playback, state)?.let { problem ->
+                PlayerProblemCard(problem, PlayerLayerLayout.PAGE,
+                    Modifier.padding(end = if (rail) VideoMetrics.PAGER_BLOCK_END_DP.dp else 0.dp))
+            }
         }
         if (active) {
             PauseGlyph(

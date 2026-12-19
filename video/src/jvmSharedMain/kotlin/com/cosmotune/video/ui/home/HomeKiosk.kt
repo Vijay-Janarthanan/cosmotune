@@ -11,6 +11,7 @@ import com.cosmotune.video.model.ListItem
 import com.cosmotune.video.model.PageToken
 import com.cosmotune.video.model.VideoItem
 import com.cosmotune.video.source.VideoSource
+import com.cosmotune.video.source.VideoSourceError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -325,24 +326,33 @@ internal class HomeModel(
      * Sets [related] to what is known of the videos [ids] and fetches the related list of the others (`related(id)`, three
      * at a time at most), once for the launch: an answer is cached, a failure is not asked again for [HomeCache.RELATED_RETRY_MS].
      */
-    fun loadRelated(ids: List<String>) {
+    fun loadRelated(ids: List<String>, canFetch: () -> Boolean = { true }) {
         relatedJob?.cancel()
         related = knownRelated(ids)
         val now = clock()
         val missing = ids.distinct().take(HomePlanner.RECENT_WATCHES).filter { id ->
             id !in cache.related && (cache.relatedFailedAtMs[id]?.let { now - it >= HomeCache.RELATED_RETRY_MS } ?: true)
         }
-        if (missing.isEmpty()) return
+        if (missing.isEmpty() || !canFetch()) return
         relatedJob = scope.launch {
             for (chunk in missing.chunked(3)) {
-                val answers = chunk.map { id -> async { id to attempt { source.related(id) } } }.awaitAll()
+                if (!canFetch()) break
+                val answers = chunk.map { id -> async { id to resultOf { source.related(id) } } }.awaitAll()
                 currentCoroutineContext().ensureActive()
-                for ((id, list) in answers) {
+                for ((id, answer) in answers) {
+                    val list = answer.getOrNull()
                     if (list != null) cache.related[id] = list.take(150) else cache.relatedFailedAtMs[id] = clock()
+                }
+                // The provider may resolve a watch page for each seed. A verification request stops the rest of the batch.
+                val blocked = answers.any { (_, answer) -> answer.exceptionOrNull() is VideoSourceError.BotCheck }
+                if (blocked) {
+                    val at = clock()
+                    for (id in missing) if (id !in cache.related) cache.relatedFailedAtMs[id] = at
                 }
                 while (cache.related.size > 64) cache.related.remove(cache.related.keys.first())
                 while (cache.relatedFailedAtMs.size > 64) cache.relatedFailedAtMs.remove(cache.relatedFailedAtMs.keys.first())
                 related = knownRelated(ids)
+                if (blocked) break
             }
         }
     }
@@ -402,13 +412,15 @@ internal class HomeModel(
     }
 
     /** [block]'s answer, or null when the source failed; a cancellation goes on (a stale answer must not land). */
-    private suspend fun <T> attempt(block: suspend () -> T): T? = try {
-        block().also { currentCoroutineContext().ensureActive() }
+    private suspend fun <T> attempt(block: suspend () -> T): T? = resultOf(block).getOrNull()
+
+    private suspend fun <T> resultOf(block: suspend () -> T): Result<T> = try {
+        Result.success(block()).also { currentCoroutineContext().ensureActive() }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
         currentCoroutineContext().ensureActive()
-        null
+        Result.failure(e)
     }
 
     companion object { private const val MAX_ITEMS = 600 }

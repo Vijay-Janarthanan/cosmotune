@@ -47,6 +47,9 @@ data class PlaybackUiState(
     val relatedState: RelatedState = RelatedState.IDLE,
     /** Actual selected representation, separate from the user's optional override and track-list representatives. */
     val activeAudioStream: AudioStream? = null,
+    /** Public video target for error recovery, even when loading failed before metadata arrived. */
+    val failedVideoId: String? = null,
+    val failedPositionMs: Long? = null,
 ) {
     companion object {
         /** Nothing playing: the state before the first `play` and after `stop` (16:9, autoplay on as in spec 5.11). */

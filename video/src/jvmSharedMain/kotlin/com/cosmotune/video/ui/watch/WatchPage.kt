@@ -8,6 +8,7 @@ import com.cosmotune.ui.orbit.coverFill
 import com.cosmotune.ui.orbit.orbitFonts
 import com.cosmotune.ui.orbit.orbitLook
 import com.cosmotune.video.resources.video_home_heading
+import com.cosmotune.video.resources.video_watch_id
 import com.cosmotune.video.resources.video_watch_label
 import com.cosmotune.video.resources.Res
 import org.jetbrains.compose.resources.stringResource
@@ -243,7 +244,11 @@ private fun rememberWatchView(videoId: String, state: PlaybackUiState, settings:
     val watchLater by graph.library.watchLater.collectAsState()
     val subscriptions by graph.library.subscriptions.collectAsState()
     val downloadedLabel by rememberDownloadedLabel(graph.downloads, videoId)
-    val title = if (item != null) rememberVideoTitle(item) else ""
+    val title = when {
+        item != null -> rememberVideoTitle(item)
+        state.failedVideoId == videoId -> stringResource(Res.string.video_watch_id, videoId)
+        else -> ""
+    }
     val contentFilter = rememberContentFilter()
     val related = remember(details?.related, settings.hideShorts, contentFilter) {
         contentFilter.filter(WatchRules.relatedVideos(details, settings.hideShorts)) { it }
@@ -663,7 +668,7 @@ private fun WatchLifecycle(playback: VideoPlayback, pip: PictureInPictureState) 
 private fun StartWatching(route: VideoRoute.Watch, playback: VideoPlayback, navigator: VideoNavigator) {
     LaunchedEffect(route, playback, navigator) {
         val now = playback.state.value
-        when (val entry = WatchRules.entry(route, now.item?.id, now.short, WatchSession.lastRoute)) {
+        when (val entry = WatchRules.entry(route, now.item?.id ?: now.failedVideoId, now.short, WatchSession.lastRoute)) {
             WatchEntry.Play -> playback.play(route.videoId, route.startMs)
             is WatchEntry.Seek -> playback.seekTo(entry.ms)
             is WatchEntry.Follow -> {
@@ -674,7 +679,7 @@ private fun StartWatching(route: VideoRoute.Watch, playback: VideoPlayback, navi
         }
         WatchSession.lastRoute = route
         var seenOwn = false
-        playback.state.map { it.item?.id to it.short }.distinctUntilChanged().collect { (id, short) ->
+        playback.state.map { (it.item?.id ?: it.failedVideoId) to it.short }.distinctUntilChanged().collect { (id, short) ->
             if (id == route.videoId) seenOwn = true
             val next = WatchRules.follow(route, id, short, seenOwn, onTop = navigator.top == route) ?: return@collect
             val nextRoute = VideoRoute.Watch(next)
@@ -873,7 +878,7 @@ internal object WatchRules {
 
     /** Whether [state] is a failure for want of a network while loading [videoId] (a failure before any detail names no item). */
     fun failedForNetwork(state: PlaybackUiState, videoId: String): Boolean =
-        state.error == VideoUiError.NETWORK && (state.item?.id ?: videoId) == videoId
+        state.error == VideoUiError.NETWORK && (state.item?.id ?: state.failedVideoId ?: videoId) == videoId
 
     /** The two whole numbers picture-in-picture takes for [aspect] (width / height): a base of [ASPECT_BASE]; 16:9 when unknown. */
     fun aspectWidth(aspect: Float): Int = ((if (aspect > 0f) aspect else 16f / 9f) * ASPECT_BASE).roundToInt().coerceAtLeast(1)

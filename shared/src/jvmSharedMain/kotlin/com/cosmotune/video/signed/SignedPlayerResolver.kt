@@ -8,6 +8,7 @@ import com.cosmotune.video.account.obj
 import com.cosmotune.video.account.str
 import com.cosmotune.video.model.StreamSet
 import com.cosmotune.video.player.StartupTrace
+import com.cosmotune.video.source.VideoSourceError
 import com.cosmotune.youtube.account.YouTubeCookieJar
 import com.cosmotune.youtube.account.YouTubeSession
 import kotlinx.coroutines.CancellationException
@@ -204,6 +205,9 @@ internal class SignedPlayerResolver(
             Attempt(client, ask(videoId, client), "no streams")
         } catch (e: CancellationException) {
             throw e
+        } catch (e: VideoSourceError.BotCheck) {
+            // Verification is a user action. Stop this request, including the outstanding player requests.
+            throw e
         } catch (e: Exception) {
             // By kind only: a message could quote a request.
             Attempt(client, null, (if (e is Refused) e.message else null) ?: e.javaClass.simpleName)
@@ -254,7 +258,11 @@ internal class SignedPlayerResolver(
         val body = SignedPlayerRequest.body(client, scope, videoId, timestamp, minted?.playerToken)
         val asked = StartupTrace.now()
         val player = post(client, scope, body)
-        val status = player.obj("playabilityStatus").str("status")
+        val playability = player.obj("playabilityStatus")
+        val status = playability.str("status")
+        if (status == "LOGIN_REQUIRED" && playability.str("reason").orEmpty().contains("not a bot", ignoreCase = true)) {
+            throw VideoSourceError.BotCheck("Playback verification required")
+        }
         StartupTrace.mark(videoId, "signed ${client.name} player", "${status ?: "no status"} in ${StartupTrace.msSince(asked)}ms")
         if (status != "OK") throw Refused(status ?: "no status")
         val solving = StartupTrace.now()

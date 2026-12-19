@@ -36,6 +36,7 @@ import com.cosmotune.video.settings.SegmentBehaviour
 import com.cosmotune.video.settings.VideoSettings
 import com.cosmotune.video.settings.VideoSettingsRepository
 import com.cosmotune.video.source.VideoSource
+import com.cosmotune.video.source.VideoSourceError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -123,6 +124,7 @@ class VideoPlayerController(
     ) {
         /** Whether the engine got this video ready once: a failure after that is an expiry, before it a route that does not play. */
         var started = false
+        var requestedStartMs: Long? = null
 
         /** What the UI can show before the details arrive: a queue item, a cached item, or the downloaded item. */
         var knownItem: VideoItem? = null
@@ -182,6 +184,8 @@ class VideoPlayerController(
     // Everything below is guarded by this controller's lock.
     private var load: Load? = null
     private var engineLoaded = false
+    // After a verification request, only explicit play/retry should ask for another watch page.
+    private var verificationRequired = false
     private var lastSnap: PlayerSnapshot? = null
     private var endHandled = false
     private var queueState = QueueState()
@@ -242,8 +246,8 @@ class VideoPlayerController(
             }
         }
         // "Try again" on the page plays the same video again: the set in hand is the one the engine failed with.
-        val failed = current != null && current.videoId == videoId && current.local == null && current.error != null && current.errorFromEngine
-        begin(videoId, startMs, short, local = null, known = known, freshStreams = failed)
+        val failed = current?.takeIf { it.videoId == videoId && it.local == null && it.error != null }
+        begin(videoId, startMs ?: failed?.let(::recoveryPosition), short, local = null, known = known, freshStreams = failed?.errorFromEngine == true)
     }
 
     @Synchronized
@@ -262,7 +266,7 @@ class VideoPlayerController(
 
     @Synchronized
     override fun prefetch(videoId: String) {
-        if (cachedDetails(videoId) != null) return
+        if (verificationRequired || cachedDetails(videoId) != null) return
         scope.launch {
             try {
                 detailsFor(videoId)
@@ -287,6 +291,7 @@ class VideoPlayerController(
             startBudget = RefreshBudget(max = STARTUP_ROUTES, clock = clock), freshStreams = freshStreams,
         )
         l.knownItem = known ?: knownItem(videoId, previous)
+        l.requestedStartMs = explicitStartMs
         stopWork()
         if (engineLoaded) {
             engineLoaded = false
@@ -373,6 +378,7 @@ class VideoPlayerController(
     @Synchronized
     private fun failLoad(l: Load, error: VideoUiError) {
         if (load !== l) return
+        if (error == VideoUiError.BOT) verificationRequired = true
         val premiere = l.knownItem?.takeIf { it.isUpcoming }
         if (error == VideoUiError.UNAVAILABLE && premiere != null) {
             // The source refuses a stream that has not started (its player answers "offline"): the premiere we knew of (spec 5.13).
@@ -402,7 +408,7 @@ class VideoPlayerController(
         l.audioTracks = audioTracksOf(l, streams)
         l.subtitleLanguage = pickSubtitle(details.subtitles, s.captionsLanguage)
         if (streams !== details.streams) refreshCachedStreams(l.videoId, streams)
-        val start = startPosition(item, explicitStartMs, l.short, l.live, s)
+        val start = startPosition(item.id, explicitStartMs, l.short, l.live, s)
         val selection = select(l, streams, pinned = null, s)
         l.selection = selection
         StartupTrace.mark(l.videoId, "streams chosen", describe(selection))
@@ -474,7 +480,7 @@ class VideoPlayerController(
         l.details = offlineDetails(item, bundle, tracks)
         l.segments = bundle.segments.filter { it.category in enabled }
         l.subtitleLanguage = pickSubtitle(tracks, s.captionsLanguage)
-        val start = startPosition(item, explicitStartMs, short = false, live = false, s)
+        val start = startPosition(item.id, explicitStartMs, short = false, live = false, s)
         doLoad(l, buildRequest(l, item, bundle.files, start), play = true)
     }
 
@@ -500,12 +506,18 @@ class VideoPlayerController(
      * explicit start never apply, spec 5.13). Otherwise an explicit start wins; else the history position when resume is on and
      * the entry is not watched (spec 6.1); Shorts start at 0.
      */
-    private fun startPosition(item: VideoItem, explicitStartMs: Long?, short: Boolean, live: Boolean, s: VideoSettings): Long {
+    private fun recoveryPosition(l: Load): Long {
+        val current = if (engineLoaded) engine.positionMs().takeIf { it > 0 } else null
+        val live = l.live || (l.item ?: l.knownItem)?.isLive == true
+        return startPosition(l.videoId, current ?: l.requestedStartMs, l.short, live, settings.settings.value)
+    }
+
+    private fun startPosition(videoId: String, explicitStartMs: Long?, short: Boolean, live: Boolean, s: VideoSettings): Long {
         if (live) return 0
         if (explicitStartMs != null) return explicitStartMs.coerceAtLeast(0)
         if (short || !s.resume) return 0
-        val stored = library.positionOf(item.id) ?: return 0
-        val entry = library.history.value.firstOrNull { it.item.id == item.id }
+        val stored = library.positionOf(videoId) ?: return 0
+        val entry = library.history.value.firstOrNull { it.item.id == videoId }
         if (entry != null && entry.isWatched) return 0
         return stored.coerceAtLeast(0)
     }
@@ -633,7 +645,9 @@ class VideoPlayerController(
     @Synchronized
     private fun finishFetch(id: String, result: Result<VideoDetails>) {
         inFlight.remove(id)
+        if (result.exceptionOrNull() is VideoSourceError.BotCheck) verificationRequired = true
         val details = result.getOrNull() ?: return
+        if (load?.videoId == id) verificationRequired = false
         if (details.item.isUpcoming) return     // a premiere may start any minute: asked again next time (spec 5.13)
         // Fetched for something other than the video being opened: resolved ahead, kept for a short while.
         putInCache(id, details, ahead = load?.videoId != id)
@@ -739,6 +753,7 @@ class VideoPlayerController(
         if (refetch) {
             if (!l.started) StartupTrace.mark(l.videoId, "start failed", "${kind.name.lowercase()}: asking for another set")
             val position = engine.positionMs()
+            if (position > 0) l.requestedStartMs = position
             engineLoaded = false
             tickerJob?.cancel()
             tickerJob = null
@@ -847,6 +862,7 @@ class VideoPlayerController(
     private fun liveReloadFailed(l: Load, seq: Int, error: Throwable) {
         if (load !== l || l.opSeq != seq) return
         l.error = ErrorMapping.map(error)
+        if (l.error == VideoUiError.BOT) verificationRequired = true
         l.errorFromEngine = false
         publish()
     }
@@ -1127,7 +1143,7 @@ class VideoPlayerController(
 
     /** "Try again": the same video from where it stopped, with fresh details and, after an engine failure, fresh streams. */
     private fun retry(l: Load) {
-        val position = if (engineLoaded) engine.positionMs().takeIf { it > 0 } else null
+        val position = recoveryPosition(l)
         val item = l.item ?: l.knownItem
         val files = l.local
         if (files != null && item != null) {
@@ -1350,7 +1366,10 @@ class VideoPlayerController(
         }
         val item = l.item ?: l.knownItem
         val selection = l.selection
+        val failed = l.takeIf { error != null && it.local == null && !LocalVideo.isLocal(it.videoId) }
         return PlaybackUiState(
+            failedVideoId = failed?.videoId,
+            failedPositionMs = failed?.let(::recoveryPosition),
             item = item,
             details = l.details,
             status = status,

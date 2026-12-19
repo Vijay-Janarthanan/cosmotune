@@ -22,6 +22,7 @@ import {
 } from '@/playback/queue/timeline';
 import { trackLog } from '@/playback/trackLog';
 import type { LoadedTrack, StreamStats, YouTubeEngine } from '@/playback/youtube/engine';
+import { YouTubeVerificationError } from '@/playback/youtube/verification';
 import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
 
 export interface NowPlaying {
@@ -723,8 +724,8 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
     if (token !== loadToken || (error instanceof Error && error.name === 'SupersededError')) return;
     const message = error instanceof Error ? error.message : String(error);
     usePlayer.setState({ status: 'error', error: message });
-    // A track the player reached on its own that can't play is skipped, as on the phone.
-    if (auto && planNext(true)) {
+    // Keep the queue on a verification prompt instead of asking YouTube for every following track.
+    if (auto && !(error instanceof YouTubeVerificationError) && planNext(true)) {
       trackLog.w(`skipping: ${message}`, entry.track.videoId);
       setTimeout(() => {
         if (token === loadToken) void advance(true);

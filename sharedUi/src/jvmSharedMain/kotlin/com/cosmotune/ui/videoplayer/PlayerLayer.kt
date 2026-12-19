@@ -5,23 +5,28 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -29,8 +34,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,6 +68,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -75,9 +83,12 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -93,6 +104,8 @@ import androidx.compose.ui.unit.sp
 import com.cosmotune.ui.components.CosmoIcons
 import com.cosmotune.ui.components.CosmoLoadingBlob
 import com.cosmotune.ui.components.PlayerIcons
+import com.cosmotune.ui.components.cosmoFocusRing
+import com.cosmotune.ui.components.directionalFocus
 import com.cosmotune.ui.fullscreen.LevelKind
 import com.cosmotune.ui.fullscreen.LevelMeter
 import com.cosmotune.ui.fullscreen.rememberFullScreenDevice
@@ -175,8 +188,9 @@ fun PlayerLayer(
     val focus = remember { FocusRequester() }
     val currentSpec by rememberUpdatedState(spec)
     val windowFocused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
-    LaunchedEffect(fullScreen, windowFocused) {
-        if (fullScreen && windowFocused) {
+    val hasProblemActions = !spec.problem?.actions.isNullOrEmpty()
+    LaunchedEffect(fullScreen, windowFocused, hasProblemActions) {
+        if (fullScreen && windowFocused && !hasProblemActions) {
             // Native desktop full screen can reactivate the window after the layer is drawn.
             androidx.compose.animation.core.withInfiniteAnimationFrameNanos { }
             focus.requestFocus()
@@ -258,7 +272,7 @@ fun PlayerLayer(
         picture(shown && !transportBelow)
         // The thin progress line on the page's bottom edge while the controls are hidden (frame 2).
         if (!transportBelow && layout == PlayerLayerLayout.PAGE && !shown && spec.durationMs > 0 && spec.live == null) HiddenLine(spec, frame, Modifier.fillMaxSize().padding(horizontal = PAGE_BAR_SIDE))
-        AnimatedVisibility(shown, Modifier.fillMaxSize(), enter = fadeIn(tween(CONTROLS_FADE_MS)), exit = fadeOut(tween(CONTROLS_FADE_MS * 2))) {
+        AnimatedVisibility(shown && !hasProblemActions, Modifier.fillMaxSize(), enter = fadeIn(tween(CONTROLS_FADE_MS)), exit = fadeOut(tween(CONTROLS_FADE_MS * 2))) {
             Box(Modifier.fillMaxSize().then(if (transportBelow) Modifier else Modifier.background(if (layout == PlayerLayerLayout.DESK) DESK_SCRIM else PAGE_SCRIM))) {
                 when (layout) {
                     PlayerLayerLayout.PAGE -> if (transportBelow) {
@@ -286,7 +300,11 @@ fun PlayerLayer(
         }
         if (spec.loading && spec.problem == null && !shown) CosmoLoadingBlob(Modifier.align(Alignment.Center), color = Color.White)
         overlay(PlayerOverlay(shown, bottomClearance(layout, shown), if (layout == PlayerLayerLayout.PAGE && shown) 52.dp else 12.dp))
-        spec.problem?.let { problem -> ProblemCard(problem, layout, Modifier.align(Alignment.Center)) }
+        spec.problem?.let { problem -> PlayerProblemCard(problem, layout) }
+        if (fullScreen && hasProblemActions && spec.onFullScreen != null) {
+            LayerIconButton(PlayerIcons.FullScreenExit, "Leave full screen", spec.onFullScreen,
+                Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp).testTag("player:fullscreen"), shortcut = "F")
+        }
         if (locked) UnlockButton(unlockShown, onUnlock = { locked = false; chrome.send(LayerEvent.INPUT) }, Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp))
     }
 }
@@ -785,28 +803,62 @@ private fun HoldPill(text: String, modifier: Modifier) {
     )
 }
 
-/** A failure over the dimmed picture: what happened and Try again, always. */
+/** The same recovery controls on the regular player and on the settled page of a Shorts pager. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ProblemCard(problem: PlayerProblem, layout: PlayerLayerLayout, modifier: Modifier) {
+fun BoxScope.PlayerProblemCard(problem: PlayerProblem, layout: PlayerLayerLayout, modifier: Modifier = Modifier) {
     val fonts = orbitFonts()
+    val firstAction = remember { FocusRequester() }
+    val inputMode = LocalInputModeManager.current
+    if (problem.actions.isNotEmpty()) {
+        LaunchedEffect(problem.actions.size) {
+            // The wide page takes focus when it opens. Give the D-pad a target once that page is in place.
+            if (inputMode.inputMode == InputMode.Keyboard) {
+                withInfiniteAnimationFrameNanos { }
+                firstAction.requestFocus()
+            }
+        }
+    }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f)))
     Column(
-        modifier.widthIn(max = 420.dp).padding(horizontal = 24.dp, vertical = 12.dp).testTag("player:problem"),
+        modifier.align(Alignment.Center).widthIn(max = 420.dp).directionalFocus().verticalScroll(rememberScrollState())
+            .padding(horizontal = 10.dp, vertical = 6.dp).testTag("player:problem").semantics { liveRegion = LiveRegionMode.Polite },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(problem.title, color = Color.White, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        Text(problem.title, color = Color.White, textAlign = TextAlign.Center,
             style = TextStyle(fontFamily = fonts.text, fontWeight = FontWeight.Bold, fontSize = if (layout == PlayerLayerLayout.PAGE) 15.sp else 17.sp))
         problem.detail?.let {
-            Spacer(Modifier.height(6.dp))
-            Text(it, color = Color.White.copy(alpha = 0.78f), textAlign = TextAlign.Center, maxLines = if (layout == PlayerLayerLayout.PAGE) 2 else 4,
-                overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = fonts.text, fontWeight = FontWeight.Medium, fontSize = 13.sp))
+            Spacer(Modifier.height(4.dp))
+            Text(it, color = Color.White.copy(alpha = 0.9f), textAlign = TextAlign.Center,
+                style = TextStyle(fontFamily = fonts.text, fontWeight = FontWeight.Medium, fontSize = 13.sp))
         }
-        Spacer(Modifier.height(14.dp))
-        Text(
-            "Try again", color = Color(0xFF2A100A), fontWeight = FontWeight.Bold, fontSize = 14.sp,
-            modifier = Modifier.clip(CircleShape).background(PEACH).clickable(role = Role.Button, onClick = problem.onRetry)
-                .padding(horizontal = 18.dp, vertical = 10.dp).testTag("player:retry"),
-        )
+        Spacer(Modifier.height(8.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            problem.actions.forEachIndexed { index, action ->
+                ProblemButton(action.label, action.onClick, primary = index == 0,
+                    modifier = if (index == 0) Modifier.focusRequester(firstAction) else Modifier)
+            }
+            ProblemButton("Try again", problem.onRetry, primary = problem.actions.isEmpty(), modifier = Modifier.testTag("player:retry"))
+        }
+    }
+}
+
+@Composable
+private fun ProblemButton(label: String, onClick: () -> Unit, primary: Boolean, modifier: Modifier) {
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        modifier.cosmoFocusRing(interaction, 24.dp, floating = true).clip(CircleShape)
+            .background(if (primary) PEACH else PlayerLook.ground)
+            .then(if (primary) Modifier else Modifier.border(1.dp, PlayerLook.dim, CircleShape))
+            .clickable(interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClick = onClick)
+            .heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = if (primary) Color(0xFF2A100A) else Color.White, textAlign = TextAlign.Center,
+            style = TextStyle(fontFamily = orbitFonts().text, fontWeight = FontWeight.Bold, fontSize = 14.sp))
     }
 }
 
@@ -889,6 +941,7 @@ fun playerKeyName(event: KeyEvent): String? = KEY_NAMES[event.key]
 internal fun handleLayerKey(event: KeyEvent, spec: PlayerSpec, fullScreen: Boolean, onInput: () -> Unit): Boolean {
     if (event.type != KeyEventType.KeyDown || event.isAltPressed) return false
     val name = playerKeyName(event) ?: return false
+    if (spec.problem != null && (name == "Left" || name == "Right" || name == "Up" || name == "Down")) return false
     val action = layerKey(name, event.isShiftPressed, event.isCtrlPressed || event.isMetaPressed) ?: return false
     val done = performLayerKey(action, spec, fullScreen)
     if (done) onInput()

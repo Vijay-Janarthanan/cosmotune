@@ -1322,6 +1322,55 @@ class VideoPlayerControllerTest {
     }
 
     @Test
+    fun verificationKeepsTheLinkTimeAndStopsSpeculativeRequestsUntilPlaybackRecovers() = runTest {
+        val r = rig()
+        r.source.failNext(VideoSourceError.BotCheck("verification"))
+        open(r, startMs = 42_000)
+        assertEquals(VideoUiError.BOT, r.state.error)
+        assertEquals("fakevideo01", r.state.failedVideoId)
+        assertEquals(42_000L, r.state.failedPositionMs)
+        r.controller.prefetch("fakevideo02")
+        runCurrent()
+        assertEquals(1, r.source.calls.size)
+
+        r.controller.togglePlayPause()
+        runCurrent()
+        assertNull(r.state.failedVideoId)
+        assertNull(r.state.failedPositionMs)
+        assertEquals(42_000L, r.engine.lastRequest?.startMs)
+        r.controller.prefetch("fakevideo02")
+        runCurrent()
+        assertTrue("details(fakevideo02)" in r.source.calls)
+    }
+
+    @Test
+    fun aVerificationChallengeAfterStreamExpiryKeepsTheCurrentPosition() = runTest {
+        val r = rig(VideoSettings(resume = false))
+        open(r)
+        playFor(r, 8_000)
+        r.source.failNext(VideoSourceError.BotCheck("verification"))
+        r.engine.fail(PlayerErrorKind.SOURCE_EXPIRED)
+        runCurrent()
+        assertEquals(VideoUiError.BOT, r.state.error)
+        assertEquals(8_000L, r.state.failedPositionMs)
+        open(r)
+        assertEquals(8_000L, r.engine.lastRequest?.startMs)
+    }
+
+    @Test
+    fun aFailedWatchRequestUsesTheSameResumeRulesAsPlayback() = runTest {
+        val r = rig()
+        r.library.fake.recordWatch(item("fakevideo01"), 120_000, 754_000)
+        r.source.failNext(VideoSourceError.BotCheck("verification"))
+        open(r)
+        assertEquals(120_000L, r.state.failedPositionMs)
+        r.source.failNext(VideoSourceError.BotCheck("verification"))
+        r.controller.play(item("fakevideo02").copy(isLive = true), startMs = 40_000)
+        runCurrent()
+        assertEquals(0L, r.state.failedPositionMs)
+    }
+
+    @Test
     fun anUnknownVideoIsNotAvailable() = runTest {
         val r = rig()
         open(r, "nosuchvideo")

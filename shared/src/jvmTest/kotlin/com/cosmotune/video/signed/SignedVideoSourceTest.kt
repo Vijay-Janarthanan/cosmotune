@@ -77,6 +77,43 @@ class SignedVideoSourceTest {
 
     // ---- Signed in ----------------------------------------------------------------------------------------------------
 
+    @Test fun signedVerificationStopsWithoutFallingBackOrLosingTheReason() = runTest {
+        val h = Harness()
+        val blocked = """{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"Sign in to confirm that you're not a bot"}}"""
+        h.http.answer(SignedPlayerClient.TV_SAMSUNG, blocked)
+        assertFailsWith<VideoSourceError.BotCheck> { h.source.related(video) }
+        assertTrue(h.anonymous.calls.isEmpty())
+        h.http.answer(SignedPlayerClient.TV_SAMSUNG, PlayerJson.PLAYABLE)
+        assertEquals("Private film", h.source.details(video).item.title)
+    }
+
+    @Test fun anAnonymousVerificationRequestIsNotRetriedWithExtraClients() = runTest {
+        val h = Harness()
+        h.anonymous.failNext(VideoSourceError.BotCheck("verification"))
+        assertFailsWith<VideoSourceError.BotCheck> { h.source.details(video) }
+        assertTrue(h.http.sent.size <= SignedPlayerClient.SIGNED.size)
+        assertEquals(listOf("details($video)"), h.anonymous.calls)
+    }
+
+    @Test fun signingInAfterVerificationUsesTheNewSessionAndKeepsChaptersPrivate() = runTest {
+        val h = Harness(signedIn = false)
+        h.source.setRegion("IN", "en")
+        h.anonymous.failNext(VideoSourceError.BotCheck("verification"))
+        assertEquals(null, h.source.cachedChapters(video))
+        assertFailsWith<VideoSourceError.BotCheck> { h.source.details(video) }
+        assertTrue(h.http.sent.isEmpty())
+        h.signedIn = true
+        h.http.answer(SignedPlayerClient.TV_SAMSUNG, PlayerJson.PLAYABLE)
+        val details = h.source.details(video)
+        assertEquals("Private film", details.item.title)
+        h.source.setRegion("IN", "en")
+        assertEquals(details.chapters, h.source.cachedChapters(video))
+        assertSame(details, h.source.details(video))
+        assertEquals(1, h.anonymous.calls.count { it.startsWith("details") })
+        h.identity = 2L
+        assertEquals(null, h.source.cachedChapters(video))
+    }
+
     @Test fun signedInTheWatchPageComesFromTheSignedClientsNotTheAnonymousSource() = runTest {
         val h = Harness()
         h.http.answer(SignedPlayerClient.TV_SAMSUNG, PlayerJson.PLAYABLE)

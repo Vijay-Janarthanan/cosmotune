@@ -55,6 +55,32 @@ class HomeStructureTest {
 
     private fun clockOf(now: LongArray): () -> Long = { now[0] }
 
+    @Test fun verificationStopsBackgroundWatchLookupsAndPreservesSuccessfulSuggestions() = runTest {
+        val ids = FakeVideoSource.videos.take(8).map { it.id }
+        val now = longArrayOf(1_000)
+        val cache = HomeCache()
+        val source = FakeVideoSource()
+        val model = HomeModel(source, backgroundScope, cache, clockOf(now))
+        model.loadRelated(ids) { false }
+        runCurrent()
+        assertTrue(source.calls.isEmpty(), "the player already requested verification")
+        source.failNext(VideoSourceError.BotCheck("verification required"))
+        model.loadRelated(ids)
+        runCurrent()
+        assertEquals(3, source.calls.size, "only the first parallel batch")
+        assertEquals(2, model.related.size)
+        val back = HomeModel(source, backgroundScope, cache, clockOf(now))
+        back.loadRelated(ids)
+        runCurrent()
+        assertEquals(3, source.calls.size, "returning Home does not start more requests")
+        assertEquals(model.related, back.related)
+        now[0] += HomeCache.RELATED_RETRY_MS
+        back.loadRelated(ids)
+        runCurrent()
+        assertEquals(ids.toSet(), back.related.keys)
+        assertEquals(9, source.calls.size, "six missing suggestions after the retry interval")
+    }
+
     @Test fun startOffersTheSourcesKiosksAndShowsThePreferredOne() = runTest {
         val source = FakeVideoSource()
         val model = HomeModel(source, backgroundScope, HomeCache(), clockOf(longArrayOf(1_000)))

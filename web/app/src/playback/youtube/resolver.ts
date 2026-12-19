@@ -1,6 +1,7 @@
 import type { ApiResponse, Innertube, YT } from 'youtubei.js/web';
 import { trackLog } from '../trackLog';
 import { botguard } from './botguard';
+import { YouTubeVerificationError } from './verification';
 
 /**
  * Which identity asks YouTube for a track, in order (prompt §5.2 step 5,
@@ -42,6 +43,8 @@ export const CLIENT_ATTEMPTS = 3;
 const EXCLUDE_MS = 10 * 60_000;
 /** StreamResolver.UNPLAYABLE_TTL_MS: a settled "no" isn't asked again for this long. */
 const UNPLAYABLE_TTL_MS = 10 * 60_000;
+/** Suppress repeated Automix and crossfade requests while the listener completes the check. */
+const VERIFICATION_BACKOFF_MS = 15_000;
 const MAX_REMEMBERED = 64;
 
 /**
@@ -79,6 +82,7 @@ export interface ResolvedPlayer {
 // visitor it may serve the signed-in user, and the other way round.
 const unplayable = new Map<string, { reason: string; at: number; ageGated: boolean }>();
 const excluded = new Map<string, Map<PlayerClientName, number>>();
+const verificationUntil = new Map<string, number>();
 
 const keyOf = (videoId: string, signed: boolean) => (signed ? `${videoId}#signed` : videoId);
 
@@ -146,6 +150,7 @@ export function clientsFor(videoId: string, signed = false): PlayerClientName[] 
 export function onSessionChanged() {
   unplayable.clear();
   excluded.clear();
+  verificationUntil.clear();
 }
 
 // ---- The player request ------------------------------------------------------
@@ -180,9 +185,11 @@ export async function playerRequest(
   });
 }
 
-/** Why a playability status is a verdict on the track rather than on the client, or null if it isn't. */
-const AGE_GATE = /confirm your age|age-restricted|inappropriate for some users|sign in to confirm/;
+// "Sign in to confirm" introduces both checks. Only an explicit age restriction permits the signed-in fallback.
+const AGE_GATE = /(?:confirm|verify) your age|age[- ]restricted|inappropriate for some users/;
+const VERIFICATION = /\bnot a (?:bot|robot)\b|\b(?:confirm|verify) (?:that )?you(?:['’]re| are) (?:a )?human\b/i;
 
+/** Why a playability status is a verdict on the track rather than on the client, or null if it isn't. */
 function permanentReason(status: string | undefined, reason: string | undefined, signedIn: boolean): string | null {
   const text = (reason ?? '').toLowerCase();
   if (AGE_GATE.test(text)) {
@@ -214,6 +221,9 @@ export async function resolvePlayer(
 ): Promise<ResolvedPlayer> {
   const known = knownVerdict(videoId, signed);
   if (known) throw new UnplayableError(known.reason, known.ageGated);
+  const key = keyOf(videoId, signed);
+  if ((verificationUntil.get(key) ?? 0) > Date.now()) throw new YouTubeVerificationError();
+  verificationUntil.delete(key);
 
   const { Utils, YT } = await import('youtubei.js/web');
   const candidates = clientsFor(videoId, signed).filter((c) => !skip.has(c)).slice(0, CLIENT_ATTEMPTS);
@@ -223,29 +233,44 @@ export async function resolvePlayer(
 
   for (const client of candidates) {
     const started = performance.now();
+    let status: string | undefined;
+    let reason: string;
     try {
       const response = await playerRequest(yt, videoId, client);
       const info = new YT.VideoInfo([response], yt.actions, Utils.generateRandomString(16));
-      const status = info.playability_status?.status;
-      const ms = Math.round(performance.now() - started);
+      status = info.playability_status?.status;
       const streaming = info.streaming_data;
       const playable = !!streaming?.server_abr_streaming_url || !!streaming?.adaptive_formats.some((f) => f.has_audio && !f.has_video);
       if (status === 'OK' && playable) {
+        const ms = Math.round(performance.now() - started);
         trackLog.d(`${client}${signed ? ' (signed in)' : ''} answered OK in ${ms}ms`, videoId);
         return { videoId, client, info, yt, signed };
       }
-      const reason = info.playability_status?.reason ?? (status === 'OK' ? 'no audio stream in the response' : status ?? 'no status');
-      lastReason = reason;
-      const verdict = permanentReason(status, reason, signed);
-      if (verdict) {
-        permanent = verdict;
-        ageGated ||= AGE_GATE.test(reason.toLowerCase());
-      }
-      excludeClient(videoId, client, `${status}: ${reason} (${ms}ms)`, signed);
+      reason = info.playability_status?.reason ?? (status === 'OK' ? 'no audio stream in the response' : status ?? 'no status');
     } catch (error) {
-      lastReason = String(error);
-      excludeClient(videoId, client, `request failed: ${String(error)}`, signed);
+      // YouTube.js throws for status ERROR, attaching the parsed playability status.
+      if (error instanceof Utils.InnertubeError && error.info?.status === 'ERROR' && typeof error.info.reason === 'string') {
+        status = error.info.status;
+        reason = error.info.reason;
+      } else {
+        lastReason = String(error);
+        excludeClient(videoId, client, `request failed: ${lastReason}`, signed);
+        continue;
+      }
     }
+    if (VERIFICATION.test(reason)) {
+      if (verificationUntil.size >= MAX_REMEMBERED) verificationUntil.clear();
+      verificationUntil.set(key, Date.now() + VERIFICATION_BACKOFF_MS);
+      throw new YouTubeVerificationError();
+    }
+    lastReason = reason;
+    const verdict = permanentReason(status, reason, signed);
+    if (verdict) {
+      permanent = verdict;
+      ageGated ||= AGE_GATE.test(reason.toLowerCase());
+    }
+    const ms = Math.round(performance.now() - started);
+    excludeClient(videoId, client, `${status}: ${reason} (${ms}ms)`, signed);
   }
 
   if (permanent) {

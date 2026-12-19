@@ -38,6 +38,7 @@ import com.cosmotune.video.player.PlaybackUiState
 import com.cosmotune.video.player.VideoPlayback
 import com.cosmotune.video.resources.Res
 import com.cosmotune.video.resources.video_badge_live
+import com.cosmotune.video.resources.video_badge_upcoming
 import com.cosmotune.video.resources.video_download
 import com.cosmotune.video.resources.video_next
 import com.cosmotune.video.resources.video_previous
@@ -46,6 +47,7 @@ import com.cosmotune.video.resources.video_watch_cinema
 import com.cosmotune.video.resources.video_watch_cinema_detail
 import com.cosmotune.video.resources.video_watch_fill
 import com.cosmotune.video.resources.video_watch_fill_detail
+import com.cosmotune.video.resources.video_watch_failed
 import com.cosmotune.video.resources.video_watch_mini
 import com.cosmotune.video.resources.video_watch_mini_detail
 import com.cosmotune.video.resources.video_watch_paused
@@ -119,11 +121,13 @@ private val CARD_SHAPE = RoundedCornerShape(34.dp)
 @Composable
 private fun WatchCardLabel(state: PlaybackUiState, fonts: OrbitFonts, ink: Color) {
     val head = when {
+        state.item?.isUpcoming == true -> stringResource(Res.string.video_badge_upcoming)
+        state.error != null -> stringResource(Res.string.video_watch_failed)
         state.live -> "● " + stringResource(Res.string.video_badge_live)
         state.playing -> stringResource(Res.string.video_watch_playing)
         else -> stringResource(Res.string.video_watch_paused)
     }
-    val text = listOfNotNull(head, state.quality?.label).joinToString(", ")
+    val text = listOfNotNull(head, state.quality?.label?.takeIf { state.error == null }).joinToString(", ")
     Text(text, style = fonts.label, color = ink.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 

@@ -159,9 +159,10 @@ Visit the [Cosmotune website](https://cosmotune.shutterisland.in/), [official do
     <td>
       <h3>Video mode</h3>
       <p>Resume a featured video with its time remaining and current chapter when available, or save it to Watch later directly on Home.</p>
-      <p>A full video app in the same install, with no account and no cookies: search, channels, subscriptions with a feed of their
+      <p>Browse videos without signing in. Search, follow channels, and explore a feed of their
       new uploads, Shorts, playlists, history and Watch later, comments and their replies, chapters, subtitles and live streams. You
       pick the speed and the quality, and on Android a video can keep playing in the background or in picture-in-picture.</p>
+      <p>If YouTube asks for verification, sign in and retry, or open the video in the YouTube app or your browser. The player keeps your place.</p>
       <p><a href="https://sponsor.ajay.app/">SponsorBlock</a> skips the segments you choose, <a href="https://dearrow.ajay.app/">DeArrow</a>
       gives clearer titles and thumbnails, and <a href="https://returnyoutubedislike.com/">Return YouTube Dislike</a> brings back the
       dislike count. Each can be switched off. "Play as a song" hands a video to the music player.</p>
@@ -281,8 +282,8 @@ Cosmotune works with no account. If you want your playlists to follow you from p
 
 ## Download
 
-Version 1.0.51. The links below always fetch the newest release.
-[1.0.51 release notes](docs/releases/1.0.51.md) · [All releases](https://github.com/Vijay-Janarthanan/cosmotune/releases) · [Report a bug](https://github.com/Vijay-Janarthanan/cosmotune/issues)
+Version 1.0.52. The links below always fetch the newest release.
+[1.0.52 release notes](docs/releases/1.0.52.md) · [All releases](https://github.com/Vijay-Janarthanan/cosmotune/releases) · [Report a bug](https://github.com/Vijay-Janarthanan/cosmotune/issues)
 
 ### Android
 
@@ -432,7 +433,7 @@ Yes. Cosmotune is free and open source under the [GNU General Public License, ve
 <details>
 <summary>Do I need an account?</summary>
 
-No. Music and Video mode both work without signing in anywhere. A Cosmotune cloud account is optional (it only syncs your playlists, and is off until you turn it on in Settings > Account & sync).
+You can start without an account. YouTube may require sign-in or verification for playback. A Cosmotune cloud account is optional and syncs your playlists when you turn it on in Settings > Account & sync.
 
 </details>
 
@@ -573,7 +574,11 @@ each time it starts (two to open the connection and one for an anonymous visitor
 The current source also analyses decoded video frames locally with YuNet and YOLOX-Nano for actor framing;
 these frames are not uploaded. Its cache stores framing coordinates, not captured images.
 
-**Video mode** looks videos up on YouTube with no account and no cookies: search, video pages, comments, channel and
+When you sign in, Video mode can use your YouTube session for playback. Opening a video externally sends its public
+link and, when available, the playback time to your chosen app or browser. A TV with no compatible app can show
+that link as a QR code, generated locally.
+
+When signed out, **Video mode** looks videos up on YouTube with no account and no cookies: search, video pages, comments, channel and
 RSS feeds, thumbnails and the video files. When it is on, SponsorBlock gets the first four characters of a hash of each
 video id you open (`sponsor.ajay.app`); DeArrow gets the same for titles and the video id for thumbnails
 (`sponsor.ajay.app`, `dearrow-thumb.ajay.app`); Return YouTube Dislike gets the video id of each video page you open

@@ -125,14 +125,16 @@ fun TvAccountDialog(
     onSignOut: () -> Unit = {},
     onProfileUnlocked: (String) -> Unit = {},
     accountCard: Boolean = false,
+    directSignIn: Boolean = false,
 ) {
     val googleAccounts by viewModel.googleAccounts.collectAsState()
     val activeAccountId by viewModel.activeAccountId.collectAsState()
     val activeProfileId by viewModel.activeProfileId.collectAsState()
     val signedIn by viewModel.signedIn.collectAsState()
-    var mode by remember { mutableStateOf(if (accountCard || googleAccounts.isNotEmpty() || signedIn) AccountDialogMode.Profiles else AccountDialogMode.SignInTv) }
+    val showProfileCard = !directSignIn && (accountCard || googleAccounts.isNotEmpty() || signedIn)
+    var mode by remember(directSignIn) { mutableStateOf(if (showProfileCard) AccountDialogMode.Profiles else AccountDialogMode.SignInTv) }
     val backFromSignIn: () -> Unit = {
-        if (accountCard || googleAccounts.isNotEmpty() || signedIn) mode = AccountDialogMode.Profiles else onDismiss()
+        if (showProfileCard) mode = AccountDialogMode.Profiles else onDismiss()
     }
     when (mode) {
         AccountDialogMode.Profiles -> {

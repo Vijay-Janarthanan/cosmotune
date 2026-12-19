@@ -1,14 +1,19 @@
 package com.cosmotune.video.ui
 
 import androidx.compose.ui.unit.IntSize
+import com.cosmotune.video.library.FakeVideoLibrary
 import com.cosmotune.video.model.PageToken
 import com.cosmotune.video.model.VideoItem
+import com.cosmotune.video.player.FakeVideoPlayback
+import com.cosmotune.video.player.PlayerStatus
 import com.cosmotune.video.player.VideoScale
+import com.cosmotune.video.player.VideoUiError
 import com.cosmotune.video.shorts.FakeShortsFeed
 import com.cosmotune.video.shorts.ShortsFeed
 import com.cosmotune.video.shorts.ShortsOrigin
 import com.cosmotune.video.shorts.ShortsPage
 import com.cosmotune.video.ui.shorts.HeartBurstCurve
+import com.cosmotune.video.ui.shorts.ShortsController
 import com.cosmotune.video.ui.shorts.ShortsQueue
 import com.cosmotune.video.ui.shorts.ShortsSession
 import com.cosmotune.video.ui.shorts.shortsScale
@@ -55,6 +60,20 @@ class ShortsStructureTest {
     }
 
     // ---- Small pure pieces ----------------------------------------------------------------------------------------------------
+
+    @Test fun pagingAndReturningFromTheBrowserDoNotRetryABlockedShort() {
+        val playback = FakeVideoPlayback()
+        val controller = ShortsController(playback, FakeVideoLibrary(), {}, {}, {})
+        controller.onSettled("fakeshort01", null)
+        playback.update { it.copy(status = PlayerStatus.ERROR, playing = false, error = VideoUiError.BOT) }
+        controller.onSettled("fakeshort01", "fakeshort02")
+        controller.onForeground(false)
+        controller.onForeground(true)
+        assertEquals(listOf("play(fakeshort01)", "onUiVisible(false)", "onUiVisible(true)"), playback.calls)
+        assertEquals(VideoUiError.BOT, playback.state.value.error)
+        controller.onSettled("fakeshort02", "fakeshort03")
+        assertEquals("play(fakeshort02)", playback.calls.last())
+    }
 
     @Test fun aVideoWithinFivePercentOfTheScreensShapeFillsItElseFits() {
         val phone = IntSize(1080, 2340)                                   // 9:19.5

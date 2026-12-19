@@ -11,6 +11,7 @@ import com.cosmotune.video.model.PageToken
 import com.cosmotune.video.model.PlaylistPage
 import com.cosmotune.video.model.SearchFilter
 import com.cosmotune.video.model.StreamSet
+import com.cosmotune.video.model.Chapter
 import com.cosmotune.video.model.VideoDetails
 import com.cosmotune.video.model.VideoItem
 
@@ -32,6 +33,9 @@ interface VideoSource {
 
     /** One page of results for [query] with [filter] (spec 5.3; [SearchFilter.SHORTS] keeps the Shorts of an `ALL` search). */
     suspend fun search(query: String, filter: SearchFilter, page: PageToken? = null): Page<ListItem>
+
+    /** null means there is no fresh watch entry. Browsing must never fetch a stream just to label chapters. */
+    fun cachedChapters(videoId: String): List<Chapter>? = null
 
     /** The watch page's data (spec 5.4): metadata, chapters, related, subtitles, storyboard and streams. */
     suspend fun details(videoId: String): VideoDetails

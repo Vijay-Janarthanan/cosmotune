@@ -84,10 +84,8 @@ async function resolveAudioUrl(videoId: string, itag?: number): Promise<{ url: U
 }
 
 /**
- * The player's own walk (YouTubeEngine.load): anonymously first, and when
- * YouTube calls that an age gate (which is also how its "sign in to confirm
- * you're not a bot" reads), again as the signed-in user. Without the second
- * step a song that plays fine could never be analysed.
+ * Follow YouTubeEngine.load. Only a genuine age gate can trigger a signed-in
+ * request. A verification prompt stops analysis until the listener can retry.
  */
 async function resolveAsPlayerWould(videoId: string) {
   try {

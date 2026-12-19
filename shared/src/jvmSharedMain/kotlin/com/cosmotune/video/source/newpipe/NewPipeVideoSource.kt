@@ -16,6 +16,7 @@ import com.cosmotune.video.model.PlaylistItem
 import com.cosmotune.video.model.PlaylistPage
 import com.cosmotune.video.model.SearchFilter
 import com.cosmotune.video.model.StreamSet
+import com.cosmotune.video.model.Chapter
 import com.cosmotune.video.model.VideoDetails
 import com.cosmotune.video.model.VideoItem
 import com.cosmotune.video.player.StartupTrace
@@ -186,6 +187,9 @@ class NewPipeVideoSource internal constructor(
         .mapNotNull { NewPipeMapper.listItem(it, now) }
 
     // ---------------------------------------------------------------- Watch
+
+    override fun cachedChapters(videoId: String): List<Chapter>? =
+        cached(NewPipeMapper.videoIdOf(videoId) ?: videoId)?.chapters
 
     override suspend fun details(videoId: String): VideoDetails {
         val key = NewPipeMapper.videoIdOf(videoId) ?: videoId
@@ -363,9 +367,16 @@ class NewPipeVideoSource internal constructor(
 
     // ---------------------------------------------------------------- Region
 
+    private var cachedRegion: Pair<String, String>? = null
+
     override fun setRegion(country: String, language: String) {
         NewPipeHost.setLocalization(country, language)
-        synchronized(cache) { cache.clear() } // titles and descriptions come back in the new language
+        val region = country.trim().uppercase() to language.trim().lowercase()
+        synchronized(cache) {
+            if (region == cachedRegion) return
+            cachedRegion = region
+            cache.clear()
+        }
         synchronized(relatedCache) { relatedCache.clear() }
     }
 

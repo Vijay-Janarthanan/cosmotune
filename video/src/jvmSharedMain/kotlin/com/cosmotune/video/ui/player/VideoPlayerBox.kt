@@ -33,7 +33,6 @@ import com.cosmotune.ui.videoplayer.PlayerChapter
 import com.cosmotune.ui.videoplayer.PlayerLayer
 import com.cosmotune.ui.videoplayer.PlayerLayerLayout
 import com.cosmotune.ui.videoplayer.PlayerLive
-import com.cosmotune.ui.videoplayer.PlayerProblem
 import com.cosmotune.ui.videoplayer.PlayerSegment
 import com.cosmotune.ui.videoplayer.PlayerSpec
 import com.cosmotune.ui.videoplayer.PlayerToggle
@@ -54,9 +53,6 @@ import com.cosmotune.video.settings.VideoSettings
 import com.cosmotune.video.ui.blocks.ThumbnailFrame
 import com.cosmotune.video.ui.local.LocalPlayerSession
 import kotlinx.coroutines.delay
-import org.jetbrains.compose.resources.stringResource
-import com.cosmotune.video.resources.Res
-import com.cosmotune.video.resources.video_badge_upcoming
 
 /**
  * Where the player box is drawn (spec 5.4, 6.5): [PAGE] the phone's watch page (portrait), [FULLSCREEN] the phone in full screen or
@@ -215,13 +211,7 @@ internal fun videoSpec(
     }
     val storyboard = state.details?.storyboard
     val upcoming = LiveWindow.isUpcoming(state)
-    val problem = if ((failed || upcoming) && state.item != null) {
-        val message = if (upcoming) upcomingText(state) else stringResource(errorMessage(state.error ?: com.cosmotune.video.player.VideoUiError.STOPPED))
-        PlayerProblem(
-            if (upcoming) stringResource(Res.string.video_badge_upcoming) else message,
-            message.takeIf { upcoming }, onRetry = { state.item?.let { playback.play(it.id) } },
-        )
-    } else null
+    val problem = if (failed || upcoming) playbackProblem(playback, state) else null
     return PlayerSpec(
         title = title ?: state.item?.title.orEmpty(),
         subtitle = state.item?.channelName,

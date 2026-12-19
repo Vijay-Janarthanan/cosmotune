@@ -87,6 +87,22 @@ class NewPipeSourceTest {
     }
 
     @Test
+    fun chapterLookupsNeverLoadAndReapplyingTheRegionKeepsFreshDetails() = runTest {
+        val s = source()
+        val id = "jNQXAC9IVRw"
+        s.source.setRegion("IN", "en")
+        assertEquals(null, s.source.cachedChapters(id))
+        assertTrue(s.loads.isEmpty())
+        val details = s.source.details(id)
+        s.source.setRegion("IN", "en")
+        assertEquals(details.chapters, s.source.cachedChapters("https://youtu.be/$id"))
+        assertSame(details, s.source.details(id))
+        s.clock.now += NewPipeVideoSource.DETAILS_TTL_MS
+        assertEquals(null, s.source.cachedChapters(id))
+        assertEquals(1, s.loads.size)
+    }
+
+    @Test
     fun anAddressAndAnIdShareOneCacheEntry() = runTest {
         val s = source()
         s.source.details("jNQXAC9IVRw")

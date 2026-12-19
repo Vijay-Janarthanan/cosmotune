@@ -31,8 +31,16 @@ class PlayerCaptions(val on: Boolean, val available: Boolean, val onToggle: () -
 /** The desktop's volume: the level now (0..1, read while drawing), setting it (null: mute only, no slider), muted, and the mute button. */
 class PlayerVolume(val level: () -> Float, val setLevel: ((Float) -> Unit)?, val muted: Boolean, val onMute: () -> Unit)
 
+/** An optional way to continue when playback fails, supplied by the mode that owns the video. */
+class PlayerProblemAction(val label: String, val onClick: () -> Unit)
+
 /** A failure over the picture, always with Try again ([onRetry]); [detail] says what happened in plain words. */
-class PlayerProblem(val title: String, val detail: String?, val onRetry: () -> Unit)
+class PlayerProblem(
+    val title: String,
+    val detail: String?,
+    val onRetry: () -> Unit,
+    val actions: List<PlayerProblemAction> = emptyList(),
+)
 
 /** A live stream: whether the playhead is behind the live edge (read now and then), and the way back to it. */
 class PlayerLive(val behind: () -> Boolean, val onGoLive: () -> Unit)

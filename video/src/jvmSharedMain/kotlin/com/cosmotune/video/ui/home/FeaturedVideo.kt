@@ -10,6 +10,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.cosmotune.video.account.AccountState
 import com.cosmotune.video.design.VideoMetrics
+import com.cosmotune.video.downloads.DownloadState
+import com.cosmotune.video.downloads.readLocalBundle
 import com.cosmotune.video.graph.LocalVideoGraph
 import com.cosmotune.video.home.HomePlanner
 import com.cosmotune.video.library.HistoryEntry
@@ -17,7 +19,8 @@ import com.cosmotune.video.model.Chapter
 import com.cosmotune.video.model.VideoItem
 import com.cosmotune.video.player.ScrubberGeometry
 import com.cosmotune.video.select.ShortsFilter
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** The first related suggestions can reorder the feed just as a viewer returns to their unfinished video. */
 internal fun featuredVideo(
@@ -61,13 +64,14 @@ internal fun featuredProgress(item: VideoItem, history: List<HistoryEntry>, resu
     return FeaturedProgress(entry.positionMs, duration)
 }
 
-/** Show the time immediately. For recent watches, let the related lookup populate the source's details cache first. */
+/** Show saved time immediately. A chapter can come from playback, a related lookup or a download, never a new watch request. */
 @Composable
 internal fun rememberFeaturedProgress(
     item: VideoItem,
     history: List<HistoryEntry>,
     resume: Boolean,
-    detailsReady: Boolean,
+    relatedLoaded: Boolean,
+    downloaded: Boolean,
     regionKey: String,
     account: AccountState,
 ): FeaturedProgress? {
@@ -75,17 +79,15 @@ internal fun rememberFeaturedProgress(
     val graph = LocalVideoGraph.current
     val playback = graph.playback.state.collectAsState()
     val loaded by remember(playback, item.id) {
-        derivedStateOf { playback.value.details?.takeIf { it.item.id == item.id }?.chapters }
+        derivedStateOf { playback.value.details?.takeIf { it.item.id == item.id }?.chapters?.takeIf { it.isNotEmpty() } }
     }
-    var chapters by remember(graph, item.id, regionKey, account) { mutableStateOf(emptyList<Chapter>()) }
-    LaunchedEffect(graph, item.id, regionKey, account, detailsReady, loaded) {
-        if (loaded != null || !detailsReady) return@LaunchedEffect
-        chapters = try {
-            graph.source.details(item.id).takeIf { it.item.id == item.id }?.chapters.orEmpty()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            emptyList()
+    var chapters by remember(graph, item.id, regionKey, account, downloaded) { mutableStateOf(emptyList<Chapter>()) }
+    LaunchedEffect(graph, item.id, regionKey, account, relatedLoaded, downloaded, loaded) {
+        if (loaded != null) return@LaunchedEffect
+        val cached = graph.source.cachedChapters(item.id).orEmpty()
+        chapters = if (cached.isNotEmpty() || !downloaded) cached else withContext(Dispatchers.IO) {
+            graph.downloads.downloads.value.firstOrNull { it.item.id == item.id && it.state is DownloadState.Done }
+                ?.readLocalBundle()?.chapters.orEmpty()
         }
     }
     return progress.copy(chapter = progress.chapterAtPosition(loaded ?: chapters))

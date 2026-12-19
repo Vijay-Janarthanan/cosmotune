@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.view.View
@@ -14,11 +15,13 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -50,6 +53,8 @@ internal actual fun FullscreenController(orientation: WatchOrientation, lightSta
  * the status bar's glyphs were dark. Main thread only, like composition.
  */
 private class ActivityWindowHold(private val activity: Activity) {
+    private val television = (activity.resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) ==
+        Configuration.UI_MODE_TYPE_TELEVISION || activity.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
     /** Each page's wish, oldest first (a page that asks again keeps its place). */
     private val wishes = LinkedHashMap<Any, Wish>()
     private var savedOrientation: Int? = null
@@ -72,7 +77,8 @@ private class ActivityWindowHold(private val activity: Activity) {
         val wanted = when (orientation) {
             WatchOrientation.FREE -> null
             WatchOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            WatchOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
+            // Leaving fullscreen on a TV must never shrink the page into a phone-shaped window.
+            WatchOrientation.PORTRAIT -> if (television) null else ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
         }
         if (wanted == null) {
             savedOrientation?.let { saved ->
@@ -111,6 +117,8 @@ private class ActivityWindowHold(private val activity: Activity) {
  */
 @Composable
 internal actual fun VideoFullWindow(onExit: () -> Unit, content: @Composable () -> Unit) {
+    // Android installs a new platform URI handler for each dialog. Keep the host's TV handoff.
+    val hostLinks = LocalUriHandler.current
     Dialog(
         onDismissRequest = onExit,
         properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = false, usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -120,7 +128,9 @@ internal actual fun VideoFullWindow(onExit: () -> Unit, content: @Composable () 
             dialogWindowOf(view)?.let { window -> immerse(window, view) }
             onDispose { }
         }
-        Box(Modifier.fillMaxSize()) { content() }
+        CompositionLocalProvider(LocalUriHandler provides hostLinks) {
+            Box(Modifier.fillMaxSize()) { content() }
+        }
     }
 }
 
