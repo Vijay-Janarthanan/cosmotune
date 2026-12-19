@@ -141,6 +141,7 @@ fun OrbitHome(
     onPlayShelf: ((List<Song>, Int) -> Unit)? = null,
     /** Opens a shelf whole, as a page of its own ("Show all" beside its title); null leaves the links out. */
     onShowAll: ((HomeShelf) -> Unit)? = null,
+    musicQueue: HomeMusicQueue? = null,
 ) {
     val fonts = orbitFonts()
     val look = orbitLook()
@@ -177,20 +178,32 @@ fun OrbitHome(
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth >= 840.dp
             val side = if (wide) 28.dp else 16.dp
+            // Reserve room for the greeting, controls, track details and two rows above the compact player.
+            val disc = if (wide || musicQueue == null) 204.dp else
+                (maxHeight - contentPadding.calculateTopPadding() - contentPadding.calculateBottomPadding() - 464.dp)
+                    .coerceIn(136.dp, 204.dp)
 
-            val pick = pickUp(shelves, elsewhere, currentSong?.videoId).takeIf { com.cosmotune.settings.CosmoLookSettings.HOME_PICK_UP !in hiddenHome }
+            val offer = pickUp(shelves, elsewhere, currentSong?.videoId)
+            val pick = when {
+                com.cosmotune.settings.CosmoLookSettings.HOME_PICK_UP in hiddenHome -> null
+                // A discovery refresh must not swap out the playing disc as the new shelves arrive.
+                musicQueue != null && currentSong != null && elsewhere == null && onPlayPause != null &&
+                    offer?.mix.orEmpty().none { it.videoId == currentSong.videoId } -> PickUp(
+                        ShelfItem(currentSong.title, currentSong.artist, currentSong.thumbnailUrl, currentSong.videoId, null, currentSong),
+                        currentSong.playbackSource.orEmpty(), "",
+                    )
+                else -> offer
+            }
             val styles = remember(shelves) { planStyles(shelves) }
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
                 item(key = "orbit:greeting") {
                     OrbitGreeting(fonts, look, Modifier.padding(start = side + 4.dp, end = side, top = 6.dp), onSurprise = rememberSurprise(shelves, onItemClick))
                 }
 
-                // The top card never repeats the song the mini player already shows: another device's song while this one plays
-                // nothing, else where to pick up (the first album or playlist of a "listen again" shelf), else where to start.
                 // Wide, the first shelf of covers stands beside the mix, so the page is not one disc in an empty row.
                 val beside = if (wide && pick != null) styles.indexOfFirst { it == ShelfStyle.COVERS } else -1
                 if (pick != null) item(key = "orbit:hero") {
-                    val mix: @Composable (Modifier) -> Unit = { PickUpMix(pick, elsewhere, shelves, isPlaying, currentSong, onPlayPause, onItemClick, onItemLongPress, onPlayShelf, fonts, look, it) }
+                    val mix: @Composable (Modifier) -> Unit = { PickUpMix(pick, elsewhere, shelves, isPlaying, currentSong, onPlayPause, onItemClick, onItemLongPress, onPlayShelf, fonts, look, it, disc) }
                     if (beside < 0) mix(Modifier.fillMaxWidth())
                     else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         mix(Modifier.width(400.dp))
@@ -220,8 +233,12 @@ fun OrbitHome(
                         }
                     }
                 }
-                if (resume.isNotEmpty()) item(key = "orbit:continue") {
-                    ContinueShelf(resume, fonts, look, side, Modifier.padding(top = OrbitSpace.section))
+                if (discoveryControls != null) item(key = "orbit:discovery") {
+                    val gap = if (!wide && musicQueue != null) 4.dp else 12.dp
+                    Column(Modifier.padding(horizontal = side - 16.dp, vertical = gap)) { discoveryControls() }
+                }
+                if (musicQueue != null) item(key = "orbit:up-next") {
+                    HomeUpNext(musicQueue, wide, side, fonts, look)
                 }
 
                 if (state is UiState.Loading) {
@@ -232,10 +249,11 @@ fun OrbitHome(
                     item(key = "orbit:error") { MessageState(state.message, actionLabel = "Retry", onAction = onRetry) }
                 }
 
-                fun LazyListScope.controls() {
-                    if (discoveryControls != null) item(key = "orbit:discovery") { Column(Modifier.padding(horizontal = side - 16.dp, vertical = 12.dp)) { discoveryControls() } }
+                fun LazyListScope.continueShelf() {
+                    if (resume.isNotEmpty()) item(key = "orbit:continue") {
+                        ContinueShelf(resume, fonts, look, side, Modifier.padding(top = OrbitSpace.section))
+                    }
                 }
-                controls()
 
                 // The room, as one line, after the first shelf (Quick picks), where it no longer pushes the picks down.
                 val roomAfter = shelves.indexOfFirst { it.items.isNotEmpty() }
@@ -244,7 +262,7 @@ fun OrbitHome(
                         SignInBanner(onSignIn = onSignIn, modifier = Modifier.padding(horizontal = side - 16.dp).padding(top = 18.dp))
                     }
                 }
-                if (roomAfter < 0) { chips(); signIn() }
+                if (roomAfter < 0) { continueShelf(); chips(); signIn() }
                 if (room != null && roomAfter < 0) item(key = "orbit:room") { OrbitRoomLine(room, fonts, Modifier.padding(horizontal = side).padding(top = OrbitSpace.section).fillMaxWidth()) }
                 shelves.forEachIndexed { index, shelf ->
                     if (shelf.items.isEmpty()) return@forEachIndexed
@@ -273,6 +291,7 @@ fun OrbitHome(
                             }
                         }
                     }
+                    if (index == roomAfter) continueShelf()
                     if (room != null && index == roomAfter) item(key = "orbit:room") {
                         OrbitRoomLine(room, fonts, Modifier.padding(horizontal = side).padding(top = OrbitSpace.section).fillMaxWidth())
                     }
@@ -388,7 +407,7 @@ private fun kindOf(item: ShelfItem): String = when {
  */
 @Composable
 private fun PickUpMix(pick: PickUp, elsewhere: ElsewhereOffer?, shelves: List<HomeShelf>, turning: Boolean, current: Song?, onPlayPause: (() -> Unit)?, onItemClick: (ShelfItem, String) -> Unit,
-    onItemLongPress: ((ShelfItem) -> Unit)?, onPlayMix: ((List<Song>, Int) -> Unit)?, fonts: OrbitFonts, look: OrbitLook, modifier: Modifier) {
+    onItemLongPress: ((ShelfItem) -> Unit)?, onPlayMix: ((List<Song>, Int) -> Unit)?, fonts: OrbitFonts, look: OrbitLook, modifier: Modifier, disc: Dp) {
     val own = current?.takeIf { song -> onPlayPause != null && elsewhere == null && (pick.item?.videoId == song.videoId || pick.mix.any { it.videoId == song.videoId }) }
     val centre = elsewhere?.song?.thumbnailUrl ?: own?.thumbnailUrl ?: pick.item?.thumbnailUrl
     val satellites = remember(shelves, centre, onItemClick) {
@@ -406,8 +425,9 @@ private fun PickUpMix(pick: PickUp, elsewhere: ElsewhereOffer?, shelves: List<Ho
     }
     val item = pick.item ?: return
     if (own != null && onPlayPause != null) {
-        OrbitMix(own.thumbnailUrl, own.title, own.title, listOf(own.artist, pick.label).filter { it.isNotBlank() }.joinToString("\n"), satellites, turning, onPlayPause, onPlayPause,
-            fonts, look, modifier.testTag("music:home:hero"), onLongPress = onItemLongPress?.let { held -> { held(ShelfItem(own.title, own.artist, own.thumbnailUrl, own.videoId, null, own)) } }, playing = turning)
+        val details = listOf(own.artist, pick.label).filter { it.isNotBlank() }
+        OrbitMix(own.thumbnailUrl, own.title, own.title, details.joinToString(if (disc < 204.dp) " · " else "\n"), satellites, turning, onPlayPause, onPlayPause,
+            fonts, look, modifier.testTag("music:home:hero"), onLongPress = onItemLongPress?.let { held -> { held(ShelfItem(own.title, own.artist, own.thumbnailUrl, own.videoId, null, own)) } }, size = disc, playing = turning)
         return
     }
     val open = { if (pick.mix.size > 1 && onPlayMix != null) onPlayMix(pick.mix, 0) else onItemClick(item, pick.shelfTitle) }

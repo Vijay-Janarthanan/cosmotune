@@ -76,6 +76,7 @@ fun HomeSwitch(
     previewAudio: PreviewAudio? = null,
     previewRequested: Boolean = false,
     onPreviewHandled: () -> Unit = {},
+    musicQueue: HomeMusicQueue? = null,
 ) {
     val pickedYear by com.cosmotune.music.data.recommendations.HomeMixes.pickedYear.collectAsState()
     val region by com.cosmotune.music.data.recommendations.DiscoveryPreferences.state.collectAsState()
@@ -176,5 +177,6 @@ fun HomeSwitch(
         playbackTime = playbackTime,
         continueEntries = continueEntries,
         onPlayShelf = onPlayShelf,
+        musicQueue = musicQueue,
     )
 }

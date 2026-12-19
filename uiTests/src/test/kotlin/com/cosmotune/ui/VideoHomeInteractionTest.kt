@@ -1,0 +1,162 @@
+package com.cosmotune.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.dp
+import com.cosmotune.media.segments.FakeBrandingProvider
+import com.cosmotune.media.segments.FakeSegmentProvider
+import com.cosmotune.media.segments.FakeVotesProvider
+import com.cosmotune.theme.OnePalette
+import com.cosmotune.ui.theme.*
+import com.cosmotune.video.downloads.FakeDownloadController
+import com.cosmotune.video.feed.FakeSubscriptionFeed
+import com.cosmotune.video.graph.LocalVideoGraph
+import com.cosmotune.video.graph.VideoGraph
+import com.cosmotune.video.library.FakeVideoLibrary
+import com.cosmotune.video.model.ListItem
+import com.cosmotune.video.model.Page
+import com.cosmotune.video.model.PageToken
+import com.cosmotune.video.model.VideoItem
+import com.cosmotune.video.music.VideoMusicBridge
+import com.cosmotune.video.nav.VideoRoute
+import com.cosmotune.video.player.FakeVideoPlayerEngine
+import com.cosmotune.video.player.controller.VideoPlayerController
+import com.cosmotune.video.segments.SegmentPolicy
+import com.cosmotune.video.select.StreamSelector
+import com.cosmotune.video.settings.FakeVideoSettingsRepository
+import com.cosmotune.video.settings.VideoSettings
+import com.cosmotune.video.shorts.FakeShortsFeed
+import com.cosmotune.video.source.FakeVideoSource
+import com.cosmotune.video.source.VideoSource
+import com.cosmotune.video.source.VideoSourceError
+import com.cosmotune.video.ui.home.VideoHome
+import com.cosmotune.video.ui.shell.LocalVideoNavigator
+import com.cosmotune.video.ui.shell.VideoNavigator
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import org.junit.After
+import org.junit.Rule
+import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Real Home, action handler and resume controller, with offline inputs and a recording engine. */
+@OptIn(ExperimentalTestApi::class)
+class VideoHomeInteractionTest {
+    @get:Rule val compose = createComposeRule()
+    private val playerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val navigator = VideoNavigator()
+    private val library = FakeVideoLibrary()
+    private val engine = FakeVideoPlayerEngine()
+    private val item = FakeVideoSource.videos[1].copy(channelId = null, channelAvatarUrl = null, thumbnailUrl = null)
+    private val width = mutableStateOf(320.dp)
+
+    @After fun stopPlayer() = playerScope.cancel()
+
+    private fun showHome(detailsAvailable: Boolean = true) {
+        val backing = FakeVideoSource()
+        val source = object : VideoSource by backing {
+            override suspend fun kiosk(id: String, page: PageToken?) = Page(listOf(item), null)
+            override suspend fun related(videoId: String) = listOf(ListItem.Video(item.copy(id = "related", title = "Another video", durationSec = 90)))
+            override suspend fun details(videoId: String) = if (detailsAvailable) backing.details(videoId)
+                else throw VideoSourceError.NotAvailable("No details")
+        }
+        val settings = FakeVideoSettingsRepository(VideoSettings(deArrowThumbnails = false, deArrowTitles = false))
+        val segments = FakeSegmentProvider(emptyList())
+        val playback = VideoPlayerController(source, engine, library, settings, segments, StreamSelector(), SegmentPolicy,
+            metered = { false }, scope = playerScope, clock = { FakeVideoSource.NOW_MS })
+        val graph = VideoGraph(
+            source, library, settings, segments, FakeBrandingProvider(), FakeVotesProvider(),
+            FakeSubscriptionFeed(FakeSubscriptionFeed.SAMPLE.copy(items = emptyList())), FakeDownloadController(),
+            playback, surface = null, music = object : VideoMusicBridge {
+                override fun playAsSong(item: VideoItem) = Unit
+            }, metered = { false }, shorts = FakeShortsFeed(),
+        )
+        compose.setContent {
+            val colors = remember { CosmoColors::class.java.getConstructor(CosmoPaletteState::class.java)
+                .newInstance(CosmoPaletteState(OnePalette.of(true), true)) }
+            MaterialTheme {
+                CompositionLocalProvider(
+                    LocalCosmoColors provides colors, LocalCosmoType provides rememberCosmoType(), LocalReducedMotion provides true,
+                    LocalVideoGraph provides graph, LocalVideoNavigator provides navigator,
+                ) {
+                    Box(Modifier.size(width.value, 720.dp)) { VideoHome(PaddingValues(), wide = width.value >= 840.dp) }
+                }
+            }
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("video:lead-bookmark").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun aFailedChapterLookupKeepsTheTimeAndProgress() {
+        showHome(detailsAvailable = false)
+        compose.runOnIdle { library.recordWatch(item, 100_000, 600_000) }
+        compose.onNodeWithText("8:20 left").assertIsDisplayed()
+        compose.onNodeWithTag("video:lead-progress", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Resume at 1:40").assertIsDisplayed()
+    }
+
+    @Test fun saveAndRemoveStayOnHomeAndClearingHistoryLeavesWatchLaterAlone() {
+        showHome()
+        val bookmark = compose.onNodeWithTag("video:lead-bookmark")
+        val progress = compose.onNodeWithTag("video:lead-progress", useUnmergedTree = true)
+        progress.assertDoesNotExist()
+        bookmark.assertIsOff().assertHeightIsAtLeast(48.dp).performTouchInput { click() }
+        bookmark.assertIsOn().assertContentDescriptionEquals("Remove from Watch later")
+        compose.runOnIdle {
+            assertEquals(listOf(item), library.watchLater.value)
+            assertNull(engine.lastRequest)
+            assertEquals(VideoRoute.Home, navigator.top)
+            library.recordWatch(item, 100_000, 600_000)
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("8:20 left · The main part").fetchSemanticsNodes().isNotEmpty() }
+        progress.assertIsDisplayed()
+        compose.onNodeWithText("Continue watching").assertDoesNotExist()
+        compose.onNodeWithText("10:00").assertIsDisplayed()
+        compose.runOnIdle { library.clearHistory() }
+        progress.assertDoesNotExist()
+        bookmark.assertIsOn().performTouchInput { click() }
+        bookmark.assertIsOff()
+        compose.runOnIdle {
+            assertTrue(library.watchLater.value.isEmpty())
+            assertNull(engine.lastRequest)
+            assertEquals(VideoRoute.Home, navigator.top)
+        }
+    }
+
+    @Test fun wideBookmarkKeepsFocusAndDownMovesToResumeAtTheSavedTime() {
+        width.value = 960.dp
+        showHome()
+        compose.runOnIdle { library.recordWatch(item, 100_000, 600_000) }
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Resume at 1:40").fetchSemanticsNodes().isNotEmpty() }
+        val bookmark = compose.onNodeWithTag("video:lead-bookmark")
+        val resume = compose.onNodeWithContentDescription("Resume at 1:40")
+        compose.onNodeWithTag("video:lead").requestFocus().performKeyInput { pressKey(Key.DirectionDown) }
+        bookmark.assertIsFocused().performKeyInput { pressKey(Key.Enter) }
+        bookmark.assertIsOn().assertIsFocused()
+        compose.runOnIdle {
+            assertNull(engine.lastRequest)
+            assertEquals(VideoRoute.Home, navigator.top)
+        }
+        bookmark.performKeyInput { pressKey(Key.DirectionDown) }
+        resume.assertIsFocused().performKeyInput { pressKey(Key.DirectionUp) }
+        bookmark.assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+        resume.assertIsFocused().performKeyInput { pressKey(Key.Enter) }
+        compose.waitUntil(10_000) { engine.lastRequest != null }
+        compose.runOnIdle {
+            assertEquals(VideoRoute.Watch(item.id), navigator.top)
+            assertEquals(100_000L, engine.lastRequest?.startMs)
+        }
+    }
+}

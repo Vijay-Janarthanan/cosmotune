@@ -21,7 +21,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 @Serializable data class MangaTrack(val service: String, val remoteId: String, val title: String, val chapter: Int = 0, val url: String = "")
 
 /** One search hit on a reading list, to link a series to. */
-data class MangaTrackerMatch(val remoteId: String, val title: String, val detail: String, val cover: String?, val url: String)
+@Serializable data class MangaTrackerMatch(val remoteId: String, val title: String, val detail: String, val cover: String?, val url: String)
 
 /** The reading lists Cosmotune can keep up to date. */
 object MangaTrackers {

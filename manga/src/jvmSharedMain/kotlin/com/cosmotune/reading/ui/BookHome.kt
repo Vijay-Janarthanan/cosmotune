@@ -5,6 +5,7 @@ import com.cosmotune.ui.collectAsUiState
 import com.cosmotune.ui.orbit.WatchPicture
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,10 +24,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +37,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
@@ -46,9 +53,14 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.cosmotune.cache.CacheCodec
+import com.cosmotune.cache.SLOW_FRESH_MS
 import com.cosmotune.manga.ui.*
 import com.cosmotune.reading.data.*
 import com.cosmotune.ui.components.CosmoIcons
+import com.cosmotune.ui.components.cosmoFocusRing
+import com.cosmotune.ui.components.directionalFocus
+import com.cosmotune.ui.kit.KitSheet
 import com.cosmotune.ui.orbit.LocalOrbitUndo
 import com.cosmotune.ui.orbit.OrbitCoverTitleCard
 import com.cosmotune.ui.orbit.OrbitMoon
@@ -61,6 +73,7 @@ import com.cosmotune.ui.orbit.orbitFonts
 import com.cosmotune.ui.orbit.orbitLook
 import java.io.File
 import java.time.LocalDate
+import kotlinx.serialization.builtins.ListSerializer
 
 /** The reading that fills a day's moon. */
 internal const val READING_FULL_MOON_MS = 20 * 60_000L
@@ -78,6 +91,7 @@ internal fun readHomeLabel(state: ReadingState, today: LocalDate): String {
         streak >= 2 -> "$streak days in a row"
         reading == 1 -> "1 book on the go"
         reading > 1 -> "$reading books on the go"
+        state.books.isEmpty() && state.saved.isNotEmpty() -> "${state.saved.size} saved"
         state.books.isEmpty() -> "Books, free and your own"
         else -> if (state.books.size == 1) "1 book" else "${state.books.size} books"
     }
@@ -94,6 +108,7 @@ internal fun BookHome(scope: ReadScope) {
     val reading = state.books.filter { it.id in state.progress && it.id !in state.finished }.sortedByDescending { state.progress[it.id]?.updatedAtMs ?: 0L }
     val hero = reading.firstOrNull()
     val shelf = (reading.drop(1) + state.books.filter { it.id !in state.progress && it.id !in state.finished }.sortedByDescending { it.addedAtMs }).take(16)
+    val saved = remember(state.books, state.saved) { state.savedForShelf().takeLast(16).asReversed() }
     var stats by remember { mutableStateOf(false) }
     var history by remember { mutableStateOf(false) }
     var files by remember { mutableStateOf(false) }
@@ -103,11 +118,14 @@ internal fun BookHome(scope: ReadScope) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 840.dp
         val week: @Composable () -> Unit = { if (state.readingMs.isNotEmpty()) WeekOfMoons(state, today) { stats = true } }
-        LazyColumn(Modifier.fillMaxSize().testTag("books:home"), contentPadding = PaddingValues(bottom = scope.bottom)) {
+        LazyColumn(Modifier.fillMaxSize().directionalFocus().testTag("books:home"), contentPadding = PaddingValues(bottom = scope.bottom)) {
             item(key = "heading") { ReadPageHead("Read", readHomeLabel(state, today)) }
-            if (state.books.isEmpty()) item(key = "empty") {
-                ReadEmpty("Your next read starts here", "Import EPUB, PDF, Kindle, FB2, Word, text or comic files, or find books from public libraries and public-domain catalogues.",
-                    actionLabel = "Import books", onAction = scope.importBooks)
+            if (state.books.isEmpty() && saved.isEmpty()) {
+                item(key = "empty") {
+                    ReadWelcome("Find your next read", "Import books and comics from your device or browse free classics.",
+                        "Import books", scope.importBooks, "Browse books", { scope.navigation.select(BookTabs.BROWSE) }, CosmoIcons.Explore)
+                }
+                item(key = "classics") { Classics(scope) }
             }
             if (wide && hero != null) item(key = "top") {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -118,9 +136,9 @@ internal fun BookHome(scope: ReadScope) {
                 if (hero != null) item(key = "hero") { ReadingNow(scope, hero, state) }
                 item(key = "week") { week() }
             }
-            if (shelf.isNotEmpty()) {
+            if (shelf.isNotEmpty() || saved.isNotEmpty()) {
                 item(key = "shelf:title") { ReadSection("On your shelf", onSeeAll = { scope.navigation.select(BookTabs.SHELVES) }) }
-                item(key = "shelf") { Ledge(scope, shelf, state) }
+                item(key = "shelf") { Ledge(scope, saved, shelf, state) }
             }
             // The yearly recap, through December and the first week of January.
             com.cosmotune.recap.YearRecaps.season(today)?.let { year -> com.cosmotune.recap.YearRecaps.of(year, state.readingDays).takeIf { !it.isEmpty } }?.let { recap ->
@@ -147,18 +165,60 @@ private fun HomeRow(icon: ImageVector, title: String, line: String, onClick: () 
 @Composable
 private fun ReadingNow(scope: ReadScope, book: ReadingBook, state: ReadingState) {
     val fraction = state.fraction(book) ?: 0f
+    val percent = "${(fraction * 100).toInt()}% read"
     val fonts = orbitFonts()
+    val notes = remember(book, state.progress, state.highlights, state.bookmarks) { state.chapterNotes(book) }
+    var showingNotes by remember(book.id) { mutableStateOf(false) }
+    val card = remember { FocusRequester() }
+    val shortcut = remember { FocusRequester() }
+    val interaction = remember { MutableInteractionSource() }
+    if (showingNotes) ChapterNotesSheet(scope, book, notes) { showingNotes = false }
     OrbitCoverTitleCard(
         cover = book.coverPath?.let(::File), colourUrl = book.coverAddress(), key = book.id, label = "Reading now", title = book.title,
         line = book.authors.joinToString(", ").ifBlank { null }, onContinue = { scope.open(book) }, onClick = { scope.navigation.book = book },
         modifier = Modifier.padding(horizontal = ReadMargin, vertical = 4.dp).testTag("books:hero"),
+        cardModifier = Modifier.testTag("books:hero-card").focusRequester(card).focusProperties { down = shortcut },
+        scrollChips = false,
         below = { colors ->
             Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OrbitMoon(fraction, orbitLook(), size = 18.dp, color = colors.ink)
-                Text("${(fraction * 100).toInt()}% read", style = fonts.body, color = colors.ink.copy(alpha = 0.85f), maxLines = 1)
+                Text(percent, style = fonts.body, color = colors.ink.copy(alpha = 0.85f), maxLines = 1)
+            }
+        },
+        chips = { colors ->
+            Row(Modifier.focusRequester(shortcut).focusProperties { up = card }.cosmoFocusRing(interaction, 10.dp).clip(RoundedCornerShape(10.dp))
+                .clickable(interaction, androidx.compose.foundation.LocalIndication.current, role = Role.Button,
+                    onClickLabel = if (notes.bookWide) "Open book notes" else "Open notes here") { showingNotes = true }
+                .testTag("books:chapter-notes").heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(Icons.Outlined.BookmarkBorder, null, tint = colors.ink, modifier = Modifier.size(16.dp))
+                if (notes.place != percent) {
+                    Text(notes.place, style = fonts.chip, color = colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Text("·", style = fonts.chip, color = colors.ink)
+                }
+                Text(notes.count, style = fonts.chip, color = colors.ink, maxLines = 1)
+                Icon(CosmoIcons.ChevronRight, null, tint = colors.ink, modifier = Modifier.size(16.dp))
             }
         },
     )
+}
+
+@Composable
+private fun ChapterNotesSheet(scope: ReadScope, book: ReadingBook, notes: ChapterNotes, onDismiss: () -> Unit) {
+    KitSheet(onDismiss = onDismiss, expanded = true) {
+        ReadSheetHeader(notes.place, onDone = onDismiss, doneLabel = "Close")
+        LazyColumn(Modifier.fillMaxWidth().testTag("books:chapter-sheet"), contentPadding = PaddingValues(horizontal = ReadMargin, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item {
+                Text("${book.title} · ${notes.count}" + if (notes.bookWide) " in this book" else "", style = ReadType.body(), color = orbitLook().dim)
+            }
+            if (notes.items.isEmpty()) item {
+                Text("Bookmark a page or highlight a passage in the reader to keep it here.", style = ReadType.body(), color = orbitLook().ink)
+                ReadButton("Continue reading", { onDismiss(); scope.open(book) }, Modifier.padding(top = 12.dp))
+            }
+            items(notes.items, key = { it.key }) { NoteCard(scope, it, Modifier.fillMaxWidth()) }
+        }
+    }
 }
 
 /** Where the colours of a book's card come from: its cover on this device. */
@@ -186,34 +246,65 @@ private fun WeekOfMoons(state: ReadingState, today: LocalDate, onOpen: () -> Uni
     }
 }
 
-/** Books standing on a shelf: their covers at one height, the board under them; the moon on a cover that is started. */
+/** Standard Ebooks supplies verified EPUB links in its feed. Cache the listings just like Browse, without downloading a book. */
 @Composable
-private fun Ledge(scope: ReadScope, books: List<ReadingBook>, state: ReadingState) {
+private fun Classics(scope: ReadScope) {
+    val entry = remember(scope.pages, scope.repository) {
+        val repository = scope.repository
+        scope.pages.entry("read:classics", SLOW_FRESH_MS, CacheCodec.json(ListSerializer(ReadingPublication.serializer()))) {
+            repository.standardEbooks().publications.distinctBy { it.id }.take(16)
+        }
+    }
+    val result by entry.state.collectAsUiState()
+    LaunchedEffect(entry) { entry.load() }
+    val books = result.data
+    Column(Modifier.testTag("books:classics")) {
+        ReadSection("Try a classic", subtitle = "Standard Ebooks")
+        when {
+            !books.isNullOrEmpty() -> Ledge(scope, books)
+            result.refreshing || (books == null && result.error == null) -> ReadLoadingShelf(106.dp, 160.dp, ReadMargin + 4.dp, 14.dp)
+            else -> ReadInlineBanner("Classics are unavailable right now.", actionLabel = "Try again", onAction = { entry.refresh() })
+        }
+    }
+}
+
+/** The ledge stays just below the covers, including when larger text wraps the access labels. */
+@Composable
+private fun Ledge(scope: ReadScope, publications: List<ReadingPublication>, books: List<ReadingBook> = emptyList(), state: ReadingState? = null) {
     val look = orbitLook()
-    val fonts = orbitFonts()
     Box(Modifier.fillMaxWidth().testTag("books:shelf-row")) {
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = ReadMargin - 4.dp).height(13.dp).clip(RoundedCornerShape(5.dp))
+        Box(Modifier.fillMaxWidth().padding(horizontal = ReadMargin - 4.dp).padding(top = 157.dp).height(13.dp).clip(RoundedCornerShape(5.dp))
             .background(Brush.verticalGradient(listOf(look.ink.copy(alpha = 0.24f), look.ink.copy(alpha = 0.08f)))))
-        Box(Modifier.padding(bottom = 10.dp)) {
-            OrbitShelfRow(ReadMargin + 4.dp, 14.dp) {
-                items(books, key = { "shelf:${it.id}" }) { book ->
-                    Box(Modifier.size(106.dp, 160.dp).clip(RoundedCornerShape(topStart = 5.dp, topEnd = 9.dp, bottomEnd = 3.dp, bottomStart = 3.dp))
-                        .clickable(role = Role.Button, onClickLabel = "Open") { scope.navigation.book = book }.semantics { contentDescription = book.title }) {
-                        WatchPicture(book.coverPath?.let(::File), book.id, Modifier.fillMaxSize(), radius = 0.dp)
-                        // A book without a cover says its own name.
-                        if (book.coverPath == null) Text(book.title, style = fonts.title.copy(fontSize = 13.5.sp, lineHeight = 17.sp), color = Color.White, maxLines = 5,
-                            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(12.dp))
-                        Box(Modifier.width(5.dp).height(160.dp).background(Color.Black.copy(alpha = 0.18f)))
-                        state.fraction(book)?.let { OrbitMoon(it, look, Modifier.align(Alignment.BottomEnd).padding(8.dp), size = 18.dp, color = Color.White) }
-                    }
-                }
+        OrbitShelfRow(ReadMargin + 4.dp, 14.dp) {
+            items(books, key = { "shelf:${it.id}" }) { book ->
+                val missing = remember(book.filePath) { !File(book.filePath).isFile }
+                ShelfBook(book.id, book.title, book.coverPath?.let(::File), if (missing) "File missing" else "Local ${book.format.name}",
+                    state?.fraction(book)) { scope.navigation.book = book }
+            }
+            items(publications, key = { "publication:${it.sourceId}:${it.id}" }) { publication ->
+                ShelfBook(publication.id, publication.title, publication.coverUrl, publication.accessLabel()) { scope.navigation.publication = publication }
             }
         }
     }
 }
 
-/** A thing kept from a book: a highlight with its note, or a bookmark. */
-private class Kept(val key: String, val at: Long, val book: ReadingBook, val highlight: ReadingHighlight? = null, val bookmark: ReadingBookmark? = null)
+@Composable
+private fun ShelfBook(id: String, title: String, cover: Any?, access: String, fraction: Float? = null, onOpen: () -> Unit) {
+    val fonts = orbitFonts()
+    val look = orbitLook()
+    val press = remember { MutableInteractionSource() }
+    Column(Modifier.width(106.dp).cosmoFocusRing(press, 9.dp).clickable(press, androidx.compose.foundation.LocalIndication.current,
+        role = Role.Button, onClickLabel = "Open", onClick = onOpen).testTag("books:shelf-book:$id")) {
+        Box(Modifier.size(106.dp, 160.dp).clip(RoundedCornerShape(topStart = 5.dp, topEnd = 9.dp, bottomEnd = 3.dp, bottomStart = 3.dp))) {
+            WatchPicture(cover, id, Modifier.fillMaxSize().semantics { if (cover != null) contentDescription = title }, radius = 0.dp)
+            if (cover == null) Text(title, style = fonts.title.copy(fontSize = 13.5.sp, lineHeight = 17.sp), color = Color.White, maxLines = 5,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(12.dp))
+            Box(Modifier.width(5.dp).height(160.dp).background(Color.Black.copy(alpha = 0.18f)))
+            fraction?.let { OrbitMoon(it, look, Modifier.align(Alignment.BottomEnd).padding(8.dp), size = 18.dp, color = Color.White) }
+        }
+        Text(access, style = ReadType.meta(), color = look.dim, modifier = Modifier.padding(top = 15.dp))
+    }
+}
 
 /** "11 notes in 3 books". */
 internal fun notesLabel(notes: Int, books: Int): String =
@@ -223,9 +314,7 @@ internal fun notesLabel(notes: Int, books: Int): String =
 @Composable
 internal fun BookNotes(scope: ReadScope) {
     val state by scope.repository.state.collectAsUiState()
-    val books = state.books.associateBy { it.id }
-    val kept = (state.highlights.mapNotNull { mark -> books[mark.bookId]?.let { Kept("highlight:${mark.id}", mark.updatedAtMs, it, highlight = mark) } } +
-        state.bookmarks.mapNotNull { mark -> books[mark.bookId]?.let { Kept("mark:${mark.id}", mark.createdAtMs, it, bookmark = mark) } }).sortedByDescending { it.at }
+    val kept = state.keptNotes(state.books.associateBy { it.id })
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = if (maxWidth >= 840.dp) 2 else 1
         LazyColumn(Modifier.fillMaxSize().testTag("books:notes"), contentPadding = PaddingValues(bottom = scope.bottom), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -259,8 +348,9 @@ private fun NoteCard(scope: ReadScope, kept: Kept, modifier: Modifier) {
             undo.removedThen(bookmark.name) { scope.repository.restoreBookmark(bookmark) }
         }
     }
-    Row(modifier.clip(RoundedCornerShape(20.dp)).background(Brush.horizontalGradient(listOf(fill, fill.copy(alpha = 0.8f).compositeOver(Color.Black))))
-        .clickable(role = Role.Button, onClickLabel = "Open in the book") {
+    val press = remember { MutableInteractionSource() }
+    Row(modifier.cosmoFocusRing(press, 20.dp).clip(RoundedCornerShape(20.dp)).background(Brush.horizontalGradient(listOf(fill, fill.copy(alpha = 0.8f).compositeOver(Color.Black))))
+        .clickable(press, androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClickLabel = "Open in the book") {
             val locator = bookmark?.locator ?: highlight?.let { ReadingLocator(it.href, it.progression) }
             if (locator != null) scope.action { scope.repository.saveLocator(kept.book.id, locator); scope.open(kept.book) }
         }.testTag("books:note:${highlight?.id ?: bookmark?.id}").padding(start = 16.dp, top = 12.dp, bottom = 14.dp, end = 4.dp), verticalAlignment = Alignment.Top) {

@@ -6,6 +6,7 @@ import com.cosmotune.manga.data.MangaLibraryState
 import com.cosmotune.manga.data.MangaParserBookData
 import com.cosmotune.manga.data.MangaProgress
 import com.cosmotune.manga.data.MangaReaderMode
+import com.cosmotune.manga.data.MangaSourceConfig
 import java.time.LocalDate
 import java.time.ZoneOffset
 import kotlin.test.Test
@@ -42,6 +43,14 @@ class ReadLogicTest {
         assertEquals("Start reading", next.label)
     }
 
+    @Test fun onlyAnUntouchedLibraryUsesPublicMetadata() {
+        val clean = MangaLibraryState()
+        assertTrue(clean.showMangaPreview())
+        assertTrue(!clean.copy(books = listOf(book)).showMangaPreview())
+        assertTrue(!clean.copy(sourceSetupConsidered = true).showMangaPreview())
+        assertTrue(!clean.copy(sources = listOf(MangaSourceConfig("src", name = "Disabled", enabled = false))).showMangaPreview())
+    }
+
     @Test fun aChapterInProgressIsContinuedByItsNumber() {
         val state = MangaLibraryState(books = listOf(book), progress = mapOf("book" to MangaProgress("book", "c2", page = 3, pageCount = 20)))
         val next = mangaContinue(book, state)
@@ -53,11 +62,44 @@ class ReadLogicTest {
         val mixed = book.copy(chapters = book.chapters + chapter(4, language = "ta"))
         val state = MangaLibraryState(books = listOf(mixed), readChapters = setOf("c1", "c2", "c3"),
             progress = mapOf("book" to MangaProgress("book", "c3", page = 19, pageCount = 20)))
-        // Chapter 4 is the Tamil edition, not the next English one: the first unread chapter is offered instead.
-        assertEquals("c4", mangaContinue(mixed, state).chapter?.id)
+        // Chapter 4 belongs to another edition. Reading it requires choosing it on the series page.
+        assertEquals(MangaContinue(book.chapters.first(), "Read again", resumes = false), mangaContinue(mixed, state))
         val english = book.copy(chapters = book.chapters + chapter(4))
         val englishState = state.copy(books = listOf(english), progress = mapOf("book" to MangaProgress("book", "c2", page = 19, pageCount = 20)))
         assertEquals("Continue chapter 3", mangaContinue(english, englishState).label)
+    }
+
+    @Test fun theSavedPageAndNewCountBelongToOneEditionAndOneSource() {
+        val current = chapter(2).copy(scanlator = "Group A", branch = "Main")
+        val fresh = current.copy(id = "new", number = 3f)
+        val alternatives = listOf(fresh.copy(id = "ta", language = "ta"), fresh.copy(id = "other", branch = "Other"),
+            fresh.copy(id = "group", scanlator = "Group B"), fresh.copy(id = "source", sourceId = "elsewhere"))
+        val mixed = book.copy(language = "multi", chapters = listOf(current, fresh) + alternatives)
+        val position = MangaProgress(book.id, current.id, page = 5, pageCount = 22)
+        val state = MangaLibraryState(books = listOf(mixed), progress = mapOf(book.id to position), newChapters = (alternatives + fresh).map { it.id }.toSet())
+        assertEquals("Chapter 2 · p. 6" to "English · 1 new", mangaPosterLines(mixed, state))
+        assertEquals("Page 6 of 22 · 16 pages left", mangaProgressDetail(position, text = false))
+        assertEquals("English · 2 unread", mangaPosterLines(mixed, state.copy(newChapters = emptySet())).second)
+        val done = state.copy(progress = mapOf(book.id to position.copy(page = 21, reachedEnd = true)), readChapters = setOf(current.id))
+        assertEquals("Chapter 3" to "English · 1 new", mangaPosterLines(mixed, done))
+        val missing = mixed.copy(chapters = alternatives)
+        assertEquals(null, mangaContinue(missing, state).chapter)
+        assertEquals(0f, mangaChapterFraction(missing, state))
+        assertEquals("Saved chapter unavailable", mangaPosterLines(missing, state).first)
+    }
+
+    @Test fun textAndUnlabelledChaptersDoNotInventAPageOrLanguage() {
+        val novel = chapter(1).copy(language = "", text = true)
+        val series = book.copy(language = "multi", chapters = listOf(novel))
+        val position = MangaProgress(book.id, novel.id, page = 1, pageCount = 5)
+        val state = MangaLibraryState(books = listOf(series), progress = mapOf(book.id to position))
+        assertEquals("Chapter 1 · 40% read" to "1 unread", mangaPosterLines(series, state))
+        assertEquals("40% read", mangaProgressDetail(position, text = true))
+        assertEquals("Page 4 of 5 · 1 page left", mangaProgressDetail(position.copy(page = 3), text = false))
+        assertEquals(null, mangaEditionLanguage(series, novel.copy(language = "Fan group")))
+        assertEquals("English", mangaEditionLanguage(series, novel.copy(language = "English")))
+        assertEquals("English", mangaEditionLanguage(series.copy(language = "en"), novel))
+        assertEquals("No chapters yet", mangaPosterLines(series.copy(chapters = emptyList()), state).first)
     }
 
     @Test fun everythingReadOffersToReadAgainAndALocalComicIsNeverJustRead() {

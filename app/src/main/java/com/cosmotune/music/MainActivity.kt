@@ -3424,6 +3424,10 @@ private fun CosmotuneApp(
                         )
                     } else when (key.removePrefix(TAB_KEY).toIntOrNull() ?: selectedTab) {
                         TAB_HOME -> com.cosmotune.ui.home.HomeSwitch(
+                            musicQueue = com.cosmotune.ui.home.HomeMusicQueue.from(player.queue, player.queueIndex, partyState.inParty) { index ->
+                                if (controlsLocked) showHostOnlyNotice()
+                                else controller?.let { QueueCoordinator.jumpToQueueItem(it, index, player.queue) }
+                            },
                             previewRequested = previewRequested,
                             onPreviewHandled = { com.cosmotune.music.widget.PreviewTile.pending.value = false },
                             previewAudio = if (partyState.inParty) null else remember(context) { com.cosmotune.music.widget.PhonePreviewAudio(context) },
@@ -3501,7 +3505,7 @@ private fun CosmotuneApp(
                                     )
                                 }
                             },
-                            onPlayShelf = { songs, index -> playFrom(songs, index, QueueSource("Your mix", PlaybackSourceType.HOME)) },
+                            onPlayShelf = { songs, index -> playFrom(songs, index, QueueSource("Your mix", PlaybackSourceType.HOME, com.cosmotune.music.playback.HOME_MIX_ID)) },
                             onItemLongPress = onShelfLongPress,
                             onRetry = viewModel::loadHome,
                             refreshing = MainViewModel.Feed.HOME in refreshing,

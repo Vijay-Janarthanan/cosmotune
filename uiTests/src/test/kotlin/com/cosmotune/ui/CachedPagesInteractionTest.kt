@@ -189,20 +189,30 @@ class CachedPagesInteractionTest {
         val calls = AtomicInteger()
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             calls.incrementAndGet()
-            val json = """{"numFound":1,"docs":[{"key":"/works/OL200W","title":"A cached atlas","author_name":["Mira Sen"],"ebook_access":"no_ebook"}]}"""
+            // Home loads the classics feed before Browse opens. Both catalogues must return valid, cacheable data.
+            val body = if (chain.request().url.host == "standardebooks.org") {
+                """<feed xmlns="http://www.w3.org/2005/Atom"><entry><id>cached</id><title>A cached classic</title>
+                    <link rel="enclosure" type="application/epub+zip" href="https://standardebooks.org/ebooks/author/novel/downloads/novel.epub"/>
+                </entry></feed>""".toResponseBody("application/atom+xml".toMediaType())
+            } else {
+                """{"numFound":1,"docs":[{"key":"/works/OL200W","title":"A cached atlas","author_name":["Mira Sen"],"ebook_access":"no_ebook"}]}"""
+                    .toResponseBody("application/json".toMediaType())
+            }
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
-                .body(json.toResponseBody("application/json".toMediaType())).build()
+                .body(body).build()
         }.build()
         val repository = ReadingRepository(temporary.newFolder(), client = client)
         val shown = mutableStateOf(true)
         compose.setContent { PodioTestTheme { Box(Modifier.size(900.dp, 800.dp)) {
             if (shown.value) ReadApp(repository = repository) else Text("Another mode")
         } } }
+        waitForText("A cached classic")
         compose.onNode(hasNavTab("Browse")).performClick()
         waitForText("A cached atlas")
         val asked = calls.get()
 
         leaveAndReturn(shown)
+        assertShows("A cached classic")
         compose.onNode(hasNavTab("Browse")).performClick()
         compose.waitForIdle()
         assertShows("A cached atlas")

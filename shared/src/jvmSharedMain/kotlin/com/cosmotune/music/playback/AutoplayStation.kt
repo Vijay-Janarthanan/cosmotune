@@ -26,7 +26,7 @@ class AutoplayStation(
     }
 
     /** Up to [limit] songs to queue after [queue], whose song at [index] plays; nothing that is in [existing] already. */
-    suspend fun next(queue: List<Song>, index: Int, existing: List<Song>, limit: Int): Result<List<Song>> {
+    suspend fun next(queue: List<Song>, index: Int, existing: List<Song>, limit: Int, preferred: List<Song> = emptyList()): Result<List<Song>> {
         val chosen = anchor(queue, index) ?: return Result.success(emptyList())
         val playing = queue.getOrNull(index) ?: chosen
         val remembered = memory()
@@ -34,8 +34,12 @@ class AutoplayStation(
         // What AutoPlay queued last counts towards an artist's share, or one song at a time would never reach the limit.
         val recent = queue.takeLast(QueueBuilder.ARTIST_WINDOW - 1).filter { it.fromAutoplay }
         val out = mutableListOf<Song>()
+        if (preferred.isNotEmpty()) {
+            val fitting = preferred.filter(allowed)
+            out += QueueBuilder.extend(existing, remembered?.order(fitting) ?: fitting, limit, chosen, recent)
+        }
         var failure: Throwable? = null
-        var answered = false
+        var answered = out.isNotEmpty()
         for (seed in listOf(chosen, playing).distinctBy { it.videoId }) {
             if (out.size >= limit) break
             val songs = station(seed).getOrElse { failure = it; null } ?: continue

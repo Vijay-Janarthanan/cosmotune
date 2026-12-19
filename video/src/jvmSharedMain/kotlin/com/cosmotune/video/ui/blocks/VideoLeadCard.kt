@@ -14,9 +14,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -37,8 +41,10 @@ import com.cosmotune.video.design.VideoText
 import com.cosmotune.video.model.VideoItem
 import com.cosmotune.video.resources.Res
 import com.cosmotune.video.resources.video_badge_live
+import com.cosmotune.video.resources.video_local_resume
 import com.cosmotune.video.resources.video_more
 import com.cosmotune.video.resources.video_play
+import com.cosmotune.video.ui.home.FeaturedProgress
 import com.cosmotune.video.ui.home.HeroArt
 import org.jetbrains.compose.resources.stringResource
 
@@ -47,7 +53,7 @@ import org.jetbrains.compose.resources.stringResource
  * Play in its corner, and under it, on the picture's own colour, the channel's disc, the two-line title with the length at its end,
  * and the line ("Slow Roads, 412K views, 2 days ago"), led by a moon once some of it was watched. Everything else on the page is
  * small. A tap plays, the disc opens the channel ([onChannel]), the dots, a hold and a right click open the video's menu ([onMore]),
- * where Watch later and Save are.
+ * where Watch later and Save are. Home also offers Watch later on the picture, alongside any saved progress.
  */
 @Composable
 internal fun VideoLeadCard(
@@ -57,25 +63,38 @@ internal fun VideoLeadCard(
     modifier: Modifier = Modifier,
     onChannel: (() -> Unit)? = null,
     watchedFraction: Float? = null,
+    progress: FeaturedProgress? = null,
+    inWatchLater: Boolean = false,
+    onWatchLater: (() -> Unit)? = null,
 ) {
     val fonts = orbitFonts()
     val look = orbitLook()
     val (fill, ink) = coverFill(item.thumbnailUrl, item.id)
     val more = stringResource(Res.string.video_more)
     val hover = rememberCardHover()
+    // Keep the two thumbnail controls in the same vertical path as the bookmark expands.
+    val bookmark = remember { FocusRequester() }
+    val playButton = remember { FocusRequester() }
     PreResolveOnHover(hover, item)
     Column(
         with(hover) { modifier.fillMaxWidth().track() }
-            .clip(LEAD_SHAPE)
-            .background(fill)
+            .focusProperties { if (onWatchLater != null) down = bookmark }
             .semantics { customActions = listOf(CustomAccessibilityAction(more) { onMore(); true }) }
-            .videoClickable(LEAD_RADIUS, onPlay, onMore)
+            .videoClickable(LEAD_RADIUS, onPlay, onMore, surface = Modifier.clip(LEAD_SHAPE).background(fill))
             .testTag("video:lead"),
     ) {
-        Box {
+        Box(Modifier.clip(LEAD_SHAPE)) {
             HeroArt(item, with(hover) { Modifier.fillMaxWidth().aspectRatio(16f / 9f).lifted() }, LEAD_SHAPE, badge = false)
-            Box(Modifier.align(Alignment.BottomEnd).padding(12.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f))) {
-                OrbitRoundButton(CosmoIcons.Play, stringResource(Res.string.video_play), Color.White, onPlay, size = 44.dp, bare = true)
+            if (onWatchLater != null) {
+                FeaturedBookmark(inWatchLater, onWatchLater, Modifier.focusRequester(bookmark).focusProperties { down = playButton })
+            }
+            if (progress != null) FeaturedProgressLabel(progress)
+            Box(Modifier.align(Alignment.BottomEnd).padding(12.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape)) {
+                val play = if (progress == null) stringResource(Res.string.video_play)
+                    else stringResource(Res.string.video_local_resume, VideoText.duration(progress.positionMs / 1_000))
+                OrbitRoundButton(CosmoIcons.Play, play, Color.White, onPlay,
+                    modifier = Modifier.focusRequester(playButton).focusProperties { if (onWatchLater != null) up = bookmark },
+                    size = 44.dp, touch = 48.dp, bare = true)
             }
         }
         Row(Modifier.padding(start = 14.dp, top = 12.dp, end = 8.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
@@ -93,7 +112,8 @@ internal fun VideoLeadCard(
                 }
             }
             Column(horizontalAlignment = Alignment.End) {
-                val length = item.durationSec?.takeIf { it > 0 && !item.isLive && !item.isUpcoming }?.let { VideoText.duration(it) }
+                val seconds = item.durationSec?.takeIf { it > 0 } ?: progress?.durationMs?.div(1_000)
+                val length = seconds?.takeIf { it > 0 && !item.isLive && !item.isUpcoming }?.let { VideoText.duration(it) }
                 if (length != null) Text(length, style = fonts.body.copy(fontSize = 13.sp, lineHeight = 20.sp).tabular(), color = ink.copy(alpha = 0.85f), maxLines = 1, modifier = Modifier.padding(end = 6.dp))
                 OrbitRoundButton(CosmoIcons.More, more, ink, onMore, size = 34.dp, bare = true)
             }

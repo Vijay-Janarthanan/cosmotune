@@ -159,7 +159,7 @@ import java.io.File
  * Puts [upcoming] after the episode the player is on, in place of whatever followed it, so Podio's queue plays on by itself. Nothing
  * changes while something other than an episode plays, or when the player already holds the same episodes in the same order.
  */
-private fun replaceUpcomingEpisodes(player: androidx.media3.session.MediaController, upcoming: List<PodioItem>) {
+internal fun replaceUpcomingEpisodes(player: androidx.media3.session.MediaController, upcoming: List<PodioItem>) {
     val current = player.currentMediaItem?.mediaId ?: return
     if (!current.startsWith("podio:episode:")) return
     val index = player.currentMediaItemIndex

@@ -53,6 +53,14 @@ class ReadingWebKitNativeTest {
                                             val output = File(System.getenv("COSMOTUNE_READING_ARTIFACT_DIR") ?: "build/reports/reading-native").apply { mkdirs() }
                                             ImageIO.write(image, "png", File(output, "epub-colour-webkit.png"))
                                             assertTrue(red > 1000 && blue > 1000, "Native SVG colour pixels missing: red=$red blue=$blue")
+                                            val up = ReadingEpubScripts.screenOrEdge(false, false, false)
+                                            val down = ReadingEpubScripts.screenOrEdge(true, false, false)
+                                            web.engine.executeScript("document.body.style.minHeight='3000px'; window.scrollTo(0,0)")
+                                            assertEquals("edge", web.engine.executeScript(up))
+                                            assertEquals("", web.engine.executeScript(down))
+                                            assertTrue((web.engine.executeScript("window.scrollY") as Number).toInt() > 0)
+                                            web.engine.executeScript("window.scrollTo(0,document.documentElement.scrollHeight)")
+                                            assertEquals("edge", web.engine.executeScript(down))
                                         } catch (e: Throwable) { failure.set(e) }
                                         finally { web.engine.load(null); panel!!.scene = null; finished.countDown() }
                                     }

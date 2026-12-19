@@ -58,6 +58,40 @@ class PodioInteractionTest {
             appleBase = apple.url("/").toString().trimEnd('/'), fyydBase = fyyd.url("/").toString().trimEnd('/'))
         override fun close() { listOf(radio, publisher, apple, fyyd).forEach { it.close() } }
     }
+    @Test fun aRadioDetourKeepsTheUnfollowedEpisodeAndItsQueueOnHome() {
+        Fixture().use { fixture ->
+            val file = temporary.newFile("radio-detour.json")
+            val library = PodioLibrary(file)
+            val queue = library.queue()
+            val show = PodcastShow("show", "From search", "Publisher", "https://example.org/feed")
+            val first = PodioQueueEntry(PodcastEpisode("abc", "Started episode", show.title, "https://example.org/a.mp3", durationSeconds = 600), show)
+            val second = PodioQueueEntry(first.episode.copy(id = "def", title = "Second episode", url = "https://example.org/b.mp3"), show)
+            queue.update { PodioQueueState(first, listOf(second)) }
+            library.recordProgress(first.id, 120_000, 600_000)
+            val station = RadioStation("test-id", "Current station", "https://example.org/radio", language = "Tamil")
+            library.update { PodioHistory.played(it, station) }
+            var resumed = -1L
+            var upcoming = emptyList<PodioItem>()
+            compose.setContent { PodioTestTheme { Box(Modifier.size(390.dp, 844.dp)) {
+                PodioApp(file, PodioPlayback(id = station.item().id, title = station.name), { _, _ -> }, {}, {}, {}, {},
+                    directory = fixture.catalogue, onPlayQueue = { _, position, rest -> resumed = position; upcoming = rest })
+            } } }
+            compose.waitUntil(10_000) { compose.onAllNodesWithTag("podio:home:queue").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("8 min left", substring = true).assertIsDisplayed()
+            compose.onNode(podioTab("Radio")).performClick()
+            compose.onNodeWithTag("podio:on-air").assertIsDisplayed()
+            compose.onNodeWithTag("podio:on-air:tuner").performClick()
+            compose.onNodeWithTag("podio:tuner").assertExists()
+            podcastsTab().performSemanticsAction(SemanticsActions.OnClick) { it() }
+            compose.onNodeWithText("Started episode").performClick()
+            compose.runOnIdle {
+                assertEquals(120_000L, resumed)
+                assertEquals(listOf(second.id), upcoming.map { it.id })
+            }
+            compose.onNodeWithTag("podio:home:queue").performClick()
+            compose.onNodeWithTag("podio:queue").assertExists()
+        }
+    }
     @Test fun radioFavouritesPodcastBrowsingAndEpisodePlayUseTheRealPage() {
         Fixture().use { fixture ->
             val file = temporary.newFile("library.json")

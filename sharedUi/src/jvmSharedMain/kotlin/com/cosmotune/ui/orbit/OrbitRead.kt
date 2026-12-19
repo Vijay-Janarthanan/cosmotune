@@ -130,6 +130,8 @@ fun OrbitCoverTitleCard(
     onContinue: (() -> Unit)?,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    cardModifier: Modifier = Modifier,
+    scrollChips: Boolean = true,
     below: @Composable ColumnScope.(OrbitCardColors) -> Unit = {},
     chips: @Composable RowScope.(OrbitCardColors) -> Unit = {},
 ) {
@@ -139,7 +141,7 @@ fun OrbitCoverTitleCard(
     val colors = OrbitCardColors(fill, ink)
     BoxWithConstraints(modifier) {
         val wide = maxWidth >= 600.dp
-        OrbitBiteCard(fill, Modifier.fillMaxWidth(), onClick = onClick, bite = {
+        OrbitBiteCard(fill, Modifier.fillMaxWidth(), onClick = onClick, cardModifier = cardModifier, bite = {
             if (onContinue != null) OrbitPlayButton(false, onContinue, look, Modifier.testTag("orbit:card:continue"))
         }) {
             val words: @Composable ColumnScope.() -> Unit = {
@@ -153,7 +155,8 @@ fun OrbitCoverTitleCard(
             }
             val chipRow: @Composable (Modifier) -> Unit = { m ->
                 // The chips scroll sideways rather than squeeze when a narrow card cannot hold them all.
-                Row(m.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { chips(colors) }
+                Row(if (scrollChips) m.horizontalScroll(rememberScrollState()) else m, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically) { chips(colors) }
             }
             if (wide) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 250.dp).padding(22.dp), verticalAlignment = Alignment.Top) {
@@ -169,7 +172,7 @@ fun OrbitCoverTitleCard(
                         WatchPicture(cover, key, Modifier.width(96.dp).height(144.dp), radius = 14.dp)
                         Column(Modifier.weight(1f).padding(start = 16.dp, top = 4.dp), content = words)
                     }
-                    chipRow(Modifier.padding(top = 16.dp, end = 76.dp))
+                    chipRow(Modifier.padding(top = if (scrollChips) 16.dp else 4.dp, end = 76.dp))
                 }
             }
         }

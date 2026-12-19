@@ -164,6 +164,12 @@ internal object ReadingEpubScripts {
             "if(f){var p=f.split(',');document.documentElement.style.zoom=Math.min(window.innerWidth/p[0],window.innerHeight/p[1]);}})()"
     }
 
+    /** Only turn chapters if the page was already at the edge before this key press. */
+    fun screenOrEdge(forward: Boolean, slide: Boolean, curl: Boolean): String =
+        "(function(){var d=document.documentElement,c=d.getAttribute('data-cosmo-columns'),p=c?window.scrollX:window.scrollY," +
+            "end=c?d.scrollWidth-window.innerWidth:d.scrollHeight-window.innerHeight;" +
+            "if(" + (if (forward) "p>=end-1" else "p<=1") + ")return 'edge';return " + page(forward, slide, curl) + ";})()"
+
     /** A screen on or back ([forward]): a page of two columns sideways, else nine tenths of the screen down. */
     fun page(forward: Boolean, slide: Boolean = false, curl: Boolean = false): String {
         val sign = if (forward) "" else "-"

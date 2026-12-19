@@ -263,15 +263,17 @@ fun PodioApp(storage: File, playback: PodioPlayback, onPlay: (PodioItem, Long) -
         // Each song the station names is kept in Heard on the radio.
         song?.let { named -> m.save { PodioHistory.heard(it, named, station, System.currentTimeMillis()) } }
     }
-    LaunchedEffect(heardLive, playingStation?.url) {
+    LaunchedEffect(heardLive, playingStation?.url, playback.playing) {
         val station = playingStation ?: return@LaunchedEffect
-        val live = heardLive?.takeIf { PodioLiveTitle.same(it.url, station.url) } ?: return@LaunchedEffect
-        if (live.title != song) heard(live.title, station)
+        if (!playback.playing) return@LaunchedEffect
+        val title = PodioLiveTitle.recent(station.url) ?: return@LaunchedEffect
+        if (title != song) heard(title, station)
     }
-    LaunchedEffect(playback.id, playingStation?.url) {
+    LaunchedEffect(playback.id, playingStation?.url, playback.playing) {
         // Another station or an episode came on: the song that was playing ends there.
         radioScrobble.stopped(System.currentTimeMillis(), stillOn = playingStation?.id)?.takeIf { saved.scrobbleRadio }?.let { listen -> onRadioListen?.invoke(listen) }
         val station = playingStation ?: return@LaunchedEffect
+        if (!playback.playing) { song = null; return@LaunchedEffect }
         while (isActive) {
             if (PodioLiveTitle.recent(station.url) == null) heard(catalogue.nowPlaying(station.url), station)
             delay(30_000)
@@ -325,8 +327,8 @@ fun PodioApp(storage: File, playback: PodioPlayback, onPlay: (PodioItem, Long) -
             onMusic,
             ::chooseSection, wide = !compact, onToggle = onToggle, head = head, onSeek = onSeek, queue = queued)
         // The player bar along the foot of the wide layouts: an episode anywhere; a station where no page shows its card.
-        val stationCardShown = live && (detailOpen && playingStation != null ||
-            (section == PodioSection.RADIO || section == PodioSection.GLOBE) && !m.searching && m.requestedFeed == null)
+        val stationCardShown = live && playingStation != null && (detailOpen ||
+            (section == PodioSection.RADIO || section == PodioSection.GLOBE) && !m.queueOpen && !m.searching && m.requestedFeed == null)
         val playerBar = !compact && podio && !stationCardShown
 
         val content: @Composable () -> Unit = {

@@ -5,6 +5,7 @@ import com.cosmotune.manga.ui.ReadSlider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -39,13 +40,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cosmotune.manga.ui.*
 import com.cosmotune.reading.data.*
 import com.cosmotune.ui.components.CosmoIcons
+import com.cosmotune.ui.components.directionalFocus
 import com.cosmotune.ui.kit.KitSheet
 import com.cosmotune.ui.collectAsUiState
 import com.cosmotune.ui.rememberUiCoroutineScope
@@ -66,6 +71,9 @@ fun BookReader(repository: ReadingRepository, document: ReadingDocument, onBack:
     val state by repository.state.collectAsUiState()
     val scope = rememberUiCoroutineScope()
     val book = document.book
+    val epub = document as? ReadingDocument.Epub
+    val spine = remember(document) { epub?.spine?.map { it.href }.orEmpty() }
+    val sizes = remember(document) { epub?.spine?.map { it.file.length() }.orEmpty() }
     var locator by remember(book.id) { mutableStateOf(state.progress[book.id]?.locator ?: ReadingLocator()) }
     var preferences by remember(book.id) { mutableStateOf(state.preferences) }
     var panel by remember { mutableStateOf("") }
@@ -79,7 +87,10 @@ fun BookReader(repository: ReadingRepository, document: ReadingDocument, onBack:
         locator = value
         lastMove = System.currentTimeMillis()
         scope.launch {
-            try { repository.saveLocator(book.id, value) }
+            try {
+                val section = epub?.spine?.find { it.href == value.resourceHref?.substringBefore('#') }
+                repository.saveLocator(book.id, value, section?.title.orEmpty(), section?.let { ReadingProgressMath.overall(value, spine, sizes) })
+            }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) { error = "The reading position could not be saved. Check available storage." }
         }
@@ -99,7 +110,6 @@ fun BookReader(repository: ReadingRepository, document: ReadingDocument, onBack:
             catch (failure: Exception) { error = "The bookmark could not be saved." }
         }
     }
-    val epub = document as? ReadingDocument.Epub
     val page = remember(document) { ReadingPageControl() }
     var selection by remember(document) { mutableStateOf<ReadingSelection?>(null) }
     var editing by remember(document) { mutableStateOf<String?>(null) }
@@ -171,12 +181,10 @@ fun BookReader(repository: ReadingRepository, document: ReadingDocument, onBack:
         catch (failure: Exception) { error = failure.message ?: "The font could not be added." }
     } }
     // KOReader sync: when another device is further on, say so (once) with a way there; this place goes back when the book closes.
-    val spine = remember(document) { epub?.spine?.map { it.href }.orEmpty() }
     var remote by remember(book.id) { mutableStateOf<ReadingRemotePosition?>(null) }
     LaunchedEffect(book.id) { remote = repository.remotePosition(book.id, spine) }
     DisposableEffect(book.id) { onDispose { repository.pushProgressLater(book.id, spine) } }
     // Where in the whole book, for the foot line, time left and the reading statistics (chapters weighed by their size).
-    val sizes = remember(document) { epub?.spine?.map { it.file.length() }.orEmpty() }
     val overall = if (epub != null) ReadingProgressMath.overall(locator, spine, sizes) else locator.progression
     val chapterEnd = if (epub != null) ReadingProgressMath.chapterEnd(locator, spine, sizes) else 1.0
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -234,7 +242,38 @@ fun BookReader(repository: ReadingRepository, document: ReadingDocument, onBack:
     val section = epub?.spine?.indexOfFirst { it.href.substringBefore('#') == locator.resourceHref?.substringBefore('#') }?.takeIf { it >= 0 } ?: 0
     val look = orbitLook()
     val (fill, ink) = coverFill(null, book.id)
-    MangaBackHandler(true, onBack)
+    val documentFocus = remember(document) { FocusRequester() }
+    val toolbarFocus = remember(document) { FocusRequester() }
+    var keyboardTools by remember(document) { mutableStateOf(false) }
+    val reading = epub != null && !tools && !more && !searching && panel.isEmpty() && selection == null &&
+        editing == null && noting == null && lookingUp == null && footnote == null && picture == null &&
+        !speedReading && !autoScrolling && paragraph == null && aloud?.active != true && along?.active != true
+    // A WebView may hold focus itself. Dispatch its keys and Compose's through the same reader coroutine.
+    SideEffect {
+        page.onReaderKey = if (!reading) null else { key ->
+            scope.launch {
+                if (key == ReaderKey.TOOLS) {
+                    keyboardTools = true
+                    tools = true
+                } else page.turnByKey(key, spine, section)?.let(::saveLocation)
+            }
+        }
+    }
+    LaunchedEffect(document, reading) {
+        if (reading) {
+            keyboardTools = false
+            documentFocus.requestFocus()
+        }
+    }
+    val keys = if (!reading) Modifier else Modifier.focusRequester(documentFocus).onKeyEvent { event ->
+        if (event.isCtrlPressed || event.isAltPressed || event.isMetaPressed || event.isShiftPressed) return@onKeyEvent false
+        val key = readerKey(event.key, preferences.volumeKeys) ?: return@onKeyEvent false
+        // Wait for Center's release so it cannot also click the newly focused toolbar button.
+        if (event.type == (if (key == ReaderKey.TOOLS) KeyEventType.KeyUp else KeyEventType.KeyDown)) page.onReaderKey?.invoke(key)
+        true
+    }.focusable()
+    fun dismissTools() { tools = false; keyboardTools = false; searching = false; search = "" }
+    MangaBackHandler(true) { if (tools && keyboardTools) dismissTools() else onBack() }
     ReaderKeepScreenOn(preferences.keepScreenOn)
     Box(modifier.fillMaxSize().background(look.ground).testTag("books:reader")) {
         Column(Modifier.fillMaxSize()) {
@@ -253,7 +292,7 @@ fun BookReader(repository: ReadingRepository, document: ReadingDocument, onBack:
                 clear = { at -> scope.launch { runCatching { repository.clearInk(book.id, at) } } }) else null
             CompositionLocalProvider(LocalReadingInk provides inks) {
                 ReadingDocumentView(document, locator, preferences, search, onLocatorChanged = ::saveLocation,
-                    onError = { error = it }, modifier = Modifier.weight(1f).fillMaxWidth().testTag("books:document"), onCenterTap = { tools = !tools },
+                    onError = { error = it }, modifier = Modifier.weight(1f).fillMaxWidth().testTag("books:document").then(keys), onCenterTap = { tools = !tools },
                     control = page)
             }
         }
@@ -331,13 +370,16 @@ fun BookReader(repository: ReadingRepository, document: ReadingDocument, onBack:
                 onSeek = if (epub != null && epub.spine.size > 1) ({ f -> epub.spine.getOrNull((f * (epub.spine.size - 1)).roundToInt())?.let { saveLocation(ReadingLocator(resourceHref = it.href)) } }) else null,
                 leading = { OrbitReaderButton(CosmoIcons.ChevronLeft, "Library", ink, fill, onBack, Modifier.testTag("books:reader-back")) },
                 onScrub = { scrub = it },
-                modifier = Modifier.testTag("books:reader-card"),
+                modifier = Modifier.testTag("books:reader-card").directionalFocus().onKeyEvent {
+                    if (it.key == Key.Escape && it.type == KeyEventType.KeyDown && !more && panel.isEmpty()) { dismissTools(); true } else false
+                },
             ) {
                 if (epub != null) {
+                    LaunchedEffect(keyboardTools) { if (keyboardTools) toolbarFocus.requestFocus() }
                     OrbitReaderButton(Icons.Rounded.SkipPrevious, "Previous", ink, fill, { if (section > 0) saveLocation(ReadingLocator(resourceHref = epub.spine[section - 1].href)) },
                         Modifier.testTag("books:previous-section"))
                     OrbitReaderButton(Icons.Rounded.SkipNext, "Next", ink, fill, { if (section + 1 < epub.spine.size) saveLocation(ReadingLocator(resourceHref = epub.spine[section + 1].href)) },
-                        Modifier.testTag("books:next-section"))
+                        Modifier.focusRequester(toolbarFocus).testTag("books:next-section"))
                 }
                 Spacer(Modifier.weight(1f))
                 OrbitReaderButton(Icons.Rounded.FormatSize, "Appearance", ink, fill, { panel = "Appearance" }, Modifier.testTag("books:appearance"))

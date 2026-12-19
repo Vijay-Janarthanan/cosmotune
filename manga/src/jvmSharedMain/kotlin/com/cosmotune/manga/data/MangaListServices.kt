@@ -5,8 +5,10 @@ import com.cosmotune.watch.tracking.ListSignIn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
+import okhttp3.CookieJar
 import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -37,6 +39,18 @@ class MangaListApi(client: OkHttpClient, private val anilist: String = "https://
     private val http = client.newBuilder().followRedirects(false).build()
     private val type = "application/json".toMediaType()
 
+    /** Public catalogue metadata only. This request is independent of both reading lists and chapter sources. */
+    internal suspend fun explore(): List<MangaTrackerMatch> {
+        val query = """{Page(page:1,perPage:15){media(type:MANGA,format:MANGA,isAdult:false,sort:[POPULARITY_DESC]){
+            id title{romaji english} format isAdult startDate{year} coverImage{medium:large}
+        }}}"""
+        val body = buildJsonObject { put("query", query) }.toString().toRequestBody(type)
+        val anonymous = http.newBuilder().cookieJar(CookieJar.NO_COOKIES).callTimeout(12, java.util.concurrent.TimeUnit.SECONDS).build()
+        val answer = call(Request.Builder().url(anilist).post(body).build(), anonymous)
+        return aniListMatches(answer, publicOnly = true).distinctBy { it.remoteId }.take(15)
+            .also { check(it.isNotEmpty()) { "AniList returned no catalogue listings" } }
+    }
+
     suspend fun search(account: MangaTrackerAccount, title: String): List<MangaTrackerMatch> = when (account.service) {
         MangaTrackers.ANILIST -> aniListMatches(graphql(account.token, "query(\$q:String){Page(perPage:10){media(search:\$q,type:MANGA){id title{romaji english} format startDate{year} coverImage{medium} siteUrl}}}",
             buildJsonObject { put("q", title.take(200)) }))
@@ -66,8 +80,8 @@ class MangaListApi(client: OkHttpClient, private val anilist: String = "https://
             .post(buildJsonObject { put("query", query); put("variables", variables) }.toString().toRequestBody(type)).build())
             .also { answer -> (answer["errors"] as? JsonArray)?.firstOrNull()?.let { error("AniList: " + ((it as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull ?: "request failed").take(160)) } }
 
-    private suspend fun call(request: Request): JsonObject = withContext(Dispatchers.IO) {
-        http.newCall(request.newBuilder().header("Accept", "application/json").build()).execute().use { response ->
+    private suspend fun call(request: Request, client: OkHttpClient = http): JsonObject = withContext(Dispatchers.IO) {
+        client.newCall(request.newBuilder().header("Accept", "application/json").build()).execute().use { response ->
             val service = if (request.url.host.endsWith("anilist.co")) "AniList" else "MyAnimeList"
             if (response.code == 401) throw MangaSourceFailure("$service signed you out. Sign in again in Settings › Manga.")
             check(response.isSuccessful) { "$service returned HTTP ${response.code}" }
@@ -80,15 +94,18 @@ class MangaListApi(client: OkHttpClient, private val anilist: String = "https://
     companion object {
         private fun words(value: String?) = value?.takeIf { it.isNotBlank() }?.lowercase()?.replace('_', ' ')?.replaceFirstChar(Char::uppercase)
 
-        internal fun aniListMatches(answer: JsonObject): List<MangaTrackerMatch> =
+        internal fun aniListMatches(answer: JsonObject, publicOnly: Boolean = false): List<MangaTrackerMatch> =
             (answer["data"]?.jsonObject?.get("Page")?.jsonObject?.get("media") as? JsonArray).orEmpty().mapNotNull { item ->
                 val media = item as? JsonObject ?: return@mapNotNull null
+                if (publicOnly && (media["isAdult"]?.jsonPrimitive?.booleanOrNull != false || media["format"]?.jsonPrimitive?.contentOrNull != "MANGA")) return@mapNotNull null
                 val id = media["id"]?.jsonPrimitive?.intOrNull ?: return@mapNotNull null
                 val titles = media["title"] as? JsonObject
                 val title = listOf("english", "romaji").firstNotNullOfOrNull { (titles?.get(it) as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank) } ?: return@mapNotNull null
                 val year = ((media["startDate"] as? JsonObject)?.get("year") as? JsonPrimitive)?.intOrNull
+                val cover = ((media["coverImage"] as? JsonObject)?.get("medium") as? JsonPrimitive)?.contentOrNull
+                val artwork = if (!publicOnly) cover else cover?.toHttpUrlOrNull()?.takeIf { it.isHttps && it.host.endsWith(".anilist.co") }?.toString()
                 MangaTrackerMatch(id.toString(), title, listOfNotNull(words((media["format"] as? JsonPrimitive)?.contentOrNull), year?.toString()).joinToString(", "),
-                    ((media["coverImage"] as? JsonObject)?.get("medium") as? JsonPrimitive)?.contentOrNull, (media["siteUrl"] as? JsonPrimitive)?.contentOrNull.orEmpty())
+                    artwork, (media["siteUrl"] as? JsonPrimitive)?.contentOrNull.orEmpty())
             }
 
         internal fun malMatches(answer: JsonObject): List<MangaTrackerMatch> = (answer["data"] as? JsonArray).orEmpty().mapNotNull { item ->

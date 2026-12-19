@@ -21,6 +21,7 @@ import javafx.concurrent.Worker
 import javafx.embed.swing.JFXPanel
 import javafx.scene.Scene
 import javafx.scene.web.WebView
+import javafx.scene.input.KeyCode
 import javax.swing.SwingUtilities
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
@@ -151,7 +152,23 @@ private class DesktopEpubController(document: ReadingDocument.Epub, private val 
                 web.engine.setOnAlert { }
                 web.engine.confirmHandler = javafx.util.Callback { false }
                 // Page Down, Page Up, space and the side arrows turn a screen (a page of two columns sideways), as a page-turn pedal sends them.
-                web.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED) { key ->
+                web.addEventFilter(javafx.scene.input.KeyEvent.ANY) { key ->
+                    if (key.isShiftDown || key.isAltDown || key.isControlDown || key.isMetaDown) return@addEventFilter
+                    control?.onReaderKey?.let { dispatch ->
+                        val command = when (key.code) {
+                            KeyCode.ENTER -> ReaderKey.TOOLS
+                            KeyCode.LEFT -> ReaderKey.PREVIOUS
+                            KeyCode.RIGHT -> ReaderKey.NEXT
+                            KeyCode.UP, KeyCode.PAGE_UP -> ReaderKey.UP
+                            KeyCode.DOWN, KeyCode.PAGE_DOWN, KeyCode.SPACE -> ReaderKey.DOWN
+                            else -> return@addEventFilter
+                        }
+                        if (key.eventType == (if (command == ReaderKey.TOOLS) javafx.scene.input.KeyEvent.KEY_RELEASED
+                            else javafx.scene.input.KeyEvent.KEY_PRESSED)) dispatch(command)
+                        key.consume()
+                        return@addEventFilter
+                    }
+                    if (key.eventType != javafx.scene.input.KeyEvent.KEY_PRESSED) return@addEventFilter
                     val forward = when (key.code) {
                         javafx.scene.input.KeyCode.PAGE_DOWN, javafx.scene.input.KeyCode.RIGHT, javafx.scene.input.KeyCode.SPACE -> true
                         javafx.scene.input.KeyCode.PAGE_UP, javafx.scene.input.KeyCode.LEFT -> false

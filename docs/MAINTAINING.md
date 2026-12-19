@@ -240,7 +240,8 @@ Video's own wiring. Our own files that know about the stored mode and the drawer
    (the tray and the mini player then follow Music alone).
    The phone's `app/src/main/java/com/cosmotune/music/CosmotuneApplication.kt` schedules Video's background work (new-video alerts
    and automatic backups, `com.cosmotune.video.background.VideoBackgroundWorker`): take that one line out with the Video code.
-   The Video-specific Compose fixtures are `uiTests/src/test/kotlin/com/cosmotune/ui/VideoMiniPlayerInteractionTest.kt` (the transport)
+   The Video-specific Compose fixtures are `uiTests/src/test/kotlin/com/cosmotune/ui/VideoHomeInteractionTest.kt` (the featured video),
+   `uiTests/src/test/kotlin/com/cosmotune/ui/VideoMiniPlayerInteractionTest.kt` (the transport)
    and `uiTests/src/test/kotlin/com/cosmotune/ui/VideoWatchNavigationInteractionTest.kt` (the watch page's back stack); remove them and the `testImplementation(project(":video"))` dependency from `uiTests/build.gradle.kts` too.
    Watch mode plays its films, episodes and channels on Video's engine, so its player goes with the Video code: in `:watch`,
    `watch/src/commonMain/kotlin/com/cosmotune/watch/WatchPlayer.kt`, `WatchPreferences.kt` (the sound mix and picture looks, and the

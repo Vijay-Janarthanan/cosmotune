@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -73,6 +74,7 @@ import com.cosmotune.ui.orbit.OrbitPageHeading
 import com.cosmotune.ui.orbit.OrbitPageSection
 import com.cosmotune.ui.orbit.OrbitRowCover
 import com.cosmotune.ui.orbit.OrbitSearchPill
+import com.cosmotune.ui.orbit.OrbitShelfRow
 import com.cosmotune.ui.orbit.OrbitSelectChip
 import com.cosmotune.ui.orbit.OrbitSongRow
 import com.cosmotune.ui.orbit.WatchBadge
@@ -291,6 +293,14 @@ internal fun ReadCover(cover: Any?, title: String, modifier: Modifier = Modifier
     WatchPicture(cover, title, modifier.aspectRatio(2f / 3f).semantics { contentDescription = "Cover of $title" }, radius = radius)
 }
 
+/** A row of covers loading at their final size on wide as well as narrow screens. */
+@Composable
+internal fun ReadLoadingShelf(width: Dp = 112.dp, height: Dp = 168.dp, side: Dp = ReadMargin, gap: Dp = ReadGutter) {
+    OrbitShelfRow(side, gap) {
+        items(12) { WatchSkeleton(orbitLook(), Modifier.size(width, height), 9.dp) }
+    }
+}
+
 /** Covers loading: the grid's geometry as quiet blocks. */
 @Composable
 internal fun ReadSkeletonGrid(modifier: Modifier = Modifier, columns: Int = 3, rows: Int = 2) {
@@ -481,6 +491,22 @@ internal fun ReadInlineBanner(text: String, modifier: Modifier = Modifier, actio
 internal fun ReadEmpty(title: String, message: String, modifier: Modifier = Modifier, actionLabel: String? = null, onAction: (() -> Unit)? = null, label: String = "Nothing here yet") {
     Box(modifier.fillMaxWidth().padding(horizontal = ReadMargin, vertical = 12.dp)) {
         WatchMessage(mangaText(label), mangaText(title), mangaText(message), orbitFonts(), orbitLook(), Modifier.fillMaxWidth(), action = actionLabel?.let { mangaText(it) }, onAction = onAction)
+    }
+}
+
+/** The two ways into an empty library. Both actions stay visible when large text needs a second line. */
+@Composable
+internal fun ReadWelcome(title: String, message: String, primary: String, onPrimary: () -> Unit, secondary: String, onSecondary: () -> Unit, icon: ImageVector) {
+    val fonts = orbitFonts()
+    val look = orbitLook()
+    Column(Modifier.fillMaxWidth().padding(horizontal = ReadMargin, vertical = 12.dp).clip(RoundedCornerShape(26.dp)).background(look.row).padding(22.dp)) {
+        OrbitLabel(mangaText("Nothing here yet"), fonts, look.dim)
+        Text(mangaText(title), style = fonts.section, color = look.ink, modifier = Modifier.padding(top = 10.dp))
+        Text(mangaText(message), style = fonts.body, color = look.dim, modifier = Modifier.padding(top = 6.dp))
+        FlowRow(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ReadButton(mangaText(primary), onPrimary)
+            ReadButton(mangaText(secondary), onSecondary, kind = ReadKind.TONAL, icon = icon)
+        }
     }
 }
 

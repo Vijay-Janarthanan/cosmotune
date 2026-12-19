@@ -5,6 +5,8 @@ import com.cosmotune.music.data.YtMusicRepository
 import com.cosmotune.music.data.model.*
 import java.time.LocalDate
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
@@ -14,6 +16,8 @@ object MusicCandidateService {
     private fun DiscoveryRegion.catalogue() = Catalogue(country, musicLanguage)
     private data class Pool(val catalogue: Catalogue, val rows: List<MusicCandidate>, val expires: Long)
     private val pools = LinkedHashMap<String, Pool>()
+    private val poolRevision = MutableStateFlow(0L)
+    internal val updates = poolRevision.asStateFlow()
     private val lock = Any()
     @Volatile private var context = MusicDiscoveryContext()
     @Volatile private var region = DiscoveryRegion()
@@ -36,6 +40,7 @@ object MusicCandidateService {
         pools.remove(key)
         pools[key] = Pool(value.catalogue(), rows.filter { it.song.videoId.isNotBlank() && !it.song.isVideo && !it.song.videoId.startsWith("podio:") }.take(120), System.currentTimeMillis() + 15 * 60_000)
         while (pools.size > 12) pools.remove(pools.keys.first())
+        poolRevision.value++
     }
     fun snapshot(value: DiscoveryRegion = region): List<MusicCandidate> {
         val local = context

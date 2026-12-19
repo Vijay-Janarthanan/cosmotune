@@ -60,7 +60,9 @@ class MangaNovelInteractionTest {
         compose.onAllNodes(hasText("Chapter one", substring = true) and hasClickAction()).onLast().performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Paragraph 1 of", substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("manga:novel:scroll-column").assertExists()
-        compose.onNodeWithTag("manga:novel:scroll-column").performTouchInput { swipeUp() }
+        // Scroll to a known paragraph before switching layouts. A fling races layout and can still be
+        // changing the first visible paragraph when the saved position is read.
+        compose.onNodeWithTag("manga:novel:scroll-column").performScrollToIndex(7)
         compose.waitUntil(5_000) { (repository.store.state.value.progress[book.id]?.page ?: 0) > 0 }
         val place = repository.store.state.value.progress.getValue(book.id)
         assertEquals(60, place.pageCount)

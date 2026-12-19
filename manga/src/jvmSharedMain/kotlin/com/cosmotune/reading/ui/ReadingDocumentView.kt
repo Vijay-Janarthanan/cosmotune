@@ -69,6 +69,8 @@ class ReadingPageControl {
     var onBrightness: ((Float) -> Unit)? = null
     /** Turns a screen on or back from the platform page (keys, taps); also counts toward a refresh in e-ink mode. */
     var onTurn: ((Boolean) -> Unit)? = null
+    /** Native WebView/WebKit can own keyboard focus separately from Compose. Only active while reading. */
+    @Volatile internal var onReaderKey: ((ReaderKey) -> Unit)? = null
 }
 
 /** Whether a tap on the middle of the page reaches [ReadingDocumentView]'s onCenterTap; where it does not, the tools keep their button. */

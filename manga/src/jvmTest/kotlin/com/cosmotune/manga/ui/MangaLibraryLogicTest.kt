@@ -31,7 +31,7 @@ class MangaLibraryLogicTest {
     @Test fun theContinueRowSaysWhereTheReaderStands() {
         val reading = MangaLibraryState(books = listOf(book), progress = mapOf("book" to MangaProgress("book", "book-c2", page = 5, pageCount = 22)))
         assertEquals("Chapter 2, Page 6 of 22", mangaContinueLine(book, reading))
-        assertEquals("Chapter 2" to "16 pages left", mangaPosterLines(book, reading))
+        assertEquals("Chapter 2 · p. 6" to "4 unread", mangaPosterLines(book, reading))
         assertEquals(6f / 22f, mangaChapterFraction(book, reading), 0.001f)
         assertEquals(0f, mangaChapterFraction(book, MangaLibraryState()))
         val finished = MangaLibraryState(books = listOf(book), readChapters = setOf("book-c1", "book-c2"),

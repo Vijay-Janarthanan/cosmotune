@@ -317,12 +317,12 @@ private fun ReadContent(repository: ReadingRepository, pages: PageCache, content
 }
 
 /** How far into [book] the reader is, 0..1, or null before it is opened. */
-internal fun ReadingState.fraction(book: ReadingBook): Float? = progress[book.id]?.locator?.progression?.toFloat()?.coerceIn(0f, 1f)
+internal fun ReadingState.fraction(book: ReadingBook): Float? = progress[book.id]?.let { (it.overall ?: it.locator.progression).toFloat().coerceIn(0f, 1f) }
 
 /** A book's line on a card: its author, then where the reader is ("35 %", "Finished"). */
 internal fun ReadingState.bookLine(book: ReadingBook): String = listOfNotNull(
     book.authors.firstOrNull(),
-    if (book.id in finished) "Finished" else progress[book.id]?.let { "${(it.locator.progression * 100).toInt()} %" },
+    if (book.id in finished) "Finished" else fraction(book)?.let { "${(it * 100).toInt()} %" },
 ).joinToString(", ")
 
 /** What Shelves can be narrowed to, in chip order. */
@@ -392,7 +392,7 @@ internal fun List<ReadingBook>.ordered(order: BookOrder, state: ReadingState): L
     BookOrder.TITLE -> sortedBy { it.title.lowercase() }
     BookOrder.AUTHOR -> sortedWith(compareBy({ it.authors.firstOrNull()?.substringAfterLast(' ')?.lowercase() ?: "\uffff" }, { it.title.lowercase() }))
     BookOrder.ADDED -> sortedByDescending { it.addedAtMs }
-    BookOrder.PROGRESS -> sortedByDescending { if (it.id in state.finished) 2.0 else state.progress[it.id]?.locator?.progression ?: -1.0 }
+    BookOrder.PROGRESS -> sortedByDescending { if (it.id in state.finished) 2f else state.fraction(it) ?: -1f }
 }
 
 /**
@@ -403,7 +403,7 @@ internal fun List<ReadingBook>.ordered(order: BookOrder, state: ReadingState): L
 private fun BookShelves(scope: ReadScope) {
     val state by scope.repository.state.collectAsUiState()
     val grid = rememberLazyGridState()
-    var shelf by rememberSaveable { mutableStateOf(BookShelf.ALL) }
+    var shelf by rememberSaveable { mutableStateOf(if (state.books.isEmpty() && state.saved.isNotEmpty()) BookShelf.SAVED else BookShelf.ALL) }
     var order by rememberSaveable { mutableStateOf(BookOrder.RECENT) }
     var rows by rememberSaveable { mutableStateOf(false) }
     var group by rememberSaveable { mutableStateOf(BookGroup.NONE) }

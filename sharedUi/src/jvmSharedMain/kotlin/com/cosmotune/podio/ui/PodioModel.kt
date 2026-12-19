@@ -295,6 +295,8 @@ internal class PodioModel(
 
     /** [entry] plays now: it leaves the queue, and what is queued after it goes to the player with it. */
     private fun start(entry: InboxEpisode, item: PodioItem, positionMs: Long) {
+        // A slow station lookup must not take playback back from the episode the listener just chose.
+        tuning?.cancel()
         lastPlayed = item
         runCatching { queue.update { PodioQueueOrder.play(it, PodioQueueEntry(entry.episode, entry.show)) } }
         val queuePlay = host.onPlayQueue

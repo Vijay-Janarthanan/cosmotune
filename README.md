@@ -113,7 +113,8 @@ Visit the [Cosmotune website](https://cosmotune.shutterisland.in/), [official do
     <td>
       <h3>Music</h3>
       <p>Orbit, the new look in 1.0.17, draws covers as round discs, with the song's progress as an orbit round the disc. Each page
-      leads with one colour card in its own cover's colour, and nothing is drawn on top of a cover or a video.</p>
+      leads with a card in the cover's colour. Home previews upcoming songs. A language change can refresh recommendations
+      while keeping the current song and tracks you queued yourself.</p>
       <p>The colours of the whole app follow the cover of the song that is playing, in the light and the dark theme. Home starts
       with what you played last, then picks, mixes and new releases. Lyrics are synced line by line, and word by word where the
       source has the timing, and they can be translated or romanised. The queue can be reordered and saved as a named session to
@@ -157,6 +158,7 @@ Visit the [Cosmotune website](https://cosmotune.shutterisland.in/), [official do
     <td align="center"><img alt="Video mode's Home in the light theme on a phone: category chips, an Up next for you card with a gaming video, its channel, Play, Watch later and Save buttons, then More for you and the dock at the foot" src="docs/images/phone-video-home-light.webp" width="230"></td>
     <td>
       <h3>Video mode</h3>
+      <p>Resume a featured video with its time remaining and current chapter when available, or save it to Watch later directly on Home.</p>
       <p>A full video app in the same install, with no account and no cookies: search, channels, subscriptions with a feed of their
       new uploads, Shorts, playlists, history and Watch later, comments and their replies, chapters, subtitles and live streams. You
       pick the speed and the quality, and on Android a video can keep playing in the background or in picture-in-picture.</p>
@@ -190,7 +192,8 @@ Visit the [Cosmotune website](https://cosmotune.shutterisland.in/), [official do
       Webcams has its own list, separate from TV. Famelack TV and webcams can be switched off independently
       in Plugins. Broadcasts may go offline or have regional restrictions.</p>
       <p><b>Podio radio.</b> Search Radio Browser and Famelack together or choose one directory. Filter by country, language
-      and genre. Stations with approximate locations are grouped on the globe.</p>
+      and genre. Stations with approximate locations are grouped on the globe. Supported BBC streams show programme times
+      when available. Return to a podcast after radio and see how much time is left and which episodes are queued.</p>
       <p><b>Torrent playback</b> is on by default and can be turned off under Watch &gt; Plugins. Cosmotune starts its bundled
       engine when you play a P2P copy from an enabled add-on and releases it when you leave or switch copies.
       Live TV includes fullscreen, Fit and Fill, mute, retry, a channel picker and Jump to live.</p>
@@ -229,7 +232,8 @@ Visit the [Cosmotune website](https://cosmotune.shutterisland.in/), [official do
       <p>Import EPUB, PDF, Kindle, FB2, Word, text or comic files, or get public-domain books from Standard Ebooks, Project Gutenberg
       and the Internet Archive. The reader keeps highlights in four colours, underlines and notes, looks up a word, and reads the
       book aloud. Audiobooks play from LibriVox or your own Audiobookshelf server, and Manga has a feed, downloads and a reader that
-      crops and splits pages.</p>
+      crops and splits pages. Check book access and chapter notes on the shelf. Saved manga series show edition language,
+      page and unread chapter counts when known.</p>
     </td>
     <td align="center"><img alt="A public-domain novel open in Read on a phone, one phrase highlighted in yellow and a word selected, with highlight colours, underline, note, look up, copy and read aloud" src="docs/images/phone-book-reader-light.webp" width="230"></td>
   </tr>
@@ -277,8 +281,8 @@ Cosmotune works with no account. If you want your playlists to follow you from p
 
 ## Download
 
-Version 1.0.50. The links below always fetch the newest release.
-[1.0.50 release notes](docs/releases/1.0.50.md) · [All releases](https://github.com/Vijay-Janarthanan/cosmotune/releases) · [Report a bug](https://github.com/Vijay-Janarthanan/cosmotune/issues)
+Version 1.0.51. The links below always fetch the newest release.
+[1.0.51 release notes](docs/releases/1.0.51.md) · [All releases](https://github.com/Vijay-Janarthanan/cosmotune/releases) · [Report a bug](https://github.com/Vijay-Janarthanan/cosmotune/issues)
 
 ### Android
 
@@ -535,8 +539,11 @@ services, including every one that 1.0.4 added; the paragraphs below it say what
 | Radio suggestions from Last.fm | `ws.audioscrobbler.com` | Radio, while connected to Last.fm | Off | The same screen as scrobbling |
 | New releases daily check | YouTube Music | Once a day (desktop: while the app is open; phone: also in the background) | Off | Listening tools > New releases |
 | Provider packages, repositories, HTTP add-ons, Subsonic | Only the ones you add, and the sites a package declares | When you use them | None added | Sources |
-| Manga sources and Komga | Official MANGA Plus on first Discover when no sources are configured, and sources/servers you add | When you browse, read or download | None added | Manga > Settings > Manage sources |
+| Book discovery | Standard Ebooks supplies the first shelf of public-domain editions | On an empty Read home or when browsing that catalogue | No account | Read > Home / Browse |
+| Manga discovery | AniList supplies public series metadata and covers | On a first visit with no library or configured sources | No account | Manga > Home |
+| Manga sources and Komga | Official MANGA Plus on the first visit to Sources when none are configured, and sources or servers you add | When you browse, read or download | None added | Manga > Settings > Manage sources |
 | Podio radio and podcast discovery | Radio Browser mirrors, Famelack on `raw.githubusercontent.com`, Apple/iTunes, fyyd, selected station and publisher hosts, NASA GIBS, Open-Meteo and Wikipedia for station pages and maps | When Podio is opened or used | No account | Podio > Radio / Podcasts |
+| Radio schedule | `rms.api.bbc.co.uk` receives a BBC station identifier | When looking up a supported BBC stream on Podio | No account | Podio > Radio |
 | Watch | `api.themoviedb.org` (TMDB) or `v3-cinemeta.strem.io` for film and series details, enabled plugins (`iptv-org.github.io`, `raw.githubusercontent.com` for Free-TV/IPTV and Famelack, `epg.pw` for regional listings, `i.mjh.nz`, Pluto TV, Plex, `archive.org`, YouTube and Stremio add-ons) and the sources you add | When you browse, search or play in Watch | Built-in plugins on | Watch > Plugins |
 | Spotlight | `site.api.espn.com` and `site.web.api.espn.com` (scores), `api.openligadb.de` (Bundesliga backup), the BBC, Guardian, Al Jazeera, France 24 and DW world feeds, `en.wikipedia.org` (In the news), `query.wikidata.org` (coming elections and summits), Google News for your country | While Spotlight is visible and the app is in front | On | Settings > Spotlight |
 | Torrent playback | Cosmotune’s bundled engine connects to BitTorrent peers and public UDP trackers | When you play a torrent offer | On | Watch > Plugins |
@@ -613,7 +620,7 @@ another host. Prefer HTTPS for servers carrying credentials. Android now permits
 
 **Read → Books** imports EPUB/PDF files into device-local storage. Browse uses Open Library for metadata and trending, Project Gutenberg and Standard Ebooks for public-domain editions, Internet Archive for historical library editions, Global Grey for recently added classics, OpenStax for textbooks, textos.info for Spanish books, Project Madurai for Tamil literature, and any OPDS server you connect. Search terms go to the selected catalogue. Download saves a full EPUB or PDF offered by the source. Borrow, sample and purchase links open with their provider. OPDS credentials are stored with the platform protection used by Manga and sent only to the configured origin. Local book pages render from local resources. Paperback and hardcover describe physical editions. Availability depends on the title and provider. [Reader and sources](docs/READING_BOOKS_PLAN_2026-11-02.md).
 
-**Read → Manga** reads local files without a catalogue request. Opening Discover with no configured sources enables the official English MANGA Plus catalogue and requests its available series. Configured disabled sources stay disabled. Additional catalogue sites, a website source you define, or a Mihon extension (Android only) are contacted when you browse, search,
+**Read → Manga** reads local files without a catalogue request. A first visit can load public series metadata from AniList without signing in. The listing does not guarantee chapter availability. Configured disabled sources stay disabled. Additional catalogue sites, a website source you define, or a Mihon extension (Android only) are contacted when you browse, search,
 open a series or chapter, show your library's covers, download chapters or press "Check for updates"; it gets your
 searches and the pages you open. A website source you define browses only its own site (its page images may come
 from other HTTPS hosts), and reaches private network addresses only if you allow them. A Mihon extension is its publisher's code and contacts the sites it was written for.

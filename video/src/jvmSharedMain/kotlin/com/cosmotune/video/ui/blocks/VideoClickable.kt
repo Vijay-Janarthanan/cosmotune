@@ -23,14 +23,16 @@ import com.cosmotune.music.ui.components.longPressMenuClickable
  * click draws none. [onMore] null makes a block with no menu (a hold does nothing).
  *
  * `longPressMenuClickable` takes no interaction source, so the ring is fed from the focus the clickable node takes: a focus
- * listener placed outside it reports `hasFocus` for it, and the bridge turns that into the focus interaction the ring reads.
+ * listener placed outside it reports focus for it, and the bridge turns that into the interaction the ring reads. A card with
+ * its own [surface] clips the press inside the ring, leaving room for the ring outside its corners.
  */
 @Composable
-internal fun Modifier.videoClickable(radius: Dp, onClick: () -> Unit, onMore: (() -> Unit)?): Modifier {
+internal fun Modifier.videoClickable(radius: Dp, onClick: () -> Unit, onMore: (() -> Unit)?, surface: Modifier = Modifier): Modifier {
     val interaction = remember { MutableInteractionSource() }
     val bridge = remember(interaction) { FocusBridge(interaction) }
     return this
         .cosmoFocusRing(interaction, radius)
+        .then(surface)
         .onFocusChanged(bridge.listener)
         .semantics(mergeDescendants = true) { role = Role.Button }
         .longPressMenuClickable(onClick = onClick, onLongClick = onMore)
@@ -42,7 +44,7 @@ private class FocusBridge(private val source: MutableInteractionSource) {
     private var focus: FocusInteraction.Focus? = null
 
     val listener: (FocusState) -> Unit = { state ->
-        if (state.hasFocus) {
+        if (state.isFocused) {
             if (focus == null) {
                 val next = FocusInteraction.Focus()
                 focus = next

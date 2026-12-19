@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -31,6 +30,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -159,6 +159,7 @@ internal class MangaScope(
     val bottom: Dp,
     val action: (suspend () -> Unit) -> Job,
     val openBook: (MangaBook) -> Unit,
+    val importComic: () -> Unit,
     val onError: (String?) -> Unit,
 ) {
     /** Opens [book] at the chapter it continues with (the reader), or its page while its chapters are not known yet. */
@@ -207,6 +208,13 @@ private fun MangaContent(contentPadding: PaddingValues, onMusic: (() -> Unit)?, 
         try { block() }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) { error = failure.message ?: "This action could not be completed" }
+    }
+    val pickComic = rememberMangaImport { name, open ->
+        action {
+            busy = true
+            try { repository.store.save(repository.store.archives.import(name, open)) }
+            finally { busy = false }
+        }
     }
     // First discovery opens the official publisher catalogue, without a provider setup step.
     LaunchedEffect(navigation.tab == MangaTabs.SOURCES, state.sourceSetupConsidered) {
@@ -266,7 +274,7 @@ private fun MangaContent(contentPadding: PaddingValues, onMusic: (() -> Unit)?, 
         modifier = Modifier.testTag("manga:root").padding(top = contentPadding.calculateTopPadding()),
         search = com.cosmotune.ui.shell.CosmoNavSearch("Search", selected = navigation.searching, onClick = navigation::tapSearch)) { chrome ->
         val bottom = chrome.calculateBottomPadding() + contentPadding.calculateBottomPadding()
-        val pageScope = MangaScope(repository, navigation, updates, onMusic, showAccount, bottom, ::action, ::openBook) { error = it }
+        val pageScope = MangaScope(repository, navigation, updates, onMusic, showAccount, bottom, ::action, ::openBook, { if (!busy) pickComic() }) { error = it }
         val picking = remember { MangaPicking() }
         LaunchedEffect(navigation.tab, navigation.source, navigation.page, navigation.book?.id) { picking.clear() }
         MangaBackHandler(picking.active) { picking.clear() }
@@ -366,7 +374,9 @@ internal fun MangaUpdateRow(scope: MangaScope, entry: MangaUpdateEntry) {
     val state by scope.repository.store.state.collectAsState()
     val cover = rememberMangaCover(scope.repository, entry.book)
     val chapter = entry.chapter
-    ReadCoverRow(entry.book.title, chapter.title, cover, key = entry.book.id, modifier = Modifier.padding(horizontal = ReadMargin),
+    val language = mangaEditionLanguage(entry.book, chapter)
+    val subtitle = listOfNotNull(chapter.title, language?.let { "$it edition" }).joinToString(" · ")
+    ReadCoverRow(entry.book.title, subtitle, cover, key = entry.book.id, modifier = Modifier.padding(horizontal = ReadMargin),
         onClick = { scope.action { scope.repository.store.save(entry.book); scope.navigation.book = entry.book; scope.navigation.chapter = chapter } },
         trailing = { MangaDownloadButton(scope, entry.book, chapter, state) })
 }
@@ -432,9 +442,6 @@ private fun MangaLibrary(scope: MangaScope, busy: Boolean, onBusy: (Boolean) -> 
     var options by remember { mutableStateOf(false) }
     var dupes by remember { mutableStateOf(false) }
     var stats by remember { mutableStateOf(false) }
-    val pick = rememberMangaImport { name, open ->
-        scope.action { onBusy(true); try { repository.store.save(repository.store.archives.import(name, open)) } finally { onBusy(false) } }
-    }
     val pickFolder = rememberMangaFolderImport { result ->
         result.fold(onSuccess = { folder -> scope.action {
             onBusy(true)
@@ -484,7 +491,7 @@ private fun MangaLibrary(scope: MangaScope, busy: Boolean, onBusy: (Boolean) -> 
     if (dupes) MangaDuplicatesSheet(scope) { dupes = false }
     if (stats) MangaStatsSheet(scope) { stats = false }
     if (options) KitSheet(onDismiss = { options = false }, title = mangaText("Library")) {
-        ReadSheetRow(mangaText("Import comic"), CosmoIcons.Plus, { options = false; pick() }, enabled = !busy)
+        ReadSheetRow(mangaText("Import comic"), CosmoIcons.Plus, { options = false; scope.importComic() }, enabled = !busy)
         ReadSheetRow(mangaText("Image folder"), Icons.Rounded.Folder, { options = false; pickFolder() }, enabled = !busy)
         ReadSheetRow(mangaText("Downloads"), CosmoIcons.Downloaded, { options = false; scope.navigation.page = MangaPages.DOWNLOADS }, Modifier.testTag("manga:downloads"))
         ReadSheetRow(mangaText("Manage sources"), CosmoIcons.Settings, { options = false; scope.navigation.select(MangaTabs.MANAGE) })
@@ -601,16 +608,20 @@ private fun sortLabel(sort: String): String = when (sort) {
 
 /** The first page of an enabled catalogue, as a shelf: discovery without a provider prompt or a search. */
 @Composable
-internal fun MangaDiscoverShelf(scope: MangaScope, source: MangaSourceConfig) {
+internal fun MangaDiscoverShelf(scope: MangaScope, source: MangaSourceConfig, firstVisit: Boolean = false) {
     val catalogue = rememberSourceCatalogue(scope.repository, source.id, "")
     Column(Modifier.fillMaxWidth()) {
-        ReadSection(mangaText("Popular on") + " " + source.name, onSeeAll = { scope.navigation.source = source.id })
+        ReadSection(if (firstVisit) "Explore series" else mangaText("Popular on") + " " + source.name,
+            subtitle = if (firstVisit) source.name else "", onSeeAll = { scope.navigation.source = source.id })
         when {
-            catalogue.results.isNotEmpty() -> LazyRow(contentPadding = PaddingValues(horizontal = ReadMargin), horizontalArrangement = Arrangement.spacedBy(ReadGutter)) {
-                items(catalogue.results.take(15), key = { "discover:${it.id}" }) { book -> MangaBookCard(scope, book, null, width = 112.dp) }
+            catalogue.results.isNotEmpty() -> com.cosmotune.ui.orbit.OrbitShelfRow(ReadMargin, ReadGutter) {
+                items(catalogue.results.take(15), key = { "discover:${it.id}" }) { book ->
+                    MangaBookCard(scope, book, if (firstVisit) mangaEditionLanguage(book, null) ?: mangaText("Catalogue listing") else null, width = 112.dp)
+                }
             }
-            catalogue.loading -> ReadSkeletonGrid(rows = 1)
+            catalogue.loading -> ReadLoadingShelf()
             catalogue.error != null -> ReadInlineBanner(requireNotNull(catalogue.error), actionLabel = mangaText("Open source"), onAction = { scope.navigation.source = source.id })
+            else -> Text(mangaText("No series found"), style = ReadType.body(), color = orbitLook().dim, modifier = Modifier.padding(horizontal = ReadMargin))
         }
     }
 }

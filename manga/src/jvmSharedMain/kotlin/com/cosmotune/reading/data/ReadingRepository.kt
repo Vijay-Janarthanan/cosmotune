@@ -195,11 +195,13 @@ class ReadingRepository(val root: File, protection: MangaFileProtection = Unseal
     /** Takes [bookId] out of the history (all of it with null); the books and their places stay. */
     suspend fun forgetOpened(bookId: String?) = store.update { old -> old.copy(opened = if (bookId == null) emptyMap() else old.opened - bookId) }
 
-    suspend fun saveLocator(bookId: String, locator: ReadingLocator) {
+    suspend fun saveLocator(bookId: String, locator: ReadingLocator, chapterTitle: String = "", overall: Double? = null) {
         validateLocator(locator)
+        require(overall == null || overall in 0.0..1.0) { "Invalid book progress." }
         store.update { old ->
             require(old.books.any { it.id == bookId }) { "Save the book before its reading position." }
-            old.copy(progress = old.progress + (bookId to ReadingProgress(bookId, locator)))
+            val position = ReadingProgress(bookId, locator, chapterTitle = chapterTitle.trim().take(300), overall = overall)
+            old.copy(progress = old.progress + (bookId to position))
         }
     }
     /** Adds [ms] of reading [bookId] today, and to its pace when [covered] (a share of the book read forward) is believable. */
@@ -684,13 +686,19 @@ class ReadingRepository(val root: File, protection: MangaFileProtection = Unseal
                         require(allowedRedirect && address.username.isEmpty() && address.password.isEmpty() && address.fragment == null) {
                             "The download redirected outside its authorized source."
                         }
-                        if (publication.sourceId == StandardEbooksCatalogue.ID) require(StandardEbooksCatalogue.isEditionUrl(address)) {
+                        if (publication.sourceId == StandardEbooksCatalogue.ID) require(StandardEbooksCatalogue.isEditionUrl(address) && address.encodedPath == url.encodedPath) {
                             "The download redirected away from the advertised edition."
                         }
                         return@awaitReading address
                     }
                     check(response.isSuccessful) { "The source did not provide a downloadable file (HTTP ${response.code})." }
                     val type = response.body.contentType()?.toString()?.substringBefore(';')?.lowercase()
+                    if (source == null && publication.sourceId == StandardEbooksCatalogue.ID && hop == 0 &&
+                        (type == "application/xhtml+xml" || type == "text/html")) {
+                        return@awaitReading requireNotNull(StandardEbooksCatalogue.downloadRefresh(url, response.catalogueText(128 * 1024))) {
+                            "Standard Ebooks did not provide this EPUB. Open the book on Standard Ebooks to check availability."
+                        }
+                    }
                     require(type == link.mediaType.substringBefore(';').trim().lowercase() || type == "application/octet-stream") {
                         "The source returned a different file type or a sign-in page."
                     }

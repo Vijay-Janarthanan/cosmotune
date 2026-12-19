@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
+import android.view.KeyEvent
 import android.webkit.*
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -108,6 +109,21 @@ private fun scriptResult(raw: String?): String? = runCatching {
             }
             // Page-turn pedals and keyboards (Page Down, arrows, space) and, when chosen, the volume keys turn the page.
             setOnKeyListener { _, code, event ->
+                if (event.isShiftPressed || event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) return@setOnKeyListener false
+                control?.onReaderKey?.let { dispatch ->
+                    val key = when (code) {
+                        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> ReaderKey.TOOLS
+                        KeyEvent.KEYCODE_DPAD_LEFT -> ReaderKey.PREVIOUS
+                        KeyEvent.KEYCODE_DPAD_RIGHT -> ReaderKey.NEXT
+                        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_PAGE_UP -> ReaderKey.UP
+                        KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_SPACE -> ReaderKey.DOWN
+                        KeyEvent.KEYCODE_VOLUME_DOWN -> if (control.volumeKeys) ReaderKey.DOWN else return@setOnKeyListener false
+                        KeyEvent.KEYCODE_VOLUME_UP -> if (control.volumeKeys) ReaderKey.UP else return@setOnKeyListener false
+                        else -> return@setOnKeyListener false
+                    }
+                    if (event.action == (if (key == ReaderKey.TOOLS) KeyEvent.ACTION_UP else KeyEvent.ACTION_DOWN)) dispatch(key)
+                    return@setOnKeyListener true
+                }
                 if (event.action != android.view.KeyEvent.ACTION_DOWN) return@setOnKeyListener code in pageKeys || (control?.volumeKeys == true && code in volumeKeys)
                 val forward = when (code) {
                     android.view.KeyEvent.KEYCODE_PAGE_DOWN, android.view.KeyEvent.KEYCODE_DPAD_RIGHT, android.view.KeyEvent.KEYCODE_SPACE -> true

@@ -86,8 +86,10 @@ internal object DesktopAutoplay {
         limit: Int = MAX_QUEUED_AUTOPLAY,
         queue: List<Song> = listOf(seedSong.copy(queueTier = QueueTier.CONTEXT)),
         index: Int = 0,
+        preferLanguage: Boolean = false,
     ): Result<List<Song>> {
-        val extra = station.next(queue, index, existing, limit).getOrElse { return Result.failure(it) }
+        val preferred = if (preferLanguage) com.cosmotune.music.playback.preferredMusicSuggestions() else emptyList()
+        val extra = station.next(queue, index, existing, limit, preferred).getOrElse { return Result.failure(it) }
         if (extra.isEmpty()) return Result.success(emptyList())
         return Result.success(extra.map { it.copy(queueTier = QueueTier.AUTOPLAY, radioName = seedSong.radioName) })
     }

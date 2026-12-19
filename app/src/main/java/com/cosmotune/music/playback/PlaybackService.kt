@@ -1867,6 +1867,11 @@ class PlaybackService : MediaLibraryService() {
         // After the player exists and before the session is built: the
         // session's wrapper reports the user's actions to it.
         partySync = PartySync(scope) { player }.also { it.start() }
+        scope.launch {
+            com.cosmotune.music.data.recommendations.DiscoveryPreferences.languageChanges.collectLatest { region ->
+                refreshMusicSuggestions(region)
+            }
+        }
         // AutoPlay has one shared supplier in a party. The host supplies it
         // while connected; if they disappear, the lowest stable connected member
         // ID takes over. That election is deterministic on every phone, so two
@@ -3141,6 +3146,39 @@ class PlaybackService : MediaLibraryService() {
         refreshCustomLayouts()
     }
 
+    /** A language change edits only the local, unheard suggestions. An intervening skip, edit or handoff wins. */
+    private suspend fun refreshMusicSuggestions(region: com.cosmotune.music.data.recommendations.DiscoveryRegion) {
+        val active = player ?: return
+        fun local() = !ListenTogether.state.value.inParty && !castPlayback.active &&
+            !CastController.state.value.casting && active.repeatMode != Player.REPEAT_MODE_ALL
+        if (!local()) return
+        val current = active.currentMediaItemIndex
+        val before = List(active.mediaItemCount, active::getMediaItemAt)
+        val edits = refreshedMusicSuggestions(
+            region, before.map(MediaItem::toSong), current,
+            if (AppSettings.dontRepeatSuggestions.value) sessionSongHistory.toList() else emptyList(),
+        )
+        if (edits.isEmpty() || player !== active || !local() || current != active.currentMediaItemIndex ||
+            before.size != active.mediaItemCount || before.indices.any { before[it] != active.getMediaItemAt(it) } ||
+            QueueShuffle.isNextItemImminent(active)) return
+
+        val after = before.toMutableList()
+        val canonical = QueueShuffle.canonicalContext.toMutableList()
+        for ((index, song) in edits) {
+            val item = song.toMediaItem()
+            val at = before[index].canonicalIndex
+            if (song.queueTier == QueueTier.CONTEXT && at != null && at in canonical.indices &&
+                canonical[at].queueEntryId == before[index].queueEntryId) {
+                canonical[at] = QueueShuffle.withQueueMetadata(item, newCanonicalIndex = at)
+                after[index] = canonical[at]
+            } else after[index] = item
+        }
+        if (canonical != QueueShuffle.canonicalContext) QueueShuffle.setCanonicalContext(canonical)
+        QueueShuffle.replaceChanged(active, current + 1, before.size, after.subList(current + 1, after.size))
+        if (AppSettings.dontRepeatSuggestions.value) sessionSongHistory += edits.values
+        AutoplayMemory.shared.offered(edits.values.toList())
+    }
+
     /**
      * Tops the queue back up to [MAX_QUEUED_AUTOPLAY] AutoPlay-suggested tracks
      * ahead of whatever is currently playing. Run on every track change rather
@@ -3196,7 +3234,8 @@ class PlaybackService : MediaLibraryService() {
                 } else {
                     queueSongs
                 }
-                val result = loadAutoplayTracks(existing, current, remaining, playerSongs, activePlayer.currentMediaItemIndex)
+                val result = loadAutoplayTracks(existing, current, remaining, playerSongs, activePlayer.currentMediaItemIndex,
+                    preferLanguage = !activeParty.inParty && current.isMusicTrack)
                 val resolved = result.getOrElse {
                     TrackLog.w(
                         "Cosmotune",

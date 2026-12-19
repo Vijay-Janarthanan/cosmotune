@@ -4,7 +4,10 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.Locale
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -38,6 +41,9 @@ object DiscoveryPreferences {
     private val json = Json { ignoreUnknownKeys = true }
     private val mutable = MutableStateFlow(DiscoveryRegion())
     val state = mutable.asStateFlow()
+    // Only explicit changes should refresh a live queue. Reading disk on startup must leave restored tracks alone.
+    private val changed = MutableSharedFlow<DiscoveryRegion>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val languageChanges = changed.asSharedFlow()
     private var file: File? = null
     private var readable = true
 
@@ -64,6 +70,8 @@ object DiscoveryPreferences {
                 Files.move(staged.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
             } finally { staged.delete() }
         }
+        val previous = mutable.value
         mutable.value = value
+        if (previous.musicLanguage != value.musicLanguage) changed.tryEmit(value)
     }
 }

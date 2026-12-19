@@ -119,6 +119,13 @@ internal fun newEpisodes(m: PodioModel, env: PodioEnv): List<InboxEpisode> = m.i
         val pageWidth = maxWidth
         val side = orbitPageSide(maxWidth)
         val started = splitStarted(m.inbox, env).first
+        // An episode played from search need not belong to a followed show. The persisted queue
+        // still carries its metadata after a restart or a detour to Radio.
+        val pickup = env.queue.resumable(env.saved, env.playback.id)?.let { InboxEpisode(it.episode, it.show) }
+            ?: started.firstOrNull { it.item().id == env.playback.id } ?: started.firstOrNull()
+            ?: env.queue.entries.firstOrNull()?.let { InboxEpisode(it.episode, it.show) }
+        val others = started.filterNot { it.episode.id == pickup?.episode?.id }
+        val hasShelves = env.saved.shows.isNotEmpty() || env.saved.stations.isNotEmpty() || env.saved.recentStations.isNotEmpty()
         val fresh = newEpisodes(m, env)
         val ranked = m.language.isBlank() && m.query.isBlank()
         val label = PodioFormat.episodeMeta(env.saved.shows.size.takeIf { it > 0 }?.let { if (it == 1) "1 show" else "$it shows" }.orEmpty(),
@@ -129,8 +136,11 @@ internal fun newEpisodes(m: PodioModel, env: PodioEnv): List<InboxEpisode> = m.i
                     OrbitPageButton(CosmoIcons.Plus, "Add by RSS address", { m.addFeed = true })
                 }
             }
-            if (started.isNotEmpty()) item(key = "continue") {
-                val going = started.take(8)
+            if (pickup != null && hasShelves) item(key = "pickup") {
+                EpisodePickup(m, env, pickup, Modifier.padding(horizontal = side).padding(top = 16.dp))
+            }
+            if (others.isNotEmpty()) item(key = "continue") {
+                val going = others.take(8)
                 // One card fills the page; more of them stand side by side with the next one showing.
                 if (going.size == 1) ContinueCard(m, env, going.single(), Modifier.padding(horizontal = side).padding(top = 16.dp).widthIn(max = 520.dp).fillMaxWidth())
                 else Box(Modifier.padding(top = 16.dp)) { OrbitShelfRow(side, 12.dp) {
@@ -139,20 +149,24 @@ internal fun newEpisodes(m: PodioModel, env: PodioEnv): List<InboxEpisode> = m.i
             }
             // The yearly recap, through December and the first week of January: time listened to shows each day, and the shows
             // listened to longest.
-            com.cosmotune.recap.YearRecaps.season()?.let { year ->
-                val daily = env.saved.listened.mapValues { (_, shows) -> shows.values.sum() }
-                val byShow = env.saved.listened.filterKeys { it.startsWith("$year-") }.values.flatMap { it.entries }
-                    .groupBy({ it.key }, { it.value }).mapValues { it.value.sum() }
-                val top = byShow.entries.sortedByDescending { it.value }.take(3).mapNotNull { (id, ms) ->
-                    env.saved.shows.firstOrNull { it.id == id }?.title?.let { it to (ms / 60_000L).toInt() }
-                }
-                com.cosmotune.recap.YearRecaps.of(year, daily, top).takeIf { !it.isEmpty }
-            }?.let { recap ->
-                item(key = "recap") {
-                    com.cosmotune.ui.recap.OrbitYearRecapCard("Your year in Podio", recap, { ms -> com.cosmotune.ui.replay.recapListening(ms) },
-                        Modifier.padding(horizontal = side).padding(top = 24.dp), topLabel = "Listened most", topAmount = { "$it min" })
+            fun androidx.compose.foundation.lazy.LazyListScope.recap() {
+                com.cosmotune.recap.YearRecaps.season()?.let { year ->
+                    val daily = env.saved.listened.mapValues { (_, shows) -> shows.values.sum() }
+                    val byShow = env.saved.listened.filterKeys { it.startsWith("$year-") }.values.flatMap { it.entries }
+                        .groupBy({ it.key }, { it.value }).mapValues { it.value.sum() }
+                    val top = byShow.entries.sortedByDescending { it.value }.take(3).mapNotNull { (id, ms) ->
+                        env.saved.shows.firstOrNull { it.id == id }?.title?.let { it to (ms / 60_000L).toInt() }
+                    }
+                    com.cosmotune.recap.YearRecaps.of(year, daily, top).takeIf { it.total >= 60_000L }
+                }?.let { recap ->
+                    item(key = "recap") {
+                        com.cosmotune.ui.recap.OrbitYearRecapCard("Your year in Podio", recap, { ms -> com.cosmotune.ui.replay.recapListening(ms) },
+                            Modifier.padding(horizontal = side).padding(top = 24.dp), topLabel = "Listened most", topAmount = { "$it min" })
+                    }
                 }
             }
+            // The first podcast may be the only saved item. Keep it beside the discovery controls even during recap season.
+            if (hasShelves) recap()
             val stations = (env.saved.stations + env.saved.recentStations).distinctBy { it.id }.take(14)
             if (stations.isNotEmpty()) item(key = "stations") {
                 Column {
@@ -188,6 +202,9 @@ internal fun newEpisodes(m: PodioModel, env: PodioEnv): List<InboxEpisode> = m.i
                     OrbitChipRow(side, Modifier.padding(top = 8.dp, bottom = 6.dp)) { FilterChips(m, fonts, look) }
                 }
             }
+            if (pickup != null && !hasShelves) item(key = "pickup") {
+                EpisodePickup(m, env, pickup, Modifier.padding(horizontal = side, vertical = 6.dp))
+            }
             when {
                 m.directoryLoading && m.shows.isEmpty() -> item(key = "loading") { PodioSkeletonRows(6, look, side, Modifier.testTag("podio:loading")) }
                 m.error != null && m.shows.isEmpty() -> item(key = "error") {
@@ -214,6 +231,7 @@ internal fun newEpisodes(m: PodioModel, env: PodioEnv): List<InboxEpisode> = m.i
                     if (m.shows.size > 10) item(key = "chart-all") { OrbitShowAll(allChart, m.shows.size, fonts, look, { allChart = !allChart }, Modifier.padding(horizontal = side)) }
                 }
             }
+            if (!hasShelves) recap()
             item(key = "credit") { PodioCredit("Discovery: Apple Podcasts, fyyd and YouTube Music. Audio: publisher feeds or public YouTube episodes.", fonts, look, side) }
         }
     }

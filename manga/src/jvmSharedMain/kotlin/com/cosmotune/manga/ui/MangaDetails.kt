@@ -253,16 +253,27 @@ private fun SeriesCard(scope: MangaScope, book: MangaBook, cover: Any?, saved: B
     val fonts = orbitFonts()
     val sourceName = state.sources.find { it.id == book.sourceId }?.name ?: if (book.sourceId == "local") mangaText("On this device") else book.sourceId
     val target = next.chapter
+    val position = target?.let { mangaSavedPage(book, it, state) }
     OrbitCoverTitleCard(
-        cover = cover, colourUrl = book.colourUrl(), key = book.id, label = mangaCardLabel(book), title = book.title,
-        line = target?.let { mangaText(if (next.resumes) "Next" else "Start") + ": " + it.title } ?: mangaText(next.label),
-        onContinue = { if (target != null) onRead(target) else scope.openBook(book) },
+        cover = cover, colourUrl = book.colourUrl(), key = book.id,
+        label = if (!saved && book.chapters.isEmpty()) mangaText("Catalogue listing") else mangaCardLabel(book), title = book.title,
+        line = target?.let { mangaText(if (position != null) "Continue" else if (next.resumes) "Next" else "Start") + ": " + it.title } ?: mangaText(next.label),
+        onContinue = if (target != null) ({ onRead(target) }) else null,
         modifier = Modifier.padding(horizontal = ReadMargin).padding(top = 4.dp).testTag("manga:continue"),
         below = { colors ->
+            if (target != null && position != null) Text(mangaProgressDetail(position, target.text), style = fonts.body, color = colors.ink,
+                modifier = Modifier.padding(top = 6.dp).testTag("manga:series-position"))
             if (book.authors.isNotEmpty()) Text(book.authors.joinToString(", "), style = fonts.body, color = colors.ink.copy(alpha = 0.7f), maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-            val where = listOf(sourceName, book.language).filter(String::isNotBlank).joinToString(", ")
-            if (where.isNotBlank()) WatchBadge(where, fonts, colors.ink, Modifier.padding(top = 10.dp))
+            val language = mangaEditionLanguage(book, target)
+            val branch = target?.let { if (language != null && it.branch == it.language) null else it.branch }
+            val edition = listOfNotNull(language, branch, target?.scanlator)
+                .filter(String::isNotBlank).distinct().joinToString(" · ")
+            if (edition.isNotBlank()) Text(edition, style = fonts.body, color = colors.ink.copy(alpha = 0.85f),
+                modifier = Modifier.padding(top = 4.dp).testTag("manga:series-edition"))
+            if (saved && target != null) Text(mangaEditionCount(book, target, state), style = fonts.body, color = colors.ink,
+                modifier = Modifier.padding(top = 4.dp))
+            if (sourceName.isNotBlank()) WatchBadge(sourceName, fonts, colors.ink, Modifier.padding(top = 10.dp))
         },
         chips = { colors ->
             if (!saved) OrbitCardChip(mangaText("Library"), colors, onClick = { scope.action { repository.store.save(book) } }, icon = CosmoIcons.Heart)

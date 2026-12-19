@@ -452,6 +452,18 @@ private fun TvMainShell(
     val activeDetail = detailStack.lastOrNull()
     val contentFocus = remember { FocusRequester() }
     val detailFocus = remember { FocusRequester() }
+    // Native document views draw edge to edge. The floating tabs would obscure the first lines and
+    // intercept D-pad navigation. Restore focus only when returning to the same book or series page.
+    var reading by remember(destination) { mutableStateOf(false) }
+    var returningFromReader by remember(destination) { mutableStateOf(false) }
+    LaunchedEffect(reading) {
+        if (reading) {
+            returningFromReader = true
+        } else if (returningFromReader) {
+            returningFromReader = false
+            if (!covered && settingsCategory == null) runCatching { contentFocus.requestFocus() }
+        }
+    }
     val popDetail: () -> Unit = {
         detailStack.removeAt(detailStack.lastIndex)
         pendingReturn = returnFocus.removeLastOrNull()
@@ -593,10 +605,12 @@ private fun TvMainShell(
                                 }
                             }
                             TvDestination.READ -> com.cosmotune.ui.theme.CosmoLookTheme(dark = true, legacy = { it() }) {
-                                com.cosmotune.reading.ui.ReadApp(contentPadding = PaddingValues(top = TvDimensions.ContentTop), showAccount = false)
+                                com.cosmotune.reading.ui.ReadApp(contentPadding = PaddingValues(top = TvDimensions.ContentTop),
+                                    showAccount = false, onReaderVisibility = { reading = it })
                             }
                             TvDestination.MANGA -> com.cosmotune.ui.theme.CosmoLookTheme(dark = true, legacy = { it() }) {
-                                com.cosmotune.manga.ui.MangaApp(contentPadding = PaddingValues(top = TvDimensions.ContentTop))
+                                com.cosmotune.manga.ui.MangaApp(contentPadding = PaddingValues(top = TvDimensions.ContentTop),
+                                    onReaderVisibility = { reading = it })
                             }
                             TvDestination.WATCH -> if (!RoomVideo.covered) com.cosmotune.music.ui.tv.screens.TvWatchScreen() else Unit
                             TvDestination.LIVE -> com.cosmotune.music.ui.tv.screens.TvLiveScreen()
@@ -610,6 +624,7 @@ private fun TvMainShell(
                             TvDestination.EXPLORE -> TvExploreScreen(
                                 viewModel = viewModel,
                                 mediaController = mediaController,
+                                playerState = playerState,
                                 onNavigateToDetail = openDetail,
                                 onNavigateToNowPlaying = openNowPlaying,
                             )
@@ -679,7 +694,7 @@ private fun TvMainShell(
                 if (settingsShowing) runCatching { settingsFocus.requestFocus() }
             }
 
-            TvTopBar(
+            if (!reading || settingsShowing) TvTopBar(
                 destination = if (settingsShowing) TvDestination.SETTINGS else destination,
                 viewModel = viewModel,
                 playerState = playerState,

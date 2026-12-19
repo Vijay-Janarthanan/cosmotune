@@ -35,6 +35,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.cosmotune.ui.components.directionalFocus
 import com.cosmotune.ui.states.CosmoEmptyState
 import com.cosmotune.video.account.AccountState
 import com.cosmotune.video.design.VideoMetrics
@@ -55,6 +56,7 @@ import com.cosmotune.video.select.contentFilter
 import com.cosmotune.video.shorts.ShortsOrigin
 import com.cosmotune.video.ui.actions.rememberDownloadedIds
 import com.cosmotune.video.ui.actions.rememberVideoActions
+import com.cosmotune.video.ui.blocks.VideoAction
 import com.cosmotune.video.ui.blocks.VideoActionsSheet
 import com.cosmotune.video.ui.blocks.LEAD_ROWS
 import com.cosmotune.video.ui.blocks.VideoLeadCard
@@ -160,14 +162,6 @@ fun VideoHome(contentPadding: PaddingValues, wide: Boolean) {
     // The feed catches up when Home opens (a refresh within 10 minutes of the last is skipped by the feed itself).
     LaunchedEffect(graph, followsChannels) { if (followsChannels) refreshFeed(graph.feed) }
 
-    // Continue watching; useful related lists are cached with bounded retry and concurrency.
-    val continueEntries = remember(history, settings.homeHiddenVideos, settings.homeHiddenChannels) {
-        HomePlanner.continueWatching(history).filter { it.item.id !in settings.homeHiddenVideos && it.item.channelId !in settings.homeHiddenChannels }
-    }
-    val continueItems = remember(continueEntries) { continueEntries.map { it.item } }
-    val continueWatched = remember(continueEntries) {
-        buildMap { for (entry in continueEntries) entry.item.watchedFraction(entry.positionMs, entry.durationMs)?.let { put(entry.item.id, it) } }
-    }
     LaunchedEffect(model, recentIds, regionKey) { model.loadRelated(recentIds) }
 
     val related = model.related
@@ -209,7 +203,18 @@ fun VideoHome(contentPadding: PaddingValues, wide: Boolean) {
         }
     }
     // The page leads with the large card (the feed's first video), then the row of the channels you follow; the feed under them leaves both out.
-    val hero = stream.firstOrNull { !it.isPlaylistCard }
+    var previousHeroId by rememberSaveable(regionKey, all, model.selectedId) { mutableStateOf<String?>(null) }
+    val hero = remember(stream, previousHeroId, history, settings.resume) {
+        featuredVideo(stream, previousHeroId, history, settings.resume)
+    }
+    LaunchedEffect(hero?.id) { if (hero != null) previousHeroId = hero.id }
+    val continueEntries = remember(history, hero?.id, settings.homeHiddenVideos, settings.homeHiddenChannels) {
+        continueAfterFeatured(history, hero?.id, settings.homeHiddenVideos, settings.homeHiddenChannels)
+    }
+    val continueItems = remember(continueEntries) { continueEntries.map { it.item } }
+    val continueWatched = remember(continueEntries) {
+        buildMap { for (entry in continueEntries) entry.item.watchedFraction(entry.positionMs, entry.durationMs)?.let { put(entry.item.id, it) } }
+    }
     val subscriptionRow = remember(all, subscriptionsShelf, hero) { if (all) subscriptionsShelf.filter { it.id != hero?.id }.take(SUBSCRIPTION_ROW) else emptyList() }
     val rest = remember(stream, hero, subscriptionRow) {
         val shown = subscriptionRow.mapTo(HashSet()) { it.id }.apply { hero?.let { add(it.id) } }
@@ -233,6 +238,7 @@ fun VideoHome(contentPadding: PaddingValues, wide: Boolean) {
     val commonSettings = com.cosmotune.ui.settings.LocalOpenCommonSettings.current
 
     val refreshAll: () -> Unit = {
+        previousHeroId = null
         homeKeep.reset(); graph.account.invalidate(); accountFeed?.start(force = true); model.retry(fallback = all)
         scope.launch { refreshFeed(graph.feed, force = true) }
     }
@@ -290,13 +296,22 @@ fun VideoHome(contentPadding: PaddingValues, wide: Boolean) {
     val heroCard: @Composable (Modifier) -> Unit = { modifier ->
         hero?.let { item ->
             val shown = rememberBranded(item)
+            val watchLater by graph.library.watchLater.collectAsState()
+            val progress = rememberFeaturedProgress(
+                item, history, settings.resume, detailsReady = item.id !in recentIds || item.id in related,
+                regionKey = regionKey, account = accountState,
+            )
             VideoLeadCard(
                 item = shown,
+                // The controller reads the latest saved position and keeps the playhead of a loaded video.
                 onPlay = { actions.play(item, stream) },
                 onMore = { sheet = HomeSheet(item, stream) },
                 modifier = modifier,
                 onChannel = item.channelId?.let { id -> { navigator.push(VideoRoute.Channel(id)) } },
-                watchedFraction = feedWatched[item.id],
+                watchedFraction = if (progress == null) feedWatched[item.id] else null,
+                progress = progress,
+                inWatchLater = watchLater.any { it.id == item.id },
+                onWatchLater = { actions.handle(item, VideoAction.WatchLater, VideoSheetContext.DEFAULT) },
             )
         }
     }
@@ -328,7 +343,7 @@ fun VideoHome(contentPadding: PaddingValues, wide: Boolean) {
     val retryHome: () -> Unit = { model.retry(fallback = all) }
     val isDownloaded: (VideoItem) -> Boolean = { it.id in downloaded }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().directionalFocus()) {
         if (wide) {
             val columns = homeColumns(maxWidth)
             HomeFeedWide(feed, columns, contentPadding, chips, status, HomeBlocks(heroCard, continueShelf, subscriptionShelf, shortsShelf), onOpen, onMore, onChannel, isDownloaded, titleError, titleRetry, retryHome, loadMore)

@@ -83,7 +83,9 @@ object VideoIcons {
     val Forward by icon("forward") { stroke("M19.4 12a7.4 7.4 0 1 1-2.2-5.3"); stroke("M19.6 4.6v3.6H16") }
     val History by icon("history") { stroke("M4.6 12a7.4 7.4 0 1 0 2.2-5.3"); stroke("M4.4 4.6v3.6H8"); stroke("M12 8.5V12l2.5 1.5") }
     val PlaylistAdd by icon("playlist-add") { stroke("M4 6.5h11"); stroke("M4 11.5h11"); stroke("M4 16.5h7"); stroke("M17.5 13.5v7"); stroke("M14 17h7") }
-    val Bookmark by icon("bookmark") { stroke("M7 4.5h10a1 1 0 0 1 1 1v14l-6-4-6 4v-14a1 1 0 0 1 1-1z") }
+    private const val BOOKMARK = "M7 4.5h10a1 1 0 0 1 1 1v14l-6-4-6 4v-14a1 1 0 0 1 1-1z"
+    val Bookmark by icon("bookmark") { stroke(BOOKMARK) }
+    val BookmarkFilled by icon("bookmark-filled") { fill(BOOKMARK) }
     val VolumeOff by icon("volume-off") { stroke("M4 9.6h3.2L11.5 6v12l-4.3-3.6H4z"); stroke("m15.5 9.5 5 5"); stroke("m20.5 9.5-5 5") }
     /** The shared kit's, which the full-screen player's brightness meter draws too. */
     val Brightness: ImageVector get() = com.cosmotune.ui.components.CosmoIcons.Brightness

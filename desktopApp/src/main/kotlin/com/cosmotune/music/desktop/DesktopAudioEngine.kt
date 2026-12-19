@@ -236,6 +236,7 @@ class DesktopPlaybackEngine(
 
     /** Whether a blend is currently running, so a second skip cannot interrupt one at its seam. */
     @Volatile private var blendActive = false
+    internal val isBlending: Boolean get() = blendActive
 
     /**
      * A [nextSong] an addon may serve, not yet resolved: it is held until the transition into it

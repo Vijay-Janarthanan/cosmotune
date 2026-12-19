@@ -113,8 +113,10 @@ suspend fun loadAutoplayTracks(
     limit: Int = MAX_QUEUED_AUTOPLAY,
     queue: List<Song> = listOf(seedSong.copy(queueTier = QueueTier.CONTEXT)),
     index: Int = 0,
+    preferLanguage: Boolean = false,
 ): Result<List<Song>> {
-    val extra = autoplayStation.next(queue, index, existing, limit).getOrElse { return Result.failure(it) }
+    val preferred = if (preferLanguage) preferredMusicSuggestions() else emptyList()
+    val extra = autoplayStation.next(queue, index, existing, limit, preferred).getOrElse { return Result.failure(it) }
     if (extra.isEmpty()) return Result.success(emptyList())
 
     return Result.success(extra.map {

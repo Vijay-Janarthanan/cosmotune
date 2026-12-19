@@ -49,6 +49,8 @@ import com.cosmotune.music.playback.PlaybackPosition
 import com.cosmotune.music.playback.QueueSource
 import com.cosmotune.music.playback.QueueTimeline
 import com.cosmotune.music.playback.QueueTimeline.asQueueEntry
+import com.cosmotune.music.playback.HOME_MIX_ID
+import com.cosmotune.music.playback.isMusicTrack
 import com.cosmotune.music.data.listentogether.partyQueueIndexOf
 import com.cosmotune.music.data.listentogether.partyUpcomingAfter
 import com.cosmotune.music.ui.LyricsProviderState
@@ -1048,7 +1050,9 @@ fun CosmotuneDesktopApp() {
             currentIndex = liveQueue.index,
             newContextSongs = playable,
             selectedIndex = at,
-            contextSource = playable[at].queueSource(),
+            // A generated mix may start on a history row that still names its previous album.
+            contextSource = if (source?.id == HOME_MIX_ID) QueueSource(source.title, source.type, source.id)
+                else playable[at].queueSource(),
         )
         liveQueue = if (shuffle) {
             DesktopQueue.shuffledStartingAt(built.timeline, built.startIndex)
@@ -1544,6 +1548,7 @@ fun CosmotuneDesktopApp() {
                     limit = remaining,
                     queue = liveQueue.songs,
                     index = liveQueue.index,
+                    preferLanguage = !party.inParty && current.isMusicTrack,
                 ).getOrElse { failure ->
                     DesktopTrackLog.log("autoplay: could not build a station: ${failure.message}")
                     emptyList()
@@ -2213,6 +2218,24 @@ fun CosmotuneDesktopApp() {
     LaunchedEffect(selectedSong?.videoId) { if (selectedSong != null) DesktopSleepTimer.songStarted() }
     LaunchedEffect(selectedSong?.videoId, autoplay, repeatMode) {
         loadAutoplaySongs()
+    }
+    LaunchedEffect(Unit) {
+        com.cosmotune.music.data.recommendations.DiscoveryPreferences.languageChanges.collectLatest { region ->
+            fun local() = !DesktopListenTogether.state.value.inParty && repeatMode != DesktopRepeatMode.ALL
+            if (!local()) return@collectLatest
+            val before = liveQueue
+            val edits = com.cosmotune.music.playback.refreshedMusicSuggestions(
+                region, before.songs, before.index, if (dontRepeatSuggestions) sessionSongHistory.toList() else emptyList(),
+            )
+            if (edits.isEmpty() || liveQueue !== before || !local() || playbackEngine.isBlending) return@collectLatest
+            // Keep the unshuffled sequence in sync without restarting playback or losing the playhead.
+            val keys = edits.entries.associate { (index, song) -> DesktopQueue.orderKey(before.songs[index]) to DesktopQueue.orderKey(song) }
+            preShuffleOrder = preShuffleOrder.map { keys[it] ?: it }
+            liveQueue = before.copy(songs = before.songs.mapIndexed { index, song -> edits[index] ?: song })
+            if (dontRepeatSuggestions) sessionSongHistory += edits.values
+            com.cosmotune.music.playback.AutoplayMemory.shared.offered(edits.values.toList())
+            saveQueue()
+        }
     }
     val partyAutoplaySupplier = DesktopAutoplay.supplierId(partyState)
     LaunchedEffect(
@@ -5488,6 +5511,7 @@ fun CosmotuneDesktopApp() {
                         )
                         }
                         destination == DesktopDestination.LISTEN_NOW && libraryShowAll == null -> com.cosmotune.ui.home.HomeSwitch(
+                            musicQueue = com.cosmotune.ui.home.HomeMusicQueue.from(liveQueue.songs, liveQueue.index, partyState.inParty, ::playQueueIndex),
                             previewAudio = if (partyState.inParty) null else remember { DesktopPreviewAudio { volume } },
                             onShowAll = { shelf -> libraryShowAll = shelf },
                             continueEntries =
@@ -5528,7 +5552,7 @@ fun CosmotuneDesktopApp() {
                             state = homeState,
                             listState = homeListState,
                             onItemClick = { item, shelfTitle -> openShelfItem(item, shelfTitle) },
-                            onPlayShelf = { songs, index -> playSongs(songs, index, DesktopQueueSource("Your mix", PlaybackSourceType.HOME)) },
+                            onPlayShelf = { songs, index -> playSongs(songs, index, DesktopQueueSource("Your mix", PlaybackSourceType.HOME, HOME_MIX_ID)) },
                             onRetry = ::loadHome,
                             refreshing = false,
                             onRefresh = ::loadHome,
@@ -6532,7 +6556,7 @@ private fun DesktopSettingsScreen(
     }
     val settingsQuery = query
     val searching = settingsQuery.isNotBlank()
-    val settingsVersion = remember { System.getProperty("cosmotune.version") ?: "1.0.50" }
+    val settingsVersion = remember { System.getProperty("cosmotune.version") ?: "1.0.51" }
     val highlight = remember { com.cosmotune.ui.settings.SettingsHighlight() }
     // The pages the desktop has: a category with none of its settings here (backup is the phone's) is left out of the list.
     val pages = remember {
@@ -7906,7 +7930,7 @@ private fun DesktopSettingsScreen(
 /** The line at the foot of the settings sheet, as Android has it. */
 @Composable
 private fun DesktopSettingsFooter(onLicenses: () -> Unit) {
-    val version = remember { System.getProperty("cosmotune.version") ?: "1.0.50" }
+    val version = remember { System.getProperty("cosmotune.version") ?: "1.0.51" }
     val linkStyles = TextLinkStyles(
         style = SpanStyle(color = DesktopAccent, textDecoration = TextDecoration.Underline),
     )

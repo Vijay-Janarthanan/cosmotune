@@ -97,30 +97,29 @@ internal data class MangaContinue(val chapter: MangaChapter?, val label: String,
 
 /**
  * The chapter a series continues with. A chapter in progress comes first; after a finished one, the next chapter of the same
- * edition ([MangaBook.nextChapter]'s rule: same language, branch and scanlator); otherwise the first unread chapter in reading
- * order; and the first chapter when everything is read. The label names the chapter by its number when the source gives one
+ * edition ([MangaBook.nextChapter]'s rule: same language, branch and scanlator); otherwise the first unread chapter of that
+ * edition, and its first chapter when everything is read. The label names the chapter by its number when the source gives one
  * ("Continue chapter 12"), never just "Read", which is the name a local comic gives its only chapter.
  */
 internal fun mangaContinue(book: MangaBook, state: MangaLibraryState): MangaContinue {
     val ordered = book.listedChapters()
     if (ordered.isEmpty()) return MangaContinue(null, "Refresh chapters", resumes = false)
-    val progress = state.progress[book.id]
-    val inProgress = progress?.let { saved -> ordered.find { it.id == saved.chapterId } }
+    val progress = state.progress[book.id]?.takeIf { it.bookId == book.id }
+    val inProgress = progress?.let { saved -> ordered.find { it.id == saved.chapterId && it.bookId == book.id && it.sourceId == book.sourceId } }
+    if (progress != null && inProgress == null) return MangaContinue(null, "Saved chapter unavailable", resumes = false)
     if (progress != null && inProgress != null && !progress.finished) return MangaContinue(inProgress, "Continue " + chapterName(inProgress), resumes = true)
-    val after = inProgress?.let { current -> book.nextChapterInEdition(current, ordered) }
-    val target = after ?: ordered.firstOrNull { it.id !in state.readChapters }
+    val edition = if (inProgress == null) ordered else ordered.filter { it.sameEdition(inProgress) }
+    val after = inProgress?.let { current -> edition.getOrNull(edition.indexOf(current) + 1) }
+    val target = after ?: edition.firstOrNull { it.id !in state.readChapters }
     return when {
         target != null && (progress != null || ordered.any { it.id in state.readChapters }) -> MangaContinue(target, "Continue " + chapterName(target), resumes = true)
         target != null -> MangaContinue(target, "Start reading", resumes = false)
-        else -> MangaContinue(ordered.first(), "Read again", resumes = false)
+        else -> MangaContinue(edition.first(), "Read again", resumes = false)
     }
 }
 
-private fun MangaBook.nextChapterInEdition(current: MangaChapter, ordered: List<MangaChapter>): MangaChapter? {
-    val edition = ordered.filter { it.language == current.language && it.branch == current.branch && it.scanlator == current.scanlator }
-    val index = edition.indexOfFirst { it.id == current.id }
-    return if (index < 0) null else edition.getOrNull(index + 1)
-}
+private fun MangaChapter.sameEdition(other: MangaChapter): Boolean =
+    bookId == other.bookId && sourceId == other.sourceId && language == other.language && branch == other.branch && scanlator == other.scanlator
 
 /** "chapter 12" when the source numbers its chapters, "chapter 4.5" for a half chapter, else "reading" (the title says the rest). */
 internal fun chapterName(chapter: MangaChapter): String = when {
@@ -328,28 +327,78 @@ internal fun mangaLibraryFilter(books: List<MangaBook>, filters: Set<String>, st
 internal fun mangaContinueLine(book: MangaBook, state: MangaLibraryState): String? {
     val chapter = mangaContinue(book, state).chapter ?: return null
     val name = chapterName(chapter).takeIf { it != "reading" }?.replaceFirstChar(Char::uppercase) ?: chapter.title
-    val progress = state.progress[book.id]?.takeIf { it.chapterId == chapter.id && !it.finished && it.pageCount > 0 }
+    val progress = mangaSavedPage(book, chapter, state)
     return if (progress != null) "$name, " + mangaPlace(progress, chapter.text) else "Next: $name"
 }
 
-/** A poster's two lines: the chapter to read next ("Chapter 9") and how much of it is left ("16 pages left"), or "New" for one not opened. */
-internal fun mangaPosterLines(book: MangaBook, state: MangaLibraryState): Pair<String, String> {
-    val chapter = mangaContinue(book, state).chapter ?: return "No chapters yet" to ""
-    val name = chapterName(chapter).takeIf { it != "reading" }?.replaceFirstChar(Char::uppercase) ?: chapter.title
-    val progress = state.progress[book.id]?.takeIf { it.chapterId == chapter.id && !it.finished && it.pageCount > 0 }
-    val left = progress?.let { it.pageCount - it.page - 1 } ?: 0
-    return name to when {
-        progress == null -> if (chapter.id in state.readChapters) "Finished" else if (chapter.id in state.newChapters) "New" else "Not started"
-        chapter.text -> mangaPlace(progress, true)
-        left <= 0 -> "Last page"
-        left == 1 -> "1 page left"
-        else -> "$left pages left"
+/** Some parsers put the release group's name in the language field. Only report a language we can identify. */
+internal fun mangaEditionLanguage(book: MangaBook, chapter: MangaChapter?): String? {
+    for (tag in listOfNotNull(chapter?.language, book.language)) {
+        val raw = tag.trim()
+        if (raw.isBlank() || raw.equals("multi", true)) continue
+        val locale = Locale.forLanguageTag(raw.replace('_', '-'))
+        val name = locale.getDisplayLanguage(Locale.ENGLISH)
+        if (name.isNotBlank() && !name.equals(locale.language, ignoreCase = true)) return languageName(locale.toLanguageTag())
+        languageNames[raw.lowercase(Locale.ROOT)]?.let { return it }
+    }
+    return null
+}
+
+private val languageNames by lazy {
+    Locale.getISOLanguages().map { Locale.forLanguageTag(it).getDisplayLanguage(Locale.ENGLISH) }.associateBy { it.lowercase(Locale.ROOT) }
+}
+
+/** Matching by the saved chapter id avoids showing an old page after a refresh or on the next chapter. */
+internal fun mangaSavedPage(book: MangaBook, chapter: MangaChapter, state: MangaLibraryState): MangaProgress? =
+    state.progress[book.id]?.takeIf {
+        it.bookId == book.id && chapter.bookId == book.id && chapter.sourceId == book.sourceId && it.chapterId == chapter.id &&
+            !it.finished && it.page in 0 until it.pageCount
+    }
+
+/** Only count chapters of the displayed edition. The update check alone marks a chapter as new. */
+internal fun mangaEditionCount(book: MangaBook, chapter: MangaChapter, state: MangaLibraryState): String {
+    val unread = book.chapters.filter { it.sameEdition(chapter) && it.id !in state.readChapters }
+    val fresh = unread.count { it.id in state.newChapters }
+    return when {
+        fresh > 0 -> "$fresh new"
+        unread.isEmpty() -> "Caught up"
+        else -> "${unread.size} unread"
     }
 }
 
+/** The cover opens the series, where there is room for both the saved page and how much is left. */
+internal fun mangaProgressDetail(progress: MangaProgress, text: Boolean): String {
+    val place = mangaPlace(progress, text)
+    if (text) return place
+    val remaining = when (val left = progress.pageCount - progress.page - 1) {
+        0 -> "Last page"
+        1 -> "1 page left"
+        else -> "$left pages left"
+    }
+    return "$place · $remaining"
+}
+
+/** The same chapter the Continue button opens, with its saved page and edition. */
+internal fun mangaPosterLines(book: MangaBook, state: MangaLibraryState, next: MangaContinue = mangaContinue(book, state)): Pair<String, String> {
+    val chapter = next.chapter ?: return (if (book.chapters.isEmpty()) "No chapters yet" else next.label) to mangaSourceLine(book, state)
+    val name = chapterName(chapter).takeIf { it != "reading" }?.replaceFirstChar(Char::uppercase) ?: chapter.title
+    val progress = mangaSavedPage(book, chapter, state)
+    val position = when {
+        progress == null -> name
+        chapter.text -> "$name · ${mangaPlace(progress, true)}"
+        chapter.number <= 0f && book.sourceId == "local" -> "Page ${progress.page + 1}"
+        else -> "$name · p. ${progress.page + 1}"
+    }
+    val edition = mangaEditionLanguage(book, chapter) ?: if (book.sourceId == "local") "Imported" else null
+    return position to listOfNotNull(edition, mangaEditionCount(book, chapter, state)).joinToString(" · ")
+}
+
 /** How far into the chapter being read [book] is, 0 to 1 (0 when none is open). */
-internal fun mangaChapterFraction(book: MangaBook, state: MangaLibraryState): Float =
-    state.progress[book.id]?.takeIf { !it.finished && it.pageCount > 0 }?.let { ((it.page + 1f) / it.pageCount).coerceIn(0f, 1f) } ?: 0f
+internal fun mangaChapterFraction(book: MangaBook, state: MangaLibraryState): Float {
+    val progress = state.progress[book.id] ?: return 0f
+    val chapter = book.chapters.find { it.id == progress.chapterId } ?: return 0f
+    return mangaSavedPage(book, chapter, state)?.let { (it.page + 1f) / it.pageCount } ?: 0f
+}
 
 /** The series on Manga's Home: the ones being read, the latest first, then those with new chapters, then the ones not started. */
 internal fun mangaHomeSeries(state: MangaLibraryState, limit: Int = 12): List<MangaBook> {

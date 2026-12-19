@@ -48,7 +48,9 @@ import kotlinx.serialization.Serializable
     val series: String = "", val seriesIndex: Double? = null, val subjects: List<String> = emptyList(), val tags: Set<String> = emptySet())
 @Serializable data class ReadingLocator(val resourceHref: String? = null, val progression: Double = 0.0,
     val page: Int = 0, val scrollOffset: Double = 0.0)
-@Serializable data class ReadingProgress(val bookId: String, val locator: ReadingLocator, val updatedAtMs: Long = System.currentTimeMillis())
+@Serializable data class ReadingProgress(val bookId: String, val locator: ReadingLocator, val updatedAtMs: Long = System.currentTimeMillis(),
+    /** Only the reader has the EPUB spine. Keep its title and book-wide fraction beside the chapter-relative locator. */
+    val chapterTitle: String = "", val overall: Double? = null)
 @Serializable data class ReadingBookmark(val id: String, val bookId: String, val name: String, val locator: ReadingLocator,
     val createdAtMs: Long = System.currentTimeMillis())
 /** How a highlight is marked: a colour behind the words, or a line under them. */

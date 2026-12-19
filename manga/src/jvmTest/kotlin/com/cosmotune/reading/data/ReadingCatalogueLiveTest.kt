@@ -11,6 +11,20 @@ import kotlin.test.*
 class ReadingCatalogueLiveTest {
     @get:Rule val temporary = TemporaryFolder()
 
+    @Test fun firstVisitClassicsIncludeReadableEditions() = runBlocking<Unit> {
+        assumeTrue(System.getenv("COSMOTUNE_READING_LIVE") == "1" || System.getProperty("cosmotune.reading.live") == "true")
+        val repository = ReadingRepository(temporary.newFolder())
+        val books = repository.standardEbooks().publications.distinctBy { it.id }.take(16)
+        assertTrue(books.isNotEmpty(), "Standard Ebooks returned an empty shelf")
+        assertTrue(books.all { it.title.isNotBlank() && it.links.any { link -> link.downloadFormat == ReadingFormat.EPUB } })
+        val selected = books.firstOrNull { it.title == "The Emerald City of Oz" } ?: books.first()
+        val book = repository.download(selected, selected.links.first { it.downloadFormat == ReadingFormat.EPUB }) { bytes, _ ->
+            check(bytes <= 16 * 1024 * 1024) { "The live check only opens a small public-domain EPUB." }
+        }
+        assertTrue(assertIs<ReadingDocument.Epub>(repository.openDocument(book.id)).spine.isNotEmpty())
+        println("Live Read shelf returned ${books.size} editions and opened ${selected.title}")
+    }
+
     @Test fun openStaxAndGlobalGreyOfferReadablePublisherFiles() = runBlocking<Unit> {
         assumeTrue(System.getenv("COSMOTUNE_READING_LIVE") == "1" || System.getProperty("cosmotune.reading.live") == "true")
         val repository = ReadingRepository(temporary.newFolder())

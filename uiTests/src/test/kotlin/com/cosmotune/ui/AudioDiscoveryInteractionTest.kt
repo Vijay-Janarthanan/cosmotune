@@ -107,6 +107,24 @@ class AudioDiscoveryInteractionTest {
         assertEquals(2, refreshed, "Moving a section must not reload the catalogue")
     }
 
+    @Test fun phoneDiscoveryActionsFitTogetherWithoutHorizontalScrolling() {
+        DiscoveryPreferences.configure(File(temporary.root, "compact-preferences.json"))
+        DiscoveryPreferences.save(DiscoveryRegion("IN", "ta"))
+        var created = false
+        var width by mutableStateOf(320.dp)
+        compose.setContent { Theme { Box(Modifier.width(width)) { HomeDiscoveryControls({}, onCreatePlaylist = { created = true }) } } }
+        for (size in listOf(320.dp, 360.dp, 390.dp)) {
+            compose.runOnIdle { width = size }
+            val bounds = listOf("lead", "country", "language", "make-playlist").map { name ->
+                compose.onNodeWithTag("home:$name").assertIsDisplayed().assertHasClickAction().fetchSemanticsNode().boundsInRoot
+            }
+            assertTrue(bounds.all { it.top == bounds.first().top }, "All four controls fit at $size")
+            assertTrue(bounds.zipWithNext().all { (left, right) -> left.right <= right.left })
+        }
+        compose.onNodeWithTag("home:make-playlist").performClick()
+        compose.runOnIdle { assertTrue(created) }
+    }
+
     @Test fun anOfflinePlaylistPreviewCanBeReviewedReorderedAndSavedWithRealSourceQualifiedTracks() {
         val previousContext = MusicCandidateService.context()
         val seed = Song("src:sflx-fixture::one", "First song", "Singer", null, durationText = "3:00")

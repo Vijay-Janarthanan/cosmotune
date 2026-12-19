@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -811,6 +812,7 @@ fun TvSongRow(
     isCurrent: Boolean = false,
     isPlaying: Boolean = false,
     showArtwork: Boolean = number == null,
+    queueOrigin: String? = null,
     onLongClick: (() -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -860,9 +862,11 @@ fun TvSongRow(
                 )
             }
         }
-        val duration = song.durationText
-        if (!duration.isNullOrBlank()) {
-            Text(text = duration, style = TvType.Label, color = TvGlass.TextSecondary)
+        val label = queueOrigin ?: song.durationText
+        if (!label.isNullOrBlank()) {
+            val added = queueOrigin != null && song.queueTier == com.cosmotune.music.data.model.QueueTier.USER_QUEUE
+            Text(text = label, style = TvType.Label, color = if (added) TvGlass.Peach else TvGlass.TextSecondary,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 130.dp))
         }
     }
 }

@@ -1,0 +1,92 @@
+package com.cosmotune.video.ui.home
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.cosmotune.video.account.AccountState
+import com.cosmotune.video.design.VideoMetrics
+import com.cosmotune.video.graph.LocalVideoGraph
+import com.cosmotune.video.home.HomePlanner
+import com.cosmotune.video.library.HistoryEntry
+import com.cosmotune.video.model.Chapter
+import com.cosmotune.video.model.VideoItem
+import com.cosmotune.video.player.ScrubberGeometry
+import com.cosmotune.video.select.ShortsFilter
+import kotlinx.coroutines.CancellationException
+
+/** The first related suggestions can reorder the feed just as a viewer returns to their unfinished video. */
+internal fun featuredVideo(
+    stream: List<VideoItem>,
+    previousId: String?,
+    history: List<HistoryEntry>,
+    resume: Boolean,
+): VideoItem? {
+    val first = stream.firstOrNull { !it.isPlaylistCard } ?: return null
+    if (previousId == null || previousId == first.id || !resume) return first
+    val previous = stream.firstOrNull { it.id == previousId } ?: return first
+    return if (featuredProgress(previous, history, resume) != null) previous else first
+}
+
+/** Exclude the featured video before the shelf limit so the next eligible watch can take its place. */
+internal fun continueAfterFeatured(
+    history: List<HistoryEntry>,
+    featuredId: String?,
+    hiddenVideos: Set<String>,
+    hiddenChannels: Set<String>,
+): List<HistoryEntry> = HomePlanner.continueWatching(history.filter {
+    it.item.id != featuredId && it.item.id !in hiddenVideos && it.item.channelId !in hiddenChannels
+})
+
+internal data class FeaturedProgress(val positionMs: Long, val durationMs: Long, val chapter: String? = null) {
+    val fraction: Float get() = ScrubberGeometry.fraction(positionMs, durationMs)
+    val secondsLeft: Long get() = (durationMs - positionMs - 1) / 1_000 + 1
+
+    fun chapterAtPosition(chapters: List<Chapter>): String? =
+        chapters.getOrNull(ScrubberGeometry.chapterIndexAt(chapters, positionMs))
+            ?.takeIf { it.startMs >= 0 }?.title?.trim()?.takeIf { it.isNotEmpty() }
+}
+
+/** The player resumes even before the 10% cutoff for appearing on the Continue watching shelf. */
+internal fun featuredProgress(item: VideoItem, history: List<HistoryEntry>, resume: Boolean): FeaturedProgress? {
+    if (!resume || item.isLive || item.isUpcoming || item.isPlaylistCard || ShortsFilter.isShort(item)) return null
+    val entry = history.firstOrNull { it.item.id == item.id } ?: return null
+    val seconds = entry.item.durationSec?.takeIf { it > 0 } ?: item.durationSec
+    val duration = entry.durationMs.takeIf { it > 0 } ?: seconds?.takeIf { it in 1L..Long.MAX_VALUE / 1_000 }?.times(1_000) ?: return null
+    if (entry.positionMs <= 0 || entry.positionMs >= duration * VideoMetrics.WATCHED_DONE.toDouble()) return null
+    return FeaturedProgress(entry.positionMs, duration)
+}
+
+/** Show the time immediately. For recent watches, let the related lookup populate the source's details cache first. */
+@Composable
+internal fun rememberFeaturedProgress(
+    item: VideoItem,
+    history: List<HistoryEntry>,
+    resume: Boolean,
+    detailsReady: Boolean,
+    regionKey: String,
+    account: AccountState,
+): FeaturedProgress? {
+    val progress = remember(item, history, resume) { featuredProgress(item, history, resume) } ?: return null
+    val graph = LocalVideoGraph.current
+    val playback = graph.playback.state.collectAsState()
+    val loaded by remember(playback, item.id) {
+        derivedStateOf { playback.value.details?.takeIf { it.item.id == item.id }?.chapters }
+    }
+    var chapters by remember(graph, item.id, regionKey, account) { mutableStateOf(emptyList<Chapter>()) }
+    LaunchedEffect(graph, item.id, regionKey, account, detailsReady, loaded) {
+        if (loaded != null || !detailsReady) return@LaunchedEffect
+        chapters = try {
+            graph.source.details(item.id).takeIf { it.item.id == item.id }?.chapters.orEmpty()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+    return progress.copy(chapter = progress.chapterAtPosition(loaded ?: chapters))
+}

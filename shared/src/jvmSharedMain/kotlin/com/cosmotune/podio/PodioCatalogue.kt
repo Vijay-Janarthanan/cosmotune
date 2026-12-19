@@ -271,6 +271,17 @@ class PodioCatalogue(private val client: OkHttpClient = OkHttpClient.Builder().c
             }
         } catch (e: CancellationException) { throw e } catch (_: Exception) { null } finally { cancel?.dispose() }
     }
+    /** No guide request for unrecognised streams. A missing schedule must not interrupt radio. */
+    suspend fun stationSchedule(streamUrl: String): List<PodioProgramme> {
+        val service = BroadcastSchedules.service(streamUrl) ?: return emptyList()
+        return attempt {
+            val request = Request.Builder().url("https://rms.api.bbc.co.uk/v2/experience/inline/schedules/$service")
+                .header("User-Agent", "Cosmotune-Podio/1").build()
+            val response = readRequest(request)
+            withContext(Dispatchers.Default) { BroadcastSchedules.parse(response) }
+        }.orEmpty()
+    }
+
     /** The weather at a point, or null when the service cannot be reached. */
     suspend fun weather(latitude: Double, longitude: Double): PodioWeather? = attempt {
         val root = json.parseToJsonElement(read(address(weatherBase, "/v1/forecast", mapOf("latitude" to "%.3f".format(Locale.ROOT, latitude), "longitude" to "%.3f".format(Locale.ROOT, longitude),

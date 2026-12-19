@@ -3,6 +3,7 @@ package com.cosmotune.reading.data
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
+import org.jsoup.Jsoup
 
 /** The public Atom feed, which advertises DRM-free editions as enclosures. */
 internal class StandardEbooksCatalogue(client: OkHttpClient) {
@@ -31,5 +32,18 @@ internal class StandardEbooksCatalogue(client: OkHttpClient) {
         fun isEditionUrl(url: HttpUrl): Boolean = url.isHttps && url.host == "standardebooks.org" && url.port == 443 &&
             url.username.isEmpty() && url.password.isEmpty() && url.fragment == null &&
             url.encodedPath.startsWith("/ebooks/") && "/downloads/" in url.encodedPath && url.encodedPath.endsWith(".epub")
+
+        /** The publisher's immediate XHTML refresh supplies a temporary token for this exact EPUB. */
+        fun downloadRefresh(edition: HttpUrl, html: String): HttpUrl? {
+            if (!isEditionUrl(edition)) return null
+            val meta = Jsoup.parse(html).head().select("meta[http-equiv=refresh]").singleOrNull() ?: return null
+            val target = immediateRefresh.matchEntire(meta.attr("content").trim())?.groupValues?.get(1) ?: return null
+            return edition.resolve(target)?.takeIf {
+                isEditionUrl(it) && it.encodedPath == edition.encodedPath && it.querySize == 1 &&
+                    !it.queryParameter("download-token").isNullOrBlank()
+            }
+        }
+
+        private val immediateRefresh = Regex("""0\s*;\s*url\s*=\s*(\S+)""", RegexOption.IGNORE_CASE)
     }
 }

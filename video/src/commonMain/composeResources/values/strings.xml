@@ -17,6 +17,11 @@
     <string name="video_placeholder">This page is not built yet</string>
     <!-- Home -->
     <string name="video_home_overline">Watch now</string>
+    <string name="video_home_time_left">%1$s left</string>
+    <string name="video_home_time_chapter">%1$s left · %2$s</string>
+    <string name="video_home_save_later">Save to Watch later</string>
+    <string name="video_home_remove_later">Remove from Watch later</string>
+    <string name="video_home_saved">Saved</string>
     <string name="video_kiosk_music">Music</string>
     <string name="video_kiosk_gaming">Gaming</string>
     <string name="video_kiosk_movies">Movies and shows</string>

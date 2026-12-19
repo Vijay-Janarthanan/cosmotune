@@ -10,6 +10,13 @@ class AutoplayStationTest {
         Song(id, "Title $id", artist, null, queueTier = if (auto) QueueTier.AUTOPLAY else QueueTier.CONTEXT)
     private fun auto(song: Song) = song.copy(queueTier = QueueTier.AUTOPLAY)
 
+    @Test fun languageChoicesRespectBlocksAndDeduplicationBeforeTheUsualStationFillsGaps() = runBlocking<Unit> {
+        val station = AutoplayStation({ Result.success(listOf(song("fallback"))) }, allowed = { it.videoId != "blocked" })
+        val queue = listOf(song("current"), song("chosen"))
+        val picks = listOf(song("blocked"), song("chosen"), song("preferred"))
+        assertEquals(listOf("preferred", "fallback"), station.next(queue, 0, queue, 2, picks).getOrThrow().map { it.videoId })
+    }
+
     @Test fun theStationStaysOnTheSongTheListenerChose() = runBlocking<Unit> {
         val asked = mutableListOf<String>()
         val station = AutoplayStation({ seed -> asked += seed.videoId; Result.success((1..50).map { song("${seed.videoId}-$it") }) })

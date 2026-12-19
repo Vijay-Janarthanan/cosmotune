@@ -8,7 +8,12 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.*
 import okhttp3.Credentials
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Rule
@@ -135,6 +140,44 @@ class ReadingRepositoryTest {
         assertFailsWith<IllegalStateException> { repository.createCollection("Unwritten") }
         assertContentEquals(previous, File(root, "reading.json").readBytes())
         assertEquals("private-secret", ReadingRepository(root, protection).state.value.sources.single().password)
+    }
+
+    @Test fun standardEbooksImmediateRefreshOpensTheAdvertisedEpubAndKeepsThePublicLink() = runBlocking<Unit> {
+        val path = "/ebooks/writer/the-book/downloads/book.epub"
+        val advertised = "https://standardebooks.org$path?source=feed"
+        val details = ReadingLink("View book", "https://standardebooks.org/ebooks/writer/the-book", kind = ReadingLinkKind.DETAILS)
+        val link = ReadingLink("Compatible EPUB", advertised, "application/epub+zip", kind = ReadingLinkKind.ACQUIRE)
+        val publication = ReadingPublication("one", "A story", links = listOf(details, link), sourceId = StandardEbooksCatalogue.ID)
+        val calls = mutableListOf<String>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val address = request.url.toString()
+            calls.add(address)
+            val body = when (address) {
+                advertised -> """<html><head><meta http-equiv="refresh" content="0; url=$path?download-token=fixture" /></head></html>"""
+                    .toResponseBody("application/xhtml+xml; charset=utf-8".toMediaType())
+                "https://standardebooks.org$path?download-token=fixture" -> epub().toResponseBody("application/epub+zip".toMediaType())
+                else -> error("Unexpected download address")
+            }
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(body).build()
+        }.build()
+        val repository = ReadingRepository(temporary.newFolder(), client = client)
+        val book = repository.download(publication, link)
+        assertEquals(2, calls.size)
+        assertEquals(details.url, book.sourceUrl)
+        assertFalse(File(repository.root, "reading.json").readText().contains("download-token"))
+        assertEquals("OEBPS/text/chapter.xhtml", assertIs<ReadingDocument.Epub>(repository.openDocument(book.id)).spine.single().href)
+    }
+
+    @Test fun standardEbooksRejectsLoginPagesAndRefreshesOutsideTheSelectedEdition() {
+        val path = "/ebooks/writer/the-book/downloads/book.epub"
+        val edition = "https://standardebooks.org$path?source=feed".toHttpUrl()
+        assertNull(StandardEbooksCatalogue.downloadRefresh(edition, "<html><body>Sign in</body></html>"))
+        for (target in listOf("https://other.example$path?download-token=x", "http://standardebooks.org$path?download-token=x",
+            "/ebooks/writer/the-book/downloads/other.epub?download-token=x", "$path?source=feed", "$path?download-token=",
+            "$path?download-token=x#untrusted", "$path?download-token=a&amp;download-token=b")) {
+            assertNull(StandardEbooksCatalogue.downloadRefresh(edition, """<meta http-equiv="refresh" content="0; url=$target" />"""))
+        }
     }
 
     @Test fun acquisitionFollowsOnlySameOriginAndRejectsSamplesLoginPagesAndCancelledTransfers() = runBlocking<Unit> {

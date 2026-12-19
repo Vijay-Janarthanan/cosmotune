@@ -48,7 +48,8 @@ class MangaSourceManagementInteractionTest {
         // The language is chosen with its chip (the free-text field next to them is gone).
         compose.onAllNodes(hasText("English") and isSelectable()).onFirst().performScrollTo().performClick()
         compose.onNodeWithTag("manga:sources:list").performScrollToNode(hasTestTag("manga:source:${source.id}"))
-        compose.onNodeWithTag("manga:source:${source.id}").assertContentDescriptionEquals("MANGA Plus English (en)").assertIsToggleable().performClick()
+        // Visiting Home and managing sources must leave this an explicit choice.
+        compose.onNodeWithTag("manga:source:${source.id}").assertContentDescriptionEquals("MANGA Plus English (en)").assertIsToggleable().assertIsOff().performClick()
         compose.waitUntil(10_000) { repository.store.state.value.sources.any { it.id == source.id && it.enabled } }
         compose.onNodeWithTag("manga:source:${source.id}").assertIsOn()
         compose.onNode(hasNavTab("Library")).performClick()
