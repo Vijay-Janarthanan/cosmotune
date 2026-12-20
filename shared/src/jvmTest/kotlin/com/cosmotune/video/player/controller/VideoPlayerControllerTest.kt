@@ -66,12 +66,14 @@ class VideoPlayerControllerTest {
 
         val calls = mutableListOf<Args>()
         val selections = mutableListOf<Selection>()
+        var noPlayableStreams = false
 
         override fun choose(
             streams: StreamSet, caps: EngineCapabilities, settings: VideoSettings, metered: Boolean, manual: QualityOption?,
             audioTrackId: String?, bandwidthKbps: Int?, durationMs: Long,
         ): Selection {
             calls += Args(streams, caps, settings, metered, manual, audioTrackId, bandwidthKbps, durationMs)
+            if (noPlayableStreams) return Selection(null, MediaInput.Progressive(null, null), null, null, emptyList())
             val ladder = streams.videoOnly.groupBy { it.height }
                 .map { (_, same) -> same.maxBy { it.fps } }
                 .sortedByDescending { it.height }
@@ -134,6 +136,7 @@ class VideoPlayerControllerTest {
         sourceClock: () -> Long = { FakeVideoSource.NOW_MS },
         engine: FakeVideoPlayerEngine = FakeVideoPlayerEngine(),
         wrap: (FakeVideoPlayerEngine) -> VideoPlayerEngine = { it },
+        embeddedEnabled: Boolean = false,
     ) {
         val source = FakeVideoSource(sourceClock)
         val engine = engine
@@ -142,6 +145,7 @@ class VideoPlayerControllerTest {
         val chooser = SpyChooser()
         val controller = VideoPlayerController(
             source, wrap(engine), library, this.settings, segments, chooser, decider, { metered }, test.backgroundScope,
+            embeddedEnabled = embeddedEnabled,
         ) { FakeVideoSource.NOW_MS + test.testScheduler.currentTime }
 
         val state: PlaybackUiState get() = controller.state.value
@@ -1295,6 +1299,106 @@ class VideoPlayerControllerTest {
     }
 
     // ---------------------------------------------------------------- 8. errors from details
+
+    @Test fun aWatchTrailerCannotConsumeVideoQueueOrAutoplayAndReopeningInVideoReleasesOwnership() = runTest {
+        val r = Rig(this, VideoSettings(autoplay = true), embeddedEnabled = true)
+        val id = "fakevideo01"
+        open(r, queue = listOf(item(id), item("fakevideo02")))
+        r.controller.playSingle(id, 0)
+        assertEquals(id, r.state.singleVideoId)
+        assertFalse(r.state.autoplay)
+        assertTrue(r.state.queue.isEmpty())
+        runCurrent()
+        r.engine.fail(PlayerErrorKind.UNSUPPORTED)
+        runCurrent()
+        val host = assertNotNull(r.state.embedded)
+        host.update(PlayerStatus.READY, true, 1_000, 5_000)
+        host.update(PlayerStatus.ENDED, false, 5_000, 5_000)
+        runCurrent()
+        assertEquals(PlayerStatus.ENDED, r.state.status)
+        r.controller.playSingle(id, 0)
+        runCurrent()
+        open(r, id)
+        assertNull(r.state.singleVideoId)
+        assertTrue(r.state.autoplay)
+    }
+
+    @Test fun anEmptySelectionNeverReachesTheNativePlayer() = runTest {
+        val r = Rig(this, embeddedEnabled = true)
+        r.chooser.noPlayableStreams = true
+        open(r, startMs = 21_000L)
+        assertEquals(21_000L, assertNotNull(r.state.embedded).positionMs)
+        assertTrue(r.loads.isEmpty())
+        assertTrue(r.segments.asked.isEmpty())
+    }
+
+    @Test fun embeddedPlaybackRetainsPositionQueueAndIgnoresLateEvents() = runTest {
+        val r = Rig(this, embeddedEnabled = true)
+        val one = item("fakevideo01")
+        val two = item("fakevideo02")
+        r.source.failNext(VideoSourceError.BotCheck("verification"))
+        r.controller.play(one, 42_000, listOf(one, two))
+        runCurrent()
+        val host = assertNotNull(r.state.embedded)
+        assertEquals(42_000L, host.positionMs)
+        assertTrue(r.loads.isEmpty())
+        host.update(PlayerStatus.READY, true, 44_000, 120_000)
+        assertTrue(r.state.playing)
+        assertEquals(44_000L, r.controller.positionMs())
+        host.update(PlayerStatus.READY, false, 51_000, 120_000)
+        assertEquals(51_000L, r.library.positionOf(one.id))
+        host.update(PlayerStatus.ENDED, false, 120_000, 120_000)
+        runCurrent()
+        assertEquals(two.id, r.state.item?.id)
+        assertNull(r.state.embedded)
+        host.failed()
+        assertNull(r.state.error)
+        assertEquals(1, r.loads.size)
+    }
+
+    @Test fun failedEmbedStopsWithoutRecursingAndAnExplicitRetryUsesTheLastPosition() = runTest {
+        val r = Rig(this, VideoSettings(resume = false), embeddedEnabled = true)
+        open(r)
+        playFor(r, 8_000)
+        r.source.failNext(VideoSourceError.BotCheck("verification"))
+        r.engine.fail(PlayerErrorKind.SOURCE_EXPIRED)
+        runCurrent()
+        val host = assertNotNull(r.state.embedded)
+        assertEquals(8_000L, host.positionMs)
+        host.update(PlayerStatus.READY, true, 9_700, 120_000)
+        r.controller.onUiVisible(false)
+        assertFalse(host.playWhenReady)
+        host.failed()
+        runCurrent()
+        assertNull(r.state.embedded)
+        assertTrue(r.state.embeddedFailed)
+        assertEquals(9_700L, r.state.failedPositionMs)
+        r.controller.onUiVisible(true)
+        r.controller.togglePlayPause()
+        runCurrent()
+        assertFalse(r.state.embeddedFailed)
+        assertNull(r.state.error)
+        assertEquals(9_700L, r.controller.positionMs())
+    }
+
+    @Test fun embedExcludesRestrictedItemsLocalIdsAndNetworkFailures() = runTest {
+        for (failure in listOf(VideoSourceError.Private("x"), VideoSourceError.AgeRestricted("x"),
+            VideoSourceError.GeoBlocked("x"), VideoSourceError.Paid("x"), VideoSourceError.MadeForKids("x"),
+            VideoSourceError.Network("x", null), VideoSourceError.NotAvailable("x"))) {
+            val r = Rig(this, embeddedEnabled = true)
+            r.source.failNext(failure)
+            open(r)
+            assertNull(r.state.embedded)
+            assertEquals(PlayerStatus.ERROR, r.state.status)
+        }
+        for (video in listOf(item("fakevideo01").copy(isPaid = true), item("fakevideo01").copy(id = "file:///local.mp4"))) {
+            val r = Rig(this, embeddedEnabled = true)
+            r.source.failNext(VideoSourceError.Parsing("x", null))
+            r.controller.play(video)
+            runCurrent()
+            assertNull(r.state.embedded)
+        }
+    }
 
     @Test
     fun errorsFromDetailsMapToTheUiErrorAndStop() = runTest {

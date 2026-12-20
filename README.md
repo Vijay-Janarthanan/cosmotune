@@ -162,7 +162,9 @@ Visit the [Cosmotune website](https://cosmotune.shutterisland.in/), [official do
       <p>Browse videos without signing in. Search, follow channels, and explore a feed of their
       new uploads, Shorts, playlists, history and Watch later, comments and their replies, chapters, subtitles and live streams. You
       pick the speed and the quality, and on Android a video can keep playing in the background or in picture-in-picture.</p>
-      <p>If YouTube asks for verification, sign in and retry, or open the video in the YouTube app or your browser. The player keeps your place.</p>
+      <p>When a public video encounters a verification request or an unsupported stream, Cosmotune tries the official YouTube player
+      in the same screen. Your queue and resume time stay in place. Embedded videos use YouTube controls and can include ads.
+      They pause when hidden. Private, age-restricted, region-locked or embedding-disabled videos may remain unavailable.</p>
       <p><a href="https://sponsor.ajay.app/">SponsorBlock</a> skips the segments you choose, <a href="https://dearrow.ajay.app/">DeArrow</a>
       gives clearer titles and thumbnails, and <a href="https://returnyoutubedislike.com/">Return YouTube Dislike</a> brings back the
       dislike count. Each can be switched off. "Play as a song" hands a video to the music player.</p>
@@ -282,8 +284,8 @@ Cosmotune works with no account. If you want your playlists to follow you from p
 
 ## Download
 
-Version 1.0.52. The links below always fetch the newest release.
-[1.0.52 release notes](docs/releases/1.0.52.md) · [All releases](https://github.com/Vijay-Janarthanan/cosmotune/releases) · [Report a bug](https://github.com/Vijay-Janarthanan/cosmotune/issues)
+Version 1.0.53. The links below always fetch the newest release.
+[1.0.53 release notes](docs/releases/1.0.53.md) · [All releases](https://github.com/Vijay-Janarthanan/cosmotune/releases) · [Report a bug](https://github.com/Vijay-Janarthanan/cosmotune/issues)
 
 ### Android
 
@@ -340,6 +342,14 @@ Open **Settings → Connections → Listen Together** to create or join a music 
 [TV details](tv/README.md).
 
 </details>
+
+### LG webOS TV
+
+[Download Cosmotune for LG webOS](https://github.com/Vijay-Janarthanan/cosmotune/releases/latest/download/Cosmotune-webOS.ipk) · [Install with LG Developer Mode](webos/README.md)
+
+The webOS preview supports public video search and playback, music videos, live TV, radio and a local list.
+Use the directional pad and OK to browse, play and pause. Back returns to the previous screen.
+The package targets webOS TV 22 or newer. Developer Mode installations expire with the session.
 
 ### Browser
 

@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -112,6 +113,7 @@ internal fun FullWindowContent(
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val name = playerKeyName(event) ?: return@onPreviewKeyEvent false
+                if (playback.state.value.embedded != null && name.lowercase() !in setOf("escape", "f")) return@onPreviewKeyEvent false
                 onFullWindowKey(name, event.isShiftPressed, event.isCtrlPressed || event.isMetaPressed, playback, settings.settings.value, platform, onExit)
             }
             .pointerInput(hint) {
@@ -132,7 +134,8 @@ internal fun FullWindowContent(
             onExit = onExit,
             onBoundsChanged = onBoundsChanged,
         )
-        EscToExit(hint, Modifier.align(Alignment.TopEnd).padding(top = HINT_TOP, end = HINT_END))
+        val current by playback.state.collectAsState()
+        if (current.embedded == null) EscToExit(hint, Modifier.align(Alignment.TopEnd).padding(top = HINT_TOP, end = HINT_END))
     }
 }
 

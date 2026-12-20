@@ -69,11 +69,12 @@ import com.cosmotune.watch.model.TitleType
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun WatchFrame.gridPadding(): PaddingValues {
+internal fun WatchFrame.gridPadding(editing: Boolean = false): PaddingValues {
     val direction = LocalLayoutDirection.current
     return PaddingValues(
         start = side + padding.calculateStartPadding(direction), end = side + padding.calculateEndPadding(direction),
-        top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 40.dp,
+        top = if (editing) 0.dp else padding.calculateTopPadding(),
+        bottom = if (editing) 8.dp else padding.calculateBottomPadding() + 40.dp,
     )
 }
 

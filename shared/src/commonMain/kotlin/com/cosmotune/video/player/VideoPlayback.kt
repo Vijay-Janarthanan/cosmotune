@@ -50,6 +50,12 @@ data class PlaybackUiState(
     /** Public video target for error recovery, even when loading failed before metadata arrived. */
     val failedVideoId: String? = null,
     val failedPositionMs: Long? = null,
+    /** Present only while the visible, official embedded player owns this load. */
+    val embedded: EmbeddedPlayback? = null,
+    val embeddedFailed: Boolean = false,
+    val embeddedErrorCode: Int? = null,
+    /** Identity of the isolated Watch request, even before metadata arrives. */
+    val singleVideoId: String? = null,
 ) {
     companion object {
         /** Nothing playing: the state before the first `play` and after `stop` (16:9, autoplay on as in spec 5.11). */
@@ -98,6 +104,9 @@ interface VideoPlayback {
      * all"). [short]: loop, no resume, no autoplay (spec 5.15).
      */
     fun play(videoId: String, startMs: Long? = null, queue: List<VideoItem> = emptyList(), short: Boolean = false)
+
+    /** A Watch trailer or title, whose next item belongs to Watch, never the Video queue. */
+    fun playSingle(videoId: String, startMs: Long) = play(videoId, startMs)
 
     /**
      * [play] for the [item] a card showed: the item is known before the source answers, so a premiere that has not started shows

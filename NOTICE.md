@@ -2,6 +2,9 @@
 
 Cosmotune is free software under the GNU General Public License, version 3 (see `LICENSE`).
 
+Desktop embedded playback uses [Swing WebView](https://github.com/webliteca/swingwebview)
+(`ca.weblite:webview:1.16.0`, MIT). The [license](desktopApp/src/main/resources/licenses/swingwebview.txt) ships with the desktop app.
+
 Optional AI karaoke adapts the MDX separator and mixed-radix FFT from
 [Laya v1.9.9](https://github.com/impin2rex/Laya/tree/v1.9.9), by impin2rex and contributors
 (GPLv3). It uses the [UVR-MDX-NET 9482](https://github.com/Anjok07/ultimatevocalremovergui)

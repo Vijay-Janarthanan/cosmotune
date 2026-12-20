@@ -51,7 +51,7 @@ object DesktopWatch {
     /** The player, on Video mode's libmpv engine (built on first use). */
     val player: com.cosmotune.watch.player.EngineWatchPlayer by lazy {
         val graph = requireNotNull(desktopVideoGraph(build = true))
-        com.cosmotune.watch.player.EngineWatchPlayer(repository, graph.playback.engine, onYouTube = { id, startMs -> graph.playback.play(id, startMs) },
+        com.cosmotune.watch.player.EngineWatchPlayer(repository, graph.playback.engine, videoPlayback = graph.playback,
             stopOthers = { runCatching { graph.playback.stop() } }, speech = DesktopSpeechSampler,
             frames = DesktopFrameGrabber, previewDir = com.cosmotune.music.desktop.DesktopMediaCache.directory.resolve("watch").resolve("previews").toFile())
     }

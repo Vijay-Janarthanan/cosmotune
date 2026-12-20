@@ -62,7 +62,7 @@ object AndroidWatch {
     @Synchronized
     fun player(context: Context): EngineWatchPlayer = playerRef ?: run {
         val graph = androidVideoGraph(context.applicationContext)
-        EngineWatchPlayer(repository(context), graph.playback.engine, onYouTube = { id, at -> graph.playback.play(id, at) },
+        EngineWatchPlayer(repository(context), graph.playback.engine, videoPlayback = graph.playback,
             stopOthers = { runCatching { graph.playback.stop() } }, speech = AndroidSpeechSampler(context.applicationContext),
             frames = AndroidFrameGrabber, previewDir = File(File(context.applicationContext.cacheDir, "watch"), "previews"))
             .also { watch ->

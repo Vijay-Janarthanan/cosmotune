@@ -556,9 +556,36 @@ jobs:
           name: web-artifacts
           path: dist/*
 
+  webos:
+    needs: version-check
+    name: LG webOS · TV app and service
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test and package the LG TV client
+        run: |
+          node webos/prepare.cjs
+          node --test webos/test/*.test.cjs
+          npm install --global @webos-tools/cli@3.2.6
+          mkdir -p dist
+          ares-package --no-minify -o dist webos/app webos/service
+          version="${{ inputs.version }}"
+          [ -n "$version" ] || version="${GITHUB_REF_NAME#v}"
+          pkg="dist/com.cosmotune.webos_${version}_all.ipk"
+          ares-package -i "$pkg"
+          mv "$pkg" dist/Cosmotune-webOS.ipk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: webos-artifacts
+          path: dist/Cosmotune-webOS.ipk
+          if-no-files-found: error
+
   release:
     name: Publish
-    needs: [tests, linux, windows, macos, android, web]
+    needs: [tests, linux, windows, macos, android, web, webos]
     runs-on: ubuntu-latest
     steps:
       # Only the notes folder of the tagged commit: the release body (and so the in-app update dialogs, which show it)

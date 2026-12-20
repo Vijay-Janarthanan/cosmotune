@@ -8,8 +8,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.cosmotune.design.AppMode
 import com.cosmotune.design.AppModes
+import com.cosmotune.desktop.DesktopWatch
 import com.cosmotune.music.data.listentogether.PartyTrack
 import com.cosmotune.settings.CosmoLookSettings
+import com.cosmotune.video.ui.player.EmbeddedYoutubePlayer
 
 /**
  * Video mode's player as a room drives it ([DesktopPartySync]): what it holds, whether Video mode is on screen, and the few things a
@@ -115,17 +117,21 @@ internal object DesktopRoomVideo : RoomVideoPlayer {
 internal fun rememberRoomVideoMedia(track: PartyTrack?): (@Composable () -> Unit)? {
     if (track?.kind != PartyTrack.KIND_VIDEO && track?.kind != PartyTrack.KIND_WATCH) return null
     val graph = com.cosmotune.video.graph.desktopVideoGraph(build = false) ?: return null
-    if (track.kind == PartyTrack.KIND_WATCH) {
-        // Watch plays on the same engine, so the picture is the same surface, once this device holds the room's item.
-        val surface = graph.surface ?: return null
-        val held = DesktopRoomWatch.local().videoId == track.videoId
-        val media: @Composable () -> Unit = remember(surface) { { surface.Surface(Modifier.fillMaxSize(), com.cosmotune.video.player.VideoScale.FIT) } }
-        return media.takeIf { held }
+    val embedded = if (track.kind == PartyTrack.KIND_WATCH) {
+        val watch = DesktopWatch.playerOrNull() ?: return null
+        val state by watch.state.collectAsState()
+        if (DesktopRoomWatch.local().videoId != track.videoId) return null
+        state.embedded
+    } else {
+        val state by graph.playback.state.collectAsState()
+        if (state.item?.id != track.videoId) return null
+        state.embedded?.videoId == track.videoId
     }
-    val state by graph.playback.state.collectAsState()
+    if (embedded) return { EmbeddedYoutubePlayer(graph.playback, Modifier.fillMaxSize()) }
+    // Watch uses the same native engine as Video.
     val surface = graph.surface ?: return null
     val media: @Composable () -> Unit = remember(surface) { { surface.Surface(Modifier.fillMaxSize(), com.cosmotune.video.player.VideoScale.FIT) } }
-    return media.takeIf { state.item?.id == track.videoId }
+    return media
 }
 
 /**

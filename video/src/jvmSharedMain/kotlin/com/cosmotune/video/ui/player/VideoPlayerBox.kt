@@ -24,6 +24,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.cosmotune.video.resources.video_exit_fullscreen
 import com.cosmotune.media.segments.SegmentAction
 import com.cosmotune.ui.fullscreen.FullScreenSpeed
 import com.cosmotune.ui.fullscreen.rememberFullScreenFill
@@ -122,6 +123,20 @@ fun VideoPlayerBox(
             .background(ground)
             .onGloballyPositioned { onBoundsChanged(it.boundsInWindow()) },
     ) {
+        if (state.embedded != null) {
+            // The site draws its own controls. Never place native chrome or gesture targets over its player.
+            if (fullScreen && chrome) {
+                androidx.compose.foundation.layout.Row(Modifier.fillMaxSize()) {
+                    EmbeddedYoutubePlayer(playback, Modifier.weight(1f).fillMaxSize())
+                    com.cosmotune.ui.orbit.OrbitRoundButton(
+                        com.cosmotune.ui.components.CosmoIcons.Close,
+                        org.jetbrains.compose.resources.stringResource(com.cosmotune.video.resources.Res.string.video_exit_fullscreen),
+                        Color.White, onToggleFullscreen, onInk = Color.Black,
+                    )
+                }
+            } else EmbeddedYoutubePlayer(playback, Modifier.fillMaxSize())
+            return@Box
+        }
         val picture: @Composable BoxScope.(Boolean) -> Unit = { shown ->
             if (localAspect != null) surface?.Surface(Modifier.fillMaxSize(), localAspect) else surface?.Surface(Modifier.fillMaxSize(), shownScale)
             val failed = state.error != null || state.status == PlayerStatus.ERROR

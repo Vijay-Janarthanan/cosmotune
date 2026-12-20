@@ -132,7 +132,10 @@ fun VideoBottomChrome(
         isLoading = capsule.loading,
         position = position,
         durationMs = capsule.durationMs,
-        onPlayPause = { playback.togglePlayPause() },
+        onPlayPause = {
+            playback.togglePlayPause()
+            if (playback.state.value.embedded != null) expand()
+        },
         onNext = { playback.playNext() },
         onExpand = expand,
         controlsLocked = false,

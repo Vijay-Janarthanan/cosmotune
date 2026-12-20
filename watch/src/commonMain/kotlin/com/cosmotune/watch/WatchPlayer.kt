@@ -49,6 +49,8 @@ data class WatchPlayerState(
     val muted: Boolean = false,
     /** The last resolver answer, including pending providers, individual failures and external services. */
     val sources: SourcesState? = null,
+    /** The selected copy uses the provider's own on-screen player and controls. */
+    val embedded: Boolean = false,
 )
 
 /**

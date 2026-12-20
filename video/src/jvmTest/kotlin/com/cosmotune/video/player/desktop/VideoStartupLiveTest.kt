@@ -61,7 +61,7 @@ class VideoStartupLiveTest {
             NewPipeVideoSource(), engine, VideoLibraryStore(files, scope, System::currentTimeMillis),
             // VIDEO_STARTUP_QUALITY caps Auto (720 for "start at 720p"); unset is the app's default, Auto with no cap.
             FakeVideoSettingsRepository(VideoSettings(wifiQuality = System.getenv("VIDEO_STARTUP_QUALITY")?.toIntOrNull())),
-            noSegments, StreamSelector(), SegmentPolicy, { false }, scope, System::currentTimeMillis,
+            noSegments, StreamSelector(), SegmentPolicy, { false }, scope, clock = System::currentTimeMillis,
         )
         val rows = ArrayList<String>()
         try {

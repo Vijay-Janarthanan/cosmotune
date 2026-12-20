@@ -26,6 +26,10 @@ import com.cosmotune.video.resources.video_open_link_failed
 import com.cosmotune.video.resources.video_open_link_hint
 import com.cosmotune.video.resources.video_sign_in
 import com.cosmotune.video.resources.video_verify_required
+import com.cosmotune.video.resources.video_embed_failed
+import com.cosmotune.video.resources.video_embed_restricted
+import com.cosmotune.video.resources.video_embed_unavailable
+import com.cosmotune.video.resources.video_watch_failed
 import com.cosmotune.video.resources.video_verify_sign_in
 import com.cosmotune.video.resources.video_verify_signed_in
 import com.cosmotune.video.ui.watch.WatchRules
@@ -69,6 +73,14 @@ internal fun playbackProblem(playback: VideoPlayback, state: PlaybackUiState): P
         return PlayerProblem(stringResource(Res.string.video_badge_upcoming), upcomingText(state), retry)
     }
     val message = stringResource(errorMessage(state.error ?: VideoUiError.STOPPED))
+    if (state.embeddedFailed) {
+        val detail = when (state.embeddedErrorCode) {
+            101, 150 -> Res.string.video_embed_restricted
+            100 -> Res.string.video_embed_unavailable
+            else -> Res.string.video_embed_failed
+        }
+        return PlayerProblem(stringResource(Res.string.video_watch_failed), stringResource(detail), retry)
+    }
     val url = publicWatchLink(state) ?: return PlayerProblem(message, null, retry)
     val uriHandler = LocalUriHandler.current
     val account = LocalVideoGraph.current.account

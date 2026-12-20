@@ -4,6 +4,10 @@ import com.cosmotune.watch.live.EspnCricket
 import com.cosmotune.watch.live.EspnFootball
 import com.cosmotune.watch.live.MajorEvents
 import com.cosmotune.watch.live.NewsFeeds
+import com.cosmotune.watch.live.SpotlightSources
+import com.cosmotune.watch.http.WatchHttp
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
 import com.cosmotune.watch.live.OpenLigaDb
 import com.cosmotune.watch.model.IncidentType
 import com.cosmotune.watch.model.LiveEventKind
@@ -26,6 +30,23 @@ class SpotlightSourcesTest {
 
     private fun text(name: String) = javaClass.getResource("/spotlight/$name")!!.readText()
     private fun json(name: String) = Json.parseToJsonElement(text(name))
+
+    @Test fun spotlightDoesNotParseFeedBatchesOnTheCallingThread() = runBlocking {
+        val caller = Thread.currentThread()
+        val client = OkHttpClient.Builder().addInterceptor { throw java.io.IOException("offline") }.build()
+        var reader: Thread? = null
+        val feeds = object : AbstractList<NewsFeeds.Feed>() {
+            override val size = 1
+            override fun get(index: Int): NewsFeeds.Feed {
+                reader = Thread.currentThread()
+                return NewsFeeds.Feed("Test", "https://example.invalid/feed")
+            }
+        }
+        val spotlight = SpotlightSources(WatchHttp(client), feeds = feeds, wikipedia = "https://example.invalid")
+        assertTrue(spotlight.news(WatchPlace("", "en"), now).isEmpty())
+        assertNotNull(reader)
+        assertTrue(reader !== caller)
+    }
 
     // ---- football -----------------------------------------------------------------------------------------------------------
 

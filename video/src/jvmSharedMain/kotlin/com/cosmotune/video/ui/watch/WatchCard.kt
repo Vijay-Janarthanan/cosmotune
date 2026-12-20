@@ -164,6 +164,10 @@ private fun WatchCardButtons(
         OrbitRoundButton(CosmoIcons.Previous, stringResource(Res.string.video_previous), ink, { playback.playPrevious() }, onInk = fill)
         val next = state.queue.isNotEmpty() || state.autoplay
         OrbitRoundButton(CosmoIcons.Next, stringResource(Res.string.video_next), if (next) ink else ink.copy(alpha = 0.4f), { if (next) playback.playNext() }, onInk = fill)
+        if (state.embedded != null) {
+            OrbitRoundButton(CosmoIcons.Expand, stringResource(Res.string.video_watch_cinema), ink, screen.onCinema, onInk = fill)
+            return@Row
+        }
         if (wide && onDownload != null) {
             OrbitRoundButton(if (downloaded) CosmoIcons.Downloaded else CosmoIcons.Download, stringResource(Res.string.video_download), ink, onDownload, on = downloaded, onInk = fill)
         }

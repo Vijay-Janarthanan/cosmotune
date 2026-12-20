@@ -25,6 +25,7 @@ import com.cosmotune.video.graph.stopVideoForMusic
 import com.cosmotune.video.ui.PendingVideo
 import com.cosmotune.video.ui.VideoHostLinks
 import com.cosmotune.video.ui.desktop.VideoDesktopPage
+import com.cosmotune.video.ui.player.EmbeddedYoutubePlayer
 import com.cosmotune.music.data.model.Song
 
 /**
@@ -173,8 +174,13 @@ private fun rememberDesktopWatchPlayback(): com.cosmotune.ui.watch.WatchPlayback
     }
     return remember(player) {
         player?.let { p ->
-            com.cosmotune.ui.watch.WatchPlayback(p, roomHolds = { key -> com.cosmotune.music.desktop.DesktopRoomWatch.holds(key.value) }) { scale, modifier ->
-                com.cosmotune.video.graph.desktopVideoGraph(build = false)?.surface?.Surface(modifier,
+            val graph = com.cosmotune.video.graph.desktopVideoGraph(build = false) ?: return@remember null
+            com.cosmotune.ui.watch.WatchPlayback(
+                p,
+                roomHolds = { key -> com.cosmotune.music.desktop.DesktopRoomWatch.holds(key.value) },
+                embedded = { modifier -> EmbeddedYoutubePlayer(graph.playback, modifier) },
+            ) { scale, modifier ->
+                graph.surface?.Surface(modifier,
                     if (scale == com.cosmotune.ui.watch.WatchSurfaceScale.CROP) com.cosmotune.video.player.VideoScale.FILL else com.cosmotune.video.player.VideoScale.FIT)
             }
         }

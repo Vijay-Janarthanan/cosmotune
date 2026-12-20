@@ -412,7 +412,9 @@ private fun WatchPagePhone(
     val look = orbitLook()
     KeepWatchFill()
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val current by playback.state.collectAsState()
     val playerHeight = watchFrameHeight(width - FRAME_SIDE * 2, height * PHONE_FRAME_SHARE, aspect, WatchSession.fill)
+        .coerceAtLeast(if (current.embedded != null) 200.dp else 0.dp)
     val downloaded = rememberDownloadedIds()
     val watched = rememberWatchedFractions(view.related)
     val onBounds = remember(pipUpdater) { { rect: Rect -> pipUpdater.bounds(rect) } }
@@ -823,7 +825,7 @@ internal object WatchRules {
 
     /** Whether leaving the window should enter picture-in-picture (spec 6.2): the setting, the video playing, the page on top. */
     fun pipEnabled(autoPip: Boolean, state: PlaybackUiState, onTop: Boolean): Boolean =
-        autoPip && onTop && state.item != null && state.playing &&
+        autoPip && onTop && state.embedded == null && state.item != null && state.playing &&
             (state.status == PlayerStatus.READY || state.status == PlayerStatus.BUFFERING)
 
     /** Picture-in-picture ended with the activity below started: its window was closed (Android's documented sign). */

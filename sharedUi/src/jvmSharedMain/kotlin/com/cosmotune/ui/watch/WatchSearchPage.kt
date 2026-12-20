@@ -66,6 +66,7 @@ import com.cosmotune.ui.search.CosmoRecent
 import com.cosmotune.ui.search.CosmoSearchChoice
 import com.cosmotune.ui.search.CosmoSearchFilter
 import com.cosmotune.ui.search.RecentChip
+import com.cosmotune.ui.search.keyboardLift
 import com.cosmotune.watch.LiveNowItem
 import com.cosmotune.watch.SearchCatalogue
 import com.cosmotune.watch.WatchDiscovery
@@ -267,8 +268,19 @@ private fun DiscoveryPage(actions: WatchActions, fonts: OrbitFonts, look: OrbitL
     val largeText = !frame.wide && LocalDensity.current.fontScale > 1.15f
     val tv = LocalWatchTv.current
     val keyboard = LocalSoftwareKeyboardController.current
+    // safeDrawing already keeps the grid above the IME. Reclaim the two headings and the
+    // second chip row instead of applying the keyboard inset a second time.
+    val keyboardHeight = keyboardLift()
+    val typing = !browse && keyboardHeight > 0.dp
+    val fieldOnly = typing && frame.height - keyboardHeight < 250.dp
+    val focusManager = LocalFocusManager.current
+    fun finishTyping() {
+        keyboard?.hide()
+        focusManager.clearFocus()
+    }
     val field = remember(memory) { FocusRequester() }
-    var requestFocus by remember(memory) { mutableStateOf(!browse && !tv && idle && gridState.firstVisibleItemIndex == 0) }
+    // Browsing or returning from details should not reopen the keyboard. Tap the field or Search again.
+    var requestFocus by remember(memory) { mutableStateOf(false) }
     val again by WatchNav.searchAgain.collectAsState()
     var seenAgain by remember { mutableIntStateOf(again) }
     LaunchedEffect(again) {
@@ -280,28 +292,42 @@ private fun DiscoveryPage(actions: WatchActions, fonts: OrbitFonts, look: OrbitL
         }
     }
 
+    // Keep system bars outside the scrollable viewport while editing. In landscape, including
+    // the normal extra bottom gutter in the IME inset can leave less room than the field itself.
+    val viewport = if (!fieldOnly) Modifier else Modifier.padding(
+        top = frame.padding.calculateTopPadding(), bottom = frame.padding.calculateBottomPadding(),
+    )
+    LaunchedEffect(fieldOnly, frame.height, keyboardHeight) {
+        if (fieldOnly && gridState.firstVisibleItemIndex == 0) {
+            // Clear the scroll requested for the field's old position below the two headings.
+            androidx.compose.runtime.withFrameNanos { }
+            gridState.scrollToItem(0)
+        }
+    }
     Box(Modifier.fillMaxSize().testTag(base)) {
         LazyVerticalGrid(
-            watchGridCells(frame), Modifier.fillMaxSize().testTag(if (r == null) "$base:loading" else "$base:results"), state = gridState,
-            contentPadding = frame.gridPadding(),
+            watchGridCells(frame), viewport.fillMaxSize().testTag(if (r == null) "$base:loading" else "$base:results"), state = gridState,
+            contentPadding = frame.gridPadding(editing = fieldOnly),
             horizontalArrangement = Arrangement.spacedBy(if (frame.wide) 20.dp else 13.dp),
-            verticalArrangement = Arrangement.spacedBy(if (frame.wide) 23.dp else 18.dp),
+            verticalArrangement = Arrangement.spacedBy(if (typing) 10.dp else if (frame.wide) 23.dp else 18.dp),
         ) {
             item(key = "controls", span = { GridItemSpan(maxLineSpan) }) {
                 Column {
-                    frame.header?.invoke()
-                    val sourcesOn = "${sources.size} ${if (sources.size == 1) "source" else "sources"} on"
-                    Row(Modifier.fillMaxWidth().padding(top = if (tv) 4.dp else 18.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OrbitPageHeading(if (browse) "Browse" else "Search", "", fonts, look, Modifier.weight(1f))
-                        if (!largeText) {
-                            if (browse) WatchFilterMenu(sort, fonts, look, Modifier.widthIn(max = 178.dp))
-                            else Text(sourcesOn, style = fonts.body, color = look.dim)
+                    if (!typing) {
+                        frame.header?.invoke()
+                        val sourcesOn = "${sources.size} ${if (sources.size == 1) "source" else "sources"} on"
+                        Row(Modifier.fillMaxWidth().padding(top = if (tv) 4.dp else 18.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OrbitPageHeading(if (browse) "Browse" else "Search", "", fonts, look, Modifier.weight(1f))
+                            if (!largeText) {
+                                if (browse) WatchFilterMenu(sort, fonts, look, Modifier.widthIn(max = 178.dp))
+                                else Text(sourcesOn, style = fonts.body, color = look.dim)
+                            }
                         }
+                        if (largeText && !browse) Text(sourcesOn, style = fonts.body, color = look.dim)
                     }
-                    if (largeText && !browse) Text(sourcesOn, style = fonts.body, color = look.dim)
                     if (!browse) {
-                        SearchBox(text, { text = it }, { if (torrent == null) keep(text) }, field, fonts, look)
+                        SearchBox(text, { text = it }, { if (torrent == null) keep(text) }, field, fonts, look, typing)
                         LaunchedEffect(requestFocus) {
                             if (requestFocus) {
                                 field.requestFocus()
@@ -310,30 +336,30 @@ private fun DiscoveryPage(actions: WatchActions, fonts: OrbitFonts, look: OrbitL
                             }
                         }
                     }
-                    DiscoveryFilters(browse, frame.wide, kind, ::chooseKind, filters, sort, fonts, look)
+                    if (!fieldOnly) DiscoveryFilters(browse, frame.wide, kind, ::chooseKind, filters, sort, fonts, look, typing)
                     if (largeText && browse) WatchFilterMenu(sort, fonts, look, Modifier.padding(top = 10.dp))
-                    if (idle && !browse) Column(Modifier.testTag("search:idle")) {
-                        RecentQueries(recent, fonts, look, onPick = { text = it }, onRemove = { words ->
+                    if (idle && !browse && !fieldOnly) Column(Modifier.testTag("search:idle")) {
+                        RecentQueries(recent, fonts, look, onPick = { text = it; finishTyping() }, onRemove = { words ->
                             actions.launch { repository.setRecentSearches(repository.recentSearches.value.filterNot { it == words }) }
                         }, onClear = {
                             if (profile == repository.activeProfile.value && revision == repository.sessionRevision.value) {
                                 repository.setRecentSearches(emptyList())
                             }
                         })
-                        OrbitChipRow(0.dp, Modifier.padding(top = 10.dp).testTag("watch:browse")) {
+                        if (!typing) OrbitChipRow(0.dp, Modifier.padding(top = 10.dp).testTag("watch:browse")) {
                             OrbitLabel("Browse", fonts, look.dim)
                             WATCH_BROWSE_GENRES.forEach { g -> WatchChoice(g.label, false, fonts, look) { genre = g } }
                             WATCH_BROWSE_LANGUAGES.forEach { l -> WatchChoice(l.label, false, fonts, look) { language = l } }
                             WATCH_BROWSE_YEARS.forEach { y -> WatchChoice(y.name(year), false, fonts, look) { years = y } }
                         }
-                        if (pickTorrent != null) {
+                        if (!typing && pickTorrent != null) {
                             WatchCardChip("Open a .torrent file", look.ink, fonts, onClick = pickTorrent, icon = CosmoIcons.Download,
                                 modifier = Modifier.padding(top = 10.dp))
                             Text("Or paste a magnet link in the box.", style = fonts.body, color = look.dim, modifier = Modifier.padding(top = 4.dp))
                         }
                     }
-                    if (result != null) Text(result, style = fonts.body, color = look.dim,
-                        modifier = Modifier.padding(top = if (tv) 10.dp else 18.dp).testTag("search:count"))
+                    if (result != null && !fieldOnly) Text(result, style = fonts.body, color = look.dim,
+                        modifier = Modifier.padding(top = if (tv || typing) 8.dp else 18.dp).testTag("search:count"))
                 }
             }
             if (torrent != null) {
@@ -372,7 +398,7 @@ private fun DiscoveryPage(actions: WatchActions, fonts: OrbitFonts, look: OrbitL
                 }
                 return@LazyVerticalGrid
             }
-            r.leftOutNote?.let { note ->
+            if (!typing) r.leftOutNote?.let { note ->
                 item(key = "search:left-out", span = { GridItemSpan(maxLineSpan) }) {
                     Text(note, style = fonts.body, color = look.dim, modifier = Modifier.padding(start = 4.dp).testTag("watch:search:left-out"))
                 }
@@ -393,7 +419,7 @@ private fun DiscoveryPage(actions: WatchActions, fonts: OrbitFonts, look: OrbitL
                     }
                 }
             }
-            pageControls(true)
+            if (!typing) pageControls(true)
             if (r.channels.isNotEmpty() && r.titles.isNotEmpty()) {
                 item(key = "search:channel-shortcut", span = { GridItemSpan(maxLineSpan) }) {
                     val label = if (r.channels.size == 1) "Show 1 channel" else "Show ${r.channels.size} channels"
@@ -402,8 +428,9 @@ private fun DiscoveryPage(actions: WatchActions, fonts: OrbitFonts, look: OrbitL
                 }
             }
             items(r.titles, key = { "t:" + it.key.value }) { s ->
-                WatchPoster(s, fonts, look) { open(s) }
+                WatchPoster(s, fonts, look) { if (typing) finishTyping(); open(s) }
             }
+            if (typing) pageControls(true)
             pageControls(false)
             if (r.channels.isNotEmpty()) {
                 item(key = "search:channels", span = { GridItemSpan(maxLineSpan) }) {
@@ -418,6 +445,7 @@ private fun DiscoveryPage(actions: WatchActions, fonts: OrbitFonts, look: OrbitL
                         catch (_: Exception) { /* The channel can still play without a listing. */ }
                     }
                     LiveRow(item, fonts, look, clock) {
+                        if (typing) finishTyping()
                         if (query.trimmed.isNotEmpty()) keep(query.trimmed)
                         actions.playChannel(channel)
                     }
@@ -430,11 +458,19 @@ private fun DiscoveryPage(actions: WatchActions, fonts: OrbitFonts, look: OrbitL
 @Composable
 private fun DiscoveryFilters(
     browse: Boolean, wide: Boolean, kind: WatchKind, choose: (WatchKind) -> Unit, filters: List<CosmoSearchFilter>,
-    sort: CosmoSearchFilter, fonts: OrbitFonts, look: OrbitLook,
+    sort: CosmoSearchFilter, fonts: OrbitFonts, look: OrbitLook, typing: Boolean,
 ) {
     val tv = LocalWatchTv.current
     val gap = if (tv) 8.dp else 16.dp
     val kinds = if (browse) listOf(WatchKind.ALL, WatchKind.FILMS, WatchKind.SERIES) else WatchKind.entries
+    if (typing) {
+        OrbitChipRow(0.dp, Modifier.padding(top = 8.dp).testTag("search:kinds")) {
+            kinds.forEach { value -> WatchChoice(value.label, value == kind, fonts, look) { choose(value) } }
+            filters.forEach { WatchFilterMenu(it, fonts, look) }
+            if (kind != WatchKind.LIVE) WatchFilterMenu(sort, fonts, look)
+        }
+        return
+    }
     if (wide && browse) {
         Row(Modifier.fillMaxWidth().padding(top = gap), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             kinds.forEach { value -> WatchChoice(value.label, value == kind, fonts, look) { choose(value) } }
@@ -464,7 +500,7 @@ private fun DiscoveryFilters(
 
 @Composable
 private fun SearchBox(
-    text: String, change: (String) -> Unit, submit: () -> Unit, field: FocusRequester, fonts: OrbitFonts, look: OrbitLook,
+    text: String, change: (String) -> Unit, submit: () -> Unit, field: FocusRequester, fonts: OrbitFonts, look: OrbitLook, typing: Boolean,
 ) {
     var focused by remember { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -472,7 +508,7 @@ private fun SearchBox(
     val shape = RoundedCornerShape(16.dp)
     val style = fonts.body.copy(fontSize = 16.sp, lineHeight = 22.sp)
     Row(
-        Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 52.dp).clip(shape).background(look.chip)
+        Modifier.fillMaxWidth().padding(top = if (typing) 6.dp else 14.dp).heightIn(min = 52.dp).clip(shape).background(look.chip)
             .border(if (focused) 2.dp else 1.dp, if (focused) look.accent else look.ink.copy(alpha = 0.1f), shape)
             .clickable { field.requestFocus(); keyboard?.show() }.padding(start = 14.dp, end = 6.dp).testTag("search:field"),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
@@ -493,6 +529,10 @@ private fun SearchBox(
             },
         )
         if (text.isNotEmpty()) OrbitRoundButton(CosmoIcons.Close, "Clear search", look.ink, { change("") }, bare = true)
+        if (typing) OrbitRoundButton(CosmoIcons.ChevronDown, "Hide keyboard", look.ink, {
+            keyboard?.hide()
+            manager.clearFocus()
+        }, bare = true)
     }
 }
 

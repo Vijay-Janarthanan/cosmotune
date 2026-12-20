@@ -169,6 +169,9 @@
     <string name="video_error_geo">This video is not available in your country</string>
     <string name="video_error_bot">The source asked to confirm you are not a bot. Try again later.</string>
     <string name="video_verify_required">Verification required</string>
+    <string name="video_embed_failed">The embedded player could not play this video. It may be restricted or the system web player may be unavailable.</string>
+    <string name="video_embed_restricted">The owner has disabled embedded playback for this video.</string>
+    <string name="video_embed_unavailable">This video is private or no longer available.</string>
     <string name="video_verify_sign_in">Sign in and try again, or open the video in its app or browser.</string>
     <string name="video_verify_signed_in">Signed in. Select Try again to resume.</string>
     <string name="video_open_link">Open video link</string>

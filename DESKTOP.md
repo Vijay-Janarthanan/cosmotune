@@ -68,6 +68,12 @@ but not the desktop's own graphics stack. Any machine running a desktop session
 already has what is needed (GTK 3, X11 or XWayland, GL, ALSA); a minimal or
 headless install does not, and will fail at startup.
 
+**Embedded video playback.** If the native player cannot load an eligible public YouTube video, Video and Watch
+can play it inside Cosmotune using the system WebView. This fallback uses a temporary session and does not
+read your browser profile. It needs the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)
+on Windows, the built-in WKWebView on macOS, or WebKitGTK on Linux (`libwebkit2gtk-4.1-0` or
+`libwebkit2gtk-4.0-37` on Debian and Ubuntu). YouTube can decline playback for individual videos.
+
 **Windows and the Visual C++ runtime.** The Automix analyser is linked against a
 static C runtime, so on almost every machine there is nothing to install. If
 Cosmotune starts but Automix never analyses anything, install the
@@ -80,6 +86,12 @@ itself, because Windows expects it to be a system component.
 jpackage builds a package by driving the target platform's own tooling, so each
 one has to be built on the platform it is for. This is what CI does; see
 [`.github/workflows/release.yml`](.github/workflows/release.yml).
+
+For Windows builds, use the same Eclipse Temurin 21 JDK as the release workflow.
+If `onnxruntime.dll` fails to initialize during the Automix tests even with the
+current Windows runtime installed, check the Gradle JDK. Older Android Studio JDKs
+can load their own older Visual C++ libraries first. Set `JAVA_HOME` to Temurin 21
+for the build or select it as the Gradle JDK in the IDE.
 
 On macOS:
 

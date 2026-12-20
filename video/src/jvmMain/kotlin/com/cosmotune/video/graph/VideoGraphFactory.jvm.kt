@@ -135,7 +135,7 @@ private object DesktopVideoProcess {
         val metered = { false }   // Y-16 replaces this line (a computer is never on a metered connection here: it stays)
 
         val engine = DesktopVideoEngine.shared
-        val playback = VideoPlayerController(source, engine, library, settings, segments, StreamSelector(), SegmentPolicy, metered, scope, clock)
+        val playback = VideoPlayerController(source, engine, library, settings, segments, StreamSelector(), SegmentPolicy, metered, scope, embeddedEnabled = true, clock = clock)
 
         val surface = engine
 

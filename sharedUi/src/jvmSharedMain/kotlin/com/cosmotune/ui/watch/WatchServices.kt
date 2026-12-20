@@ -64,6 +64,8 @@ enum class WatchSurfaceScale { FIT, CROP }
 class WatchPlayback(
     val player: WatchPlayer,
     val roomHolds: (WatchKey) -> Boolean = { false },
+    /** The official player supplies its own controls, so it needs a clear area of the page. */
+    val embedded: (@Composable (Modifier) -> Unit)? = null,
     val surface: @Composable (scale: WatchSurfaceScale, modifier: Modifier) -> Unit,
 )
 

@@ -28,6 +28,8 @@ def main():
         values[name] = match.group(1)
     helper = 'web/extension/package.json'
     values[helper] = json.loads((root / helper).read_text(encoding='utf-8'))['version']
+    for manifest in ('webos/app/appinfo.json', 'webos/service/package.json'):
+        values[manifest] = json.loads((root / manifest).read_text(encoding='utf-8'))['version']
     fallback = re.compile(r'System\.getProperty\("cosmotune\.version"\) \?: "([^"]+)"')
     for path in (root / 'desktopApp/src/main/kotlin').rglob('*.kt'):
         for index, match in enumerate(fallback.finditer(path.read_text(encoding='utf-8'))):
@@ -42,7 +44,7 @@ def main():
     if errors:
         print('ERROR: Release version mismatch:\n' + '\n'.join(errors), file=sys.stderr)
         return 1
-    print(f'OK: native apps and browser helper are all {version}')
+    print(f'OK: native apps, browser helper and LG webOS are all {version}')
     return 0
 
 

@@ -1,13 +1,22 @@
 package com.cosmotune.watch
 
+import com.cosmotune.media.segments.FakeSegmentProvider
+import com.cosmotune.video.library.FakeVideoLibrary
+import com.cosmotune.video.player.FakeVideoPlayback
 import com.cosmotune.video.player.FakeVideoPlayerEngine
 import com.cosmotune.video.player.EngineTrack
+import com.cosmotune.video.player.FirstStreamChooser
+import com.cosmotune.video.player.NoSegmentDecider
 import com.cosmotune.video.player.TrackType
 import com.cosmotune.video.player.VideoPlayerEngine
 import com.cosmotune.video.player.MediaInput
 import com.cosmotune.video.player.PlayerErrorKind
 import com.cosmotune.video.player.PlayerStatus
 import com.cosmotune.video.player.UrlKind
+import com.cosmotune.video.player.controller.VideoPlayerController
+import com.cosmotune.video.settings.FakeVideoSettingsRepository
+import com.cosmotune.video.source.FakeVideoSource
+import com.cosmotune.video.source.VideoSourceError
 import com.cosmotune.watch.model.Container
 import com.cosmotune.watch.model.Channel
 import com.cosmotune.watch.model.ExternalIds
@@ -32,6 +41,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -298,6 +308,86 @@ class EngineWatchPlayerTest {
         until("handed over") { handed != null }
         assertEquals("abc123" to 5_000L, handed)
         assertEquals(null, engine.lastRequest)
+    }
+
+    private fun videoWithNativeFailure(engine: VideoPlayerEngine, scope: CoroutineScope): VideoPlayerController {
+        val source = FakeVideoSource().apply { failNext(VideoSourceError.BotCheck("verification")) }
+        return VideoPlayerController(
+            source, engine, FakeVideoLibrary(), FakeVideoSettingsRepository(), FakeSegmentProvider(),
+            FirstStreamChooser(), NoSegmentDecider(), metered = { false }, scope = scope,
+            embeddedEnabled = true, clock = { FakeVideoSource.NOW_MS },
+        )
+    }
+
+    @Test fun embeddedCopyDrivesWatchAndItsReplacementResumesAtTheLastPosition() = runTest {
+        val youtube = stream("youtube", "https://www.youtube.com/watch?v=fakevideo01", StreamProtocol.YOUTUBE)
+        val other = stream("archive", "https://archive/ember.mp4")
+        val repo = Repo(listOf(youtube, other))
+        val engine = FakeVideoPlayerEngine()
+        val playback = videoWithNativeFailure(engine, backgroundScope)
+        val player = EngineWatchPlayer(repo, engine, scope = backgroundScope, tickMs = 20, videoPlayback = playback)
+        player.open(repo.targetOf(film), film, youtube, startMs = 5_000)
+        until("fallback visible") { player.state.value.embedded && other in player.state.value.streams }
+        val host = checkNotNull(playback.state.value.embedded)
+        assertEquals(5_000L, host.positionMs)
+        host.update(PlayerStatus.READY, true, 48_000, 120_000)
+        until("watch and room controls follow playback") {
+            player.state.value.status == WatchPlayerStatus.PLAYING && player.engine.snapshot.value.playing
+        }
+        assertEquals(PlayerStatus.IDLE, engine.snapshot.value.status)
+        assertEquals(48_000L, player.engine.positionMs())
+        assertEquals(120_000L, player.state.value.durationMs)
+        host.failed()
+        until("replacement loaded") { engine.lastRequest != null }
+        assertEquals(other.url, assertIs<MediaInput.Url>(engine.lastRequest!!.input).url)
+        assertEquals(48_000L, engine.lastRequest!!.startMs)
+        assertEquals(PlayerStatus.IDLE, playback.state.value.status)
+        assertTrue(!player.state.value.embedded)
+        host.update(PlayerStatus.READY, true, 54_000, 120_000)
+        assertEquals(other, player.state.value.stream)
+        player.stop()
+    }
+
+    @Test fun closingWatchDoesNotCancelAnotherVideoWhileMetadataIsLoading() = runTest {
+        val youtube = stream("youtube", "https://www.youtube.com/watch?v=fakevideo01", StreamProtocol.YOUTUBE)
+        val repo = Repo(listOf(youtube))
+        val engine = FakeVideoPlayerEngine()
+        val playback = videoWithNativeFailure(engine, backgroundScope)
+        val player = EngineWatchPlayer(repo, engine, scope = backgroundScope, tickMs = 20, videoPlayback = playback)
+        player.open(repo.targetOf(film), film, youtube)
+        until("fallback visible") { player.state.value.embedded }
+        assertEquals("fakevideo01", playback.state.value.singleVideoId)
+        playback.play("fakevideo02")
+        assertEquals(null, playback.state.value.singleVideoId)
+        assertEquals(PlayerStatus.LOADING, playback.state.value.status)
+        player.stop()
+        until("the new request is preserved") { playback.state.value.item?.id == "fakevideo02" }
+        playback.stop()
+    }
+
+    @Test fun watchControlsOnlyTheVideoItOpened() = runTest {
+        val youtube = stream("youtube", "https://www.youtube.com/watch?v=fakevideo01", StreamProtocol.YOUTUBE)
+        val repo = Repo(listOf(youtube))
+        val playback = FakeVideoPlayback()
+        val player = EngineWatchPlayer(repo, playback.engine, scope = backgroundScope, tickMs = 20, videoPlayback = playback)
+        player.open(repo.targetOf(film), film, youtube, startMs = 5_000)
+        until("playing") { player.state.value.status == WatchPlayerStatus.PLAYING }
+        player.engine.pause()
+        until("paused") { player.state.value.status == WatchPlayerStatus.PAUSED }
+        player.engine.seekTo(42_000)
+        player.engine.play()
+        assertEquals(42_000L, playback.positionMs())
+        assertTrue(playback.state.value.playing)
+        player.stop()
+        assertEquals(PlayerStatus.IDLE, playback.state.value.status)
+
+        player.open(repo.targetOf(film), film, youtube)
+        until("reopened") { player.state.value.status == WatchPlayerStatus.PLAYING }
+        playback.play("fakevideo02")
+        player.engine.pause()
+        player.stop()
+        assertEquals("fakevideo02", playback.state.value.item?.id)
+        assertTrue(playback.state.value.playing)
     }
 
     @Test fun theNextEpisodesCopyIsFoundBeforeTheEndAndPlaysAtOnce() = runBlocking<Unit> {

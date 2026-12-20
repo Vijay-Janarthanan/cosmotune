@@ -8,7 +8,8 @@ import com.cosmotune.watch.model.LiveEvent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 
@@ -28,7 +29,7 @@ class SpotlightSources(
     private val timeoutMs: Long = 6_000,
 ) {
     /** World stories, then Wikipedia's, then the country's: never live. */
-    suspend fun news(place: WatchPlace, nowMs: Long): List<LiveEvent> = coroutineScope {
+    suspend fun news(place: WatchPlace, nowMs: Long): List<LiveEvent> = withContext(parser) {
         val world = feeds.map { f -> async { quietly { NewsFeeds.parseRss(http.getText(f.url, ttlMs = newsTtlMs, maxBytes = 2_000_000), f.outlet, nowMs) } } }
         val itn = async { quietly { NewsFeeds.parseItn(http.getJson("$wikipedia/${day(nowMs)}", headers = POLITE, ttlMs = 30 * 60_000L)) } }
         val country = async { quietly { country(place, nowMs) } }
@@ -38,7 +39,9 @@ class SpotlightSources(
     }
 
     /** Elections and summits of the next 60 days; the query is slow (up to 20 s) the first time, then kept half a day. */
-    suspend fun majorEvents(nowMs: Long): List<LiveEvent> = try {
+    suspend fun majorEvents(nowMs: Long): List<LiveEvent> = withContext(parser) { fetchEvents(nowMs) }
+
+    private suspend fun fetchEvents(nowMs: Long): List<LiveEvent> = try {
         val q = MajorEvents.query(nowMs - DAY, nowMs + SpotlightWindows.EVENTS_AHEAD_MS + DAY).urlEncode()
         // The day in the address keeps the answer for the day: the cache key stays put between the two reads a day.
         MajorEvents.parse(http.getJson("$wikidata?format=json&query=$q", headers = POLITE + ("Accept" to "application/sparql-results+json"), ttlMs = 12 * HOUR), nowMs)
@@ -65,6 +68,9 @@ class SpotlightSources(
     }
 
     companion object {
+        // A cache hit can return several large XML documents synchronously. Keep parsing, grouping
+        // and ranking off the TV input thread and bound the number of concurrent DOMs.
+        private val parser = Dispatchers.Default.limitedParallelism(2)
         private const val HOUR = 3_600_000L
         private const val DAY = 24 * HOUR
         /** Wikimedia asks for a User-Agent that says who calls; nothing about the person is in it. */

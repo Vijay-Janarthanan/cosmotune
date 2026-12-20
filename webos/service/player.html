@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Cosmotune · YouTube</title>
+  <style>html,body,#video{width:100%;height:100%;margin:0;background:black;border:0;overflow:hidden}</style>
+</head>
+<body>
+<div id="video"></div>
+<script>
+  'use strict'
+  let player
+  let ready = false
+  function report(type, extra) {
+    // webOS's packaged parent has an opaque file origin. Only playback state
+    // leaves this frame. The parent validates the sending window and its origin.
+    parent.postMessage(Object.assign({ type }, extra), '*')
+  }
+  function progress() {
+    if (ready) report('progress', { position: player.getCurrentTime(), duration: player.getDuration() })
+  }
+  function onYouTubeIframeAPIReady() {
+    player = new YT.Player('video', {
+      videoId: 'VIDEO_ID',
+      width: '100%',
+      height: '100%',
+      playerVars: {
+        origin: location.origin,
+        widget_referrer: 'https://APP_ID',
+        start: START_SECONDS,
+        autoplay: 1, controls: 1, playsinline: 1, fs: 0, rel: 0
+      },
+      events: {
+        onReady() {
+          ready = true
+          report('ready')
+          setInterval(progress, 1000)
+        },
+        onStateChange(event) {
+          progress()
+          report('state', { state: event.data })
+        },
+        onAutoplayBlocked() { report('blocked') },
+        onError(event) { report('error', { code: event.data }) }
+      }
+    })
+  }
+  window.addEventListener('message', event => {
+    if (!ready || event.source !== parent || !['null', 'file://'].includes(event.origin)) return
+    switch (event.data) {
+      case 'pause': player.pauseVideo(); break
+      case 'play': player.playVideo(); break
+      case 'restart': player.seekTo(0, true); player.playVideo(); break
+      case 'forward':
+      case 'rewind':
+        player.seekTo(Math.max(0, player.getCurrentTime() + (event.data === 'forward' ? 10 : -10)), true)
+        break
+    }
+  })
+</script>
+<script src="https://www.youtube.com/iframe_api" onerror="report('network')"></script>
+</body>
+</html>

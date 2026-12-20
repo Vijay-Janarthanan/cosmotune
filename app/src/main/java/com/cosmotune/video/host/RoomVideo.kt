@@ -4,6 +4,7 @@ import android.os.SystemClock
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -27,6 +28,7 @@ import com.cosmotune.video.player.VideoScale
 import com.cosmotune.video.player.VideoSurfaceProvider
 import com.cosmotune.video.ui.PendingVideo
 import com.cosmotune.video.ui.VideoHostLinks
+import com.cosmotune.video.ui.player.EmbeddedYoutubePlayer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -123,9 +125,17 @@ object RoomVideo : RoomVideoHost {
 
     /** The room screen's picture for [track] when it is a video and Video's player is in reach; null draws the artwork. */
     override fun media(track: PartyTrack?): (@Composable () -> Unit)? {
+        val player = playback ?: return null
         val shown = surface ?: return null
-        if (track == null || RoomKinds.playerOf(track) != RoomKinds.Player.VIDEO || playback == null) return null
-        return { shown.Surface(Modifier.fillMaxSize(), VideoScale.FIT) }
+        if (track == null || RoomKinds.playerOf(track) != RoomKinds.Player.VIDEO) return null
+        return {
+            val state by player.state.collectAsState()
+            if (state.embedded?.videoId == track.videoId) {
+                EmbeddedYoutubePlayer(player, Modifier.fillMaxSize())
+            } else {
+                shown.Surface(Modifier.fillMaxSize(), VideoScale.FIT)
+            }
+        }
     }
 
     /** The watch page of the room's video, for its quality, captions and speed: this device's own, never the room's. */
@@ -287,7 +297,7 @@ object RoomVideo : RoomVideoHost {
             player = RoomKinds.Player.VIDEO,
         )
 
-        if (step == PartyFollow.Step.InStep && pb != null && state?.playing == true && state.speed == 1f &&
+        if (step == PartyFollow.Step.InStep && pb != null && state?.playing == true && state.embedded == null && state.speed == 1f &&
             !track.isLive && desired != null && party.connection == ListenTogether.Connection.LIVE && now >= driftCooldownUntilMs
         ) {
             pace.follow(pb.engine, position - desired, now)

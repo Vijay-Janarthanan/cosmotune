@@ -49,6 +49,7 @@ import com.cosmotune.ui.watch.WatchRoute
 import com.cosmotune.ui.watch.WatchSurfaceScale
 import com.cosmotune.video.graph.androidVideoGraph
 import com.cosmotune.video.player.VideoScale
+import com.cosmotune.video.ui.player.EmbeddedYoutubePlayer
 import kotlinx.coroutines.delay
 
 /**
@@ -156,8 +157,12 @@ private fun rememberTvWatchPlayback(context: Context, wanted: Boolean): WatchPla
     }
     return remember(player) {
         player?.let { p ->
-            WatchPlayback(p, roomHolds = { key -> com.cosmotune.music.watch.RoomWatch.holds(key.value) }) { scale, surfaceModifier ->
-                androidVideoGraph(context.applicationContext).surface?.Surface(
+            val graph = androidVideoGraph(context.applicationContext)
+            WatchPlayback(p,
+                roomHolds = { key -> com.cosmotune.music.watch.RoomWatch.holds(key.value) },
+                embedded = { modifier -> EmbeddedYoutubePlayer(graph.playback, modifier) },
+            ) { scale, surfaceModifier ->
+                graph.surface?.Surface(
                     surfaceModifier,
                     if (scale == WatchSurfaceScale.CROP) VideoScale.FILL else VideoScale.FIT,
                 )

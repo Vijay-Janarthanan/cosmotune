@@ -1,0 +1,10 @@
+{
+  "id": "com.cosmotune.webos.service",
+  "description": "Cosmotune TV catalogue and player",
+  "services": [
+    {
+      "name": "com.cosmotune.webos.service",
+      "description": "Public TV directories and local YouTube player document"
+    }
+  ]
+}

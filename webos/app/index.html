@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https:; frame-src http://127.0.0.1:*; media-src https:; base-uri 'none'; form-action 'none'">
+  <title>Cosmotune</title>
+  <link rel="stylesheet" href="tv.css">
+  <script defer src="data.js"></script>
+  <script defer src="player.js"></script>
+  <script defer src="browse.js"></script>
+</head>
+<body>
+  <div id="browse">
+    <nav class="row" aria-label="Cosmotune">
+      <button>Home</button>
+      <button>Search</button>
+      <button>Music</button>
+      <button>Video</button>
+      <button>Live TV</button>
+      <button>Radio</button>
+      <button>My list</button>
+      <button id="settings" aria-label="Settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M10 2h4l.7 2.6 2 .9 2.5-1.1 2.2 3.5-1.9 2.1v3.9l1.9 2.2-2.2 3.5-2.5-1.1-2 .9L14 22h-4l-.7-2.6-2-.9-2.5 1.1-2.2-3.5L4.5 14v-4L2.6 7.9l2.2-3.5 2.5 1.1 2-.9Z"/>
+          <circle cx="12" cy="12" r="3"/>
+        </svg>
+      </button>
+      <img src="largeIcon.png" alt="Cosmotune" id="mark">
+    </nav>
+    <main id="content"></main>
+  </div>
+  <section id="player" hidden tabindex="-1" aria-label="Player">
+    <div id="stage"></div>
+    <footer>
+      <div id="details">
+        <strong id="now"></strong>
+        <span role="status" id="status"></span>
+      </div>
+      <div id="actions">
+        <button id="leave">Back</button>
+        <button id="toggle" class="accent">Play</button>
+        <button id="restart">Restart</button>
+        <button id="save">+ My list</button>
+        <button id="retry">Retry</button>
+      </div>
+    </footer>
+  </section>
+  <aside id="confirm" role="dialog" aria-modal="true" aria-labelledby="question" hidden>
+    <div>
+      <h2 id="question"></h2>
+      <div class="row"><button>Cancel</button><button class="accent"></button></div>
+    </div>
+  </aside>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "id": "com.cosmotune.webos",
+  "version": "1.0.53",
+  "vendor": "Cosmotune",
+  "title": "Cosmotune",
+  "type": "web",
+  "main": "index.html",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "iconColor": "#0F0B0D",
+  "resolution": "1920x1080",
+  "requiredACG": [],
+  "disableBackHistoryAPI": true
+}

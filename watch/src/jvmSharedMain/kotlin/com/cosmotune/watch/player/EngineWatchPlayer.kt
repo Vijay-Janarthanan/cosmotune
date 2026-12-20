@@ -4,10 +4,13 @@ import com.cosmotune.video.model.SubtitleTrack
 import com.cosmotune.video.player.EngineTrack
 import com.cosmotune.video.player.MediaInput
 import com.cosmotune.video.player.PlaybackRequest
+import com.cosmotune.video.player.PlaybackUiState
+import com.cosmotune.video.player.PlayerSnapshot
 import com.cosmotune.video.player.PlayerStatus
 import com.cosmotune.video.player.PlayerErrorKind
 import com.cosmotune.video.player.TrackType
 import com.cosmotune.video.player.UrlKind
+import com.cosmotune.video.player.VideoPlayback
 import com.cosmotune.video.player.VideoPlayerEngine
 import com.cosmotune.watch.ServerDefaultSubtitle
 import com.cosmotune.watch.WatchPlayer
@@ -38,10 +41,13 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.produceIn
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -52,12 +58,12 @@ import kotlinx.coroutines.selects.select
  * desktop). Resolves the target, starts the best copy at the saved position (or [WatchPlayer.open]'s), lists the engine's
  * audio and subtitle tracks, loads external subtitles, fails over to the next copy on an error, saves progress every
  * [saveEveryMs] and when it stops, and moves on to the next episode at the end (with a countdown in the last
- * [countdownMs]). YouTube titles are handed to Video's own player through [onYouTube], which resolves them.
+ * [countdownMs]). Video's controller resolves YouTube titles and can switch to its embedded player.
  */
 class EngineWatchPlayer(
     private val repository: WatchRepository,
-    override val engine: VideoPlayerEngine,
-    /** Plays a YouTube video id from a start (Video mode's controller on the same engine). */
+    engine: VideoPlayerEngine,
+    /** For hosts with only a native engine. */
     private val onYouTube: (videoId: String, startMs: Long) -> Unit = { _, _ -> },
     /** Stops what Video mode itself plays before Watch loads the engine. */
     private val stopOthers: () -> Unit = {},
@@ -82,7 +88,11 @@ class EngineWatchPlayer(
     private val previewDir: java.io.File? = null,
     /** Live channels sometimes never leave LOADING, especially when the playlist has expired. */
     private val liveStallMs: Long = 15_000,
+    /** Optional so hosts without Video mode can still play ordinary streams. */
+    videoPlayback: VideoPlayback? = null,
 ) : WatchPlayer {
+    private val video = videoPlayback?.let { WatchVideoEngine(engine, it, scope) }
+    override val engine: VideoPlayerEngine = video ?: engine
     private val mutable = MutableStateFlow(WatchPlayerState())
     override val state: StateFlow<WatchPlayerState> = mutable.asStateFlow()
 
@@ -174,6 +184,7 @@ class EngineWatchPlayer(
         mutable.value = WatchPlayerState(WatchPlayerStatus.RESOLVING, target, summary, subtitleLine(target), isLive = target is PlayTarget.Live, muted = muted)
         job = scope.launch {
             val saved = if (target is PlayTarget.Live) null else runCatching { repository.progress(target.key) }.getOrNull()
+            ensureActive()
             val start = startMs ?: saved?.takeIf { !it.completed }?.positionMs ?: 0L
             val wanted = hint ?: saved?.lastHint
             if (stream != null) {
@@ -274,13 +285,14 @@ class EngineWatchPlayer(
         val target = current.target ?: return
         val attempt = releasePlayback()
         ticker?.cancel()
+        video?.leaveVideo()
         stallSince = 0L
         tried += stream.url to stream.torrentFileIndex
         liveStarted = false
         serverSubtitleApplied = false
         stoppedReportedFor = null
         lastSavedAt = now()
-        mutable.update { it.copy(status = WatchPlayerStatus.LOADING, stream = stream, error = null, durationMs = stream.durationMs ?: 0, isLive = stream.isLive || target is PlayTarget.Live) }
+        mutable.update { it.copy(status = WatchPlayerStatus.LOADING, stream = stream, embedded = false, error = null, durationMs = stream.durationMs ?: 0, isLive = stream.isLive || target is PlayTarget.Live) }
         val rewind = !directLive && target is PlayTarget.Live && stream.protocol == StreamProtocol.HLS &&
             stream.isPublic && stream.headers.isEmpty() && repository.preferences.value.localLiveRewind
         if (stream.isTorrent || rewind) {
@@ -316,9 +328,19 @@ class EngineWatchPlayer(
         }
         when (stream.protocol) {
             StreamProtocol.EXTERNAL -> { failover("That source only opens elsewhere"); return }
-            StreamProtocol.YOUTUBE -> {
+            StreamProtocol.YOUTUBE -> synchronized(playbackLock) {
+                if (attempt != playbackId) return
                 val id = stream.url.substringAfter("v=").substringBefore('&')
-                onYouTube(id, startMs)
+                if (video == null) onYouTube(id, startMs)
+                else {
+                    if (!id.matches(Regex("[A-Za-z0-9_-]{11}"))) {
+                        failover("This video address is invalid. Try another source.")
+                        return
+                    }
+                    video.openVideo(id, startMs, current.muted)
+                }
+                startTicker()
+                return
             }
             else -> {
                 stopOthers()
@@ -374,10 +396,14 @@ class EngineWatchPlayer(
     }
 
     private fun startTicker() {
+        val attempt = playbackId
         ticker?.cancel()
         ticker = scope.launch {
             while (isActive) {
-                tick()
+                synchronized(playbackLock) {
+                    if (attempt != playbackId) return@launch
+                    tick()
+                }
                 delay(tickMs)
             }
         }
@@ -385,7 +411,8 @@ class EngineWatchPlayer(
 
     private fun tick() {
         if (remotePlayback) return
-        val snap = engine.snapshot.value
+        // A just-opened copy must never inherit a previous copy's error or ended state.
+        val snap = video?.currentSnapshot() ?: engine.snapshot.value
         val s = state.value
         val status = when (snap.status) {
             PlayerStatus.IDLE -> if (s.stream != null) WatchPlayerStatus.LOADING else WatchPlayerStatus.IDLE
@@ -399,7 +426,9 @@ class EngineWatchPlayer(
         // with its peers looked for afresh, before another copy is tried.
         val torrent = s.stream?.takeIf { it.isTorrent }
         val live = s.target as? PlayTarget.Live
-        val buffering = if (live != null) status == WatchPlayerStatus.BUFFERING || status == WatchPlayerStatus.LOADING
+        val embedded = video?.embedded == true
+        // The iframe times its own initial load, starting only once the picture is visible.
+        val buffering = if (live != null) status == WatchPlayerStatus.BUFFERING || (!embedded && status == WatchPlayerStatus.LOADING)
             else status == WatchPlayerStatus.BUFFERING && s.stream?.protocol != StreamProtocol.YOUTUBE
         if (!liveStarted && live != null && status == WatchPlayerStatus.PLAYING && s.stream != null) {
             liveStarted = true
@@ -462,7 +491,7 @@ class EngineWatchPlayer(
         val asking = inARow >= stillWatchingAfter
         val countdown = if (next != null && !asking && !countdownCancelled && !s.isLive && duration > 0 && remaining in 0..countdownMs) remaining else null
         val note = if (s.isLive) null else com.cosmotune.watch.WatchRoom.lengthNote(roomDurationMs, snap.durationMs.takeIf { it > 0 })
-        mutable.update { it.copy(status = status, durationMs = duration, nextEpisodeInMs = countdown, lengthNote = note,
+        mutable.update { it.copy(status = status, embedded = embedded, durationMs = duration, nextEpisodeInMs = countdown, lengthNote = note,
             failover = if (status == WatchPlayerStatus.PLAYING) null else it.failover) }
         if (!s.isLive && (status == WatchPlayerStatus.PLAYING) && now() - lastSavedAt >= saveEveryMs) saveNow()
         if (status == WatchPlayerStatus.PAUSED && (s.status != WatchPlayerStatus.PAUSED || now() - lastSavedAt >= saveEveryMs)) saveNow()
@@ -490,7 +519,7 @@ class EngineWatchPlayer(
         if (next == null) {
             ticker?.cancel()
             releasePlayback()
-            mutable.update { it.copy(status = WatchPlayerStatus.ERROR, error = reason, failover = null) }
+            mutable.update { it.copy(status = WatchPlayerStatus.ERROR, embedded = false, error = reason, failover = null) }
             return@synchronized
         }
         mutable.update { it.copy(failover = "That source failed, trying ${next.source.pluginName}") }
@@ -714,8 +743,9 @@ class EngineWatchPlayer(
         saveNow(stopping = true)
         preloadJob?.cancel(); preloadJob = null; preloaded = null
         job?.cancel(); sourceRetry?.cancel(); ticker?.cancel(); releasePlayback()
+        val restoreNativeMute = state.value.muted && video?.selectedVideo != true
         engine.unload()
-        if (state.value.muted) engine.setMuted(false)
+        if (restoreNativeMute) engine.setMuted(false)
         mutable.value = WatchPlayerState()
     }
 
@@ -804,6 +834,81 @@ class EngineWatchPlayer(
             else -> "text/vtt"
         }
     }
+}
+
+/**
+ * Watch drives one engine for its controls, progress, failover and room synchronisation. During a Video
+ * handoff the native engine can be idle while the iframe plays. Follow only the video that Watch opened.
+ */
+private class WatchVideoEngine(
+    private val native: VideoPlayerEngine,
+    private val playback: VideoPlayback,
+    scope: CoroutineScope,
+) : VideoPlayerEngine by native {
+    private data class Selection(val id: String, val single: Boolean, val previousMute: Boolean)
+    private val selected = MutableStateFlow<Selection?>(null)
+    val selectedVideo: Boolean get() = selected.value != null
+    val embedded: Boolean get() {
+        val selection = selected.value ?: return false
+        val state = playback.state.value
+        return state.belongsTo(selection) && state.embedded?.videoId == selection.id
+    }
+
+    fun openVideo(id: String, startMs: Long, muted: Boolean) {
+        if (native.snapshot.value.status != PlayerStatus.IDLE) native.unload()
+        val previousMute = playback.state.value.muted
+        playback.playSingle(id, startMs)
+        selected.value = Selection(id, playback.state.value.singleVideoId == id, previousMute)
+        if (previousMute != muted) playback.setMuted(muted)
+    }
+
+    fun leaveVideo() {
+        val selection = selected.value ?: return
+        selected.value = null
+        if (!playback.state.value.belongsTo(selection)) return
+        playback.stop()
+        if (playback.state.value.muted != selection.previousMute) playback.setMuted(selection.previousMute)
+    }
+
+    // Single-item requests retain their identity even while metadata is loading. Other VideoPlayback
+    // implementations can use the default playSingle(), which publishes only the item.
+    private fun PlaybackUiState.belongsTo(selection: Selection) =
+        (if (selection.single) singleVideoId else item?.id ?: failedVideoId) == selection.id
+
+    override val snapshot = combine(selected, playback.state, native.snapshot, ::snapshotOf)
+        .stateIn(scope, SharingStarted.Eagerly, native.snapshot.value)
+
+    fun currentSnapshot() = snapshotOf(selected.value, playback.state.value, native.snapshot.value)
+
+    private fun snapshotOf(selection: Selection?, state: PlaybackUiState, raw: PlayerSnapshot): PlayerSnapshot {
+        if (selection == null) return raw
+        if (!state.belongsTo(selection)) return PlayerSnapshot.Idle
+        return (if (state.embedded == null) raw else PlayerSnapshot.Idle).copy(
+            status = state.status, playing = state.playing, durationMs = state.durationMs, bufferedMs = state.bufferedMs,
+            speed = state.speed, muted = state.muted, audioOnly = state.audioOnly,
+            error = raw.error.takeIf { state.status == PlayerStatus.ERROR },
+        )
+    }
+
+    private inline fun route(local: () -> Unit, video: (PlaybackUiState) -> Unit) {
+        val selection = selected.value ?: return local()
+        val state = playback.state.value
+        if (state.belongsTo(selection)) video(state)
+    }
+
+    override fun positionMs(): Long {
+        val selection = selected.value ?: return native.positionMs()
+        val state = playback.state.value
+        if (!state.belongsTo(selection)) return 0L
+        return state.failedPositionMs ?: if (state.status == PlayerStatus.ENDED) state.durationMs else playback.positionMs()
+    }
+
+    override fun play() = route(native::play) { if (!it.playing) playback.togglePlayPause() }
+    override fun pause() = route(native::pause) { if (it.playing) playback.togglePlayPause() }
+    override fun seekTo(ms: Long) = route({ native.seekTo(ms) }) { playback.seekTo(ms) }
+    override fun setSpeed(speed: Float) = route({ native.setSpeed(speed) }) { playback.setSpeed(speed) }
+    override fun setMuted(muted: Boolean) = route({ native.setMuted(muted) }) { playback.setMuted(muted) }
+    override fun unload() = if (selected.value == null) native.unload() else leaveVideo()
 }
 
 

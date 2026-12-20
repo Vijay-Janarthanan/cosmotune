@@ -66,6 +66,7 @@ import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.cosmotune.ui.theme.CosmoRadii
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.lazy.LazyListScope
 import com.cosmotune.ui.orbit.coverFill
@@ -187,7 +188,9 @@ internal fun WatchPageWide(
     val mainWidth = (contentWidth - gap - side).coerceAtLeast(0.dp)
     // The video leaves the top row, the card and a little of the page under them their room.
     val available = (height - top - bottom - TOP_ROW_H - CARD_ROOM).coerceAtLeast(120.dp)
+    val current by playback.state.collectAsState()
     val playerHeight = watchFrameHeight(if (theatre) contentWidth else mainWidth, if (theatre) available * WatchRules.THEATRE_MAX_SHARE else available, aspect, WatchSession.fill)
+        .coerceAtLeast(if (current.embedded != null) 200.dp else 0.dp)
     val onBounds = remember(pipUpdater) { { rect: Rect -> pipUpdater.bounds(rect) } }
     val openFullWindow = { WatchSession.fullWindow = true }
     val toggleTheatre = { WatchSession.theatre = !WatchSession.theatre }
@@ -247,6 +250,7 @@ internal fun WatchPageWide(
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val name = playerKeyName(event) ?: return@onPreviewKeyEvent false
+                if (current.embedded != null && name.lowercase() !in setOf("escape", "f", "t")) return@onPreviewKeyEvent false
                 onWatchPageKey(
                     name = name,
                     shift = event.isShiftPressed,

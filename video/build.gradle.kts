@@ -104,6 +104,8 @@ kotlin {
         }
 
         jvmMain.dependencies {
+            // An embedded system WebView (WebView2, WKWebView or WebKitGTK) for the signed-out fallback.
+            implementation("ca.weblite:webview:1.16.0")
             // libmpv's bindings. The desktop engine (Y-12); the same version the desktop already ships through jna-platform.
             implementation("net.java.dev.jna:jna:5.19.1")
             // The libmpv natives of the build's platform, from the mediamp runtime jars (spec Q1); taken without the Kotlin

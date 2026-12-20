@@ -1,0 +1,7 @@
+{
+  "name": "com.cosmotune.webos.service",
+  "version": "1.0.53",
+  "private": true,
+  "main": "service.js",
+  "description": "Public TV directories and local YouTube player document"
+}

@@ -94,7 +94,7 @@ private object AndroidVideoProcess {
         val metered = { connectivity?.isActiveNetworkMetered ?: false }
 
         val engine = AndroidVideoEngine(application)
-        val playback = VideoPlayerController(source, engine, library, settings, segments, StreamSelector(), SegmentPolicy, metered, scope, clock)
+        val playback = VideoPlayerController(source, engine, library, settings, segments, StreamSelector(), SegmentPolicy, metered, scope, embeddedEnabled = true, clock = clock)
 
         val surface = engine
 

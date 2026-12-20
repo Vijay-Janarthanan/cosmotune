@@ -176,6 +176,12 @@ internal object DesktopLicenses {
                     "The packages libmpv is taken from (org.openani.mediamp:mediamp-mpv-runtime).",
                 ),
                 DesktopLicense(
+                    "SwingWebView",
+                    "MIT",
+                    "https://github.com/webliteca/swingwebview",
+                    "Hosts the embedded video player in the system WebView.",
+                ),
+                DesktopLicense(
                     "SponsorBlock data",
                     "CC BY-NC-SA 4.0",
                     "https://sponsor.ajay.app/",

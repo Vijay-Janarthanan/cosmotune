@@ -15,6 +15,7 @@ import com.cosmotune.music.playback.RoomKinds
 import com.cosmotune.music.playback.RoomNotices
 import com.cosmotune.video.graph.androidVideoGraph
 import com.cosmotune.video.player.VideoScale
+import com.cosmotune.video.ui.player.EmbeddedYoutubePlayer
 import com.cosmotune.watch.WatchPlayerStatus
 import com.cosmotune.watch.WatchRoom
 import com.cosmotune.watch.player.EngineWatchPlayer
@@ -86,8 +87,11 @@ object RoomWatch {
         val current = player ?: return null
         // The room may arrive before Watch has resolved the item. Recompose
         // when it attaches rather than waiting for an unrelated room update.
-        if (current.state.collectAsStateWithLifecycle().value.target?.key?.value != track.videoId) return null
-        val surface = androidVideoGraph(context).surface ?: return null
+        val state = current.state.collectAsStateWithLifecycle().value
+        if (state.target?.key?.value != track.videoId) return null
+        val graph = androidVideoGraph(context)
+        if (state.embedded) return { EmbeddedYoutubePlayer(graph.playback, Modifier.fillMaxSize()) }
+        val surface = graph.surface ?: return null
         return { surface.Surface(Modifier.fillMaxSize(), VideoScale.FIT) }
     }
 
@@ -159,7 +163,7 @@ object RoomWatch {
             anchorChanged = anchor != lastAnchor,
             player = RoomKinds.Player.WATCH,
         )
-        if (step == PartyFollow.Step.InStep && playing && !track.isLive && desired != null &&
+        if (step == PartyFollow.Step.InStep && playing && !state.embedded && !track.isLive && desired != null &&
             party.connection == ListenTogether.Connection.LIVE && now >= driftCooldownUntilMs
         ) {
             pace.follow(p.engine, position - desired, now)

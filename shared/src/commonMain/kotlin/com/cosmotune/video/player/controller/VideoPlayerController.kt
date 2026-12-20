@@ -11,6 +11,8 @@ import com.cosmotune.video.model.SubtitleTrack
 import com.cosmotune.video.model.VideoDetails
 import com.cosmotune.video.model.VideoItem
 import com.cosmotune.video.player.LiveWindow
+import com.cosmotune.video.player.EmbeddedPlayback
+import com.cosmotune.video.player.EmbeddedPlayback.Command
 import com.cosmotune.video.player.LocalBundle
 import com.cosmotune.video.player.MediaInput
 import com.cosmotune.video.player.PlaybackRequest
@@ -97,6 +99,7 @@ class VideoPlayerController(
     private val decider: SegmentDecider,
     private val metered: () -> Boolean,
     private val scope: CoroutineScope,
+    private val embeddedEnabled: Boolean = false,
     private val clock: () -> Long,
 ) : VideoPlayback {
 
@@ -152,6 +155,10 @@ class VideoPlayerController(
         val seekedInto = HashSet<String>()
 
         var error: VideoUiError? = null
+        var embedded: EmbeddedPlayback? = null
+        var embeddedFailed = false
+        var embeddedErrorCode: Int? = null
+        var single = false
 
         /** True when [error] came from the engine, so a later healthy snapshot clears it. */
         var errorFromEngine = false
@@ -207,16 +214,23 @@ class VideoPlayerController(
         scope.launch { settings.settings.collect { onSettings(it) } }
     }
 
-    override fun positionMs(): Long = engine.positionMs()
+    override fun positionMs(): Long = state.value.embedded?.positionMs ?: engine.positionMs()
 
     @Synchronized
-    override fun streamsForCast(): StreamSet? = load?.streams
+    override fun streamsForCast(): StreamSet? = load?.takeIf { it.embedded == null }?.streams
 
     // ------------------------------------------------------------------ opening a video
 
     @Synchronized
     override fun play(videoId: String, startMs: Long?, queue: List<VideoItem>, short: Boolean) =
         open(videoId, startMs, queue, short, known = null)
+
+    @Synchronized
+    override fun playSingle(videoId: String, startMs: Long) {
+        recordNow()
+        queueState = QueueState()
+        begin(videoId, startMs, short = false, local = null, known = null, single = true)
+    }
 
     /** A card's item is known before the source answers: a premiere still ahead goes to its upcoming state with no fetch. */
     @Synchronized
@@ -226,7 +240,7 @@ class VideoPlayerController(
     @Synchronized
     private fun open(videoId: String, startMs: Long?, queue: List<VideoItem>, short: Boolean, known: VideoItem?) {
         val current = load
-        if (current != null && current.videoId == videoId && current.local == null && current.short == short &&
+        if (current != null && !current.single && current.videoId == videoId && current.local == null && current.short == short &&
             current.error == null && !hasEnded(current)
         ) {
             // The video is already on (a card of the playing video was tapped): keep it going; honour a start and a queue.
@@ -283,7 +297,7 @@ class VideoPlayerController(
      * known to be ahead goes straight to its upcoming state, with no fetch (spec 5.13).
      */
     @Synchronized
-    private fun begin(videoId: String, explicitStartMs: Long?, short: Boolean, local: LocalBundle?, known: VideoItem?, freshStreams: Boolean = false) {
+    private fun begin(videoId: String, explicitStartMs: Long?, short: Boolean, local: LocalBundle?, known: VideoItem?, freshStreams: Boolean = false, single: Boolean = false) {
         val s = settings.settings.value
         val previous = load
         val l = Load(
@@ -291,6 +305,7 @@ class VideoPlayerController(
             startBudget = RefreshBudget(max = STARTUP_ROUTES, clock = clock), freshStreams = freshStreams,
         )
         l.knownItem = known ?: knownItem(videoId, previous)
+        l.single = single
         l.requestedStartMs = explicitStartMs
         stopWork()
         if (engineLoaded) {
@@ -376,7 +391,7 @@ class VideoPlayerController(
     }
 
     @Synchronized
-    private fun failLoad(l: Load, error: VideoUiError) {
+    private fun failLoad(l: Load, error: VideoUiError, play: Boolean = true) {
         if (load !== l) return
         if (error == VideoUiError.BOT) verificationRequired = true
         val premiere = l.knownItem?.takeIf { it.isUpcoming }
@@ -388,6 +403,7 @@ class VideoPlayerController(
         l.error = error
         l.errorFromEngine = false
         engineLoaded = false
+        offerEmbedded(l, play)
         publish()
     }
 
@@ -413,7 +429,7 @@ class VideoPlayerController(
         l.selection = selection
         StartupTrace.mark(l.videoId, "streams chosen", describe(selection))
         doLoad(l, buildRequest(l, item, selection.input, start), play = true)
-        startSegments(l, s)
+        if (engineLoaded) startSegments(l, s)
         startRelatedIfMissing(l)
     }
 
@@ -507,6 +523,7 @@ class VideoPlayerController(
      * the entry is not watched (spec 6.1); Shorts start at 0.
      */
     private fun recoveryPosition(l: Load): Long {
+        l.embedded?.let { return it.positionMs }
         val current = if (engineLoaded) engine.positionMs().takeIf { it > 0 } else null
         val live = l.live || (l.item ?: l.knownItem)?.isLive == true
         return startPosition(l.videoId, current ?: l.requestedStartMs, l.short, live, settings.settings.value)
@@ -575,6 +592,16 @@ class VideoPlayerController(
      */
     @Synchronized
     private fun doLoad(l: Load, request: PlaybackRequest, play: Boolean) {
+        // A successful details response can still have no usable stream. Android's media
+        // source requires at least one track and cannot return an engine error for this case.
+        val input = request.input
+        if (input is MediaInput.Progressive && input.video == null && input.audio == null) {
+            l.requestedStartMs = request.startMs
+            val loaded = engineLoaded
+            failLoad(l, VideoUiError.PARSING, play)
+            if (loaded && l.embedded == null) engine.unload()
+            return
+        }
         tickerJob?.cancel()
         tickerJob = null
         lastSnap = null
@@ -764,6 +791,7 @@ class VideoPlayerController(
         }
         l.error = ErrorMapping.map(kind)
         l.errorFromEngine = true
+        offerEmbedded(l)
     }
 
     /**
@@ -772,8 +800,9 @@ class VideoPlayerController(
      */
     private fun onEnded(l: Load) {
         recordNow()
-        if (l.live && reloadLive(l)) return
+        if (l.live && l.embedded == null && reloadLive(l)) return
         if (l.loop && !l.live) {
+            l.embedded?.let { it.send(Command.Replay); return }
             l.handled.clear()
             l.seekedInto.clear()
             engine.seekTo(0)
@@ -790,13 +819,13 @@ class VideoPlayerController(
      */
     private fun playOnOrStop(l: Load) {
         // A file on the device has its own queue, kept by the local player: the source's queue is not its next.
-        val step = if (LocalVideo.isLocal(l.videoId)) null else queueState.next(l.item)
+        val step = if (l.single || LocalVideo.isLocal(l.videoId)) null else queueState.next(l.item)
         if (step != null) {
             queueState = step.queue
             begin(step.item.id, null, short = false, local = null, known = step.item)
             return
         }
-        if (autoplay && l.local == null) {
+        if (autoplay && l.local == null && !l.single) {
             val pick = queueState.autoplayPick(l.item, l.details?.related.orEmpty(), library.history.value)
             if (pick != null) {
                 queueState = queueState.withPlayed(l.item)
@@ -806,6 +835,7 @@ class VideoPlayerController(
         }
         l.endedUnloaded = true
         l.endedDurationMs = durationNow(l)
+        l.embedded = null
         engineLoaded = false
         lastSnap = null
         tickerJob?.cancel()
@@ -861,10 +891,7 @@ class VideoPlayerController(
     @Synchronized
     private fun liveReloadFailed(l: Load, seq: Int, error: Throwable) {
         if (load !== l || l.opSeq != seq) return
-        l.error = ErrorMapping.map(error)
-        if (l.error == VideoUiError.BOT) verificationRequired = true
-        l.errorFromEngine = false
-        publish()
+        failLoad(l, ErrorMapping.map(error))
     }
 
     // ------------------------------------------------------------------ the tick: history, segments, dropped frames
@@ -885,11 +912,11 @@ class VideoPlayerController(
     private fun recordNow() {
         val l = load ?: return
         val item = l.item ?: return
-        if (l.live || !engineLoaded || library.historyPaused.value) return
+        if (l.live || (!engineLoaded && l.embedded == null) || library.historyPaused.value) return
         // A file on the device is not in the watch history (the local player keeps its own recent list and positions).
         if (LocalVideo.isLocal(item.id)) return
         val snap = lastSnap ?: return
-        val position = engine.positionMs()
+        val position = l.embedded?.positionMs ?: engine.positionMs()
         val valid = when (snap.status) {
             PlayerStatus.READY, PlayerStatus.ENDED -> true
             PlayerStatus.BUFFERING, PlayerStatus.ERROR -> position > 0
@@ -935,7 +962,7 @@ class VideoPlayerController(
 
     @Synchronized
     private fun applySegments(l: Load, found: List<SkipSegment>) {
-        if (load !== l) return
+        if (load !== l || l.embedded != null || l.embeddedFailed) return
         // The 2 s re-upload rule and the merge of overlapping categories that share a behaviour (spec 7.1; SegmentMath, Y-6).
         l.segments = SegmentMath.prepare(found, durationNow(l), settings.settings.value.segmentBehaviours)
         publish()
@@ -1097,9 +1124,7 @@ class VideoPlayerController(
     private fun reloadFailed(l: Load, seq: Int, error: Throwable) {
         if (load !== l || l.opSeq != seq) return
         if (engineLoaded) return          // a quality change that could not fetch: the picture that plays keeps playing
-        l.error = ErrorMapping.map(error)
-        l.errorFromEngine = false
-        publish()
+        failLoad(l, ErrorMapping.map(error))
     }
 
     private fun reloadWith(l: Load, streams: StreamSet, startMs: Long, play: Boolean, pinned: QualityOption?) {
@@ -1118,6 +1143,11 @@ class VideoPlayerController(
     @Synchronized
     override fun togglePlayPause() {
         val l = load ?: return
+        l.embedded?.let {
+            it.playWhenReady = lastSnap?.playing != true
+            it.send(Command.Toggle)
+            return
+        }
         if (l.error != null) {
             retry(l)
             return
@@ -1150,19 +1180,23 @@ class VideoPlayerController(
             begin(l.videoId, position, short = false, local = files, known = item)
         } else {
             cache.remove(l.videoId)
-            begin(l.videoId, position, l.short, local = null, known = item, freshStreams = l.errorFromEngine)
+            begin(l.videoId, position, l.short, local = null, known = item, freshStreams = l.errorFromEngine, single = l.single)
         }
     }
 
     /** An ended video, unloaded, plays again from [startMs] (a Replay, or a drag back on its scrubber). */
     private fun replay(l: Load, startMs: Long) {
         val item = l.item ?: l.knownItem
-        begin(l.videoId, startMs, l.short, local = l.local, known = item)
+        begin(l.videoId, startMs, l.short, local = l.local, known = item, single = l.single)
     }
 
     @Synchronized
     override fun seekTo(ms: Long) {
         val l = load ?: return
+        l.embedded?.let {
+            if (!l.live) it.send(Command.Seek(ms.coerceIn(0L, durationNow(l).takeIf { d -> d > 0 } ?: Long.MAX_VALUE)))
+            return
+        }
         if (l.endedUnloaded) {
             val duration = l.endedDurationMs
             replay(l, if (duration > 0) ms.coerceIn(0, duration) else ms.coerceAtLeast(0))
@@ -1192,7 +1226,7 @@ class VideoPlayerController(
         val l = load ?: return
         when {
             l.endedUnloaded -> seekTo(l.endedDurationMs + deltaMs)
-            engineLoaded -> seekTo(engine.positionMs() + deltaMs)
+            engineLoaded || l.embedded != null -> seekTo(positionMs() + deltaMs)
         }
     }
 
@@ -1201,14 +1235,14 @@ class VideoPlayerController(
         val clamped = speed.coerceIn(MIN_SPEED, MAX_SPEED)
         load?.speed = clamped
         load?.takeIf { !it.short && settings.settings.value.rememberSpeed }?.let { l -> settings.update { it.copy(speedByVideo = remembered(it.speedByVideo, l.videoId, clamped)) } }
-        engine.setSpeed(clamped)
+        load?.embedded?.send(Command.Speed(clamped)) ?: engine.setSpeed(clamped)
         publish()
     }
 
     @Synchronized
     override fun setMuted(muted: Boolean) {
         userMuted = muted
-        engine.setMuted(muted || load?.mutedSegment != null)
+        load?.embedded?.send(Command.Mute(muted)) ?: engine.setMuted(muted || load?.mutedSegment != null)
         publish()
     }
 
@@ -1265,7 +1299,7 @@ class VideoPlayerController(
         val l = load ?: return
         if (l.short) return
         // A live stream has no start to go back to (0 is its window's oldest moment): Previous only plays the video before it.
-        val restart = !l.live && engineLoaded && engine.positionMs() > RESTART_AFTER_MS
+        val restart = !l.live && (engineLoaded || l.embedded != null) && positionMs() > RESTART_AFTER_MS
         val step = if (restart || LocalVideo.isLocal(l.videoId)) null else queueState.previous(l.item ?: l.knownItem)
         if (step == null) {
             if (!l.live) seekTo(0)            // more than 3 s in, or nothing before it: back to the start
@@ -1309,6 +1343,7 @@ class VideoPlayerController(
         val l = load
         if (!visible) {
             recordNow()
+            l?.embedded?.let { it.playWhenReady = false; it.send(Command.Pause) }
             if (l != null && engineLoaded) {
                 // A Short does not play on out of sight; the rest go audio-only, or pause when the setting says so (spec 6.1).
                 if (l.short || !settings.settings.value.background) engine.pause() else engine.setAudioOnly(true)
@@ -1344,7 +1379,7 @@ class VideoPlayerController(
         skipClearJob = null
     }
 
-    private fun hasEnded(l: Load): Boolean = l.endedUnloaded || (engineLoaded && lastSnap?.status == PlayerStatus.ENDED)
+    private fun hasEnded(l: Load): Boolean = l.endedUnloaded || ((engineLoaded || l.embedded != null) && lastSnap?.status == PlayerStatus.ENDED)
 
     // ------------------------------------------------------------------ the state
 
@@ -1353,10 +1388,82 @@ class VideoPlayerController(
         flow.value = compute()
     }
 
+    /** The browser is a last resort for a public video, after the normal stream refresh budget.
+     * Don't forward explicit restrictions or reload a failing player in a loop. */
+    private fun offerEmbedded(l: Load, play: Boolean = true) {
+        if (!embeddedEnabled || l.embeddedFailed || l.embedded != null || l.local != null) return
+        val cause = l.error ?: return
+        if (cause != VideoUiError.BOT && cause != VideoUiError.PARSING && cause != VideoUiError.STOPPED) return
+        if (!Regex("[A-Za-z0-9_-]{11}").matches(l.videoId)) return
+        val item = l.item ?: l.knownItem
+        if (item != null && (item.id != l.videoId || item.isPaid || item.isUpcoming || item.isPlaylistCard)) return
+        val position = recoveryPosition(l)
+        l.live = l.live || item?.isLive == true
+        l.item = item ?: VideoItem(l.videoId, l.videoId, null, null, null, null, null, null, null, null, isShort = l.short)
+        // Invalidate late native callbacks, including a quality change or a pending segment lookup.
+        l.opSeq++
+        engineLoaded = false
+        engine.unload()
+        tickerJob?.cancel()
+        segmentsJob?.cancel()
+        skipClearJob?.cancel()
+        l.segments = emptyList()
+        l.mutedSegment = null
+        l.pendingSkip = null
+        l.lastSkip = null
+        l.selection = null
+        l.audioTracks = emptyList()
+        l.subtitleLanguage = null
+        lastSnap = null
+        endHandled = false
+        l.error = null
+        l.embedded = EmbeddedPlayback(l.videoId, position, cause, ::onEmbedded).also { it.playWhenReady = play && uiVisible }
+    }
+
+    /** Only the current host can advance the queue. No segment processing or native media calls on an iframe. */
+    @Synchronized
+    private fun onEmbedded(host: EmbeddedPlayback, status: PlayerStatus, playing: Boolean, position: Long, duration: Long) {
+        val l = load ?: return
+        if (l.embedded !== host) return
+        if (status == PlayerStatus.IDLE) {
+            recordNow()
+            lastSnap = (lastSnap ?: PlayerSnapshot.Idle).copy(status = PlayerStatus.READY, playing = false)
+            publish()
+            return
+        }
+        if (status == PlayerStatus.ERROR) {
+            recordNow()
+            l.requestedStartMs = host.positionMs
+            l.embedded = null
+            lastSnap = null
+            l.embeddedFailed = true
+            l.embeddedErrorCode = host.errorCode
+            l.error = host.cause
+            publish()
+            return
+        }
+        if (playing && !uiVisible) {
+            host.send(Command.Pause)
+            return
+        }
+        val wasPlaying = lastSnap?.playing == true
+        if (position >= 0) host.positionMs = position
+        if (status == PlayerStatus.READY || status == PlayerStatus.ENDED) host.playWhenReady = playing
+        lastSnap = PlayerSnapshot.Idle.copy(status = status, playing = playing,
+            durationMs = duration.takeIf { it > 0 } ?: durationNow(l))
+        if (playing && !wasPlaying) historyTicker.restart()
+        if ((playing && historyTicker.poll()) || (wasPlaying && !playing)) recordNow()
+        if (status == PlayerStatus.ENDED && !endHandled) {
+            endHandled = true
+            onEnded(l)
+        } else if (status == PlayerStatus.READY && playing) endHandled = false
+        publish()
+    }
+
     private fun compute(): PlaybackUiState {
         val s = settings.settings.value
         val l = load ?: return PlaybackUiState.Idle.copy(queue = queueState.upNext, autoplay = autoplay, muted = userMuted)
-        val snap = if (engineLoaded) lastSnap else null
+        val snap = if (engineLoaded || l.embedded != null) lastSnap else null
         val error = l.error
         val status = when {
             error != null -> PlayerStatus.ERROR
@@ -1368,6 +1475,10 @@ class VideoPlayerController(
         val selection = l.selection
         val failed = l.takeIf { error != null && it.local == null && !LocalVideo.isLocal(it.videoId) }
         return PlaybackUiState(
+            embedded = l.embedded,
+            embeddedFailed = l.embeddedFailed,
+            embeddedErrorCode = l.embeddedErrorCode,
+            singleVideoId = l.videoId.takeIf { l.single },
             failedVideoId = failed?.videoId,
             failedPositionMs = failed?.let(::recoveryPosition),
             item = item,
@@ -1391,11 +1502,11 @@ class VideoPlayerController(
             lastSkip = l.lastSkip,
             mutedSegment = l.mutedSegment,
             queue = queueState.upNext,
-            autoplay = autoplay,
+            autoplay = autoplay && !l.single,
             loop = l.loop,
             live = l.live,
             aspect = aspectOf(l, snap, item),
-            audioOnly = wantsAudioOnly(l, s),
+            audioOnly = l.embedded == null && wantsAudioOnly(l, s),
             muted = userMuted,
             short = l.short,
             relatedState = l.relatedState,

@@ -1,0 +1,285 @@
+'use strict'
+
+// The footer occupies its own row. Neither it nor a loading/error surface
+// covers the embedded player or the controls provided by YouTube.
+const playback = (() => {
+  const player = $('player')
+  const stage = $('stage')
+  const toggle = $('toggle')
+  const save = $('save')
+  const retry = $('retry')
+  const currentButtons = () => [...$('actions').querySelectorAll('button:not([hidden])')]
+  let session
+  let fade
+  let timeout
+
+  const errors = {
+    2: 'Invalid YouTube video ID.',
+    5: 'YouTube cannot play this format on this TV.',
+    100: 'YouTube marked this video private or removed it.',
+    101: 'The owner disabled embedded playback.',
+    150: 'The owner disabled embedded playback.',
+    153: 'YouTube could not identify this app. Retry or choose another video.',
+  }
+
+  function reveal() {
+    clearTimeout(fade)
+    player.classList.remove('cinema')
+    if (session.playing && session.item.kind !== 'radio' && document.activeElement === player) {
+      fade = setTimeout(() => player.classList.add('cinema'), 4200)
+    }
+  }
+
+  function describe() {
+    const s = session
+    toggle.textContent = s.playing ? 'Pause' : 'Play'
+    save.textContent = library.saved(s.item) ? '✓ My list' : '+ My list'
+    save.setAttribute('aria-pressed', String(library.saved(s.item)))
+    const timing = s.total > 0 && s.canSeek ? clock(s.position) + ' / ' + clock(s.total) : s.item.subtitle
+    const hint = s.canSeek ? '← → 10s · ↓ Controls' : '↓ Controls'
+    $('status').textContent = s.notice || (s.playing ? '' : 'Paused · ') + timing + ' · ' + hint
+  }
+
+  function remember() {
+    const s = session
+    if (s.started && s.canSeek && (s.ended || s.total > 0)) {
+      library.remember(s.item, s.ended ? 0 : s.position, s.total)
+    }
+  }
+
+  function fail(message) {
+    clearTimeout(timeout)
+    disconnect()
+    stage.replaceChildren(element('h2', 'loading', 'Playback unavailable'))
+    session.notice = message
+    session.playing = false
+    session.failed = true
+    toggle.hidden = $('restart').hidden = true
+    retry.hidden = false
+    reveal()
+    retry.focus()
+    describe()
+  }
+
+  function state(value) {
+    const s = session
+    if (s.failed) return
+    if (value === 3 || value === -1) {
+      s.notice = 'Buffering…'
+    } else if ([0, 1, 2].includes(value)) {
+      clearTimeout(timeout)
+      s.playing = value === 1
+      s.ended = value === 0
+      s.notice = s.ended ? 'Finished' : ''
+      if (s.playing) {
+        s.started = true
+        if (document.hidden) command('pause')
+      } else remember()
+    }
+    describe()
+    reveal()
+  }
+
+  window.addEventListener('message', event => {
+    const s = session
+    if (!s || !s.frame || s.failed || event.source !== s.frame.contentWindow ||
+        event.origin !== s.origin || !event.data) return
+    const data = event.data
+    switch (data.type) {
+      case 'ready':
+        if (document.hidden) command('pause')
+        break
+      case 'state':
+        state(data.state)
+        break
+      case 'progress':
+        if (!Number.isFinite(data.position) || !Number.isFinite(data.duration)) return
+        s.position = data.position
+        s.total = data.duration
+        if (s.playing && Math.abs(s.lastWrite - s.position) >= 10) {
+          s.lastWrite = s.position
+          remember()
+        }
+        describe()
+        break
+      case 'blocked':
+        clearTimeout(timeout)
+        s.notice = 'Press Play or select the YouTube play button.'
+        s.playing = false
+        toggle.focus()
+        describe()
+        reveal()
+        break
+      case 'error':
+        fail(errors[data.code] || 'YouTube could not play this video here. Try another title.')
+        break
+      case 'network':
+        fail('Could not reach YouTube. Check your connection and retry.')
+        break
+    }
+  })
+
+  async function youtube(s) {
+    const url = await request('player', { id: s.item.id, start: s.position })
+    if (session !== s || s.failed) return
+    if (!/^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{40}$/.test(url)) throw new Error('Invalid player origin')
+    s.origin = new URL(url).origin
+    const frame = s.frame = element('iframe')
+    frame.title = 'YouTube · ' + s.item.title
+    frame.allow = 'autoplay; encrypted-media'
+    frame.sandbox = 'allow-same-origin allow-scripts allow-presentation'
+    frame.tabIndex = -1
+    frame.src = url
+    stage.replaceChildren(frame)
+  }
+
+  // Keep Back and the D-pad in the packaged app after a Magic Remote click
+  // inside a cross-origin frame. Native YouTube controls remain clickable.
+  window.addEventListener('blur', () => setTimeout(() => {
+    if (session && document.activeElement === session.frame) player.focus()
+  }, 0))
+
+  function stream(s) {
+    const radio = s.item.kind === 'radio'
+    const media = s.media = element(radio ? 'audio' : 'video')
+    if (radio) {
+      const cover = element('div', 'station')
+      cover.append(artwork(s.item), element('h2', '', s.item.title), element('p', '', s.item.subtitle))
+      stage.replaceChildren(cover, media)
+    } else {
+      stage.replaceChildren(media)
+    }
+    media.onplaying = () => state(1)
+    media.onpause = () => state(2)
+    media.onended = () => state(0)
+    media.onerror = () => fail('Stream unavailable on this TV. Retry or choose another station.')
+    media.src = s.item.url
+    command('play')
+  }
+
+  function command(action) {
+    const s = session
+    if (s.failed) return
+    if (s.media) {
+      if (action === 'play') {
+        s.media.play().catch(error => {
+          if (s !== session || error.name === 'AbortError') return
+          if (error.name === 'NotAllowedError') {
+            clearTimeout(timeout)
+            s.notice = 'Press Play to start the stream.'
+            describe()
+            toggle.focus()
+          } else fail('This stream could not start. Check your connection or choose another station.')
+        })
+      } else if (action === 'pause') s.media.pause()
+    } else if (s.frame) {
+      s.frame.contentWindow.postMessage(action, s.origin)
+    }
+    reveal()
+  }
+
+  function disconnect() {
+    if (session.media) {
+      const media = session.media
+      media.onplaying = media.onpause = media.onended = media.onerror = null
+      media.pause()
+      media.removeAttribute('src')
+      media.load()
+      session.media = null
+    }
+    stage.replaceChildren()
+    session.frame = null
+  }
+
+  function unload() {
+    clearTimeout(timeout)
+    clearTimeout(fade)
+    remember()
+    disconnect()
+    session = null
+  }
+
+  function open(item, after) {
+    const previous = library.progress(item)
+    const s = session = {
+      item, after, position: previous ? previous.position : 0, total: 0, lastWrite: 0,
+      canSeek: item.kind === 'video' && item.duration !== 'LIVE',
+      notice: 'Connecting…', playing: false,
+    }
+    $('browse').hidden = true
+    player.hidden = false
+    player.focus()
+    retry.hidden = true
+    toggle.hidden = false
+    $('restart').hidden = !s.canSeek
+    $('now').textContent = item.title
+    stage.append(element('h2', 'loading', 'Connecting…'))
+    reveal()
+    describe()
+    timeout = setTimeout(() => {
+      if (session === s) {
+        fail('Playback did not start. Check your connection and retry.')
+      }
+    }, 25000)
+    if (item.kind === 'video') {
+      youtube(s).catch(() => { if (session === s) fail('Could not load the YouTube player. Please retry.') })
+    } else stream(s)
+  }
+
+  function close() {
+    const after = session.after
+    unload()
+    player.hidden = true
+    $('browse').hidden = false
+    after()
+  }
+
+  retry.onclick = () => {
+    const { item, after } = session
+    unload()
+    open(item, after)
+  }
+  $('leave').onclick = close
+  $('restart').onclick = () => { player.focus(); command('restart') }
+  toggle.onclick = () => { player.focus(); command(session.playing ? 'pause' : 'play') }
+  save.onclick = () => { library.toggle(session.item); describe() }
+  player.onfocusin = () => { if (session) reveal() }
+  player.onmousemove = () => { if (session && player.classList.contains('cinema')) reveal() }
+
+  function key(code) {
+    const focused = document.activeElement
+    const buttons = currentButtons()
+    const index = buttons.indexOf(focused)
+    switch (code) {
+      case 461: case 27: case 8: case 413: close(); break
+      case 415: command('play'); break
+      case 19: command('pause'); break
+      case 13: case 32: case 179:
+        if (index >= 0 && code === 13) focused.click()
+        else if (session.failed) retry.click()
+        else toggle.click()
+        break
+      case 38: player.focus(); reveal(); break
+      case 40: reveal(); (session.failed ? retry : toggle).focus(); break
+      case 37: case 39: case 417: case 412:
+        if (index >= 0 && (code === 37 || code === 39)) {
+          const target = buttons[index + (code === 37 ? -1 : 1)]
+          if (target) target.focus()
+        } else if (session.canSeek) command(code === 37 || code === 412 ? 'rewind' : 'forward')
+        else { reveal(); (session.failed ? retry : toggle).focus() }
+        break
+      default: return false
+    }
+    return true
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (session && document.hidden) {
+      if (!session.started && !session.failed) return close()
+      command('pause')
+      remember()
+    }
+  })
+  window.addEventListener('pagehide', () => { if (session) close() })
+  return { open, key, active: () => !!session }
+})()

@@ -539,6 +539,10 @@ internal fun ShortsPageContent(
     val graph = LocalVideoGraph.current
     val title = rememberVideoTitle(item)
     val loaded = active && (state.item?.id ?: state.failedVideoId) == item.id
+    if (loaded && state.embedded != null) {
+        com.cosmotune.video.ui.player.EmbeddedYoutubePlayer(controller.playback, modifier.padding(bottom = bottomInset))
+        return
+    }
     val details = if (loaded) state.details?.takeIf { it.item.id == item.id } else null
     val showSurface = loaded && state.status != PlayerStatus.LOADING && state.status != PlayerStatus.IDLE && state.status != PlayerStatus.ERROR
     var box by remember { mutableStateOf(IntSize.Zero) }

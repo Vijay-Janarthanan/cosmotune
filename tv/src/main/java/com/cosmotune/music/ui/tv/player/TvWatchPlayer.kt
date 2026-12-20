@@ -154,6 +154,11 @@ internal fun TvWatchPlayer(route: WatchRoute.Play, playback: WatchPlayback?, mod
     }
 
     val state by player.state.collectAsState()
+    val embedded = playback.embedded
+    if (state.embedded && embedded != null) {
+        TvEmbeddedWatchPlayer(state, player, embedded, modifier)
+        return
+    }
     val snapshot by player.engine.snapshot.collectAsState()
     val playing = snapshot.playing
     val durationMs = state.durationMs.takeIf { it > 0 } ?: snapshot.durationMs
@@ -501,6 +506,46 @@ private fun TvChannelGuide(channel: Channel?, dismiss: () -> Unit) {
             }
         }
     }
+}
+
+/** Keep the normal full-screen remote layout, with the source controls below the iframe when requested. */
+@Composable
+private fun TvEmbeddedWatchPlayer(
+    state: WatchPlayerState,
+    player: WatchPlayer,
+    picture: @Composable (Modifier) -> Unit,
+    modifier: Modifier,
+) {
+    var controls by remember { mutableStateOf(false) }
+    var sources by remember { mutableStateOf(false) }
+    BackHandler(enabled = controls && !sources) { controls = false }
+    Column(
+        modifier.fillMaxSize().background(Color.Black)
+            .onPreviewKeyEvent { event ->
+                if (sources || (event.key != Key.DirectionUp && event.key != Key.DirectionDown)) return@onPreviewKeyEvent false
+                if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
+                    controls = !controls || event.key == Key.DirectionDown
+                }
+                true
+            }
+            .focusProperties { onExit = { cancelFocusChange() } }
+            .focusGroup(),
+    ) {
+        picture(Modifier.fillMaxWidth().weight(1f).tvInitialFocus(!controls))
+        if (controls) Row(
+            Modifier.fillMaxWidth().padding(horizontal = TvDimensions.SafeMarginHorizontal, vertical = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            TvButton("Full screen", onClick = { controls = false }, modifier = Modifier.tvInitialFocus())
+            TvButton("Sources", onClick = { sources = true })
+            TvButton("Back", onClick = { WatchNav.back() })
+        }
+    }
+    if (sources) WatchSourcesMenu(
+        open = true, dismiss = { sources = false }, state = state,
+        fonts = orbitFonts(), look = orbitLook(),
+        switch = player::switchStream, retrySources = player::retrySources,
+    )
 }
 
 /** The remote with the card down: centre plays and pauses, left and right seek (not live), up brings up the card. */
