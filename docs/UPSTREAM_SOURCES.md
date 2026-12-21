@@ -4,6 +4,8 @@ Use this index when checking what changed upstream. Start with the [last revisio
 
 ## New references for 1.0.56
 
+The [design review and revision table](UPSTREAM_DESIGN_2026-12-21.md) compare 38 repositories and record the six-mode prototype and the separate native trial.
+
 Read the [Exhale, Lume TV and Joi Tunes comparison](UPSTREAM_REVIEW_2026-12-21.md) for the platform differences and proposed checks.
 
 | Reference | What to revisit | Cosmotune decision |

@@ -20,13 +20,25 @@ data class WatchStreamFilter(
 ) {
     val hasFilters: Boolean get() = quality != null || providerId != null || audioLanguage != null || subtitleLanguage != null || under4GB
 
+    private fun matchesOtherFilters(stream: Stream): Boolean =
+        (providerId == null || stream.source.pluginId == providerId) &&
+            (!under4GB || (stream.sizeBytes ?: 0L) in 1L until (4L shl 30)) &&
+            (audioLanguage == null || stream.watchAudioLanguages.any { LanguageCodes.same(it, audioLanguage) }) &&
+            (subtitleLanguage == null || stream.watchSubtitleLanguages.any { LanguageCodes.same(it, subtitleLanguage) })
+
+    /** Count a potential quality switch in one pass, retaining the resolver's order and empty choices. */
+    fun qualityCounts(streams: List<Stream>): Map<String, Int> {
+        val counts = linkedMapOf<String, Int>()
+        for (stream in streams) {
+            val label = stream.displayQuality
+            counts[label] = counts.getOrDefault(label, 0) + if (matchesOtherFilters(stream)) 1 else 0
+        }
+        return counts
+    }
+
     fun applyTo(streams: List<Stream>): List<Stream> {
         val matches = if (!hasFilters) streams else streams.filter { stream ->
-            (quality == null || stream.displayQuality == quality) &&
-                (providerId == null || stream.source.pluginId == providerId) &&
-                (!under4GB || (stream.sizeBytes ?: 0L) in 1L until (4L shl 30)) &&
-                (audioLanguage == null || stream.watchAudioLanguages.any { LanguageCodes.same(it, audioLanguage) }) &&
-                (subtitleLanguage == null || stream.watchSubtitleLanguages.any { LanguageCodes.same(it, subtitleLanguage) })
+            (quality == null || stream.displayQuality == quality) && matchesOtherFilters(stream)
         }
         return when (sort) {
             WatchStreamSort.RECOMMENDED -> matches

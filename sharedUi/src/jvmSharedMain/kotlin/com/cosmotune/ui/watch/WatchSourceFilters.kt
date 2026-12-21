@@ -77,8 +77,10 @@ internal fun WatchSourceFilters(
                 SourcePill(filter.quality ?: "Quality", null, fonts, look, Modifier.testTag("watch:source:quality"),
                     opens = true, selected = filter.quality != null) { menu = FilterMenu.QUALITY }
                 if (menu == FilterMenu.QUALITY) {
-                    val qualities = remember(streams) { WatchStreamFilter.qualities(streams) }
-                    FilterChoices("Video quality", qualities, filter.quality, fonts, look, close) { update(filter.copy(quality = it)) }
+                    val counts = remember(streams, filter) { filter.qualityCounts(streams) }
+                    FilterChoices("Video quality", counts.keys, filter.quality, fonts, look, close, counts) {
+                        update(filter.copy(quality = it))
+                    }
                 }
             }
             SourcePill(if (extra == 0) "Filters" else "Filters $extra", Icons.Rounded.Tune, fonts, look,
@@ -93,12 +95,19 @@ internal fun WatchSourceFilters(
 
 @Composable
 private fun FilterChoices(
-    title: String, options: List<String>, selected: String?, fonts: OrbitFonts, look: OrbitLook,
-    close: () -> Unit, select: (String?) -> Unit,
+    title: String, options: Collection<String>, selected: String?, fonts: OrbitFonts, look: OrbitLook,
+    close: () -> Unit, counts: Map<String, Int>? = null, select: (String?) -> Unit,
 ) {
     OrbitMenu(true, close, fonts = fonts, look = look, header = title, items = buildList {
-        add(OrbitMenuItem("All", selected = selected == null) { select(null) })
-        options.forEach { value -> add(OrbitMenuItem(value, selected = selected == value, testTag = "watch:source:option:$value") { select(value) }) }
+        val all = counts?.let { "All · ${it.values.sum()}" } ?: "All"
+        add(OrbitMenuItem(all, selected = selected == null) { select(null) })
+        options.forEach { value ->
+            val count = counts?.get(value)
+            add(OrbitMenuItem(
+                title = if (count != null) "$value · $count" else value,
+                selected = selected == value, enabled = count != 0, testTag = "watch:source:option:$value",
+            ) { select(value) })
+        }
         if (options.isEmpty()) add(OrbitMenuItem("Not reported by providers", enabled = false) {})
     })
 }

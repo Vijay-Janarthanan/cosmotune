@@ -11,6 +11,28 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class WatchStreamListTest {
+    @Test fun qualityMenuCountsKeepOtherFiltersAndIncludeUnlabelledStreams() {
+        val tamil = stream("home", 2160).copy(audioLanguages = listOf("ta-IN", "en"), sizeBytes = 900L)
+        val unknown = tamil.copy(height = null)
+        val streams = listOf(tamil, tamil.copy(height = 1080), unknown, stream("other", 1080),
+            tamil.copy(audioLanguages = listOf("English")), tamil.copy(sizeBytes = 5L shl 30))
+        val filter = WatchStreamFilter("1080p", "home", audioLanguage = "Tamil", under4GB = true)
+        val counts = filter.qualityCounts(streams)
+        assertEquals(linkedMapOf("4K" to 1, "1080p" to 1, "Unknown" to 1), counts)
+        assertEquals(filter.copy(quality = null).applyTo(streams).size, counts.values.sum())
+        assertEquals(listOf("4K", "1080p", "Unknown"), counts.keys.toList())
+        assertEquals(0, filter.copy(audioLanguage = "Hindi").qualityCounts(streams).values.sum())
+        assertEquals(emptyMap(), filter.qualityCounts(emptyList()))
+    }
+
+    @Test fun eachQualityCountMatchesWhatSelectingThatOptionWillShow() {
+        val streams = listOf(stream("a", 720), stream("a", 720), stream("b", 1080), stream("b", null))
+        val filter = WatchStreamFilter(quality = "1080p", providerId = "a", sort = WatchStreamSort.QUALITY)
+        val counts = filter.qualityCounts(streams)
+        assertEquals(mapOf("720p" to 2, "1080p" to 0, "Unknown" to 0), counts)
+        counts.forEach { (label, count) -> assertEquals(filter.copy(quality = label).applyTo(streams).size, count) }
+    }
+
     @Test fun pictureLabelsRequireAResolutionAndKeepSdHeightsDistinct() {
         assertEquals(null, StreamGuess.height("film 2480pbitrate 2000kbps"))
         assertEquals(480, StreamGuess.height("Film_480p_HDTV.mkv"))

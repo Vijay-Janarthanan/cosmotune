@@ -75,7 +75,8 @@ import com.cosmotune.ui.theme.LocalReducedMotion
  * silently in the cover's place, under the same rules as the player's. Under it the [title], who made it ([credit]; a tap is
  * [onCredit]) and [label] ("Album · 2026 · 12 songs"), then Play between [lead] (save, download) and [buttons] (shuffle, more).
  *
- * Under 560 dp it is centred in a column, from there on the cover stands beside the words. [below] comes under the label (the quality
+ * Under 560 dp it is centred in a column, with Play on its own line on the smallest screens.
+ * Wider layouts place the cover beside the credits. [below] comes under the label (the quality
  * the catalogue reports). [onCover] makes the cover a button (one of the person's own playlists: it opens the cover picker) and
  * [coverLabel] is what it says.
  */
@@ -100,27 +101,50 @@ fun OrbitReleaseCard(
     val look = orbitLook()
     val (glow, _) = coverFill(cover, title)
     val colors = OrbitCardColors(look.ground, look.ink)
-    BoxWithConstraints(modifier) {
-        val wide = maxWidth >= 560.dp
-        val size = if (wide) 232.dp else (maxWidth * 0.64f).coerceIn(160.dp, 248.dp)
+    BoxWithConstraints(
+        modifier.drawBehind {
+            // Use the cover's existing palette and fade to the page before the track list.
+            val strength = if (look.dark) 0.48f else 0.15f
+            drawRoundRect(
+                brush = Brush.verticalGradient(
+                    0f to glow.copy(alpha = strength),
+                    0.4f to glow.copy(alpha = strength * 0.58f),
+                    1f to glow.copy(alpha = 0f),
+                ),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(24.dp.toPx()),
+            )
+        }.padding(vertical = 18.dp),
+    ) {
+        val layout = releaseLayout(maxWidth)
+        val wide = layout.wide
+        val size = layout.cover
         val stage: @Composable () -> Unit = { ReleaseStage(cover, size, glow, playing, motion, onCover, coverLabel, look) }
         val words: @Composable () -> Unit = {
             val align = if (wide) TextAlign.Start else TextAlign.Center
-            OrbitStopTitle(title, fonts, look, Modifier.semantics { heading() }, align)
+            OrbitStopTitle(title, fonts, look, Modifier.semantics { heading() }, align, prominent = wide)
             if (!credit.isNullOrBlank()) Text(
-                credit, style = fonts.title, color = look.ink.copy(alpha = 0.86f), textAlign = align, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                credit, style = fonts.title, color = look.ink.copy(alpha = 0.86f), textAlign = align, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp).clip(RoundedCornerShape(10.dp))
                     .then(if (onCredit != null) Modifier.clickable(role = Role.Button, onClick = onCredit) else Modifier).padding(horizontal = 6.dp, vertical = 5.dp),
             )
             if (label.isNotBlank()) Text(label, style = fonts.body, color = look.dim, textAlign = align, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 6.dp))
             below?.invoke()
-            Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (layout.separatePlay && onPlay != null) {
+                ReleasePlay(playing, onPlay, fonts, look, Modifier.padding(top = 16.dp).testTag("orbit:header:play"))
+            }
+            Row(
+                Modifier.padding(top = if (layout.separatePlay) 8.dp else 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(layout.buttonGap),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 lead?.invoke(this, colors)
-                if (onPlay != null) ReleasePlay(playing, onPlay, fonts, look, Modifier.weight(1f, fill = false).testTag("orbit:header:play"))
+                if (!layout.separatePlay && onPlay != null) {
+                    ReleasePlay(playing, onPlay, fonts, look, Modifier.weight(1f, fill = false).testTag("orbit:header:play"))
+                }
                 buttons(colors)
             }
         }
-        if (wide) Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+        if (wide) Row(Modifier.fillMaxWidth().padding(horizontal = RELEASE_INSET), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RELEASE_GAP)) {
             stage()
             Column(Modifier.weight(1f)) { words() }
         } else Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -134,6 +158,24 @@ fun OrbitReleaseCard(
 /** How far the record stands out of its cover: at rest, and while it plays. */
 private val RECORD_REST = 18.dp
 private val RECORD_OUT = 52.dp
+private val RELEASE_GAP = 28.dp
+private val RELEASE_INSET = 16.dp
+
+internal data class ReleaseLayout(val wide: Boolean, val cover: Dp, val separatePlay: Boolean, val buttonGap: Dp)
+
+/** Reserve all four 48 dp actions plus the shortest Play button before sizing the record. */
+internal fun releaseLayout(width: Dp): ReleaseLayout {
+    val wide = width >= 560.dp
+    val secondary = 48.dp * 4
+    val row = secondary + 64.dp + 10.dp * 4
+    val cover = if (wide) {
+        minOf(248.dp, width - RELEASE_INSET * 2 - RELEASE_GAP - RECORD_OUT - row)
+    } else {
+        minOf(264.dp, width * 0.72f, (width - RECORD_OUT).coerceAtLeast(0.dp))
+    }
+    val buttonGap = ((width - secondary) / 3).coerceIn(0.dp, 10.dp)
+    return ReleaseLayout(wide, cover, width < row, buttonGap)
+}
 
 @Composable
 private fun ReleaseStage(
@@ -164,12 +206,23 @@ private fun ReleaseStage(
                 rotationZ = turn.value
             }.size(disc),
         ) {
-            Disc(cover, disc)
+            // Draw the vinyl once underneath the sleeve. A second copy of the cover repeated faces along the edge.
+            val reflection = remember {
+                val vinyl = Color(0xff111114)
+                val sheen = Color(0xff525057)
+                Brush.sweepGradient(
+                    0f to vinyl, 0.13f to sheen, 0.22f to vinyl,
+                    0.5f to vinyl, 0.63f to sheen, 0.72f to vinyl, 1f to vinyl,
+                )
+            }
             Canvas(Modifier.fillMaxSize()) {
                 val r = this.size.minDimension / 2
-                for (groove in listOf(0.94f, 0.86f, 0.78f)) drawCircle(Color.Black.copy(alpha = 0.16f), r * groove, style = Stroke(1.dp.toPx()))
+                drawCircle(reflection, r)
+                val groove = Stroke(0.75.dp.toPx())
+                for (ring in 10..24) {
+                    drawCircle(Color.White.copy(alpha = if (ring % 5 == 0) 0.16f else 0.06f), r * (ring / 25f), style = groove)
+                }
                 drawCircle(Color.White.copy(alpha = 0.22f), r - 0.5.dp.toPx(), style = Stroke(1.dp.toPx()))
-                drawCircle(look.ground, r * 0.10f)
             }
         }
         Box(
@@ -191,8 +244,12 @@ private fun ReleaseStage(
 
 /** A page's own title: the wide face with its accent stop, on two lines at most, smaller when it is long. */
 @Composable
-fun OrbitStopTitle(title: String, fonts: OrbitFonts, look: OrbitLook, modifier: Modifier = Modifier, align: TextAlign = TextAlign.Start, color: Color = look.ink) {
+fun OrbitStopTitle(
+    title: String, fonts: OrbitFonts, look: OrbitLook, modifier: Modifier = Modifier,
+    align: TextAlign = TextAlign.Start, color: Color = look.ink, prominent: Boolean = false,
+) {
     val size = when {
+        prominent && title.length <= 12 -> 36.sp
         title.length <= 18 -> 27.sp
         title.length <= 34 -> 23.sp
         else -> 19.sp
