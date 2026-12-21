@@ -22,6 +22,13 @@ class ReadingCatalogueLiveTest {
             check(bytes <= 16 * 1024 * 1024) { "The live check only opens a small public-domain EPUB." }
         }
         assertTrue(assertIs<ReadingDocument.Epub>(repository.openDocument(book.id)).spine.isNotEmpty())
+        val saved = ReadingLocator(progression = .25)
+        repository.saveLocator(book.id, saved)
+        assertTrue(java.io.File(book.filePath).delete())
+        val restored = repository.downloadAgain(book)
+        assertEquals(book.id, restored.id)
+        assertEquals(saved, repository.state.value.progress.getValue(restored.id).locator)
+        assertIs<ReadingDocument.Epub>(repository.openDocument(restored.id))
         println("Live Read shelf returned ${books.size} editions and opened ${selected.title}")
     }
 

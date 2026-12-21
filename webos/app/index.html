@@ -4,11 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https:; frame-src http://127.0.0.1:*; media-src https:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https:; frame-src http://127.0.0.1:*; media-src https: blob:; connect-src https://prfx.byspotify.com https://*.simplecastaudio.com https://podtrac.com https://*.podtrac.com https://traffic.omny.fm https://*.tritondigital.com https://pscrb.fm https://*.megaphone.fm https://*.libsyn.com https://*.buzzsprout.com https://v3-cinemeta.strem.io https://cinemeta-catalogs.strem.io https://caching.stremio.net https://*.github.io https://*.vercel.app https://*.onrender.com https://*.netlify.app; base-uri 'none'; form-action 'none'">
   <title>Cosmotune</title>
   <link rel="stylesheet" href="tv.css">
   <script defer src="data.js"></script>
   <script defer src="player.js"></script>
+  <script defer src="qrcode.js"></script>
+  <script defer src="link.js"></script>
+  <script defer src="discovery.js"></script>
+  <script defer src="downloads.js"></script>
+  <script defer src="reader.js"></script>
+  <script defer src="collections.js"></script>
+  <script defer src="addons.js"></script>
+  <script defer src="guides.js"></script>
   <script defer src="browse.js"></script>
 </head>
 <body>
@@ -18,8 +26,12 @@
       <button>Search</button>
       <button>Music</button>
       <button>Video</button>
+      <button>Watch</button>
       <button>Live TV</button>
       <button>Radio</button>
+      <button>Podcasts</button>
+      <button>Read</button>
+      <button>Manga</button>
       <button>My list</button>
       <button id="settings" aria-label="Settings">
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2">
@@ -43,10 +55,12 @@
         <button id="toggle" class="accent">Play</button>
         <button id="restart">Restart</button>
         <button id="save">+ My list</button>
+        <button id="next" hidden>Next</button>
         <button id="retry">Retry</button>
       </div>
     </footer>
   </section>
+  <section id="reader" hidden aria-label="Reader"></section>
   <aside id="confirm" role="dialog" aria-modal="true" aria-labelledby="question" hidden>
     <div>
       <h2 id="question"></h2>

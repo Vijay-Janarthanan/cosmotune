@@ -91,6 +91,20 @@ object LocalPlaylistStore {
         return playlist
     }
 
+    /** Add explicit TV saves to a stable local playlist. Cloud sync sees a normal local edit. */
+    @Synchronized fun mergeTvSaves(songs: List<Song>) {
+        if (songs.isEmpty()) return
+        val id = "sp_local_lg_tv_saves"
+        val current = _playlists.value.firstOrNull { it.id == id }
+        if (current != null) {
+            update(id) { it.copy(songs = (it.songs + songs).distinctBy(Song::videoId), link = it.link?.edited()) }
+        } else {
+            val updated = listOf(LocalPlaylist(id, "LG TV", songs.distinctBy(Song::videoId))) + _playlists.value
+            _playlists.value = updated
+            persist(updated)
+        }
+    }
+
     @Synchronized fun deletePlaylist(id: String) {
         val updated = _playlists.value.filterNot { it.id == id || it.browseId == id || it.id == id.removePrefix("local:playlist:") }
         _playlists.value = updated

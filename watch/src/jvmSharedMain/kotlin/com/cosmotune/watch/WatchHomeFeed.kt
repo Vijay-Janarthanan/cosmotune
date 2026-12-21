@@ -102,7 +102,9 @@ internal fun DefaultWatchRepository.loadHome(
         coroutineScope {
             if (filter == HomeFilter.LIVE || filter == HomeFilter.ALL) launch {
                 val now = try {
-                    withTimeoutOrNull(timeoutMs) { liveNow(if (filter == HomeFilter.LIVE) 30 else 12) }
+                    withTimeoutOrNull(timeoutMs) {
+                        if (filter == HomeFilter.LIVE) liveNow(30) else homeLivePreview()
+                    }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) { null }
@@ -114,10 +116,15 @@ internal fun DefaultWatchRepository.loadHome(
                         discovery.withPermit { discoverShelves(plugin.id, filter, revision) }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
-                    } catch (_: Exception) {
+                    } catch (problem: Exception) {
                         publish {
+                            val message = when ((problem as? com.cosmotune.watch.http.WatchHttpException)?.code) {
+                                404, 410 -> "Catalogue unavailable from this source"
+                                429 -> "Too many requests. Try again later."
+                                else -> "Couldn't load catalogues"
+                            }
                             val failure = HomeRow("source:${plugin.id}", plugin.displayName, emptyList(), pluginId = plugin.id,
-                                pageable = false, error = "Couldn't load catalogues")
+                                pageable = false, error = message)
                             slots[index] = listOf(failure) + slots[index].filter { it.items.isNotEmpty() }
                         }
                         return@launch

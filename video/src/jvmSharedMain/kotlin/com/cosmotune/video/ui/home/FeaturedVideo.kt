@@ -13,6 +13,8 @@ import com.cosmotune.video.design.VideoMetrics
 import com.cosmotune.video.downloads.DownloadState
 import com.cosmotune.video.downloads.readLocalBundle
 import com.cosmotune.video.graph.LocalVideoGraph
+import com.cosmotune.video.feed.FeedChannelGroup
+import com.cosmotune.video.feed.FeedGroups
 import com.cosmotune.video.home.HomePlanner
 import com.cosmotune.video.library.HistoryEntry
 import com.cosmotune.video.model.Chapter
@@ -22,28 +24,51 @@ import com.cosmotune.video.select.ShortsFilter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** The first related suggestions can reorder the feed just as a viewer returns to their unfinished video. */
-internal fun featuredVideo(
-    stream: List<VideoItem>,
-    previousId: String?,
-    history: List<HistoryEntry>,
-    resume: Boolean,
-): VideoItem? {
-    val first = stream.firstOrNull { !it.isPlaylistCard } ?: return null
-    if (previousId == null || previousId == first.id || !resume) return first
-    val previous = stream.firstOrNull { it.id == previousId } ?: return first
-    return if (featuredProgress(previous, history, resume) != null) previous else first
-}
+/** A single allocation pass prevents collisions between shelves, including uploads with
+ * a different title or thumbnail in the library and subscription feed. */
+internal data class HomeSections(
+    val hero: VideoItem?,
+    val continuing: List<VideoItem>,
+    val subscriptions: List<VideoItem>,
+    val saved: List<VideoItem>,
+    val shorts: List<VideoItem>,
+    val more: List<VideoItem>,
+)
 
-/** Exclude the featured video before the shelf limit so the next eligible watch can take its place. */
-internal fun continueAfterFeatured(
-    history: List<HistoryEntry>,
-    featuredId: String?,
-    hiddenVideos: Set<String>,
-    hiddenChannels: Set<String>,
-): List<HistoryEntry> = HomePlanner.continueWatching(history.filter {
-    it.item.id != featuredId && it.item.id !in hiddenVideos && it.item.channelId !in hiddenChannels
-})
+internal fun homeSections(
+    stream: List<VideoItem>,
+    history: List<HistoryEntry> = emptyList(),
+    resume: Boolean = true,
+    subscriptions: List<VideoItem> = emptyList(),
+    group: FeedChannelGroup? = null,
+    watchLater: List<VideoItem> = emptyList(),
+    shorts: List<VideoItem> = emptyList(),
+): HomeSections {
+    val shown = HashSet<String>()
+    val shortIds = shorts.mapTo(HashSet()) { it.id }
+    fun regular(item: VideoItem) = item.id.isNotBlank() && item.id !in shortIds && !ShortsFilter.isShort(item)
+    fun video(item: VideoItem) = regular(item) && !item.isPlaylistCard
+    val byId = stream.associateBy { it.id }
+    val recent = if (!resume) emptyList() else history.asSequence()
+        .sortedByDescending { it.lastWatchedMs }.distinctBy { it.item.id }
+        .filter { video(it.item) && !it.item.isLive && !it.item.isUpcoming }
+        .filter { entry -> featuredProgress(byId[entry.item.id] ?: entry.item, entry) != null }
+        .toList()
+    // A saved entry can stand alone even when the network failed. Prefer updated metadata
+    // if this video is also present in the current stream.
+    val unfinished = recent.firstOrNull()?.item?.let { byId[it.id] ?: it }
+    val hero = unfinished ?: stream.firstOrNull(::video)
+    if (hero != null) shown += hero.id
+    val continuing = HomePlanner.continueWatching(recent.filter { it.item.id !in shown })
+        .map { it.item }.also { items -> items.forEach { shown += it.id } }
+    // Claim saves before subscriptions so the bookmark always has a home, even with a single channel.
+    val saved = watchLater.asSequence().filter(::video).filter { shown.add(it.id) }.take(12).toList()
+    val uploads = HomePlanner.subscriptionsShelf(FeedGroups.itemsOf(subscriptions, group)
+        .filter { video(it) && it.id !in shown })
+    uploads.forEach { shown += it.id }
+    val clips = shorts.filter { it.id.isNotBlank() && ShortsFilter.isShort(it) && shown.add(it.id) }
+    return HomeSections(hero, continuing, uploads, saved, clips, stream.filter { regular(it) && shown.add(it.id) })
+}
 
 internal data class FeaturedProgress(val positionMs: Long, val durationMs: Long, val chapter: String? = null) {
     val fraction: Float get() = ScrubberGeometry.fraction(positionMs, durationMs)
@@ -56,8 +81,13 @@ internal data class FeaturedProgress(val positionMs: Long, val durationMs: Long,
 
 /** The player resumes even before the 10% cutoff for appearing on the Continue watching shelf. */
 internal fun featuredProgress(item: VideoItem, history: List<HistoryEntry>, resume: Boolean): FeaturedProgress? {
-    if (!resume || item.isLive || item.isUpcoming || item.isPlaylistCard || ShortsFilter.isShort(item)) return null
-    val entry = history.firstOrNull { it.item.id == item.id } ?: return null
+    if (!resume) return null
+    val entry = history.asSequence().filter { it.item.id == item.id }.maxByOrNull { it.lastWatchedMs } ?: return null
+    return featuredProgress(item, entry)
+}
+
+private fun featuredProgress(item: VideoItem, entry: HistoryEntry): FeaturedProgress? {
+    if (item.isLive || item.isUpcoming || item.isPlaylistCard || ShortsFilter.isShort(item)) return null
     val seconds = entry.item.durationSec?.takeIf { it > 0 } ?: item.durationSec
     val duration = entry.durationMs.takeIf { it > 0 } ?: seconds?.takeIf { it in 1L..Long.MAX_VALUE / 1_000 }?.times(1_000) ?: return null
     if (entry.positionMs <= 0 || entry.positionMs >= duration * VideoMetrics.WATCHED_DONE.toDouble()) return null

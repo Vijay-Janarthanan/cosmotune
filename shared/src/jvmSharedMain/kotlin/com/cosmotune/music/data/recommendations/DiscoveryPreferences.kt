@@ -32,6 +32,15 @@ data class DiscoveryRegion(
     val languageLabel: String get() = if (musicLanguage.isEmpty()) "Any language" else Locale.forLanguageTag(musicLanguage).getDisplayLanguage(Locale.ENGLISH)
 }
 
+/** One explicit catalogue edit. The identity links an undo to the exact queue substitutions it can reverse. */
+class DiscoveryChange internal constructor(
+    val previous: DiscoveryRegion,
+    val region: DiscoveryRegion,
+    internal val undoOf: DiscoveryChange? = null,
+) {
+    val label: String get() = if (previous.country != region.country) "Region changed" else "Language changed"
+}
+
 /** Music discovery preferences are independent of interface language and source credentials. */
 object DiscoveryPreferences {
     val countries = listOf("IN" to "India", "ZZ" to "Global", "US" to "United States", "GB" to "United Kingdom")
@@ -42,14 +51,17 @@ object DiscoveryPreferences {
     private val mutable = MutableStateFlow(DiscoveryRegion())
     val state = mutable.asStateFlow()
     // Only explicit changes should refresh a live queue. Reading disk on startup must leave restored tracks alone.
-    private val changed = MutableSharedFlow<DiscoveryRegion>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
-    val languageChanges = changed.asSharedFlow()
+    private val changed = MutableSharedFlow<DiscoveryChange>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val catalogueChanges = changed.asSharedFlow()
+    private val lastEdit = MutableStateFlow<DiscoveryChange?>(null)
+    val undoable = lastEdit.asStateFlow()
     private var file: File? = null
     private var readable = true
 
     @Synchronized fun configure(path: File) {
         if (file == path) return
         file = path
+        lastEdit.value = null
         readable = true
         mutable.value = if (!path.exists()) DiscoveryRegion() else try {
             require(path.length() <= 16_384)
@@ -58,7 +70,15 @@ object DiscoveryPreferences {
     }
 
     /** Called on IO; publish only after the preference is safely saved. */
-    @Synchronized fun save(value: DiscoveryRegion) {
+    @Synchronized fun save(value: DiscoveryRegion) = persist(value)
+
+    /** A later "Show first" choice is independent of the catalogue and survives Undo. */
+    @Synchronized fun undo(change: DiscoveryChange) {
+        if (lastEdit.value !== change) return
+        persist(change.previous.copy(lead = mutable.value.lead), change)
+    }
+
+    private fun persist(value: DiscoveryRegion, undoOf: DiscoveryChange? = null) {
         value.validated()
         val destination = file
         if (destination != null) {
@@ -72,6 +92,10 @@ object DiscoveryPreferences {
         }
         val previous = mutable.value
         mutable.value = value
-        if (previous.musicLanguage != value.musicLanguage) changed.tryEmit(value)
+        if (previous.musicLanguage != value.musicLanguage || previous.country != value.country) {
+            val change = DiscoveryChange(previous, value, undoOf)
+            lastEdit.value = change.takeIf { undoOf == null }
+            changed.tryEmit(change)
+        }
     }
 }

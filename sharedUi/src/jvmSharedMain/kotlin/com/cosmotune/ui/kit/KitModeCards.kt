@@ -99,7 +99,7 @@ private fun modeLine(mode: AppMode): String = when (mode) {
     AppMode.MUSIC -> "Songs and albums"
     AppMode.VIDEO -> "Videos and Shorts"
     AppMode.WATCH -> "Films, TV and live"
-    AppMode.PODIO -> "Podcasts and radio"
+    AppMode.PODIO -> "Radio & podcasts"
     AppMode.READ -> "Books and PDFs"
     AppMode.MANGA -> "Manga and novels"
     AppMode.LIBRARY -> "Everything you saved"
@@ -200,7 +200,8 @@ private fun ModeCard(mode: AppMode, chosen: Boolean, glance: ModeGlance?, look: 
             }
             Column {
                 Text(name, style = fonts.title.copy(fontSize = androidx.compose.ui.unit.TextUnit(16f, androidx.compose.ui.unit.TextUnitType.Sp)), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(glance?.line ?: modeLine(mode), style = fonts.label, color = Color.White.copy(alpha = 0.86f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(glance?.line ?: modeLine(mode), style = fonts.label, color = Color.White.copy(alpha = 0.86f),
+                    maxLines = if (glance == null) 2 else 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

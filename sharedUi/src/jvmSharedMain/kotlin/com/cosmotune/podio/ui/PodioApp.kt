@@ -249,8 +249,9 @@ fun PodioApp(storage: File, playback: PodioPlayback, onPlay: (PodioItem, Long) -
     fun openQueue() { m.playerSheet = false; m.queueOpen = true }
     val playingStation = remember(playback.id, m.selected, m.radio, saved.stations, saved.recentStations) {
         val id = playback.id?.removePrefix("podio:radio:")
-        if (!live) null else m.selected?.takeIf { it.id == id } ?: saved.stations.firstOrNull { it.id == id }
-            ?: saved.recentStations.firstOrNull { it.id == id } ?: m.radio.firstOrNull { it.id == id }
+        // A saved station can have multiple URLs. The most recent tune has the resolved, working stream.
+        if (!live) null else m.selected?.takeIf { it.id == id } ?: saved.recentStations.firstOrNull { it.id == id }
+            ?: saved.stations.firstOrNull { it.id == id } ?: m.radio.firstOrNull { it.id == id }
     }
     // What the station is playing now: as the player reads it from the stream when it does (the desktop), else asked of the
     // stream again every half minute while it plays.
@@ -342,7 +343,9 @@ fun PodioApp(storage: File, playback: PodioPlayback, onPlay: (PodioItem, Long) -
                                 ?.stations.orEmpty().filter { it.id != station.id }
                         }
                     }
-                    RadioDetail(station, m, env, song, here, volume, onVolume, onPrevious = onAir.onPrevious, onNext = onAir.onNext, onBack = { setDetail(false) }, timer = timer, nextName = onAir.nextName)
+                    RadioDetail(station, m, env, song, here, volume, onVolume, onPrevious = onAir.onPrevious, onNext = onAir.onNext,
+                        onBack = { setDetail(false) }, timer = timer, nextName = onAir.nextName,
+                        backLabel = if (section == PodioSection.GLOBE) "Back to the map" else "Back to ${section.label}")
                 }
                 m.queueOpen -> PodioQueuePage(m, env) { m.queueOpen = false }
                 m.requestedFeed != null -> ShowPage(m, env)

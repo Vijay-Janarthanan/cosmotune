@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -59,6 +60,9 @@ internal fun WatchMyListPage(actions: WatchActions, fonts: OrbitFonts, look: Orb
     val going = remember(live) { live.filterNot { it.progress.completed } }
     val playlists by actions.repository.playlists.collectAsState()
     val kept = actions.downloads?.items?.collectAsState()?.value.orEmpty()
+    val revision by actions.repository.sessionRevision.collectAsState()
+    var returnTitle by rememberSaveable(profile, revision) { mutableStateOf<String?>(null) }
+    val device = remember(kept) { kept.filter { it.status == com.cosmotune.watch.WatchDownload.Status.DONE }.map { it.key.seriesKey ?: it.key }.toSet() }
     var tab by rememberSaveable(profile) { mutableStateOf(LibraryTab.SAVED) }
     var sort by rememberSaveable(profile) { mutableStateOf(MyListSort.ADDED) }
     var grid by rememberSaveable(profile) { mutableStateOf(true) }
@@ -160,30 +164,65 @@ internal fun WatchMyListPage(actions: WatchActions, fonts: OrbitFonts, look: Orb
         } else {
             itemsIndexed(shown, key = { _, entry -> entry.key.value }, span = if (grid) null else ({ _, _ -> GridItemSpan(maxLineSpan) })) { _, entry ->
                 val s = entry.summary
+                val returning = watchReturnFocus(returnTitle == entry.key.value) { returnTitle = null }
+                val local = s.aliasKeys().any { it in device }
+                val availability = androidx.compose.runtime.key(profile, revision, s, local) {
+                    androidx.compose.runtime.produceState<String?>(null) {
+                        if (local) value = if (s.type == com.cosmotune.watch.model.TitleType.SERIES) "Episodes downloaded" else "Downloaded"
+                        else {
+                            // Skip cards the viewer scrolls past, and let the repository limit simultaneous lookups.
+                            kotlinx.coroutines.delay(220)
+                            value = actions.repository.savedAvailability(s)
+                        }
+                    }.value
+                }
                 val progress = s.aliasKeys().firstNotNullOfOrNull { watched[it] }
                 val picked = entry.key.value in selected
                 val open = {
                     if (selecting) {
                         if (picked) selected.remove(entry.key.value) else selected.add(entry.key.value)
                         Unit
-                    } else actions.open(s)
+                    } else {
+                        returnTitle = entry.key.value
+                        actions.open(s)
+                    }
                 }
                 val how = progress?.fraction?.takeIf { it > 0f }
                 if (grid) Box {
-                    WatchPoster(s, fonts, look, progress = how, showSaved = !selecting, onClick = open)
+                    WatchPoster(s, fonts, look, modifier = returning, progress = how, showSaved = !selecting, availability = availability, onClick = open)
                     if (selecting) PickMark(picked, look, Modifier.align(Alignment.TopEnd).padding(6.dp))
-                } else com.cosmotune.ui.orbit.WatchRowFrame(look, height = 72.dp, onClick = open) {
+                } else com.cosmotune.ui.orbit.WatchRowFrame(look, modifier = returning, height = maxOf(72.dp,
+                    with(androidx.compose.ui.platform.LocalDensity.current) { (if (availability == null) 40.sp else 58.sp).toDp() + 14.dp }), onClick = open) {
                     val line = progress?.remainingMs?.takeIf { it > 0 }?.let(::leftText) ?: posterLine(s)
                     com.cosmotune.ui.orbit.WatchPicture(s.backdropUrl ?: s.posterUrl, s.key.value, Modifier.size(104.dp, 58.dp), radius = 12.dp)
                     Column(Modifier.weight(1f)) {
                         Text(s.name, style = fonts.title.copy(fontSize = 14.5.sp, lineHeight = 18.sp), color = look.ink, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         Text(line, style = fonts.body.copy(fontSize = 12.5.sp, lineHeight = 16.sp), color = look.dim, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                        if (availability != null) Text(availability, style = fonts.body.copy(fontSize = 12.5.sp, lineHeight = 16.sp),
+                            color = look.accent, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
                     if (selecting) PickMark(picked, look, Modifier.padding(end = 6.dp)) else how?.let { com.cosmotune.ui.orbit.OrbitMoon(it, look, Modifier.padding(end = 8.dp), size = 22.dp) }
                 }
             }
         }
     }
+}
+
+/** Re-focus a returned keyboard/remote item once it is placed. Never steal touch or IME focus. */
+@Composable
+internal fun watchReturnFocus(returning: Boolean, consumed: () -> Unit): Modifier {
+    if (!returning) return Modifier
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val input = androidx.compose.ui.platform.LocalInputModeManager.current
+    val tv = LocalWatchTv.current
+    androidx.compose.runtime.LaunchedEffect(focus) {
+        if (tv || input.inputMode == androidx.compose.ui.input.InputMode.Keyboard) {
+            androidx.compose.runtime.withFrameNanos { }
+            runCatching { focus.requestFocus() }
+        }
+        consumed()
+    }
+    return Modifier.focusRequester(focus)
 }
 
 /** The mark on a title while choosing several: an empty disc, or a tick once it is chosen. */

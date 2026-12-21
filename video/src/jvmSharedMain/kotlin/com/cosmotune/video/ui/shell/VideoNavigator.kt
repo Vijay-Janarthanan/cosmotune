@@ -65,6 +65,20 @@ class VideoNavigator(private val stack: VideoBackStack = VideoBackStack()) {
         revision++
     }
 
+    /** Show all on Home opens this group once, without changing the normal tab-switch behaviour. */
+    internal class SubscriptionRequest(val groupId: String?)
+    internal var subscriptionRequest: SubscriptionRequest? by androidx.compose.runtime.mutableStateOf<SubscriptionRequest?>(null)
+        private set
+
+    internal fun openSubscriptions(groupId: String?) {
+        subscriptionRequest = SubscriptionRequest(groupId)
+        push(VideoRoute.Subscriptions)
+    }
+
+    internal fun handled(request: SubscriptionRequest) {
+        if (subscriptionRequest === request) subscriptionRequest = null
+    }
+
     /** Puts [route] in place of the top page. */
     fun replaceTop(route: VideoRoute) {
         stack.replaceTop(route)

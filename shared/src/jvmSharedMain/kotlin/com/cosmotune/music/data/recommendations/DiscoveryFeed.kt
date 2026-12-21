@@ -28,6 +28,26 @@ object DiscoveryFeed {
         if (first) 0 else 1
     }
 
+    /** Older caches identify language and chart rows directly, even without a catalogue stamp. */
+    internal fun matchesCatalogue(shelf: HomeShelf, region: DiscoveryRegion): Boolean {
+        val id = shelf.sourceId.orEmpty()
+        return when {
+            id.startsWith("discovery:language:") -> region.musicLanguage.isNotBlank() &&
+                id.removePrefix("discovery:language:").substringBefore(':') == region.musicLanguage
+            id.startsWith("discovery:charts:") -> id.removePrefix("discovery:charts:").substringBefore(':') == region.country
+            else -> true
+        }
+    }
+
+    /** A restored Home may predate the listener's latest catalogue choice. */
+    fun homeShelves(cached: List<HomeShelf>, personal: List<HomeShelf>, region: DiscoveryRegion): List<HomeShelf> {
+        val replacing = personal.mapNotNull { it.sourceId }.toSet()
+        // produceState can still contain the last completed personal result while the new one loads.
+        val combined = cached.filterNot { it.sourceId in replacing } + personal
+        val kept = combined.filter { matchesCatalogue(it, region) }
+        return homeOrder(kept, region.lead)
+    }
+
     suspend fun personalShelves(region: DiscoveryRegion): List<HomeShelf> = withContext(Dispatchers.Default) {
         val all = MusicCandidateService.snapshot(region)
         val context = MusicCandidateService.context()
@@ -59,7 +79,7 @@ object DiscoveryFeed {
         launch {
             try {
                 val shelves = withTimeoutOrNull(10_000) {
-                    InnertubeParser.parseDiscoveryCharts(Innertube.discoveryCharts(region.country)).take(8).map { shelf ->
+                    Innertube.discoveryChartsPage(region.country, InnertubeParser::parseDiscoveryCharts).take(8).map { shelf ->
                         shelf.copy(title = "${region.countryLabel} charts, ${shelf.title}", sourceId = "discovery:charts:${region.country}")
                     }
                 }.orEmpty()

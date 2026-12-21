@@ -72,6 +72,32 @@ class ReadHomeInteractionTest {
         assertEquals(here, repository.state.value.progress.getValue(book.id).locator)
     }
 
+    @Test fun missingFileOffersAReviewBeforeCopyingAndCancelKeepsTheOriginalPlace() {
+        val repository = ReadingRepository(temporary.newFolder())
+        val original = runBlocking { repository.importFile("Coast.txt") { "The light on the cliff.".byteInputStream() } }
+        val edition = runBlocking { repository.importFile("Another coast.txt") { "New preface. The light on the cliff.".byteInputStream() } }
+        val here = ReadingLocator("OEBPS/c0001.xhtml", 0.67)
+        runBlocking {
+            repository.saveLocator(original.id, here)
+            repository.saveHighlight(original.id, "OEBPS/c0001.xhtml", 0, 22, "The light on the cliff", ReadingMarkStyle.BLUE, 0.2, "See this.")
+        }
+        check(java.io.File(original.filePath).delete())
+        show { ReadApp(repository) }
+        compose.onNodeWithTag("books:hero-card").requestFocus().performKeyInput { pressKey(Key.Enter) }
+        compose.onNodeWithTag("books:book").performScrollToNode(hasTestTag("books:missing"))
+        compose.onNodeWithText("Find file").performClick()
+        compose.onNodeWithTag("books:recover").performScrollToNode(hasTestTag("books:recover:edition:${edition.id}"))
+        compose.onNodeWithTag("books:recover:edition:${edition.id}").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("books:recover:summary").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("books:recover:summary").assertTextContains("1 highlight", substring = true)
+        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("books:hero-card").assertIsFocused()
+        assertEquals(here, repository.state.value.progress.getValue(original.id).locator)
+        assertEquals(listOf(original.id), repository.state.value.highlights.map { it.bookId })
+    }
+
     @Test fun aFirstVisitOffersOnlyClassicsWithAnEpubAndBothEntryPoints() {
         val feed = """<feed xmlns="http://www.w3.org/2005/Atom">
             <entry><id>coast</id><title>The coast</title>
@@ -150,5 +176,50 @@ class ReadHomeInteractionTest {
         poster.assertIsFocused().performKeyInput { pressKey(Key.Enter) }
         compose.onNodeWithTag("manga:series-position").assertTextContains("Page 6 of 22 · 16 pages left")
         compose.onNodeWithTag("manga:series-edition").assertTextContains("English")
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("manga:home:series").assertIsFocused()
+    }
+
+    @Test fun aWithdrawnChapterShowsTheSavedPageAndAnySourceFailureBeforeSwitching() {
+        val store = MangaStore(temporary.newFolder())
+        val original = MangaChapter("old:2", "old", "library", "Chapter 2", "2", number = 2f, language = "en")
+        val other = original.copy(id = "new:2", bookId = "new", sourceId = "working")
+        val book = MangaBook("old", "library", "Crossing", chapters = listOf(original))
+        val replacement = MangaBook("new", "working", "Crossing")
+        runBlocking {
+            store.source(MangaSourceConfig("library", "mihon", "Library"))
+            store.source(MangaSourceConfig("failed", "mihon", "Hill"))
+            store.source(MangaSourceConfig("working", "mihon", "Valley"))
+            store.save(book)
+            store.progress(MangaProgress(book.id, original.id, 5, 22))
+            store.refreshed(book.copy(chapters = emptyList()))
+        }
+        val repository = MangaRepository(store) { config, _ -> object : MangaSource {
+            override val config = config
+            override suspend fun browse(query: String, offset: Int): MangaBrowsePage {
+                if (config.id == "failed") error("Unavailable")
+                return MangaBrowsePage(if (config.id == "working") listOf(replacement) else emptyList(), null)
+            }
+            override suspend fun details(book: MangaBook) = if (book.id == replacement.id) book.copy(chapters = listOf(other)) else book
+            override suspend fun pages(chapter: MangaChapter) = emptyList<MangaPage>()
+        } }
+        show { MangaApp(repository = repository) }
+        compose.onNodeWithTag("manga:home:old").performClick()
+        compose.onNodeWithTag("manga:chapters").performScrollToNode(hasTestTag("manga:recover"))
+        compose.onNodeWithText("Find edition").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("manga:migrate:failures").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("manga:migrate:failures").assertTextContains("Hill", substring = true)
+        compose.onNodeWithTag("manga:migrate").performScrollToNode(hasTestTag("manga:migrate:match:new"))
+        compose.onNodeWithTag("manga:migrate:match:new").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("manga:migrate:summary").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("manga:migrate:summary").assertTextContains("Chapter 2 · Page 6 of 22", substring = true)
+        compose.onNodeWithTag("manga:migrate:move").performScrollTo().performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("This chapter has no pages. Choose another edition.").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Close").performClick()
+        assertEquals(listOf(book.id), store.state.value.books.map { it.id })
+        assertEquals(5, store.state.value.progress.getValue(book.id).page)
     }
 }

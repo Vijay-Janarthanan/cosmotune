@@ -89,7 +89,7 @@ internal fun HomeUpNext(queue: HomeMusicQueue, wide: Boolean, side: Dp, fonts: O
     if (showAll) {
         CosmoAlertDialog(
             onDismissRequest = { showAll = false }, title = "Up next", dismissLabel = "Close", scroll = false,
-            message = if (queue.inParty) null else "Changing language keeps songs you added in place.",
+            message = if (queue.inParty) null else "Changing language or region keeps songs you added in place.",
         ) {
             LazyColumn(Modifier.fillMaxWidth().testTag("music:home:queue:all")) {
                 items(queue.upcoming.size) { index -> Track(index, Modifier.fillMaxWidth()) }

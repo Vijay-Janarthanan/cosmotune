@@ -147,18 +147,21 @@ private fun scriptResult(raw: String?): String? = runCatching {
                     if (request.isForMainFrame) requested = ReadingLocator(internal)
                     return false
                 }
-                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) { loaded = false }
+                private var generation = 0
+                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) { loaded = false; generation++ }
                 override fun onPageFinished(view: WebView, url: String) {
                     loadedHref = content.href(url)?.substringBefore('#')
-                    loaded = loadedHref != null
-                    if (!loaded) return
+                    val href = loadedHref ?: return
+                    loaded = false
                     view.evaluateJavascript(ReadingEpubScripts.preferences(latestPrefs, latestDark, content.origin), null)
                     view.evaluateJavascript(ReadingEpubScripts.restore(requested), null)
-                    control?.loaded(loadedHref)
+                    val visit = generation
                     view.postDelayed({
-                        if (loaded) {
+                        if (href == loadedHref && visit == generation) {
                             view.evaluateJavascript(ReadingEpubScripts.restore(requested), null)
                             view.evaluateJavascript(ReadingEpubScripts.search(latestQuery)) { matches = it.toIntOrNull() ?: 0 }
+                            loaded = true
+                            control?.loaded(href)
                         }
                     }, 250)
                 }
@@ -168,7 +171,7 @@ private fun scriptResult(raw: String?): String? = runCatching {
             }
         }
     }
-    DisposableEffect(web) { onDispose { control?.evaluator = null; web.stopLoading(); web.loadUrl("about:blank"); web.removeAllViews(); web.destroy() } }
+    DisposableEffect(web) { onDispose { loaded = false; loadedHref = null; control?.evaluator = null; web.stopLoading(); web.loadUrl("about:blank"); web.removeAllViews(); web.destroy() } }
     DisposableEffect(web, control) {
         control?.evaluator = { script -> if (!loaded) null else kotlinx.coroutines.suspendCancellableCoroutine { done ->
             web.evaluateJavascript(script) { raw -> if (done.isActive) done.resumeWith(Result.success(scriptResult(raw))) }
@@ -187,19 +190,22 @@ private fun scriptResult(raw: String?): String? = runCatching {
     }
     LaunchedEffect(web, preferences, dark) { if (loaded) {
         web.evaluateJavascript(ReadingEpubScripts.preferences(preferences, dark, content.origin), null)
-        web.evaluateJavascript(ReadingEpubScripts.restore(lastEmitted ?: requested), null)
+        web.evaluateJavascript(ReadingEpubScripts.restore(lastEmitted?.takeIf { it.resourceHref == loadedHref } ?: requested, reflow = true), null)
     } }
     LaunchedEffect(web, searchQuery) { if (loaded) web.evaluateJavascript(ReadingEpubScripts.search(searchQuery)) { matches = it.toIntOrNull() ?: 0 } }
     LaunchedEffect(web) {
         while (isActive) {
             delay(650)
-            if (loaded) web.evaluateJavascript(ReadingEpubScripts.position) { encoded ->
+            val chapter = loadedHref
+            if (loaded && control?.applyingMarks != true) web.evaluateJavascript(ReadingEpubScripts.position) { encoded ->
                 runCatching {
+                    if (!loaded || chapter != loadedHref || control?.applyingMarks == true) return@runCatching
                     val json = Json.parseToJsonElement(encoded).jsonPrimitive.content
                     val position = Json.parseToJsonElement(json).jsonObject
                     val href = web.url?.let(content::href)?.substringBefore('#') ?: return@runCatching
                     val next = ReadingLocator(href, position["progression"]?.jsonPrimitive?.doubleOrNull?.coerceIn(0.0, 1.0) ?: 0.0,
-                        scrollOffset = position["scrollOffset"]?.jsonPrimitive?.doubleOrNull ?: 0.0)
+                        scrollOffset = position["scrollOffset"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
+                        highlightId = position["highlightId"]?.jsonPrimitive?.contentOrNull)
                     loadedHref = href
                     if (next != lastEmitted) { lastEmitted = next; latestLocator(next) }
                 }

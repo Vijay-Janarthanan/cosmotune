@@ -19,3 +19,5 @@ function register(method, action) {
 }
 register('browse', browse)
 register('player', openPlayer)
+register('text', require('./books').text)
+register('link', require('./link').link)

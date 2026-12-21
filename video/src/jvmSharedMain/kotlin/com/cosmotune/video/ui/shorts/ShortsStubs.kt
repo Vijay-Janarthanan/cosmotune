@@ -64,7 +64,8 @@ private const val LOAD_MORE_ROWS = 3
  * the row takes the platform's shelf chrome, as `VideoShelf` does.
  */
 @Composable
-fun ShortsShelf(title: String, items: List<VideoItem>, onOpen: (VideoItem) -> Unit, onSeeAll: (() -> Unit)?, modifier: Modifier = Modifier) {
+fun ShortsShelf(title: String, items: List<VideoItem>, onOpen: (VideoItem) -> Unit, onSeeAll: (() -> Unit)?, modifier: Modifier = Modifier,
+    cardModifier: @Composable (VideoItem) -> Modifier = { Modifier }) {
     val actions = rememberVideoActions()
     val downloaded by rememberDownloadedIds()
     var sheetFor by remember { mutableStateOf<VideoItem?>(null) }
@@ -82,6 +83,7 @@ fun ShortsShelf(title: String, items: List<VideoItem>, onOpen: (VideoItem) -> Un
                     val item = items[index]
                     ShortsCard(
                         item = item,
+                        modifier = cardModifier(item),
                         width = VideoMetrics.SHORTS_SHELF_W_DP.dp,
                         onClick = { onOpen(item) },
                         onMore = { sheetFor = item },

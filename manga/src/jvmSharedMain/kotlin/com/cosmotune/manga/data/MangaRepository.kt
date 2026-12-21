@@ -79,6 +79,7 @@ class MangaRepository(val store: MangaStore,
     init {
         tracking.watch(parserScope)
         downloads.watch()
+        parserScope.launch { runCatching { checkDownloads() } }
         parserScope.observeParserBundleChanges(context.parserUpdates.bundle) {
             synchronized(this@MangaRepository) {
                 sources.entries.removeAll { it.value.first.kind == "kotatsu" }
@@ -152,16 +153,41 @@ class MangaRepository(val store: MangaStore,
         return source
     }
 
-    suspend fun chapters(book: MangaBook): MangaBook = withContext(Dispatchers.IO) {
+    suspend fun chapters(book: MangaBook): MangaBook {
+        val detail = previewChapters(book)
+        if (store.state.value.books.none { it.id == book.id }) return detail
+        store.save(detail)
+        return store.state.value.books.find { it.id == book.id } ?: detail
+    }
+
+    internal suspend fun previewChapters(book: MangaBook): MangaBook = withContext(Dispatchers.IO) {
         if (book.sourceId.startsWith("kotatsu:")) refreshParsers()
         val detail = parserRequest(book.sourceId) { sourceApi { if (book.sourceId == "local") book else source(book.sourceId).details(book) } }
-        if (store.state.value.books.any { it.id == book.id }) store.save(detail)
+        require(detail.id == book.id && detail.sourceId == book.sourceId) { "The source returned a different series." }
         detail
     }
 
+    private fun List<MangaPage>.complete(): Boolean = isNotEmpty() && all { page ->
+        val file = page.localFile?.let(::File)
+        file != null && file.isFile && file.length() > 0L && (page.savedBytes == null || page.savedBytes == file.length())
+    }
+
+    /** A missing, empty or truncated file must never leave the chapter stuck behind a completed-download check. */
+    internal suspend fun checkDownloads() = withContext(Dispatchers.IO) {
+        val broken = store.state.value.downloads.filterValues { !it.complete() }
+        if (broken.isNotEmpty()) markIncomplete(broken)
+    }
+
+    private suspend fun markIncomplete(broken: Map<String, List<MangaPage>>) = store.update { state ->
+        val ids = broken.filter { (id, pages) -> state.downloads[id] == pages }.keys
+        state.copy(downloads = state.downloads - ids, incompleteDownloads = state.incompleteDownloads + ids)
+    }
+
     suspend fun pages(chapter: MangaChapter, refresh: Boolean = false): List<MangaPage> = withContext(Dispatchers.IO) {
-        store.state.value.downloads[chapter.id]?.takeIf { pages -> pages.isNotEmpty() && pages.all { it.localFile?.let(::File)?.isFile == true } }
-            ?.let { return@withContext it }
+        store.state.value.downloads[chapter.id]?.let {
+            if (it.complete()) return@withContext it
+            markIncomplete(mapOf(chapter.id to it))
+        }
         if (chapter.sourceId == "local") return@withContext store.archives.chapterPages(chapter)
         val config = enabledConfig(chapter.sourceId)
         pageLists.get(PagesKey(config, chapter, sourceChanges.value), refresh) {
@@ -177,17 +203,20 @@ class MangaRepository(val store: MangaStore,
      */
     suspend fun chapterText(chapter: MangaChapter, refresh: Boolean = false): MangaNovelChapter = withContext(Dispatchers.IO) {
         require(chapter.text) { "This chapter is pages, not text" }
-        store.state.value.downloads[chapter.id]?.firstNotNullOfOrNull { page -> page.localFile?.let(::File)?.takeIf { it.isFile } }?.let { file ->
-            runCatching { return@withContext MangaNovelText.decode(file.readText()) }
-        }
         val file = textFile(chapter)
-        if (!refresh && file.isFile && cacheClock() - file.lastModified() in 0 until TEXT_TTL_MS)
+        store.state.value.downloads[chapter.id]?.let { saved ->
+            if (saved.complete() && saved.singleOrNull()?.localFile == file.path)
+                runCatching { return@withContext MangaNovelText.decode(file.readText()) }
+            markIncomplete(mapOf(chapter.id to saved))
+        }
+        if (!refresh && chapter.id !in store.state.value.incompleteDownloads && file.isFile && cacheClock() - file.lastModified() in 0 until TEXT_TTL_MS)
             runCatching { return@withContext MangaNovelText.decode(file.readText()).also { file.setLastModified(cacheClock()) } }
         val config = enabledConfig(chapter.sourceId)
         val text = parserRequest(chapter.sourceId) { sourceApi {
             (source(chapter.sourceId) as? MangaTextSource ?: error("This source has no text chapters")).chapterText(chapter)
         } }
         check(enabledConfig(chapter.sourceId) == config) { "The source settings changed. Reload the chapter." }
+        require(text.blocks.isNotEmpty()) { "This chapter has no text" }
         val encoded = MangaNovelText.encode(text)
         transfers.withLock {
             trimCache(encoded.length.toLong(), setOf(file.path))
@@ -258,7 +287,8 @@ class MangaRepository(val store: MangaStore,
     private suspend fun pageFile(page: MangaPage, sourceId: String, pinChapter: String?): File {
         page.localFile?.let { path ->
             val file = File(path).canonicalFile
-            require(file.parentFile == pageCache.canonicalFile && file.isFile) { "Downloaded page is missing" }
+            require(file.parentFile == pageCache.canonicalFile && file.isFile && file.length() > 0 &&
+                (page.savedBytes == null || page.savedBytes == file.length())) { "Downloaded page is missing or incomplete" }
             file.setLastModified(System.currentTimeMillis())
             return file
         }
@@ -281,7 +311,8 @@ class MangaRepository(val store: MangaStore,
             val protected = store.state.value.downloads.values.flatten().any { it.localFile == output.path } ||
                 inFlightPins.values.any { output.path in it }
             val age = cacheClock() - output.lastModified()
-            if (output.isFile && output.length() > 0 && (protected || age in 0 until IMAGE_TTL_MS)) {
+            val repairing = pinChapter != null && pinChapter in store.state.value.incompleteDownloads
+            if (!repairing && output.isFile && output.length() > 0 && (protected || age in 0 until IMAGE_TTL_MS)) {
                 pinChapter?.let { inFlightPins.getValue(it).add(output.path) }
                 return@withContext output
             }
@@ -371,11 +402,12 @@ class MangaRepository(val store: MangaStore,
             chapterText(chapter, refresh = true)
             val file = textFile(chapter)
             require(file.isFile) { "The chapter's text could not be kept" }
-            store.update { it.copy(downloads = it.downloads - "pending:${chapter.id}" + (chapter.id to listOf(MangaPage("${chapter.id}:text", localFile = file.path)))) }
+            store.update { it.copy(downloads = it.downloads - "pending:${chapter.id}" + (chapter.id to listOf(MangaPage("${chapter.id}:text", localFile = file.path, savedBytes = file.length()))),
+                incompleteDownloads = it.incompleteDownloads - chapter.id) }
             onProgress(1, 1)
             return
         }
-        val pages = pages(chapter)
+        val pages = pages(chapter, refresh = chapter.id in store.state.value.incompleteDownloads)
         require(pages.isNotEmpty()) { "This chapter contains no pages" }
         val downloaded = ArrayList<MangaPage>()
         transfers.withLock {
@@ -385,10 +417,14 @@ class MangaRepository(val store: MangaStore,
         try {
             pages.forEachIndexed { index, page ->
                 val file = pageFile(page, chapter.sourceId, chapter.id)
-                downloaded += page.copy(localFile = file.path, headers = emptyMap(), url = null, requestMethod = "GET")
+                downloaded += page.copy(localFile = file.path, savedBytes = file.length(), headers = emptyMap(), url = null, requestMethod = "GET")
                 onProgress(index + 1, pages.size)
             }
-            store.update { it.copy(downloads = it.downloads - "pending:${chapter.id}" + (chapter.id to downloaded.toList())) }
+            store.update {
+                check(downloaded.complete()) { "A page disappeared. Retry this download." }
+                it.copy(downloads = it.downloads - "pending:${chapter.id}" + (chapter.id to downloaded.toList()),
+                    incompleteDownloads = it.incompleteDownloads - chapter.id)
+            }
             saveCbz(chapter, downloaded)
         } finally {
             withContext(NonCancellable) { transfers.withLock { inFlightPins.remove(chapter.id) } }
@@ -415,7 +451,7 @@ class MangaRepository(val store: MangaStore,
     }
 
     suspend fun removeDownload(chapterId: String) {
-        store.update { it.copy(downloads = it.downloads - chapterId) }
+        store.update { it.copy(downloads = it.downloads - chapterId, incompleteDownloads = it.incompleteDownloads - chapterId) }
         transfers.withLock { withContext(Dispatchers.IO) { trimCache(0, emptySet()) } }
     }
 
@@ -432,7 +468,7 @@ class MangaRepository(val store: MangaStore,
 
     /** Lists [taken] downloads again (Undo), each whose pages are all still on the disk. */
     suspend fun putBackDownloads(taken: Map<String, List<MangaPage>>) {
-        val whole = taken.filterValues { pages -> pages.all { page -> page.localFile?.let { File(it).isFile } ?: true } }
+        val whole = withContext(Dispatchers.IO) { taken.filterValues { pages -> pages.complete() } }
         if (whole.isEmpty()) return
         store.update { old -> old.copy(downloads = old.downloads + whole.filterKeys { it !in old.downloads }) }
     }

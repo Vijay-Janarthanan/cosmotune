@@ -61,6 +61,19 @@ class ReadingWebKitNativeTest {
                                             assertTrue((web.engine.executeScript("window.scrollY") as Number).toInt() > 0)
                                             web.engine.executeScript("window.scrollTo(0,document.documentElement.scrollHeight)")
                                             assertEquals("edge", web.engine.executeScript(down))
+                                            web.engine.executeScript("document.body.innerHTML='<p>'+Array(200).join('Words before the passage. ')+'</p><p>Find <em>these</em> words</p><p>'+Array(120).join('More text. ')+'</p>'")
+                                            val offset = (web.engine.executeScript("document.body.textContent.indexOf('Find these words')") as Number).toInt()
+                                            val mark = com.cosmotune.reading.data.ReadingHighlight("quoted", "book", "OPS/chapter.xhtml", offset, offset + 16, "Find these words")
+                                            assertEquals("3", web.engine.executeScript(ReadingEpubScripts.highlights(listOf(mark))))
+                                            assertEquals("1", web.engine.executeScript(ReadingEpubScripts.reveal(mark.id)))
+                                            val before = web.engine.executeScript("window.scrollY") as Number
+                                            web.engine.executeScript(ReadingEpubScripts.preferences(com.cosmotune.reading.data.ReadingPreferences(fontScale = 1.8f), false))
+                                            web.engine.executeScript(ReadingEpubScripts.restore(com.cosmotune.reading.data.ReadingLocator(), reflow = true))
+                                            assertTrue((web.engine.executeScript("window.scrollY") as Number).toDouble() > before.toDouble())
+                                            assertTrue((web.engine.executeScript("document.querySelector('mark').getBoundingClientRect().top") as Number).toDouble() in 1.0..560.0)
+                                            assertContains(web.engine.executeScript(ReadingEpubScripts.position).toString(), "quoted")
+                                            web.engine.executeScript("window.scrollTo(0,0)")
+                                            assertFalse("quoted" in web.engine.executeScript(ReadingEpubScripts.position).toString())
                                         } catch (e: Throwable) { failure.set(e) }
                                         finally { web.engine.load(null); panel!!.scene = null; finished.countDown() }
                                     }

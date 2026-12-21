@@ -46,6 +46,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.cosmotune.music.data.model.HomeShelf
@@ -69,6 +71,7 @@ import com.cosmotune.music.ui.screens.localizeCardSubtitle
 import com.cosmotune.browse.BrowseSplit
 import com.cosmotune.ui.browse.CosmoBrowse
 import com.cosmotune.ui.components.CosmoIcons
+import com.cosmotune.ui.components.trackCardActivation
 import com.cosmotune.ui.room.LocalRoomLauncher
 import com.cosmotune.ui.theme.LocalCosmoShell
 import com.cosmotune.ui.orbit.*
@@ -97,6 +100,13 @@ val LocalElsewhere = androidx.compose.runtime.compositionLocalOf<ElsewhereOffer?
 
 /** A link of Home that is not an item of the feed (Liked songs, Downloads): the host knows where it goes. Shown as a chip. */
 class HomeQuickLink(val title: String, val icon: ImageVector, val onClick: () -> Unit)
+
+/** Lives with the host's Home list state while an album, playlist or artist is open.
+ * Only IDs cross the page boundary, never references to detached focus nodes. */
+class MusicHomeFocus {
+    internal class Target(val shelf: String, val browseId: String)
+    internal var pending: Target? = null
+}
 
 /**
  * Home in Orbit, the design language taken from the Cosmotune mark (docs: Canvas repo, design/cosmotune/home-orbit): covers are
@@ -142,7 +152,26 @@ fun OrbitHome(
     /** Opens a shelf whole, as a page of its own ("Show all" beside its title); null leaves the links out. */
     onShowAll: ((HomeShelf) -> Unit)? = null,
     musicQueue: HomeMusicQueue? = null,
+    homeFocus: MusicHomeFocus? = null,
 ) {
+    val input = LocalInputModeManager.current
+    var returning by remember(homeFocus) { mutableStateOf(homeFocus?.pending) }
+    val target = remember(returning, input.inputMode) {
+        returning?.takeIf { input.inputMode == InputMode.Keyboard }?.let { OrbitShelfReturn(it.browseId) { returning = null } }
+    }
+    LaunchedEffect(returning) {
+        if (returning != null) {
+            if (homeFocus?.pending === returning) homeFocus?.pending = null
+            kotlinx.coroutines.delay(2_000)
+            returning = null
+        }
+    }
+    fun openCard(item: ShelfItem, shelf: String) {
+        homeFocus?.pending = item.browseId?.takeIf { item.videoId == null && input.inputMode == InputMode.Keyboard }
+            ?.let { MusicHomeFocus.Target(shelf, it) }
+        onItemClick(item, shelf)
+    }
+    fun returnFor(shelf: HomeShelf) = target?.takeIf { returning?.shelf == shelf.title }
     val fonts = orbitFonts()
     val look = orbitLook()
     // Home sections the listener turned off (Look and colours, Home sections), and the shelves offered there.
@@ -195,7 +224,7 @@ fun OrbitHome(
                 else -> offer
             }
             val styles = remember(shelves) { planStyles(shelves) }
-            LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
+            LazyColumn(state = listState, modifier = Modifier.fillMaxSize().trackCardActivation(), contentPadding = contentPadding) {
                 item(key = "orbit:greeting") {
                     OrbitGreeting(fonts, look, Modifier.padding(start = side + 4.dp, end = side, top = 6.dp), onSurprise = rememberSurprise(shelves, onItemClick))
                 }
@@ -210,7 +239,8 @@ fun OrbitHome(
                         Column(Modifier.weight(1f)) {
                             val shelf = shelves[beside]
                             ShelfHead(shelf, onShowAll, Modifier.padding(horizontal = 4.dp).padding(bottom = OrbitSpace.md))
-                            OrbitRecordRow(shelf.items, fonts, look, 0.dp, { onItemClick(it, shelf.title) }, onItemLongPress, size = 176.dp)
+                            OrbitRecordRow(shelf.items, fonts, look, 0.dp, { openCard(it, shelf.title) }, onItemLongPress,
+                                size = 176.dp, returning = returnFor(shelf))
                         }
                     }
                 }
@@ -228,7 +258,8 @@ fun OrbitHome(
                             Column {
                                 OrbitSectionHeader(shelf.title, "", fonts, look, Modifier.padding(horizontal = side + 4.dp)
                                     .padding(top = OrbitSpace.section, bottom = OrbitSpace.sectionToContent))
-                                OrbitRecordRow(shelf.items, fonts, look, side, { onItemClick(it, shelf.title) }, onItemLongPress)
+                                OrbitRecordRow(shelf.items, fonts, look, side, { openCard(it, shelf.title) }, onItemLongPress,
+                                    returning = returnFor(shelf))
                             }
                         }
                     }
@@ -272,7 +303,7 @@ fun OrbitHome(
                             val queue = com.cosmotune.music.data.recommendations.HomeMixes.quickPlayQueue()
                             val at = queue.indexOfFirst { it.videoId == item.videoId }
                             if (shelf.sourceId == com.cosmotune.music.data.recommendations.HomeMixes.QUICK_PLAY_ID && onPlayShelf != null && at >= 0) onPlayShelf(queue, at)
-                            else onItemClick(item, shelf.title)
+                            else openCard(item, shelf.title)
                         }
                         Column {
                             if (styles[index] == ShelfStyle.SONGS) {
@@ -285,9 +316,9 @@ fun OrbitHome(
                             if (styles[index] != ShelfStyle.RANKED) ShelfHead(shelf, onShowAll.takeIf { styles[index] == ShelfStyle.COVERS }, Modifier.padding(horizontal = side + 4.dp).padding(top = OrbitSpace.section, bottom = OrbitSpace.sectionToContent))
                             when (styles[index]) {
                                 ShelfStyle.SONGS -> Unit
-                                ShelfStyle.ARTISTS -> OrbitArtistRow(shelf.items, fonts, look, side, open)
-                                ShelfStyle.RANKED -> OrbitRanked(shelf, wide, side, fonts, look, open, onItemLongPress)
-                                ShelfStyle.COVERS -> OrbitRecordRow(shelf.items, fonts, look, side, open, onItemLongPress)
+                                ShelfStyle.ARTISTS -> OrbitPortraitRow(shelf.items, fonts, look, side, open, returning = returnFor(shelf))
+                                ShelfStyle.RANKED -> OrbitRanked(shelf, wide, side, fonts, look, open, onItemLongPress, returnFor(shelf))
+                                ShelfStyle.COVERS -> OrbitRecordRow(shelf.items, fonts, look, side, open, onItemLongPress, returning = returnFor(shelf))
                             }
                         }
                     }
@@ -530,10 +561,6 @@ private fun ShelfHead(shelf: HomeShelf, onShowAll: ((HomeShelf) -> Unit)?, modif
 
 private const val COVERS_IN_VIEW = 4
 
-@Composable
-private fun OrbitArtistRow(items: List<ShelfItem>, fonts: OrbitFonts, look: OrbitLook, side: Dp, onClick: (ShelfItem) -> Unit) =
-    OrbitPortraitRow(items, fonts, look, side, onClick)
-
 // ---- which layout a shelf gets --------------------------------------------------------------------------------------------------
 
 private enum class ShelfStyle { SONGS, ARTISTS, RANKED, COVERS }
@@ -556,14 +583,18 @@ private fun planStyles(shelves: List<HomeShelf>): List<ShelfStyle> = shelves.map
 /** A chart: big narrow numbers, the first in peach, five at first (ten in two columns when wide), the rest behind "Show all". */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun OrbitRanked(shelf: HomeShelf, wide: Boolean, side: Dp, fonts: OrbitFonts, look: OrbitLook, onClick: (ShelfItem) -> Unit, onLongPress: ((ShelfItem) -> Unit)?) {
-    var all by rememberSaveable(shelf.title) { mutableStateOf(false) }
+private fun OrbitRanked(shelf: HomeShelf, wide: Boolean, side: Dp, fonts: OrbitFonts, look: OrbitLook, onClick: (ShelfItem) -> Unit,
+    onLongPress: ((ShelfItem) -> Unit)?, returning: OrbitShelfReturn?) {
     val first = if (wide) 10 else 5
+    var all by rememberSaveable(shelf.title) {
+        mutableStateOf(returning != null && shelf.items.indexOfFirst { it.browseId == returning.browseId } >= first)
+    }
     val shown = if (all) shelf.items else shelf.items.take(first)
     val rows: @Composable (List<IndexedValue<ShelfItem>>, Modifier) -> Unit = { part, m ->
         Column(m) {
             part.forEach { (i, item) ->
-                OrbitRankedRow(i + 1, item.title, com.cosmotune.music.ui.screens.localizeCardSubtitle(item.subtitle), item.thumbnailUrl, fonts, look, onClick = { onClick(item) }, onLongClick = onLongPress?.let { { it(item) } })
+                OrbitRankedRow(i + 1, item.title, com.cosmotune.music.ui.screens.localizeCardSubtitle(item.subtitle), item.thumbnailUrl, fonts, look, onClick = { onClick(item) }, onLongClick = onLongPress?.let { { it(item) } },
+                    modifier = returning?.takeIf { it.browseId == item.browseId }?.modifier() ?: Modifier)
             }
         }
     }

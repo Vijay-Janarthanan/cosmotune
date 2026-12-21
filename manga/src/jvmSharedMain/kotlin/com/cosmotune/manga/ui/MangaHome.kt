@@ -169,9 +169,11 @@ private fun MangaPoster(scope: MangaScope, book: MangaBook) {
     val poster = remember { FocusRequester() }
     val play = remember { FocusRequester() }
     val canContinue = next.chapter != null && book.unlinkedSourceName() == null
-    Column(Modifier.width(152.dp).focusRequester(poster).focusProperties { if (canContinue) down = play }
+    Column(scope.navigation.returnFocus.card("poster:${book.id}", poster).width(152.dp).focusProperties { if (canContinue) down = play }
         .cosmoFocusRing(press, 20.dp).clip(RoundedCornerShape(20.dp))
-        .clickable(press, androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClickLabel = "Open series") { scope.openBook(book) }
+        .clickable(press, androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClickLabel = "Open series") {
+            scope.navigation.returnFocus.pending = "poster:${book.id}"; scope.openBook(book)
+        }
         .testTag("manga:home:${book.id}")) {
         Box {
             WatchPicture(cover, book.id, Modifier.fillMaxWidth().aspectRatio(148f / 208f), radius = 20.dp)

@@ -2,7 +2,9 @@ package com.cosmotune.music.data.recommendations
 
 import com.cosmotune.listening.ListeningNetwork
 import com.cosmotune.music.data.YtMusicRepository
+import com.cosmotune.music.data.innertube.MusicBrowseRequests
 import com.cosmotune.music.data.model.*
+import com.cosmotune.music.playback.isMusicTrack
 import java.time.LocalDate
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,8 +27,8 @@ object MusicCandidateService {
     @Volatile var providerSearch: (suspend (DiscoveryRegion) -> List<MusicCandidate>)? = null
     fun context(): MusicDiscoveryContext = context
     fun updateContext(value: MusicDiscoveryContext) {
-        context = value.copy(library = value.library.asSequence().filter { !it.isVideo && !it.videoId.startsWith("podio:") }.distinctBy { it.videoId }.take(1_200).toList(),
-            history = value.history.asSequence().filter { !it.isVideo && !it.videoId.startsWith("podio:") }.distinctBy { it.videoId }.take(80).toList(),
+        context = value.copy(library = value.library.asSequence().filter { !it.isVideo && it.isMusicTrack }.distinctBy { it.videoId }.take(1_200).toList(),
+            history = value.history.asSequence().filter { !it.isVideo && it.isMusicTrack }.distinctBy { it.videoId }.take(80).toList(),
             likedIds = value.likedIds.take(5_000).toSet(), followedArtists = value.followedArtists.distinctBy { it.id }.take(20))
     }
     fun begin(value: DiscoveryRegion, allowedProviders: Set<String>) = synchronized(lock) {
@@ -65,9 +67,13 @@ object MusicCandidateService {
     suspend fun refresh(value: DiscoveryRegion, onPool: suspend () -> Unit = {}): Set<String> = supervisorScope {
         val failures = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
         val slots = Semaphore(2)
-        suspend fun pool(key: String, fetch: suspend () -> List<MusicCandidate>) {
+        suspend fun pool(key: String, automaticSearchOrRadio: Boolean = false, fetch: suspend () -> List<MusicCandidate>) {
             try {
-                val found = slots.withPermit { withTimeoutOrNull(6_000) { fetch() } }
+                val found = slots.withPermit {
+                    // Wait for a browse to finish before starting the network budget.
+                    if (automaticSearchOrRadio) MusicBrowseRequests.background { withTimeoutOrNull(6_000) { fetch() } }
+                    else withTimeoutOrNull(6_000) { fetch() }
+                }
                 if (found == null) failures += key else if (found.isNotEmpty()) { ingest(key, value, found); onPool() }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { failures += key }
@@ -77,14 +83,14 @@ object MusicCandidateService {
         if (value.musicLanguage.isNotBlank()) {
             val year = LocalDate.now().year
             listOf("${value.languageLabel} new releases $year", "${value.languageLabel} independent music").forEachIndexed { index, query ->
-                work += async { pool("language:$index") {
+                work += async { pool("language:$index", automaticSearchOrRadio = true) {
                     YtMusicRepository.search(query, SearchFilter.SONGS).getOrThrow().mapNotNull { (it as? SearchResult.Track)?.song }.take(30)
                         .mapIndexed { rank, song -> MusicCandidate(song, MusicCandidateOrigin.LANGUAGE_CATALOGUE, rank,
                             explanation = "Catalogue search for ${value.languageLabel}; language and release date not supplied") }
                 } }
             }
         }
-        context.history.take(2).forEach { seed -> work += async { pool("radio:${seed.videoId}") {
+        context.history.take(2).forEach { seed -> work += async { pool("radio:${seed.videoId}", automaticSearchOrRadio = true) {
             YtMusicRepository.radio(seed.videoId, seed).getOrThrow().take(40).mapIndexed { rank, song ->
                 MusicCandidate(song, MusicCandidateOrigin.RADIO, rank, explanation = "Radio based on ${seed.title}")
             }
@@ -138,13 +144,17 @@ object MusicCandidateService {
         val rows = snapshot(value)
         val current = context
         val songs = rows.map { it.song }
-        val learned = LocalRecommendations.localScores(current.history.firstOrNull() ?: current.library.firstOrNull(), songs)
+        val session = HomeMixes.lastSession().ifEmpty { current.history.take(8) }
+            .filter { it.isMusicTrack && MusicBlocks.allows(it) && !LocalPreferenceLearning.lessLikeThis(it) }
+        val learned = LocalRecommendations.localScores(session.firstOrNull() ?: current.library.firstOrNull(), songs)
         val scores = songs.indices.associate { songs[it].videoId to learned[it] }
         // A song shows on one of these shelves only: Rediscover used to repeat Daily mix's songs. Each shelf asks for more than it
         // shows and leaves out what an earlier one already holds.
         val shown = HashSet<String>()
         return listOf(MusicPlaylistKind.DAILY_MIX, MusicPlaylistKind.REDISCOVER, MusicPlaylistKind.FOLLOWED_RELEASES).mapNotNull { kind ->
-            val chosen = MusicDiscoveryRanker.select(rows, current, kind, limit = 48, hidden = LocalPreferenceLearning::lessLikeThis,
+            val chosen = MusicDiscoveryRanker.select(rows, current, kind, limit = 48,
+                hidden = { !it.isMusicTrack || !MusicBlocks.allows(it) || LocalPreferenceLearning.lessLikeThis(it) },
+                session = session,
                 adjustment = { song -> scores[song.videoId].orZero() + if (LocalPreferenceLearning.explicitlyLiked(song)) .4f else 0f })
                 .filter { MusicRecordingIdentity.key(it.song) !in shown && it.song.videoId !in shown }
                 .take(24)
@@ -154,7 +164,8 @@ object MusicCandidateService {
             }, subtitle = when (kind) {
                 MusicPlaylistKind.REDISCOVER -> "Outside your recent listening"
                 MusicPlaylistKind.FOLLOWED_RELEASES -> "From your artist watch, dates may be unknown"
-                else -> "Your library and available discovery pools"
+                else -> session.firstOrNull()?.artist?.takeIf(String::isNotBlank)?.let { "Based on recent listening · $it" }
+                    ?: "Your library and available discovery pools"
             }, sourceId = "discovery:mix:${kind.name.lowercase()}")
         }
     }

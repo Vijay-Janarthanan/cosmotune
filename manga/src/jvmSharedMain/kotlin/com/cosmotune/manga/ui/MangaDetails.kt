@@ -61,10 +61,14 @@ internal fun MangaDetails(scope: MangaScope, book: MangaBook, onRefresh: () -> U
     val state by repository.store.state.collectAsState()
     val list = rememberLazyListState()
     var more by remember { mutableStateOf(false) }
-    var migrate by remember(book.id) { mutableStateOf(false) }
+    var migrate by remember(book.id) { mutableStateOf(scope.navigation.recoverChapter != null) }
+    var wanted by remember(book.id) { mutableStateOf(scope.navigation.recoverChapter) }
+    fun find(chapter: MangaChapterHint?) { wanted = chapter; migrate = true }
     var editing by remember(book.id) { mutableStateOf(false) }
     var noting by remember(book.id) { mutableStateOf(false) }
-    val readOrFind: (MangaChapter) -> Unit = { chapter -> if (book.unlinkedSourceName() != null) migrate = true else onRead(chapter) }
+    val readOrFind: (MangaChapter) -> Unit = { chapter ->
+        if (book.unlinkedSourceName() != null) find(chapter.hint()) else onRead(chapter)
+    }
     // A hold on a chapter starts choosing several (Mihon's selection): mark read or unread, download, remove downloads.
     var selection by remember(book.id) { mutableStateOf(emptySet<String>()) }
     // The last chapter chosen: holding another one while choosing takes every chapter between them (Komikku's range selection).
@@ -78,6 +82,12 @@ internal fun MangaDetails(scope: MangaScope, book: MangaBook, onRefresh: () -> U
     val cover = rememberMangaCover(repository, book)
     val saved = state.books.any { it.id == book.id }
     val next = mangaContinue(book, state)
+    val savedHint = book.savedHint(state)
+    val missing = state.progress[book.id]?.let { place -> book.chapters.none { it.id == place.chapterId } } == true
+    val gap = remember(book, savedHint?.translation, next.chapter?.translation) {
+        (savedHint?.translation ?: next.chapter?.translation)?.let { book.firstGap(it) }
+    }
+    val offlineSource = state.sources.none { it.enabled && it.id == book.sourceId }
     val filters = ChapterFilters(editions, edition, { edition = it }, newestFirst, { newestFirst = it }, unreadOnly, { unreadOnly = it })
     val (fill, _) = coverFill(book.colourUrl(), book.id)
     Box(Modifier.fillMaxSize()) {
@@ -95,6 +105,18 @@ internal fun MangaDetails(scope: MangaScope, book: MangaBook, onRefresh: () -> U
             } }
             item(key = "series:panorama") { SeriesPanorama(cover) }
             item(key = "series:card") { SeriesCard(scope, book, cover, saved, next, readOrFind) }
+            if (book.sourceId != "local" && book.unlinkedSourceName() == null) {
+                if (missing || offlineSource || book.id in state.updateFailures || (saved && book.chapters.isEmpty())) item(key = "series:recover") {
+                    ReadInlineBanner(when {
+                        missing -> mangaText("The saved chapter is missing. Your place is kept.")
+                        offlineSource -> mangaText("Source unavailable. You can still open downloads.")
+                        else -> mangaText("This source could not load the chapters.")
+                    }, Modifier.testTag("manga:recover"), mangaText("Find edition"), { find(if (missing) savedHint else null) })
+                } else if (gap != null) item(key = "series:gap") {
+                    ReadInlineBanner("Chapter ${gap.number.toInt()} is missing from this edition.", Modifier.testTag("manga:gap"),
+                        mangaText("Find it"), { find(gap) })
+                }
+            }
             item(key = "series:about") { SeriesAbout(scope, book) }
             item(key = "series:related") { SeriesRelated(scope, book) }
             chapterItems(scope, book, listed, filters, next.chapter, selection, onRead = { chapter ->
@@ -104,7 +126,11 @@ internal fun MangaDetails(scope: MangaScope, book: MangaBook, onRefresh: () -> U
         if (selection.isNotEmpty()) SelectionBar(scope, book, listed, selection, { selection = it }, Modifier.align(Alignment.BottomCenter).padding(bottom = scope.bottom))
     }
     MangaBackHandler(selection.isNotEmpty()) { selection = emptySet() }
-    if (migrate) MangaMigrateSheet(scope, book) { migrate = false }
+    if (migrate) MangaMigrateSheet(scope, book, wanted) {
+        migrate = false
+        scope.navigation.recoverChapter = null
+        wanted = null
+    }
     if (noting) KitSheet(onDismiss = { noting = false }) {
         var note by remember { mutableStateOf(state.notes[book.id].orEmpty()) }
         ReadSheetHeader(mangaText("Note"), onDone = { noting = false; scope.action {
@@ -148,7 +174,7 @@ internal fun MangaDetails(scope: MangaScope, book: MangaBook, onRefresh: () -> U
         val marked = book.chapters.filter { it.id in state.bookmarks && !state.downloads.containsKey(it.id) && it.sourceId != "local" }
         if (marked.isNotEmpty()) ReadSheetRow(mangaText("Download bookmarked") + ", ${marked.size}", CosmoIcons.Download, { more = false; mangaDownload(scope, book, marked) },
             Modifier.testTag("manga:download:bookmarked"))
-        if (book.sourceId != "local") ReadSheetRow(mangaText("Find on another source"), CosmoIcons.Search, { more = false; migrate = true }, Modifier.testTag("manga:migrate:open"))
+        if (book.sourceId != "local") ReadSheetRow(mangaText("Find on another source"), CosmoIcons.Search, { more = false; find(null) }, Modifier.testTag("manga:migrate:open"))
         if (saved) ReadSheetRow(mangaText("Remove from library"), CosmoIcons.Close, onClick = {
             more = false; scope.action {
                 book.chapters.forEach { repository.downloads.cancel(it.id) }
@@ -280,7 +306,9 @@ private fun SeriesCard(scope: MangaScope, book: MangaBook, cover: Any?, saved: B
             else MangaCollectionAssignment(repository, book.id, colors)
             if (book.sourceId != "local") MangaTrackChip(scope, book, colors)
             val queue by repository.downloads.state.collectAsState()
-            val pending = if (book.sourceId == "local") emptyList() else book.listedChapters().filter { it.id !in state.readChapters && !state.downloads.containsKey(it.id) && !queue.has(it.id) }
+            val pending = if (book.sourceId == "local" || target == null) emptyList() else book.listedChapters().filter {
+                it.translation == target.translation && it.id !in state.readChapters && it.id !in state.downloads && !queue.has(it.id)
+            }
             if (pending.isNotEmpty()) OrbitCardChip(mangaText("Download") + if (pending.size > 1) ", ${pending.size}" else "", colors,
                 onClick = { mangaDownload(scope, book, pending) }, icon = CosmoIcons.Download)
         },
@@ -346,7 +374,7 @@ private fun LazyListScope.chapterItems(scope: MangaScope, book: MangaBook, liste
         val read = item.id in state.readChapters
         val fresh = item.id in state.newChapters
         val isNext = current?.id == item.id
-        val meta = chapterSubtitle(item, state.progress[book.id], read)
+        val meta = chapterSubtitle(item, state.placeFor(item), read)
         val downloaded = item.id in state.downloads
         var thumbnail by remember(item, downloaded) { mutableStateOf<java.io.File?>(null) }
         if (selection.isEmpty() && !item.text && (downloaded || item.thumbnailUrl != null || item.sourceId == "local")) {
@@ -361,6 +389,7 @@ private fun LazyListScope.chapterItems(scope: MangaScope, book: MangaBook, liste
             }
         }
         val line = listOfNotNull(mangaText("Next").takeIf { isNext && meta.isBlank() }, mangaText("New").takeIf { fresh }, mangaText("Bookmarked").takeIf { item.id in state.bookmarks },
+            mangaText("Offline").takeIf { downloaded }, mangaText("Download incomplete").takeIf { item.id in state.incompleteDownloads },
             meta.ifBlank { null }).joinToString(", ")
         ReadChapterRow(
             title = item.title,

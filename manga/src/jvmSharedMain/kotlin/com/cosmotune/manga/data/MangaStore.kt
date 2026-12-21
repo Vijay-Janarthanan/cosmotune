@@ -77,11 +77,11 @@ class MangaStore(val root: File, internal val protection: MangaFileProtection = 
 
     suspend fun save(book: MangaBook) = update { old ->
         val previous = old.books.find { it.id == book.id }
-        val book = old.titleEdits[book.id]?.let { book.copy(title = it) } ?: book
+        val book = old.retainOffline(old.titleEdits[book.id]?.let { book.copy(title = it) } ?: book)
         // A new series joins the default collection, when there is one.
         val collections = if (previous == null && old.defaultCollection.isNotBlank()) old.collections.map { if (it.id == old.defaultCollection) it.copy(bookIds = it.bookIds + book.id) else it }
             else old.collections
-        old.copy(books = old.books.filterNot { it.id == book.id } + book.copy(addedAtMs = previous?.addedAtMs ?: book.addedAtMs), collections = collections).settledSyncedRead(book)
+        old.rememberChapter(previous).copy(books = old.books.filterNot { it.id == book.id } + book.copy(addedAtMs = previous?.addedAtMs ?: book.addedAtMs), collections = collections).settledSyncedRead(book)
     }
 
     suspend fun remove(bookId: String) = update { old ->
@@ -89,6 +89,7 @@ class MangaStore(val root: File, internal val protection: MangaFileProtection = 
         old.copy(books = old.books.filterNot { it.id == bookId }, progress = old.progress - bookId, notes = old.notes - bookId, bookmarks = old.bookmarks - chapterIds, seriesMode = old.seriesMode - bookId, seriesFit = old.seriesFit - bookId, customCovers = old.customCovers - bookId, titleEdits = old.titleEdits - bookId, updateFailures = old.updateFailures - bookId, tracks = old.tracks - bookId, syncedRead = old.syncedRead - bookId, trackFailures = old.trackFailures - bookId,
             collections = old.collections.map { it.copy(bookIds = it.bookIds - bookId) },
             downloads = old.downloads.filterKeys { it !in chapterIds }, readChapters = old.readChapters - chapterIds,
+            editionPlaces = old.editionPlaces - bookId, incompleteDownloads = old.incompleteDownloads - chapterIds,
             newChapters = old.newChapters - chapterIds,
             activeBookId = old.activeBookId.takeUnless { it == bookId },
             activeChapterId = old.activeChapterId.takeUnless { it in chapterIds })
@@ -98,7 +99,7 @@ class MangaStore(val root: File, internal val protection: MangaFileProtection = 
     suspend fun progress(value: MangaProgress, keepMode: Boolean = false) {
         require(value.pageCount > 0 && value.page in 0 until value.pageCount && value.pageOffsetPx in 0..10_000_000)
         if (state.value.incognito) return
-        update { it.copy(progress = it.progress + (value.bookId to value), readerMode = if (keepMode) it.readerMode else value.mode, newChapters = it.newChapters - value.chapterId,
+        update { it.withPlace(value).copy(readerMode = if (keepMode) it.readerMode else value.mode, newChapters = it.newChapters - value.chapterId,
             readChapters = if (value.finished) it.readChapters + value.chapterId else it.readChapters,
             readLog = if (value.finished && value.chapterId !in it.readLog) logged(it.readLog, value.chapterId) else it.readLog) }
     }
@@ -123,7 +124,7 @@ class MangaStore(val root: File, internal val protection: MangaFileProtection = 
             val known = previous.chapters.map { it.id }.toSet()
             val fresh = if (known.isEmpty()) emptyList() else detail.chapters.map { it.id }.filter { it !in known && it !in old.readChapters && it !in old.syncedRead[detail.id].orEmpty() }
             found = fresh.size
-            old.settledSyncedRead(detail).copy(books = old.books.map { if (it.id == detail.id) detail.copy(addedAtMs = previous.addedAtMs, title = old.titleEdits[detail.id] ?: detail.title) else it },
+            old.rememberChapter(previous).settledSyncedRead(detail).copy(books = old.books.map { if (it.id == detail.id) old.retainOffline(detail).copy(addedAtMs = previous.addedAtMs, title = old.titleEdits[detail.id] ?: detail.title) else it },
                 newChapters = (old.newChapters + fresh).let { if (it.size > MAX_NEW_CHAPTERS) it.toList().takeLast(MAX_NEW_CHAPTERS).toSet() else it })
         }
         return found

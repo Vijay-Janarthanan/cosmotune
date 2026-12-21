@@ -119,6 +119,7 @@ object MusicDiscoveryRanker {
 
     fun select(candidates: List<MusicCandidate>, context: MusicDiscoveryContext, kind: MusicPlaylistKind,
         seed: Song? = null, limit: Int = 30, today: LocalDate = LocalDate.now(),
+        session: List<Song> = context.history,
         adjustment: (Song) -> Float = { 0f }, hidden: (Song) -> Boolean = { false }): List<RecordingChoice> {
         val groups = deduplicate(candidates)
         val recent = context.history.take(80).mapTo(HashSet()) { it.videoId }
@@ -135,16 +136,30 @@ object MusicDiscoveryRanker {
         }
         val artistKeys = eligible.associate { it.song.videoId to MusicRecordingIdentity.facts(it.song).primaryArtist }
         fun artist(song: Song) = artistKeys.getValue(song.videoId)
+        // Keep the daily rotation, favouring *other* recordings by recent artists. A repeated
+        // source id (or a provider alternative of one) is still playable in a sparse library.
+        val sessionTracks = if (kind == MusicPlaylistKind.DAILY_MIX) session.take(8) else emptyList()
+        val justPlayed = sessionTracks.mapTo(HashSet()) { it.videoId }
+        val sessionArtists = sessionTracks.map { MusicRecordingIdentity.facts(it).primaryArtist }
+            .filter(String::isNotBlank).distinct()
         val ranked = eligible.map { item ->
             val age = item.releasedOn?.let { java.time.temporal.ChronoUnit.DAYS.between(it, today) }
             val freshness = age?.takeIf { it in 0..180 }?.let { .3 * (1 - it / 180.0) } ?: 0.0
             val liked = if (item.alternatives.any { it in context.likedIds }) .6 else 0.0
             val affinity = if (seed != null && TrackMatcher.sharesArtist(seed.artist, item.song.artist)) .12 else 0.0
             val daily = if (kind == MusicPlaylistKind.DAILY_MIX) .8 * daily(MusicRecordingIdentity.key(item.song), today) else 0.0
+            val recentArtist = sessionArtists.indexOf(artist(item.song))
+            val sessionScore = when {
+                justPlayed.isEmpty() -> 0.0
+                item.alternatives.any { it in justPlayed } -> -1.0
+                recentArtist >= 0 -> 1.0 / (1.0 + .25 * recentArtist)
+                MusicCandidateOrigin.RADIO in item.origins -> .3
+                else -> 0.0
+            }
             val rank = item.alternatives.mapNotNull { ranks[it] }.minOrNull() ?: 2_000
             // A day's mix turns over with the day: its place in the library hardly counts, or the same favourite would lead every one.
             val place = if (kind == MusicPlaylistKind.DAILY_MIX) .25 / (2 + rank) else 1.0 / (2 + rank)
-            item to (place + freshness + liked + affinity + daily + adjustment(item.song).coerceIn(-1f, 1f))
+            item to (place + freshness + liked + affinity + daily + sessionScore + adjustment(item.song).coerceIn(-1f, 1f))
         }.sortedByDescending { it.second }
         val chosen = ArrayList<RecordingChoice>()
         val artists = HashMap<String, Int>()

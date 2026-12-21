@@ -93,6 +93,9 @@ fun WatchSettingsContent(onPlugins: () -> Unit) {
     val openBackup = rememberTextFileOpener { text -> restoring = text; dialog = WatchSettingsDialog.RESTORE }
     var unlocking by remember { mutableStateOf<WatchProfile?>(null) }
     Column(Modifier.fillMaxWidth()) {
+        WatchSetupCard(repository, fonts, look, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            onPlugins = onPlugins, onAddProfile = { dialog = WatchSettingsDialog.ADD_PROFILE },
+            onTracking = { dialog = WatchSettingsDialog.TRACKING })
         run {
             CosmoSettingsGroup(header = "Sources and add-ons") {
                 val on = plugins.count { it.enabled }

@@ -284,8 +284,8 @@ Cosmotune works with no account. If you want your playlists to follow you from p
 
 ## Download
 
-Version 1.0.53. The links below always fetch the newest release.
-[1.0.53 release notes](docs/releases/1.0.53.md) · [All releases](https://github.com/Vijay-Janarthanan/cosmotune/releases) · [Report a bug](https://github.com/Vijay-Janarthanan/cosmotune/issues)
+Version 1.0.54. The links below always fetch the newest release.
+[1.0.54 release notes](docs/releases/1.0.54.md) · [All releases](https://github.com/Vijay-Janarthanan/cosmotune/releases) · [Report a bug](https://github.com/Vijay-Janarthanan/cosmotune/issues)
 
 ### Android
 
@@ -347,7 +347,8 @@ Open **Settings → Connections → Listen Together** to create or join a music 
 
 [Download Cosmotune for LG webOS](https://github.com/Vijay-Janarthanan/cosmotune/releases/latest/download/Cosmotune-webOS.ipk) · [Install with LG Developer Mode](webos/README.md)
 
-The webOS preview supports public video search and playback, music videos, live TV, radio and a local list.
+The webOS preview supports public videos, music, classic films and series, live TV guides, radio, podcasts, books and illustrated works.
+Pair an Android phone to share a playlist or song and bring TV saves back into your library. [Pairing guide](docs/LG_TV_SYNC.md)
 Use the directional pad and OK to browse, play and pause. Back returns to the previous screen.
 The package targets webOS TV 22 or newer. Developer Mode installations expire with the session.
 

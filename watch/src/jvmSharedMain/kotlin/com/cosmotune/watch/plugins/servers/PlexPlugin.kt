@@ -33,7 +33,7 @@ import kotlinx.serialization.json.JsonElement
 
 /**
  * A Plex library: the user's own Plex Media Server (a token from plex.tv sign-in), or Plex's free films and series
- * (`vod.provider.plex.tv`, with an anonymous token Plex gives any client). Items match TMDB titles through their `Guid`
+ * (`vod.provider.plex.tv`, when an anonymous session is available). Items match TMDB titles through their `Guid`
  * entries (`tmdb://603`, `imdb://tt0133093`). The token travels in the `X-Plex-Token` header.
  */
 class PlexPlugin(
@@ -52,8 +52,20 @@ class PlexPlugin(
     private val source = StreamSource(id, displayName, badge)
     private val lock = Mutex()
     private var cachedToken: String? = null
+    @Volatile private var unavailableUntil = 0L
 
-    suspend fun token(): String = lock.withLock { cachedToken ?: token.invoke().also { cachedToken = it } }
+    suspend fun token(): String = lock.withLock {
+        cachedToken?.let { return@withLock it }
+        // A missing guest endpoint is shared by all cards. A visible grid must not
+        // generate another sign-in request for every free film that scrolls past.
+        check(!free || System.currentTimeMillis() >= unavailableUntil) { "Plex free is temporarily unavailable" }
+        try {
+            token.invoke().also { cachedToken = it }
+        } catch (e: com.cosmotune.watch.http.WatchHttpException) {
+            if (free && e.code in setOf(404, 410, 429)) unavailableUntil = System.currentTimeMillis() + 300_000
+            throw e
+        }
+    }
 
     private suspend fun headers(): Map<String, String> {
         val t = token()
@@ -65,6 +77,8 @@ class PlexPlugin(
     override suspend fun health(): String? = runCatching { get(if (free) "/hubs" else "/identity", 0); null }.getOrElse { it.message ?: "Plex is unreachable" }
 
     override suspend fun catalogs(): List<CatalogDef> = if (free) {
+        // A new catalogue discovery (including Retry) is allowed through the card cooldown.
+        unavailableUntil = 0L
         get("/hubs", WatchHttp.HOUR).list("Hub").filter { it.str("type") in setOf("movie", "show") && it.str("key") != null }.take(8).map {
             CatalogDef(id, it.str("key")!!, it.str("title") ?: "Free on Plex", if (it.str("type") == "movie") TitleType.FILM else TitleType.SERIES, pageSize = 30)
         }

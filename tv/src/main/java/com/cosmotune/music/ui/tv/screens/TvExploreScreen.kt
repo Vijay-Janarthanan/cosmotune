@@ -12,6 +12,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -56,6 +59,10 @@ import com.cosmotune.music.data.model.Song
 import com.cosmotune.music.data.model.UiState
 import com.cosmotune.music.data.listentogether.ListenTogether
 import com.cosmotune.music.data.recommendations.DiscoveryPreferences
+import com.cosmotune.music.data.recommendations.DiscoveryLead
+import com.cosmotune.music.data.recommendations.DiscoveryRegion
+import com.cosmotune.music.data.recommendations.MusicCandidateService
+import com.cosmotune.music.data.spotify.LocalPlaylistStore
 import com.cosmotune.music.playback.PlayerState
 import com.cosmotune.music.playback.QueueCoordinator
 import com.cosmotune.music.playback.playSongs
@@ -98,16 +105,18 @@ fun TvExploreScreen(
     val mood = selected
     // The mood last opened, so Back from its page puts focus back on its card rather than on the chips at the top.
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
+    val gridState = rememberLazyGridState()
     if (mood == null) {
         val explore by viewModel.explore.collectAsState()
         val party by ListenTogether.state.collectAsState()
         TvMoodGrid(
             state = explore,
+            gridState = gridState,
             queue = HomeMusicQueue.from(playerState.queue, playerState.queueIndex, party.inParty) { index ->
                 if (!party.controlsLocked) mediaController?.let { QueueCoordinator.jumpToQueueItem(it, index, playerState.queue) }
                 onNavigateToNowPlaying()
             },
-            onLanguageChanged = { viewModel.loadHome() },
+            onDiscoveryChanged = { viewModel.loadHome() },
             onCategory = { opened = it.key(); viewModel.openMoodGenre(it) },
             onRetry = { viewModel.loadExplore() },
             returnTo = opened,
@@ -129,14 +138,14 @@ fun TvExploreScreen(
 @Composable
 private fun TvMoodGrid(
     state: UiState<List<MoodGenreSection>>,
+    gridState: LazyGridState,
     queue: HomeMusicQueue?,
-    onLanguageChanged: () -> Unit,
+    onDiscoveryChanged: () -> Unit,
     onCategory: (MoodGenre) -> Unit,
     onRetry: () -> Unit,
     returnTo: String?,
     modifier: Modifier = Modifier,
 ) {
-    val gridState = rememberLazyGridState()
     TvChromeScrollEffect(gridState)
     val returnFocus = remember { FocusRequester() }
     LaunchedEffect(returnTo, state is UiState.Success) {
@@ -159,8 +168,8 @@ private fun TvMoodGrid(
         horizontalArrangement = Arrangement.spacedBy(MOOD_SPACING),
         verticalArrangement = Arrangement.spacedBy(MOOD_SPACING),
     ) {
-        if (queue != null) item(key = "music:up-next", span = { GridItemSpan(maxLineSpan) }) {
-            TvMusicUpNext(queue, onLanguageChanged)
+        item(key = "music:discovery", span = { GridItemSpan(maxLineSpan) }) {
+            TvMusicDiscovery(queue, onDiscoveryChanged)
         }
         when (state) {
             UiState.Loading -> items(16) {
@@ -190,52 +199,79 @@ private fun TvMoodGrid(
 }
 
 @Composable
-private fun TvMusicUpNext(queue: HomeMusicQueue, onLanguageChanged: () -> Unit) {
-    var choosing by remember { mutableStateOf(false) }
+internal fun TvMusicDiscovery(queue: HomeMusicQueue?, onDiscoveryChanged: () -> Unit) {
     var saving by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    var playlist by remember { mutableStateOf(false) }
     val region by DiscoveryPreferences.state.collectAsState()
+    val undo by DiscoveryPreferences.undoable.collectAsState()
     val scope = rememberCoroutineScope()
-    val choices = DiscoveryPreferences.languages
-    val language = choices.firstOrNull { it.first == region.musicLanguage }?.second ?: region.languageLabel
-    Column(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Up next", style = TvType.Section, color = TvGlass.TextPrimary, modifier = Modifier.weight(1f))
-            TvButton(
-                language, onClick = { if (!saving) choosing = true }, icon = CosmoIcons.ChevronDown,
-                modifier = Modifier.semantics { contentDescription = "Language: $language" },
-            )
+    fun save(next: DiscoveryRegion, restore: com.cosmotune.music.data.recommendations.DiscoveryChange? = null) {
+        if (saving || next == region) return
+        val refresh = next.country != region.country || next.musicLanguage != region.musicLanguage
+        saving = true
+        failed = false
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    if (restore == null) DiscoveryPreferences.save(next) else DiscoveryPreferences.undo(restore)
+                }
+                if (refresh) onDiscoveryChanged()
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { failed = true }
+            finally { saving = false }
         }
-        if (failed) Text("Could not save the music language. Try again.", style = TvType.Body, color = TvGlass.Destructive)
+    }
+    Column(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MOOD_SPACING)) {
+            TvMusicChoice("Show first", region.lead.name, region.lead.label, DiscoveryLead.entries.map { it.name to it.label },
+                Modifier.weight(1f).testTag("home:lead")) { save(region.copy(lead = DiscoveryLead.valueOf(it))) }
+            TvMusicChoice("Region", region.country, region.countryLabel, DiscoveryPreferences.countries,
+                Modifier.weight(1f).testTag("home:country")) { save(region.copy(country = it)) }
+            TvMusicChoice("Language", region.musicLanguage, region.languageLabel, DiscoveryPreferences.languages,
+                Modifier.weight(1f).testTag("home:language")) { save(region.copy(musicLanguage = it)) }
+            TvButton("Make playlist", { playlist = true }, Modifier.weight(1f).testTag("home:make-playlist"), icon = CosmoIcons.Plus)
+        }
+        if (failed) Text("Could not save discovery preferences. Try again.", style = TvType.Body, color = TvGlass.Destructive)
+        if (queue != null || undo != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (queue != null) "Up next" else undo?.label.orEmpty(), style = TvType.Section,
+                color = TvGlass.TextPrimary, modifier = Modifier.weight(1f))
+            undo?.let { change ->
+                TvButton("Undo", { save(change.previous.copy(lead = region.lead), change) },
+                    Modifier.semantics { contentDescription = "${change.label}, Undo" }.testTag("home:undo"), enabled = !saving)
+            }
+        }
+        if (queue != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MOOD_SPACING)) {
             queue.upcoming.take(2).forEachIndexed { index, song ->
                 TvSongRow(song, onClick = { queue.jump(index) }, modifier = Modifier.weight(1f), queueOrigin = queue.origin(song))
             }
         }
     }
-    if (choosing) TvDialog(title = "Music language", onDismissRequest = { choosing = false }) {
+    if (playlist) com.cosmotune.ui.theme.CosmoLookTheme(dark = true, legacy = { it() }) {
+        val context = MusicCandidateService.context()
+        com.cosmotune.ui.home.PersonalPlaylistDialog(context.library + context.history, context.history.firstOrNull(), { playlist = false }) { name, songs ->
+            withContext(Dispatchers.IO) { LocalPlaylistStore.savePlaylist(name, songs) }
+            Unit
+        }
+    }
+}
+
+@Composable
+private fun TvMusicChoice(title: String, value: String, fallback: String, choices: List<Pair<String, String>>, modifier: Modifier, select: (String) -> Unit) {
+    var choosing by remember { mutableStateOf(false) }
+    val current = choices.indexOfFirst { it.first == value }
+    val label = choices.getOrNull(current)?.second ?: fallback
+    TvButton(label, { choosing = true }, modifier.semantics { contentDescription = "$title: $label" }, icon = CosmoIcons.ChevronDown)
+    if (choosing) TvDialog(title = title, onDismissRequest = { choosing = false }) {
         Column(
             Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()).padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            choices.forEach { (id, label) ->
-                val selected = region.musicLanguage == id
+            choices.forEachIndexed { index, (id, name) ->
                 TvListRow(
-                    title = label, trailingIcon = if (selected) Icons.Rounded.Check else null,
-                    modifier = Modifier.tvInitialFocus(selected),
-                    onClick = {
-                        choosing = false
-                        if (!selected) scope.launch {
-                            saving = true
-                            failed = false
-                            try {
-                                withContext(Dispatchers.IO) { DiscoveryPreferences.save(region.copy(musicLanguage = id)) }
-                                onLanguageChanged()
-                            } catch (cancelled: CancellationException) { throw cancelled }
-                            catch (_: Exception) { failed = true }
-                            finally { saving = false }
-                        }
-                    },
+                    title = name, trailingIcon = if (id == value) Icons.Rounded.Check else null,
+                    modifier = Modifier.tvInitialFocus(index == current.coerceAtLeast(0)).semantics { selected = id == value },
+                    onClick = { choosing = false; select(id) },
                 )
             }
         }

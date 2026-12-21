@@ -1,6 +1,8 @@
 package com.cosmotune.video.ui.notice
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -108,6 +111,7 @@ fun FirstRunNotice(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
                 .clip(CARD_SHAPE)
                 .background(orbitFloatGroundColor(look))
                 .semantics { paneTitle = title }
+                .verticalScroll(rememberScrollState())
                 .padding(CosmoSpacing.s5),
         ) {
             Text(
@@ -128,7 +132,15 @@ fun FirstRunNotice(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
                 onClick = onDismiss,
                 fonts = fonts,
                 look = look,
-                modifier = Modifier.align(Alignment.End).focusRequester(focus),
+                modifier = Modifier.align(Alignment.End).focusRequester(focus).focusProperties {
+                    // A keyboard or remote must not activate controls behind the scrim.
+                    next = FocusRequester.Cancel
+                    previous = FocusRequester.Cancel
+                    up = FocusRequester.Cancel
+                    down = FocusRequester.Cancel
+                    left = FocusRequester.Cancel
+                    right = FocusRequester.Cancel
+                },
                 primary = true,
             )
         }

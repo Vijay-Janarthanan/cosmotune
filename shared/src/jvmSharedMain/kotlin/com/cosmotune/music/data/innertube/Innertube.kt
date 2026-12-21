@@ -627,20 +627,33 @@ object Innertube {
     // ---- Public API ---------------------------------------------------------
 
     /** Music charts have an explicit country form; ZZ means global, independent of app UI locale. */
-    suspend fun discoveryCharts(country: String): JsonObject {
+    suspend fun discoveryCharts(country: String): JsonObject = discoveryChartsPage(country) { it }
+
+    internal suspend fun <T> discoveryChartsPage(country: String, project: (JsonObject) -> T): T {
         require(country == "ZZ" || country in java.util.Locale.getISOCountries())
-        return postMusic("browse") {
-            put("browseId", "FEmusic_charts")
-            putJsonObject("formData") { putJsonArray("selectedValues") { add(country) } }
-        }
+        return MusicBrowseRequests.read({
+            postMusic("browse") {
+                put("browseId", "FEmusic_charts")
+                putJsonObject("formData") { putJsonArray("selectedValues") { add(country) } }
+            }
+        }, project)
     }
 
     /** [language] asks for the page in that YouTube language instead of the listener's own (Radio sorts its mixes by English names). */
     suspend fun browse(browseId: String, params: String? = null, language: String? = null): JsonObject =
+        browsePage(browseId, params, language) { it }
+
+    internal suspend fun <T> browsePage(
+        browseId: String,
+        params: String? = null,
+        language: String? = null,
+        project: (JsonObject) -> T,
+    ): T = MusicBrowseRequests.read({
         postMusic("browse", language = language) {
             put("browseId", browseId)
             params?.let { put("params", it) }
         }
+    }, project)
 
     /** Public podcast discovery never imports the listener's account cookies or adds account history. */
     suspend fun browseAnonymous(browseId: String? = null, continuation: String? = null): JsonObject =
@@ -656,14 +669,16 @@ object Innertube {
      * query parameters rather than in the body, and answers with a bare
      * continuation envelope carrying the same row renderers.
      */
-    suspend fun browseContinuation(token: String): JsonObject = postMusic(
-        endpoint = "browse",
-        // The web client passes the token in the body and the older query-string
-        // form is still honoured; both are sent so either is enough.
-        query = mapOf("ctoken" to token, "continuation" to token, "type" to "next"),
-    ) {
-        put("continuation", token)
-    }
+    suspend fun browseContinuation(token: String): JsonObject = browseContinuationPage(token) { it }
+
+    internal suspend fun <T> browseContinuationPage(token: String, project: (JsonObject) -> T): T =
+        MusicBrowseRequests.read({
+            postMusic(
+                endpoint = "browse",
+                // Both query and body forms are honoured by the web client.
+                query = mapOf("ctoken" to token, "continuation" to token, "type" to "next"),
+            ) { put("continuation", token) }
+        }, project)
 
     /** Signed-in profile: display name, email/handle and avatar. */
     suspend fun accountMenu(): JsonObject = postMusic("account/account_menu") {}

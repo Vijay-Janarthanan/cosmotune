@@ -44,6 +44,10 @@ import com.cosmotune.ui.orbit.OrbitLook
 import com.cosmotune.ui.orbit.OrbitMenu
 import com.cosmotune.ui.orbit.OrbitMenuItem
 import com.cosmotune.ui.orbit.OrbitRing
+import com.cosmotune.ui.orbit.LocalOrbitUndo
+import com.cosmotune.ui.orbit.OrbitUndoHost
+import com.cosmotune.ui.orbit.rememberOrbitUndo
+import com.cosmotune.ui.orbit.showThen
 import com.cosmotune.ui.orbit.orbitFonts
 import com.cosmotune.ui.orbit.orbitLook
 import com.cosmotune.ui.theme.CosmoSpacing
@@ -57,18 +61,31 @@ import kotlinx.coroutines.withContext
 @Composable
 fun HomeDiscoveryControls(onRefresh: () -> Unit, onCreatePlaylist: (() -> Unit)? = null) {
     val selected by DiscoveryPreferences.state.collectAsStateWithLifecycle()
+    val host = LocalOrbitUndo.current
+    val undo = host ?: rememberOrbitUndo()
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     val countries = DiscoveryPreferences.countries
     val languages = DiscoveryPreferences.languages
     fun save(value: com.cosmotune.music.data.recommendations.DiscoveryRegion, refresh: Boolean = true) {
-        if (saving) return
+        if (saving || value == selected) return
         saving = true; error = false
         scope.launch {
             try {
                 withContext(Dispatchers.IO) { DiscoveryPreferences.save(value) }
-                if (refresh) onRefresh()
+                if (refresh) {
+                    DiscoveryPreferences.undoable.value?.takeIf { it.region == value }?.let { change ->
+                        undo.showThen(change.label) {
+                            try {
+                                withContext(Dispatchers.IO) { DiscoveryPreferences.undo(change) }
+                                onRefresh()
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                            catch (_: Exception) { error = true }
+                        }
+                    }
+                    onRefresh()
+                }
             }
             catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch (_: Exception) { error = true }
@@ -121,6 +138,7 @@ fun HomeDiscoveryControls(onRefresh: () -> Unit, onCreatePlaylist: (() -> Unit)?
                 }
             }
         }
+        if (host == null) OrbitUndoHost(undo, Modifier.padding(horizontal = CosmoSpacing.margin))
         if (saving) OrbitRing(20.dp, look.ink, progress = null, spinning = true, stroke = 1.5.dp, moon = 3.dp,
             modifier = Modifier.align(Alignment.CenterHorizontally).semantics { contentDescription = "Saving" })
         if (error) {

@@ -27,6 +27,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -50,6 +51,7 @@ import com.cosmotune.music.ui.tv.components.TvSegmented
 import com.cosmotune.music.ui.tv.components.TvShelfTitle
 import com.cosmotune.music.ui.tv.components.TvSongRow
 import com.cosmotune.music.ui.tv.components.TvTextField
+import com.cosmotune.music.ui.tv.components.tvInitialFocus
 import com.cosmotune.music.ui.tv.theme.TvDimensions
 import com.cosmotune.music.ui.tv.theme.TvGlass
 import com.cosmotune.music.ui.tv.theme.TvType
@@ -70,6 +72,7 @@ import com.cosmotune.podio.RadioDirectories
 import com.cosmotune.podio.PodioStationCheck
 import com.cosmotune.podio.YouTubePodcasts
 import com.cosmotune.podio.item
+import com.cosmotune.podio.localInfo
 import com.cosmotune.podio.ui.PodioLocal
 import com.cosmotune.podio.ui.radioLanguages
 import com.cosmotune.podio.ui.radioRegions
@@ -203,7 +206,16 @@ fun TvPodioScreen(controller: MediaController?, playerState: PlayerState, onNowP
         }) }
     } }
     LaunchedEffect(tab, radioFilter) { if (tab != "Saved") search() }
-    fun back() { work?.cancel(); ++serial; loading = false; feed = null }
+    var openedShow by remember { mutableStateOf<String?>(null) }
+    var returningShow by remember { mutableStateOf<String?>(null) }
+    fun back() {
+        work?.cancel()
+        ++serial
+        loading = false
+        returningShow = openedShow
+        openedShow = null
+        feed = null
+    }
     BackHandler(feed != null, ::back)
 
     val playing = playerState.song?.takeIf { it.videoId.startsWith("podio:") }
@@ -228,7 +240,10 @@ fun TvPodioScreen(controller: MediaController?, playerState: PlayerState, onNowP
         }
     }
     val togglePlay: () -> Unit = { controller?.let { if (it.isPlaying) it.pause() else it.play() } }
-    val listState = rememberLazyListState()
+    // Keep the station/show viewport separate from the episode page. The row that launched
+    // a show is still in view when Back is pressed, even after scrolling through its episodes.
+    val catalogueState = rememberLazyListState()
+    val listState = if (feed == null) catalogueState else rememberLazyListState()
     TvChromeScrollEffect(listState)
     val side = TvDimensions.SafeMarginHorizontal
 
@@ -258,7 +273,7 @@ fun TvPodioScreen(controller: MediaController?, playerState: PlayerState, onNowP
                         modifier = Modifier.padding(horizontal = side).padding(bottom = 12.dp),
                         below = {
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 14.dp)) {
-                                TvButton("Back", ::back)
+                                TvButton("Back", ::back, Modifier.tvInitialFocus())
                                 TvButton(if (following) "Unfollow" else "Follow", { follow(opened.show) })
                                 if (following) TvButton(when (saved.skipSilenceByShow[opened.show.id]) {
                                     true -> "Skip silence"; false -> "Keep silence"; null -> "Silence, App default"
@@ -414,7 +429,7 @@ fun TvPodioScreen(controller: MediaController?, playerState: PlayerState, onNowP
                                 TvLockup(
                                     title = station.name,
                                     subtitle = PodioStationCheck.status(station) ?: listOfNotNull("Saved".takeIf { isSaved },
-                                        station.country.takeIf { it.isNotBlank() }, "Famelack".takeIf { station.fromFamelack }).joinToString(" · ").ifBlank { "Live" },
+                                        station.localInfo().takeIf { it.isNotBlank() }, "Famelack".takeIf { station.fromFamelack }).joinToString(" · ").ifBlank { "Live" },
                                     artworkUrl = station.artwork.takeIf { it.isNotBlank() },
                                     width = 112.dp,
                                     now = playing?.videoId == item.id,
@@ -432,8 +447,14 @@ fun TvPodioScreen(controller: MediaController?, playerState: PlayerState, onNowP
                     items(podcasts, key = { "show:${it.id}" }) { show ->
                         TvSongRow(
                             song = Song(videoId = "show:" + show.id, title = show.title, artist = show.author, thumbnailUrl = show.artwork.takeIf { it.isNotBlank() }, durationText = "EPISODES"),
-                            onClick = { run { feed = catalogue.feed(show.feed) } },
-                            modifier = Modifier.padding(horizontal = side),
+                            onClick = { run {
+                                val loaded = catalogue.feed(show.feed)
+                                openedShow = show.id
+                                feed = loaded
+                            } },
+                            modifier = Modifier.padding(horizontal = side)
+                                .tvInitialFocus(returningShow == show.id)
+                                .onFocusChanged { if (it.hasFocus) returningShow = null },
                         )
                     }
                 }

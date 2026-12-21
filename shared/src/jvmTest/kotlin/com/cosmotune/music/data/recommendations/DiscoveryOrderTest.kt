@@ -4,6 +4,16 @@ import com.cosmotune.music.data.model.HomeShelf
 import kotlin.test.*
 
 class DiscoveryOrderTest {
+    @Test fun aCachedHomeNeverShowsTheOldLanguageOrCountryAfterAChange() {
+        val old = HomeShelf("Tamil", emptyList(), sourceId = "discovery:language:ta:stated")
+        val next = HomeShelf("English", emptyList(), sourceId = "discovery:language:en:search")
+        val india = HomeShelf("India charts", emptyList(), sourceId = "discovery:charts:IN")
+        val current = HomeShelf("UK charts", emptyList(), sourceId = "discovery:charts:GB")
+        val cached = listOf(old, next, india, current)
+        assertEquals(listOf(next, current), DiscoveryFeed.homeShelves(cached, emptyList(), DiscoveryRegion("GB", "en")))
+        assertEquals(listOf(next, current), DiscoveryFeed.homeShelves(cached, listOf(old, india), DiscoveryRegion("GB", "en")))
+        assertEquals(listOf(india), DiscoveryFeed.homeShelves(cached, emptyList(), DiscoveryRegion("IN")))
+    }
     @Test fun chosenHomeLeadKeepsOtherSectionsAvailable() {
         val tamil = HomeShelf("Discover Tamil", emptyList(), sourceId = "discovery:language:ta")
         val mix = HomeShelf("Daily mix", emptyList(), sourceId = "discovery:mix:daily_mix")

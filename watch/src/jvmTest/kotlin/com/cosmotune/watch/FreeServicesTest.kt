@@ -36,6 +36,21 @@ class FreeServicesTest {
         }
     }
 
+    @Test fun missingGuestEndpointDoesNotRepeatForEveryVisibleCardAndRetryCanRecover() = runBlocking<Unit> {
+        TestServer().use { s ->
+            val path = "/api/v2/users/anonymous"
+            s.on(path) { MockResponse().setResponseCode(404) }
+            val p = FreeServices.plex(s.http(), FreeLiveLists(s.base) { listOf("us") }, "client", s.base, s.base, s.base)
+            assertTrue(runCatching { p.catalogs() }.isFailure)
+            repeat(3) { assertTrue(runCatching { p.search("film $it", null) }.isFailure) }
+            assertEquals(1, s.paths().count { it == path })
+            s.json(path, """{"authToken":"anon-token"}""")
+            s.json("/hubs", """{"MediaContainer":{"Hub":[{"type":"movie","key":"/films","title":"Films"}]}}""")
+            assertEquals("Films", p.catalogs().single().name)
+            assertEquals(2, s.paths().count { it == path })
+        }
+    }
+
     @Test fun plexLiveListsChannelsByTheirRegionsField() = runBlocking<Unit> {
         TestServer().use { s ->
             s.on("/Plex/.channels.json.gz") { MockResponse().setBody(gz("""{"regions":{"us":{"name":"USA"}},"channels":{

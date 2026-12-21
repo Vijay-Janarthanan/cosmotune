@@ -163,6 +163,7 @@ private fun CardCaption(title: String, line: String, fonts: OrbitFonts, look: Or
 internal fun WatchPoster(
     summary: TitleSummary, fonts: OrbitFonts, look: OrbitLook, modifier: Modifier = Modifier,
     landscape: Boolean = false, progress: Float? = null, rank: Int? = null, showSaved: Boolean = true,
+    availability: String? = null,
     onClick: () -> Unit,
 ) {
     val press = remember { MutableInteractionSource() }
@@ -183,6 +184,8 @@ internal fun WatchPoster(
             if (progress != null && progress > 0f) PictureLine(progress)
         }
         CardCaption(summary.name, posterLine(summary), fonts, look, Modifier.padding(top = 9.dp))
+        if (availability != null) Text(availability, style = fonts.body.copy(fontSize = 13.sp, lineHeight = 17.sp),
+            color = look.accent, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 

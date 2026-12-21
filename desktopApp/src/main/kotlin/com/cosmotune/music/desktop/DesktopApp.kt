@@ -544,6 +544,7 @@ fun CosmotuneDesktopApp() {
     var homeRecentsLoading by remember { mutableStateOf(false) }
     // Held out here so a page keeps its place when another is visited and it is come back to.
     val homeListState = rememberLazyListState()
+    val homeFocus = remember { com.cosmotune.ui.home.MusicHomeFocus() }
     val exploreListState = rememberLazyListState()
     val moodGenreListState = rememberLazyListState()
     val searchListState = rememberLazyListState()
@@ -2220,18 +2221,20 @@ fun CosmotuneDesktopApp() {
         loadAutoplaySongs()
     }
     LaunchedEffect(Unit) {
-        com.cosmotune.music.data.recommendations.DiscoveryPreferences.languageChanges.collectLatest { region ->
+        val discoveryEdits = com.cosmotune.music.playback.MusicSuggestionEdits()
+        com.cosmotune.music.data.recommendations.DiscoveryPreferences.catalogueChanges.collectLatest { change ->
             fun local() = !DesktopListenTogether.state.value.inParty && repeatMode != DesktopRepeatMode.ALL
             if (!local()) return@collectLatest
             val before = liveQueue
-            val edits = com.cosmotune.music.playback.refreshedMusicSuggestions(
-                region, before.songs, before.index, if (dontRepeatSuggestions) sessionSongHistory.toList() else emptyList(),
+            val edits = discoveryEdits.replacements(
+                change, before.songs, before.index, if (dontRepeatSuggestions) sessionSongHistory.toList() else emptyList(),
             )
             if (edits.isEmpty() || liveQueue !== before || !local() || playbackEngine.isBlending) return@collectLatest
             // Keep the unshuffled sequence in sync without restarting playback or losing the playhead.
             val keys = edits.entries.associate { (index, song) -> DesktopQueue.orderKey(before.songs[index]) to DesktopQueue.orderKey(song) }
             preShuffleOrder = preShuffleOrder.map { keys[it] ?: it }
             liveQueue = before.copy(songs = before.songs.mapIndexed { index, song -> edits[index] ?: song })
+            discoveryEdits.remember(change, before.songs, edits)
             if (dontRepeatSuggestions) sessionSongHistory += edits.values
             com.cosmotune.music.playback.AutoplayMemory.shared.offered(edits.values.toList())
             saveQueue()
@@ -3160,10 +3163,14 @@ fun CosmotuneDesktopApp() {
                         homeRefreshFailed = false
                     },
                     onFailure = {
-                        if (generation == homeGeneration && homeStage.stop() != null) {
-                            // Offline with last run's Home on screen: it stays, with a note.
+                        if (generation != homeGeneration) return@fold
+                        val staged = homeStage.stop()
+                        if (staged != null) {
+                            // Even when the core fails, a successful provider or chart request can refresh the saved page.
+                            homeSeenTitles.addAll((homeState as? UiState.Success)?.data.orEmpty().map { it.title.lowercase() })
+                            staged.forEach { it() }
                             homeRefreshFailed = true
-                        } else if (generation == homeGeneration && homeState !is UiState.Success) {
+                        } else if (homeState !is UiState.Success) {
                             homeState = UiState.Error(it.message ?: "Could not load Home")
                         }
                     },
@@ -5551,6 +5558,7 @@ fun CosmotuneDesktopApp() {
                             },
                             state = homeState,
                             listState = homeListState,
+                            homeFocus = homeFocus,
                             onItemClick = { item, shelfTitle -> openShelfItem(item, shelfTitle) },
                             onPlayShelf = { songs, index -> playSongs(songs, index, DesktopQueueSource("Your mix", PlaybackSourceType.HOME, HOME_MIX_ID)) },
                             onRetry = ::loadHome,
@@ -6556,7 +6564,7 @@ private fun DesktopSettingsScreen(
     }
     val settingsQuery = query
     val searching = settingsQuery.isNotBlank()
-    val settingsVersion = remember { System.getProperty("cosmotune.version") ?: "1.0.53" }
+    val settingsVersion = remember { System.getProperty("cosmotune.version") ?: "1.0.54" }
     val highlight = remember { com.cosmotune.ui.settings.SettingsHighlight() }
     // The pages the desktop has: a category with none of its settings here (backup is the phone's) is left out of the list.
     val pages = remember {
@@ -7930,7 +7938,7 @@ private fun DesktopSettingsScreen(
 /** The line at the foot of the settings sheet, as Android has it. */
 @Composable
 private fun DesktopSettingsFooter(onLicenses: () -> Unit) {
-    val version = remember { System.getProperty("cosmotune.version") ?: "1.0.53" }
+    val version = remember { System.getProperty("cosmotune.version") ?: "1.0.54" }
     val linkStyles = TextLinkStyles(
         style = SpanStyle(color = DesktopAccent, textDecoration = TextDecoration.Underline),
     )

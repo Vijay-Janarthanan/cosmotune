@@ -347,6 +347,8 @@ interface WatchRepository {
     /** The film or series page; null when nothing knows the key. */
     suspend fun title(key: WatchKey): Title?
     suspend fun title(summary: TitleSummary): Title? = title(summary.key)
+    /** A display-only hint for a visible saved card. This must never start a stream or a playback session. */
+    suspend fun savedAvailability(summary: TitleSummary): String? = null
     suspend fun episodes(series: WatchKey, season: Int): List<Episode>
     suspend fun nextUp(series: WatchKey): NextUp?
     suspend fun nextUp(summary: TitleSummary): NextUp? = nextUp(summary.key)

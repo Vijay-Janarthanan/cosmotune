@@ -188,6 +188,15 @@ fun SubscriptionsPage(contentPadding: PaddingValues, wide: Boolean) {
     val feedGroups = settingsNow.feedGroups
     var groupId by rememberSaveable { mutableStateOf<String?>(null) }
     val group = feedGroups.firstOrNull { it.id == groupId }
+    val requested = navigator.subscriptionRequest
+    LaunchedEffect(requested) {
+        if (requested != null) {
+            groupId = requested.groupId
+            picked = null
+            filter = FeedFilter.ALL
+            navigator.handled(requested)
+        }
+    }
     var editing by remember { mutableStateOf<Pair<FeedChannelGroup, Boolean>?>(null) }
     val groupItems = remember(items, group) { FeedGroups.itemsOf(items, group) }
     val shown = remember(groupItems, selectedId, filter, watchedNow, clockNow) {

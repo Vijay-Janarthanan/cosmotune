@@ -7,6 +7,48 @@ import kotlinx.coroutines.runBlocking
 
 class PodioOnAirTest {
     private val stream = "https://a.files.bbci.co.uk/ms6/live/abc/audio/simulcast/hls/nonuk/pc/cf/bbc_radio_one.m3u8?token=private"
+    private val sveriges = "https://edge1.sr.se/p4sth-aac-320?token=private"
+    private val nts = "https://stream-relay-geo.ntslive.net/stream2"
+
+    @Test fun regionalScheduleUsesOnlyThePublicChannelId() {
+        val feed = assertNotNull(BroadcastSchedules.feed(sveriges))
+        assertEquals("https://api.sr.se/api/v2/scheduledepisodes?channelid=701&format=json&pagination=false", feed.url)
+        assertEquals(feed.url, BroadcastSchedules.feed("https://ljud1-cdn.sr.se/lc/p4sth.m3u8")?.url)
+        assertEquals(feed.url, BroadcastSchedules.feed("https://www.sverigesradio.se/topsy/direkt/srapi/701.mp3")?.url)
+        assertEquals(feed.url, BroadcastSchedules.feed("https://sverigesradio.se/topsy/direkt/701-hi.mp3")?.url)
+        assertNull(BroadcastSchedules.feed("https://edge1.sr.se.example/p4sth-aac-320"))
+        assertNull(BroadcastSchedules.feed("https://edge1.sr.se/unknown-aac-320"))
+        val rows = feed.parse("""{"schedule":[
+            {"channel":{"id":701},"title":"Stockholm","starttimeutc":"/Date(1797807600000)/","endtimeutc":"/Date(1797807720000)/"},
+            {"channel":{"id":132},"title":"Other channel","starttimeutc":"/Date(1797807720000)/","endtimeutc":"/Date(1797810600000)/"},
+            {"channel":{"id":701},"title":"Missing end","starttimeutc":"/Date(1797807720000)/"}
+        ]}""")
+        assertEquals(PodioProgramme("Stockholm", 1797807600000, 1797807720000), rows.single())
+        assertNull(PodioGuide.at(rows, rows.single().endMs))
+    }
+
+    @Test fun ntsKeepsChannelsSeparateAndRejectsMixTapesAndReversedTimes() {
+        val feed = assertNotNull(BroadcastSchedules.feed("$nts?token=private"))
+        assertEquals("https://www.nts.live/api/v2/live", feed.url)
+        assertNull(BroadcastSchedules.feed("https://stream-mixtape-geo.ntslive.net/mixtape2"))
+        assertNull(BroadcastSchedules.feed("$nts/other"))
+        val rows = feed.parse("""{"results":[
+            {"channel_name":"1","now":{"broadcast_title":"Other","start_timestamp":"2026-12-18T05:00:00Z","end_timestamp":"2026-12-18T06:00:00Z"}},
+            {"channel_name":"2","now":{"broadcast_title":"Mix","start_timestamp":"2026-12-18T05:00:00Z","end_timestamp":"2026-12-18T06:00:00Z"},
+             "next":{"broadcast_title":"Live","start_timestamp":"2026-12-18T06:00:00Z","end_timestamp":"2026-12-18T07:00:00Z"},
+             "next2":{"broadcast_title":"Invalid","start_timestamp":"2026-12-18T07:00:00Z","end_timestamp":"2026-12-18T05:00:00Z"}}
+        ]}""")
+        assertEquals(listOf("Mix", "Live"), rows.map { it.title })
+        val guide = assertNotNull(PodioGuide.at(rows, rows.first().startMs))
+        assertEquals("Live", guide.next?.title)
+    }
+
+    @Test fun regionalDetailsShowBothPlaceAndLanguageWithoutGuessingMissingData() {
+        val station = RadioStation("ch", "Music", stream, countryCode = "IN", state = "Chennai", language = "tamil")
+        assertEquals("Chennai, India · Tamil", station.item().author)
+        assertEquals("India · Tamil", station.copy(state = "India").localInfo())
+        assertEquals("", RadioStation("ch", "Music", stream).localInfo())
+    }
 
     @Test fun stationIdComesFromTheBroadcasterPathOnly() {
         assertEquals("bbc_radio_one", BroadcastSchedules.service(stream))
@@ -53,9 +95,12 @@ class PodioOnAirTest {
 
     @Test fun publicScheduleSmokeTest() {
         if (System.getenv("COSMOTUNE_TEST_LIVE_GUIDE") != "1") return
-        val result = runBlocking { PodioCatalogue().stationSchedule(stream) }
-        val now = assertNotNull(PodioGuide.at(result, System.currentTimeMillis())?.now)
-        assertTrue(now.title.isNotBlank())
-        println("Live Podio schedule returned ${result.size} programmes including ${now.title} (${now.timeRange()})")
+        val catalogue = PodioCatalogue()
+        for ((service, url) in listOf("BBC" to stream, "P4 Stockholm" to sveriges, "NTS 2" to nts)) {
+            val result = runBlocking { catalogue.stationSchedule(url) }
+            val now = assertNotNull(PodioGuide.at(result, System.currentTimeMillis())?.now, "$service has no current programme")
+            assertTrue(now.title.isNotBlank())
+            println("$service returned ${result.size} programmes including ${now.title} (${now.timeRange()})")
+        }
     }
 }

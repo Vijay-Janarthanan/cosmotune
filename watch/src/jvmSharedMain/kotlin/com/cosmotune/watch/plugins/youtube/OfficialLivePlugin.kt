@@ -20,6 +20,8 @@ import com.cosmotune.watch.plugin.WatchPlugin
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 
@@ -97,7 +99,10 @@ open class OfficialLivePlugin(
         withTimeoutOrNull(AVATAR_WAIT_MS) {
             coroutineScope {
                 channelList.filter { !avatars.containsKey(it.youTubeId) }.map { def ->
-                    async { runCatching { src.channel(def.youTubeId).channel.avatarUrl }.getOrNull()?.let { avatars[def.youTubeId] = it } }
+                    async {
+                        runCatching { avatarRequests.withPermit { src.channel(def.youTubeId).channel.avatarUrl } }
+                            .getOrNull()?.let { avatars[def.youTubeId] = it }
+                    }
                 }.awaitAll()
             }
         }
@@ -109,7 +114,8 @@ open class OfficialLivePlugin(
         val t = now()
         lookups[def.youTubeId]?.takeIf { !fresh && t - it.atMs < liveTtlMs }?.let { return it }
         val src = video() ?: return null
-        val items = src.channelTab(def.youTubeId, ChannelTab.LIVE).items.mapNotNull { (it as? ListItem.Video)?.item }
+        val items = liveRequests.withPermit { src.channelTab(def.youTubeId, ChannelTab.LIVE) }
+            .items.mapNotNull { (it as? ListItem.Video)?.item }
             // Only the broadcaster's own videos; a tab never holds others, but a collaboration or a mistake must not play under its name.
             .filter { it.channelId == null || it.channelId == def.youTubeId }
         val lives = items.filter { it.isLive }
@@ -167,6 +173,10 @@ open class OfficialLivePlugin(
     override suspend fun health(): String? = if (video() == null) "Needs Video mode" else null
 
     companion object {
+        // Both lists use the same video source. Bound the temporary response trees
+        // across plugins and reserve capacity for actual programmes while logos load.
+        private val avatarRequests = Semaphore(2)
+        private val liveRequests = Semaphore(3)
         const val NOT_ALL_DAY = "Not 24/7"
         private const val HOUR = 3_600_000L
         private const val AVATAR_WAIT_MS = 8_000L

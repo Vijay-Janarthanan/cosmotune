@@ -24,6 +24,7 @@ import com.cosmotune.video.downloads.DownloadSidecar
 import com.cosmotune.video.downloads.DownloadState
 import com.cosmotune.video.downloads.FakeDownloadController
 import com.cosmotune.video.feed.FakeSubscriptionFeed
+import com.cosmotune.video.feed.FeedChannelGroup
 import com.cosmotune.video.graph.LocalVideoGraph
 import com.cosmotune.video.graph.VideoGraph
 import com.cosmotune.video.library.FakeVideoLibrary
@@ -73,26 +74,29 @@ class VideoHomeInteractionTest {
     private val item = FakeVideoSource.videos[1].copy(channelId = null, channelAvatarUrl = null, thumbnailUrl = null)
     private val width = mutableStateOf(320.dp)
     private val watchRequests = AtomicInteger()
+    private val relatedRequests = AtomicInteger()
 
     @After fun stopPlayer() = playerScope.cancel()
 
-    private fun showHome(cached: Boolean = true, downloads: DownloadController = FakeDownloadController()) {
+    private fun showHome(cached: Boolean = true, downloads: DownloadController = FakeDownloadController(),
+        uploads: List<VideoItem> = emptyList(), groups: List<FeedChannelGroup> = emptyList()) {
         val backing = FakeVideoSource()
         val source = object : VideoSource by backing {
             override suspend fun kiosk(id: String, page: PageToken?) = Page(listOf(item), null)
             override suspend fun related(videoId: String) = listOf(ListItem.Video(item.copy(id = "related", title = "Another video", durationSec = 90)))
+                .also { relatedRequests.incrementAndGet() }
             override fun cachedChapters(videoId: String) =
                 if (cached && videoId == item.id) listOf(Chapter("The main part", 90_000, null)) else null
 
             override suspend fun details(videoId: String) = backing.details(videoId).also { watchRequests.incrementAndGet() }
         }
-        val settings = FakeVideoSettingsRepository(VideoSettings(deArrowThumbnails = false, deArrowTitles = false))
+        val settings = FakeVideoSettingsRepository(VideoSettings(deArrowThumbnails = false, deArrowTitles = false, feedGroups = groups))
         val segments = FakeSegmentProvider(emptyList())
         val playback = VideoPlayerController(source, engine, library, settings, segments, StreamSelector(), SegmentPolicy,
             metered = { false }, scope = playerScope, clock = { FakeVideoSource.NOW_MS })
         val graph = VideoGraph(
             source, library, settings, segments, FakeBrandingProvider(), FakeVotesProvider(),
-            FakeSubscriptionFeed(FakeSubscriptionFeed.SAMPLE.copy(items = emptyList())), downloads,
+            FakeSubscriptionFeed(FakeSubscriptionFeed.SAMPLE.copy(items = uploads)), downloads,
             playback, surface = null, music = object : VideoMusicBridge {
                 override fun playAsSong(item: VideoItem) = Unit
             }, metered = { false }, shorts = FakeShortsFeed(),
@@ -112,6 +116,35 @@ class VideoHomeInteractionTest {
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("video:lead-bookmark").fetchSemanticsNodes().isNotEmpty() }
     }
 
+    @Test fun directionsAndTabCannotBookmarkBehindTheFirstRunNotice() {
+        val dismissed = mutableStateOf(false)
+        var hiddenPress = false
+        compose.setContent {
+            val colors = remember { CosmoColors::class.java.getConstructor(CosmoPaletteState::class.java)
+                .newInstance(CosmoPaletteState(OnePalette.of(true), true)) }
+            MaterialTheme {
+                CompositionLocalProvider(LocalCosmoColors provides colors, LocalCosmoType provides rememberCosmoType(),
+                    LocalReducedMotion provides true) {
+                    Box(Modifier.size(540.dp, 400.dp)) {
+                        androidx.compose.material3.Button(onClick = { hiddenPress = true }) {
+                            androidx.compose.material3.Text("Save video")
+                        }
+                        if (!dismissed.value) com.cosmotune.video.ui.notice.FirstRunNotice({ dismissed.value = true })
+                    }
+                }
+            }
+        }
+        val ok = compose.onNodeWithText("Got it")
+        ok.assertIsDisplayed().assertIsFocused().performKeyInput {
+            pressKey(Key.DirectionUp)
+            pressKey(Key.DirectionLeft)
+            pressKey(Key.Tab)
+        }
+        ok.assertIsFocused().performKeyInput { pressKey(Key.Enter) }
+        ok.assertDoesNotExist()
+        compose.runOnIdle { assertTrue(dismissed.value && !hiddenPress) }
+    }
+
     @Test fun aChapterCacheMissKeepsTheTimeAndProgressWithoutResolvingPlayback() {
         showHome(cached = false)
         compose.runOnIdle { library.recordWatch(item, 100_000, 600_000) }
@@ -119,6 +152,43 @@ class VideoHomeInteractionTest {
         compose.onNodeWithTag("video:lead-progress", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithContentDescription("Resume at 1:40").assertIsDisplayed()
         compose.runOnIdle { assertEquals(0, watchRequests.get()) }
+    }
+
+    @Test fun pausedHistoryHidesResumeAndSkipsInterestLookupsWithoutLosingWatchLater() {
+        library.recordWatch(item, 100_000, 600_000)
+        library.addToWatchLater(item.copy(id = "saved", title = "Only saved"))
+        library.setHistoryPaused(true)
+        showHome()
+        compose.onNodeWithTag("video:lead-progress", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("Continue watching").assertDoesNotExist()
+        compose.onNodeWithTag("video:home-later").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Only saved").assertIsDisplayed()
+        assertEquals(0, relatedRequests.get())
+        compose.onNodeWithTag("video:lead").performScrollTo().performClick()
+        compose.waitUntil(10_000) { engine.lastRequest != null }
+        assertEquals(0L, engine.lastRequest?.startMs)
+        assertEquals(100_000L, library.positionOf(item.id))
+    }
+
+    @Test fun theSelectedSubscriptionGroupFiltersTheShelfAndKeyboardBackRestoresTheVideo() {
+        width.value = 960.dp
+        library.recordWatch(item.copy(id = "prior", title = "Unfinished elsewhere"), 100_000, 600_000)
+        val upload = item.copy(channelId = "second", title = "Second channel")
+        val first = item.copy(id = "first", channelId = "first", title = "First channel")
+        showHome(uploads = listOf(first, upload), groups = listOf(FeedChannelGroup("one", "My group", setOf("second"))))
+        compose.onNodeWithText("Unfinished elsewhere").assertIsDisplayed()
+        compose.onNodeWithText("My group").performScrollTo().performClick()
+        val savedCard = compose.onNode(hasText("Second channel") and hasAnyAncestor(hasTestTag("video:home-subscriptions")))
+        savedCard.performScrollTo().assertIsDisplayed().requestFocus().performKeyInput { pressKey(Key.Enter) }
+        compose.waitUntil(10_000) { engine.lastRequest != null }
+        // This fixture keeps Home composed. Move focus off the shelf to simulate the watch page.
+        compose.onNodeWithTag("video:lead").requestFocus().assertIsFocused()
+        compose.runOnIdle {
+            assertEquals(VideoRoute.Watch(item.id), navigator.top)
+            assertTrue(navigator.pop())
+        }
+        savedCard.assertIsFocused()
+        compose.onNode(hasText("First channel") and hasAnyAncestor(hasTestTag("video:home-subscriptions"))).assertDoesNotExist()
     }
 
     @Test fun downloadedChaptersCanLabelTheFeaturedVideoWithoutOpeningTheWatchPage() {

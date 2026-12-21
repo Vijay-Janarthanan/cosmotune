@@ -42,10 +42,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cosmotune.manga.data.*
+import com.cosmotune.ui.collectAsUiState
 import com.cosmotune.ui.components.CosmoIcons
 import com.cosmotune.ui.kit.KitSheet
 import com.cosmotune.ui.theme.LocalCosmoColors
@@ -54,10 +58,12 @@ import com.cosmotune.ui.orbit.orbitFonts
 import com.cosmotune.ui.orbit.orbitLook
 import androidx.compose.foundation.shape.CircleShape
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** One source's catalogue as it loads page by page: what is shown, the next offset, and what went wrong. */
 internal class SourceCatalogue {
@@ -132,30 +138,35 @@ internal class GlobalSearch {
 
 @Composable
 internal fun rememberGlobalSearch(repository: MangaRepository, query: String, retry: Int = 0): GlobalSearch {
-    val library by repository.store.state.collectAsState()
-    val search = remember(query, retry) { GlobalSearch() }
-    val revision by repository.sourceChanges.collectAsState()
+    val library by repository.store.state.collectAsUiState()
+    val search = remember(repository, query, retry) { GlobalSearch() }
+    val revision by repository.sourceChanges.collectAsUiState()
     LaunchedEffect(search, library.sources, revision) {
-        val generation = ++search.generation
-        search.error = null
-        search.results = null
-        if (query.trim().length < 2) { search.loading = false; return@LaunchedEffect }
-        search.loading = true
-        search.job = currentCoroutineContext()[Job]
-        try {
-            delay(300)
-            mangaGlobalSearch(library.sources, query) { config, term -> repository.browse(config.id, term, 0) }.collect { search.results = it }
-        } catch (cancelled: CancellationException) { throw cancelled }
-        catch (failure: Exception) { search.error = failure.message ?: "Search could not be started" }
-        finally { if (generation == search.generation) { search.loading = false; search.job = null } }
+        // Sources answer on IO. Publish each partial result and the final status on the same thread as the grid.
+        withContext(Dispatchers.Main.immediate) {
+            val generation = ++search.generation
+            search.error = null
+            search.results = null
+            if (query.trim().length < 2) { search.loading = false; return@withContext }
+            search.loading = true
+            search.job = currentCoroutineContext()[Job]
+            try {
+                delay(300)
+                mangaGlobalSearch(library.sources, query) { config, term -> repository.browse(config.id, term, 0) }
+                    .collect { if (generation == search.generation) search.results = it }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { search.error = failure.message ?: "Search could not be started" }
+            finally { if (generation == search.generation) { search.loading = false; search.job = null } }
+        }
     }
     return search
 }
 
 /** The grid items of a search across sources: a status line, the partial-failure note, the series (with their source), or a hint. */
 internal fun LazyGridScope.mangaGlobalResultItems(scope: MangaScope, search: GlobalSearch, query: String, sources: List<MangaSourceConfig>) {
-    val current = search.results
     item(key = "global:status", span = { GridItemSpan(maxLineSpan) }) {
+        // A late failure changes only the status. Observe it here even if the list of series did not change.
+        val current = search.results
         val palette = LocalCosmoColors.current.palette
         Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             when {
@@ -166,13 +177,19 @@ internal fun LazyGridScope.mangaGlobalResultItems(scope: MangaScope, search: Glo
                 }
             }
             if (current != null) {
-                if (current.errors.isNotEmpty()) Text("${current.errors.size} sources unavailable. Choose an individual source to retry or check its settings.", style = ReadType.meta(), color = Color(palette.textSecondary))
+                if (current.errors.isNotEmpty()) {
+                    val unavailable = sources.filter { it.id in current.errors }.joinToString(", ", limit = 4) { it.name }
+                    Text("${current.errors.size} sources unavailable. $unavailable. Choose a source to retry or check its settings.",
+                        style = ReadType.meta(), color = Color(palette.textSecondary),
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("manga:browse:unavailable"))
+                }
                 Text(mangaText("Searches the first catalogue page, up to 25 series per source. Choose a source to see more."), style = ReadType.caption(), color = Color(palette.textTertiary))
                 if (current.truncated) Text(mangaText("Showing up to 2,000 results. Choose a source for its full catalogue."), style = ReadType.caption(), color = Color(palette.textTertiary))
             }
             search.error?.let { Text(it, style = ReadType.meta(), color = Color(palette.danger)) }
         }
     }
+    val current = search.results
     val books = current?.books.orEmpty()
     if (books.isEmpty() && search.loading) item(key = "global:loading", span = { GridItemSpan(maxLineSpan) }) { ReadSkeletonGrid(Modifier.readBleed()) }
     else if (books.isEmpty() && current != null && !search.loading && query.trim().length >= 2) item(key = "global:empty", span = { GridItemSpan(maxLineSpan) }) {

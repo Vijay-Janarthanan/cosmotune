@@ -1,0 +1,365 @@
+// Run explicitly. A clean browser profile exercises real providers through
+// the same JSON request and response boundary as the packaged application.
+const { chromium } = require('playwright-core')
+const fs = require('node:fs')
+const assert = require('node:assert/strict')
+const path = require('node:path')
+const { pathToFileURL } = require('node:url')
+const { browse } = require('../service/catalogue')
+const { text } = require('../service/books')
+const { pairing, seal } = require('../service/link')
+
+const output = process.argv[2] || path.join(__dirname, '../../build/webos-catalogues')
+const app = pathToFileURL(path.resolve(__dirname, '../app/index.html')).href
+fs.mkdirSync(output, { recursive: true })
+
+async function run() {
+  const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || 'chrome', headless: true })
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
+  const key = name => page.keyboard.press(name)
+  const back = () => key('Escape')
+  const tab = name => page.locator('nav').getByRole('button', { name, exact: true }).click()
+  const action = name => page.locator('main').getByRole('button', { name, exact: true }).first()
+  const tiles = page.locator('main .tile')
+  const wait = callback => page.waitForFunction(callback, null, { timeout: 40000 })
+  const screenshot = async name => {
+    await page.waitForFunction(() => [...document.querySelectorAll('main .tile img')].slice(0, 4)
+      .every(image => image.complete), null, { timeout: 9000 }).catch(() => {})
+    await page.screenshot({ path: path.join(output, name + '.png') })
+    assert.ok(await page.evaluate(() => ['nav', 'main'].every(name => {
+      const node = document.querySelector(name)
+      return node.scrollWidth <= node.clientWidth + 1
+    })), 'Overflow at ' + name)
+  }
+  const search = async term => {
+    await page.locator('main input').click()
+    await page.locator('main input').fill(term)
+    await key('Enter')
+  }
+  let offline = false
+  let pairingSession
+  const pair = pairing(() => '127.0.0.1', 15000)
+  async function link(payload) {
+    const result = await pair(payload)
+    if (payload.action === 'begin') pairingSession = result
+    if (payload.action === 'cancel') pairingSession = null
+    return result
+  }
+  const log = []
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('popup', () => errors.push('External popup'))
+  await page.exposeBinding('luna', async ({ frame }, url, payload) => {
+    assert.equal(frame, page.mainFrame())
+    const handler = { browse, text, link }[url.split('/').pop()]
+    if (!handler) throw new Error('Unexpected request')
+    if (offline) throw new Error('Offline')
+    const result = await handler(payload)
+    if (Array.isArray(result)) log.push(payload.kind + ' · ' + result.length + ' results')
+    return result
+  })
+  await page.addInitScript(() => {
+    window.PalmServiceBridge = class {
+      async call(url, params) {
+        let response
+        try { response = { returnValue: true, data: await window.luna(url, JSON.parse(params)) } }
+        catch (_) { response = { returnValue: false } }
+        this.onservicecallback(JSON.stringify(response))
+      }
+      cancel() {}
+    }
+  })
+
+  async function check(name, test) {
+    if (process.env.COSMOTUNE_WEBOS_SECTION && process.env.COSMOTUNE_WEBOS_SECTION !== name) return
+    try {
+      await page.goto(app)
+      await test()
+      console.log('PASS', name)
+      log.push('PASS ' + name)
+    } catch (error) {
+      errors.push(name + ' · ' + error.message)
+      console.error('FAIL', name, error.message)
+      if (name !== 'pairing') await page.screenshot({ path: path.join(output, name + '-failure.png') })
+    } finally {
+      offline = false
+      await page.context().setOffline(false)
+      await page.goto('about:blank')
+    }
+  }
+
+  try {
+    await check('discovery', async () => {
+      await tab('Music')
+      await action('Language · Global').click()
+      await action('Tamil').click()
+      await action('Language · Tamil').waitFor()
+      await tiles.first().waitFor()
+      await screenshot('language')
+      await action('Undo').click()
+      await action('Language · Global').waitFor()
+      await tab('Video')
+      await action('Manage channels').click()
+      const channel = page.locator('main .chips').first()
+      await channel.getByText('Learning', { exact: true }).click()
+      await screenshot('channels')
+      await back()
+      await page.getByText('Latest uploads', { exact: true }).waitFor()
+      const ids = await tiles.evaluateAll(items => items.map(item => item.dataset.item))
+      assert.equal(ids.length, new Set(ids).size)
+      await screenshot('subscriptions')
+      await page.reload()
+      await tab('Video')
+      await page.getByText('Latest uploads', { exact: true }).waitFor()
+      await action('Manage channels').click()
+      await channel.getByText('Off', { exact: true }).click()
+      await back()
+      await page.getByText('Latest uploads', { exact: true }).waitFor({ state: 'hidden' })
+    })
+
+    await check('watch', async () => {
+      await tab('Watch')
+      await tiles.first().waitFor()
+      await screenshot('films')
+      await action('Series').focus()
+      await key('Enter')
+      await page.locator('main .tile').filter({ hasText: /Sherlock Holmes/i }).first().waitFor()
+      await screenshot('series')
+      await tiles.first().click()
+      await action('Play').waitFor()
+      await action('+ My list').click()
+      await action('Play').click()
+      await wait(() => document.querySelector('video')?.currentTime > 0.5)
+      await key('ArrowRight')
+      await wait(() => document.querySelector('video').currentTime >= 10)
+      await wait(() => document.querySelector('video').readyState >= 2)
+      await key('Enter')
+      await wait(() => document.querySelector('video').paused)
+      await back()
+      await back()
+      await page.locator('main .tile:focus').waitFor()
+      await tab('My list')
+      await page.locator('main .tile').filter({ hasText: /Resume at/ }).first().waitFor()
+      await tab('Watch')
+      await search('His Girl Friday')
+      await tiles.first().click()
+      await action('Play').click()
+      await wait(() => document.querySelector('video')?.currentTime > 0.5)
+      await back()
+    })
+
+    await check('podcasts', async () => {
+      await tab('Podcasts')
+      await search('NPR News Now')
+      await page.locator('main .tile').filter({ hasText: 'NPR News Now' }).first().click()
+      await action('+ Queue').click()
+      await action('+ Queue').click()
+      await screenshot('episodes')
+      await action('Download').click()
+      await action('Downloaded').waitFor({ timeout: 120000 })
+      await action('Podcast queue').click()
+      await action('Play first').click()
+      await action('Play').click()
+      await wait(() => document.querySelector('audio')?.currentTime > 0.5)
+      const first = await page.locator('#now').textContent()
+      await page.locator('#next').click()
+      await wait(() => document.querySelector('audio')?.currentTime > 0.5)
+      assert.notEqual(await page.locator('#now').textContent(), first)
+      await key('ArrowRight')
+      await wait(() => document.querySelector('audio').currentTime > 9)
+      await back()
+      assert.equal(await page.locator('#queue .listing').count(), 1)
+      await action('Remove').click()
+      await back()
+      assert.equal(await page.locator('main button[data-queued][aria-pressed=true]').count(), 0)
+      offline = true
+      await page.context().setOffline(true)
+      await page.reload()
+      await tab('My list')
+      await action('Downloads').click()
+      await action('Play').click()
+      await wait(() => document.querySelector('audio')?.currentTime > 0.5)
+      assert.ok(await page.evaluate(() => document.querySelector('audio').src.startsWith('blob:')))
+      await back()
+    })
+
+    await check('read', async () => {
+      await tab('Read')
+      await search('Alice in Wonderland')
+      await tiles.first().waitFor()
+      await screenshot('books')
+      await tiles.first().click()
+      await page.locator('#reader button:text-is("Download")').click()
+      await page.locator('#reader button:text-is("Downloaded")').waitFor()
+      await page.locator('#reader article').focus()
+      const opening = await page.locator('#reader article').textContent()
+      await key('ArrowRight')
+      await key('ArrowLeft')
+      assert.equal(await page.locator('#reader article').textContent(), opening)
+      await key('ArrowRight')
+      const place = await page.locator('#reader article').textContent()
+      assert.notEqual(place, opening)
+      await screenshot('reader')
+      await back()
+      offline = true
+      await page.context().setOffline(true)
+      await page.reload()
+      await tab('My list')
+      await action('Downloads').click()
+      await action('Read').click()
+      await wait(() => document.querySelector('#reader .prose')?.textContent.length > 10)
+      assert.equal(await page.locator('#reader article').textContent(), place)
+      await back()
+      await page.locator('main .listing').filter({ hasText: /Alice/i }).getByText('Remove').click()
+      await key('ArrowRight')
+      await key('Enter')
+      await wait(() => !document.querySelector('main .listing')?.innerText.includes('Alice'))
+    })
+
+    await check('manga', async () => {
+      await tab('Manga')
+      const series = page.locator('main .tile').filter({ hasText: 'Hokusai' }).first()
+      await series.waitFor()
+      await screenshot('manga')
+      await series.click()
+      await wait(() => document.querySelector('.scan img')?.complete && document.querySelector('.scan img').naturalWidth > 0)
+      await key('ArrowRight')
+      await wait(() => document.querySelector('.scan img')?.complete && document.querySelector('.scan img').naturalWidth > 0)
+      await screenshot('scan')
+      await page.evaluate(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 417, bubbles: true })))
+      await page.getByText(/^Page [3-9]\d* of/).waitFor()
+      await page.evaluate(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 412, bubbles: true })))
+      await back()
+      await series.click()
+      await page.getByText(/^Page 2 of/).waitFor()
+      await back()
+    })
+
+    await check('guide', async () => {
+      await tab('Live TV')
+      await action('Programme guide').click()
+      await page.locator('main .guide').first().waitFor()
+      await screenshot('tv-guide')
+      await action('UK').click()
+      await page.locator('main .guide').first().waitFor()
+      const channels = page.locator('main .guide button:first-child')
+      let playing = false
+      for (const channel of (await channels.all()).slice(0, 3)) {
+        await channel.click()
+        await page.locator('#player video').waitFor()
+        await page.waitForFunction(() => document.querySelector('video')?.currentTime > 1 || !document.querySelector('#retry').hidden,
+          null, { timeout: 12000 }).catch(() => {})
+        playing = await page.evaluate(() => document.querySelector('video')?.currentTime > 1)
+        if (playing) log.push('HLS from guide · ' + await page.locator('#now').innerText())
+        await back()
+        if (playing) break
+      }
+      if (!playing) log.push('No native HLS playback in tested guide channels')
+      await back()
+      await action('Programme guide').waitFor()
+    })
+
+    await check('radio', async () => {
+      await tab('Radio')
+      await action('Radio schedules').click()
+      await page.locator('main .guide').first().waitFor()
+      await screenshot('schedules')
+      await action('Listen live').click()
+      await wait(() => document.querySelector('audio')?.currentTime > 1)
+      await wait(() => document.querySelector('.station p')?.textContent.includes(' · '))
+      await back()
+      for (const name of ['BBC World Service', 'NTS 1', 'NTS 2']) {
+        await action(name).click()
+        await page.locator('main .guide').first().waitFor()
+        await action('Listen live').click()
+        await wait(() => document.querySelector('audio')?.currentTime > 1)
+        await wait(() => document.querySelector('.station p')?.textContent.includes(' · '))
+        assert.equal(await page.locator('#now').textContent(), name)
+        await back()
+      }
+    })
+
+    await check('pairing', async () => {
+      await tab('Settings')
+      await action('Pair Android phone').click()
+      await wait(() => document.querySelector('main canvas')?.width > 100)
+      const session = new URL(pairingSession.uri)
+      const code = session.searchParams.get('c')
+      const token = Buffer.from(session.searchParams.get('k'), 'base64url')
+      const library = { name: 'Test phone', videos: [{ id: 'aqz-KE-bpKQ', title: 'Big Buck Bunny', position: 48, total: 596 }] }
+      const body = seal(token, { type: 'phone-library-v1', code, library })
+      const reply = await fetch(session.searchParams.get('to') + '/library/' + code, { method: 'POST', body })
+      assert.equal(reply.status, 200)
+      await wait(() => document.querySelector('main canvas')?.hidden)
+      await tab('My list')
+      await page.getByText('From phone · Test phone').waitFor()
+      await page.locator('main .tile').filter({ hasText: 'Resume at 0:48' }).first().waitFor()
+      await tab('Settings')
+      await action('Remove phone shelf').click()
+      await key('ArrowRight')
+      await key('Enter')
+      await action('Pair Android phone').click()
+      await wait(() => document.querySelector('main canvas')?.width > 100)
+      await action('Plugins').click()
+      await page.waitForTimeout(500)
+      assert.ok(!pairingSession)
+    })
+
+    await check('addons', async () => {
+      await tab('Settings')
+      await action('Plugins').click()
+      await action('Add by URL').click()
+      await search('https://127.0.0.1/manifest.json')
+      await page.getByText(/Enter a supported public URL/).waitFor()
+      assert.equal(await page.locator('#confirm').isVisible(), false)
+      await search('https://v3-cinemeta.strem.io/manifest.json')
+      await key('ArrowRight')
+      await key('Enter')
+      await action('Browse').click()
+      await search('His Girl Friday')
+      await page.locator('main .tile').filter({ hasText: 'His Girl Friday' }).first().click()
+      await action('Find on Internet Archive').click()
+      await tiles.first().click()
+      await page.locator('main .listing').getByRole('button', { name: /Play|Resume/ }).first().waitFor()
+      await tab('Watch')
+      await action('More sources').click()
+      await action('Browse').click()
+      await action('Series').click()
+      await search('Sherlock Holmes')
+      await page.locator('main .tile').filter({ hasText: '1954' }).first().click()
+      await action('Open').waitFor()
+      await screenshot('series-details')
+      await tab('Settings')
+      await action('Plugins').click()
+      await action('Remove').click()
+      await key('ArrowRight')
+      await key('Enter')
+      await action('Browse').waitFor({ state: 'hidden' })
+      await action('Add Public Domain Movies').click()
+      await key('ArrowRight')
+      await key('Enter')
+      await action('Browse').click()
+      await tiles.first().click()
+      await action('Find on Internet Archive').waitFor()
+    })
+
+    await check('plugins', async () => {
+      await page.setViewportSize({ width: 1920, height: 1080 })
+      await tab('Settings')
+      await action('Plugins').click()
+      await action('Project Gutenberg').click()
+      await screenshot('plugins')
+      await page.reload()
+      await tab('Read')
+      await action('Turn on').click()
+      await tiles.first().waitFor()
+      await screenshot('books-fhd')
+    })
+    assert.deepEqual(errors, [])
+    assert.ok(log.some(entry => entry.startsWith('PASS ')), 'No browser checks were selected')
+  } finally {
+    fs.writeFileSync(path.join(output, 'catalogues.log'), [...log, ...errors].join('\n'))
+    await browser.close()
+  }
+}
+run().catch(error => { console.error(error); process.exitCode = 1 })

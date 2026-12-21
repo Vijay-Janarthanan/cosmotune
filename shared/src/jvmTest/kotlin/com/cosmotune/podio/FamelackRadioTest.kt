@@ -57,6 +57,9 @@ class FamelackRadioTest {
             server.enqueue(MockResponse().setResponseCode(404))
             assertTrue(data.stations(countryCode = "AQ", source = only).isEmpty())
             assertEquals("/radio/countries/aq.json", server.takeRequest().path)
+            server.enqueue(MockResponse().setBody("[" + other.replace("\"ca\"", "\"uk\"") + "]"))
+            assertEquals("GB", data.stations(countryCode = "GB", source = only).single().countryCode)
+            assertEquals("/radio/countries/uk.json", server.takeRequest().path)
         }
     }
 

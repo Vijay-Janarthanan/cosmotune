@@ -687,6 +687,10 @@
     <string name="video_home_heading">Video</string>
     <string name="video_home_label">For you</string>
     <string name="video_home_from_subscriptions">From your subscriptions</string>
+    <string name="video_home_no_more_group">No other videos from these channels right now.</string>
+    <string name="video_home_reason_resume">You started this video and have time left to watch.</string>
+    <string name="video_home_reason_later">You saved this video to Watch later.</string>
+    <string name="video_home_subscription_error">Some channels could not refresh. Saved uploads are still available.</string>
     <string name="video_home_more_for_you">More for you</string>
     <string name="video_watch_playing">Playing</string>
     <string name="video_watch_paused">Paused</string>

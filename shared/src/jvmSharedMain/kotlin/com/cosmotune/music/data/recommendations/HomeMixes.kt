@@ -3,6 +3,7 @@ package com.cosmotune.music.data.recommendations
 import com.cosmotune.music.data.model.HomeShelf
 import com.cosmotune.music.data.model.ShelfItem
 import com.cosmotune.music.data.model.Song
+import com.cosmotune.music.playback.isMusicTrack
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -61,6 +62,23 @@ object HomeMixes {
 
     /** The songs Quick Play queues, its nine first. */
     fun quickPlayQueue(): List<Song> = quickQueue
+
+    /** The last uninterrupted run of plays, newest first. Older monthly counters sometimes
+     * supply a month-end placeholder, which must not become a future listening session. */
+    internal fun lastSession(plays: List<PlayTally>, nowMs: Long): List<Song> {
+        val latest = plays.asSequence().filter { it.plays > 0 && it.lastPlayedMs in 1L..nowMs && !it.song.isVideo && it.song.isMusicTrack }
+            .sortedByDescending { it.lastPlayedMs }.distinctBy { it.song.videoId }.take(8).toList()
+        val rows = ArrayList<Song>(8)
+        var prior = latest.firstOrNull()?.lastPlayedMs ?: return emptyList()
+        for (play in latest) {
+            if (prior - play.lastPlayedMs > 30 * 60_000L) break
+            rows.add(play.song)
+            prior = play.lastPlayedMs
+        }
+        return rows
+    }
+
+    internal suspend fun lastSession(): List<Song> = lastSession(readPlays(), System.currentTimeMillis())
 
     /** One song's plays over every year. */
     internal data class Total(val song: Song, val plays: Int, val lastPlayedMs: Long)

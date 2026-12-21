@@ -1868,8 +1868,8 @@ class PlaybackService : MediaLibraryService() {
         // session's wrapper reports the user's actions to it.
         partySync = PartySync(scope) { player }.also { it.start() }
         scope.launch {
-            com.cosmotune.music.data.recommendations.DiscoveryPreferences.languageChanges.collectLatest { region ->
-                refreshMusicSuggestions(region)
+            com.cosmotune.music.data.recommendations.DiscoveryPreferences.catalogueChanges.collectLatest { change ->
+                refreshMusicSuggestions(change)
             }
         }
         // AutoPlay has one shared supplier in a party. The host supplies it
@@ -3146,16 +3146,19 @@ class PlaybackService : MediaLibraryService() {
         refreshCustomLayouts()
     }
 
-    /** A language change edits only the local, unheard suggestions. An intervening skip, edit or handoff wins. */
-    private suspend fun refreshMusicSuggestions(region: com.cosmotune.music.data.recommendations.DiscoveryRegion) {
+    private val discoveryEdits = MusicSuggestionEdits()
+
+    /** A catalogue change edits only the local, unheard suggestions. An intervening skip, edit or handoff wins. */
+    private suspend fun refreshMusicSuggestions(change: com.cosmotune.music.data.recommendations.DiscoveryChange) {
         val active = player ?: return
         fun local() = !ListenTogether.state.value.inParty && !castPlayback.active &&
             !CastController.state.value.casting && active.repeatMode != Player.REPEAT_MODE_ALL
         if (!local()) return
         val current = active.currentMediaItemIndex
         val before = List(active.mediaItemCount, active::getMediaItemAt)
-        val edits = refreshedMusicSuggestions(
-            region, before.map(MediaItem::toSong), current,
+        val songs = before.map(MediaItem::toSong)
+        val edits = discoveryEdits.replacements(
+            change, songs, current,
             if (AppSettings.dontRepeatSuggestions.value) sessionSongHistory.toList() else emptyList(),
         )
         if (edits.isEmpty() || player !== active || !local() || current != active.currentMediaItemIndex ||
@@ -3175,6 +3178,7 @@ class PlaybackService : MediaLibraryService() {
         }
         if (canonical != QueueShuffle.canonicalContext) QueueShuffle.setCanonicalContext(canonical)
         QueueShuffle.replaceChanged(active, current + 1, before.size, after.subList(current + 1, after.size))
+        discoveryEdits.remember(change, songs, edits)
         if (AppSettings.dontRepeatSuggestions.value) sessionSongHistory += edits.values
         AutoplayMemory.shared.offered(edits.values.toList())
     }

@@ -26,7 +26,11 @@ class LiveRankingTest {
         override val displayName = id
         override val badge = id.uppercase()
         override val capabilities = setOf(Capability.LIVE)
-        override suspend fun channels() = list
+        var calls = 0
+        override suspend fun channels(): List<Channel> {
+            calls++
+            return list
+        }
     }
 
     private fun repo(place: WatchPlace, source: LiveVideoSource, vararg extra: WatchPlugin): DefaultWatchRepository {
@@ -40,6 +44,24 @@ class LiveRankingTest {
     private val aajTak = YouTubeLivePlugin.CHANNELS.first { it.slug == "AajTak" }
     private val ddNews = PrasarBharatiPlugin.CHANNELS.first { it.slug == "DDNews" }
     private val ddTamil = PrasarBharatiPlugin.CHANNELS.first { it.slug == "DDTamil" }
+
+    @Test fun homePreviewChecksLocalBroadcastersWithoutDownloadingTheWorldDirectory() = runBlocking<Unit> {
+        val source = LiveVideoSource()
+        source.live[sun.youTubeId] = listOf(video("sunNewsLive", "Sun News LIVE", sun.youTubeId, live = true))
+        val local = Channel(WatchKey.channel("iptv", "Example.in"), "iptv", "Local channel",
+            categories = listOf("News"), countries = listOf("in"), languages = listOf("tam"))
+        val lists = Lists("iptv", listOf(local))
+        val r = repo(WatchPlace("in", "ta"), source, lists)
+        try {
+            assertEquals("Sun News LIVE", r.homeLivePreview().first().now?.title)
+            assertEquals(0, lists.calls, "Neither ranking nor guide may request the full directory on a cold home")
+            assertTrue(r.channels().any { it.key == local.key })
+            assertTrue(r.homeLivePreview().any { it.channel.key == local.key })
+            assertEquals(1, lists.calls, "Home reuses the loaded Live TV directory")
+        } finally {
+            r.close()
+        }
+    }
 
     @Test fun liveNowPutsTheViewersLanguageFirstAndSkipsYouTubeChannelsWithNothingLive() = runBlocking<Unit> {
         val source = LiveVideoSource()

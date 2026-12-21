@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.cosmotune.podio.PodioStationCheck
 import com.cosmotune.podio.RadioStation
 import com.cosmotune.podio.item
+import com.cosmotune.podio.regionLine
 import com.cosmotune.ui.components.CosmoIcons
 import com.cosmotune.ui.orbit.OrbitFonts
 import com.cosmotune.ui.orbit.OrbitHeardDisc
@@ -295,7 +296,7 @@ internal enum class DownloadMark { NONE, AVAILABLE, RUNNING, DONE }
     }
 }
 
-internal fun RadioStation.placeLine(): String = listOf(state, country).filter(String::isNotBlank).distinct().joinToString(", ")
+internal fun RadioStation.placeLine(): String = regionLine()
 
 /** The shortest useful place of a station under its disc: the state or the country, else the language. */
-internal fun RadioStation.shortPlace(): String = state.ifBlank { country }.ifBlank { language.replaceFirstChar { it.uppercase() } }
+internal fun RadioStation.shortPlace(): String = state.ifBlank { regionLine() }.ifBlank { language.replaceFirstChar { it.uppercase() } }

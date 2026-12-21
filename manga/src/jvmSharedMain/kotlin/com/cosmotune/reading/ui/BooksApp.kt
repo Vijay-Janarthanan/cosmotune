@@ -138,8 +138,10 @@ fun readingGlances(): Map<com.cosmotune.design.AppMode, com.cosmotune.ui.kit.Mod
 
 /** Where Read is: its tab and what is pushed over it. */
 internal class ReadNavigation(tab: String) {
+    val returnFocus = ReadingReturnFocus()
     var tab by mutableStateOf(tab)
     var book by mutableStateOf<ReadingBook?>(null)
+    var recovery by mutableStateOf<RecoverBook?>(null)
     var publication by mutableStateOf<ReadingPublication?>(null)
     var search by mutableStateOf(false)
     /** What Search's box holds (kept while a result's page stands over it), and its hold on the box. */
@@ -175,6 +177,7 @@ internal class ReadScope(
     val bottom: Dp,
     val action: (suspend () -> Unit) -> Job,
     val open: (ReadingBook) -> Unit,
+    val openAt: (ReadingBook, ReadingLocator?) -> Unit,
     val onError: (String?) -> Unit,
     val busy: Boolean,
     val importBooks: () -> Unit,
@@ -201,14 +204,26 @@ private fun ReadContent(repository: ReadingRepository, pages: PageCache, content
         try { block() } catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) { error = failure.message ?: "This action could not be completed." }
     }
-    fun open(book: ReadingBook) {
+    fun openAt(book: ReadingBook, locator: ReadingLocator?, second: Boolean = false) {
         loading?.cancel()
         loading = action {
             busy = true
-            try { document = repository.openDocument(book.id) }
+            try {
+                val opened = try { repository.openDocument(book.id) }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (failure: Exception) {
+                    if (repository.state.value.books.none { it.id == book.id }) throw failure
+                    navigation.recovery = RecoverBook(book, failure.message ?: "This file could not be opened.", locator, second)
+                    return@action
+                }
+                // Never replace a good saved position just because a tap on a note failed to open the file.
+                if (locator != null) repository.saveLocator(book.id, locator)
+                if (second) beside = opened else document = opened
+            }
             finally { busy = false }
         }
     }
+    fun open(book: ReadingBook) = openAt(book, null)
     LaunchedEffect(repository) {
         resumeBook.collect { id ->
             if (id != null && resumeBook.compareAndSet(id, null)) {
@@ -269,6 +284,13 @@ private fun ReadContent(repository: ReadingRepository, pages: PageCache, content
     // Pages keep their shelves, filters and scroll while a book, a search or the reader stands over them.
     val holder = rememberSaveableStateHolder()
     val current = document
+    navigation.recovery?.let { request ->
+        BookRecoverySheet(repository, request, onDismiss = { navigation.recovery = null }, onOpen = { selected, locator ->
+            navigation.recovery = null
+            if (navigation.book?.id == request.book.id) navigation.book = selected
+            openAt(selected, locator, request.second)
+        })
+    }
     if (current != null) {
         // Two books side by side where the screen is wide enough: the second opens from the first's tools and closes on its own.
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -283,7 +305,7 @@ private fun ReadContent(repository: ReadingRepository, pages: PageCache, content
         }
         if (choosingBeside) BesideSheet(repository.state.collectAsUiState().value.books.filter { it.id != current.book.id }, onPick = { book ->
             choosingBeside = false
-            action { busy = true; try { beside = repository.openDocument(book.id) } finally { busy = false } }
+            openAt(book, null, second = true)
         }, onDismiss = { choosingBeside = false })
         return
     }
@@ -292,7 +314,8 @@ private fun ReadContent(repository: ReadingRepository, pages: PageCache, content
         modifier = Modifier.testTag("books:root").padding(top = contentPadding.calculateTopPadding()),
         search = com.cosmotune.ui.shell.CosmoNavSearch("Search", selected = navigation.search, onClick = navigation::tapSearch)) { chrome ->
         val bottom = chrome.calculateBottomPadding() + contentPadding.calculateBottomPadding()
-        val page = ReadScope(repository, pages, navigation, onMusic, showAccount, bottom, ::action, ::open, { error = it }, busy, pick, addFolder, { scanFolders(quiet = false) })
+        val page = ReadScope(repository, pages, navigation, onMusic, showAccount, bottom, ::action, ::open, { book, locator -> openAt(book, locator) },
+            { error = it }, busy, pick, addFolder, { scanFolders(quiet = false) })
         ReadingOutsideHooks(page)
         Column(Modifier.fillMaxSize()) {
             error?.let { message -> ReadInlineBanner(message, Modifier.padding(top = 8.dp), onDismiss = { error = null }) }
@@ -350,7 +373,9 @@ private fun BookCard(scope: ReadScope, book: ReadingBook, width: Dp? = null) {
     val state by scope.repository.state.collectAsUiState()
     val fraction = state.fraction(book).takeIf { book.id !in state.finished }
     Box {
-        ReadCoverCard(book.title, book.authors.firstOrNull(), book.coverPath?.let(::File), onClick = { scope.navigation.book = book }, width = width, key = book.id,
+        ReadCoverCard(book.title, book.authors.firstOrNull(), book.coverPath?.let(::File), onClick = {
+            scope.navigation.returnFocus.pending = "cover:${book.id}"; scope.navigation.book = book
+        }, width = width, key = book.id, modifier = scope.navigation.returnFocus.card("cover:${book.id}"),
             progress = fraction, onContinue = if (fraction != null) ({ scope.open(book) }) else null)
         val missing = remember(book.filePath) { !File(book.filePath).isFile }
         val badge = if (missing) "File missing" else if (book.id in state.finished) "Finished" else fraction?.let { "${(it * 100).toInt()} %" }
@@ -531,8 +556,11 @@ private fun BookShelves(scope: ReadScope) {
 private fun BookRow(scope: ReadScope, book: ReadingBook) {
     val state by scope.repository.state.collectAsUiState()
     val missing = remember(book.filePath) { !File(book.filePath).isFile }
-    ReadCoverRow(book.title, if (missing) "File missing, import it again" else state.bookLine(book), book.coverPath?.let(::File), onClick = { scope.navigation.book = book }, key = book.id,
-        modifier = Modifier.testTag("books:row:${book.id}")) { OrbitMoon(if (book.id in state.finished) 1f else state.fraction(book) ?: 0f, orbitLook(), size = 22.dp) }
+    ReadCoverRow(book.title, if (missing) "File missing, find a copy" else state.bookLine(book), book.coverPath?.let(::File), onClick = {
+        scope.navigation.returnFocus.pending = "row:${book.id}"; scope.navigation.book = book
+    }, key = book.id, modifier = scope.navigation.returnFocus.card("row:${book.id}").testTag("books:row:${book.id}")) {
+        OrbitMoon(if (book.id in state.finished) 1f else state.fraction(book) ?: 0f, orbitLook(), size = 22.dp)
+    }
 }
 
 /**
@@ -547,7 +575,7 @@ internal fun BookmarkRow(scope: ReadScope, book: ReadingBook, mark: ReadingBookm
     val undo = LocalOrbitUndo.current
     OrbitSongRow(
         title = mark.name, subtitle = agoLabel(mark.createdAtMs).replaceFirstChar(Char::uppercase), cover = null, fonts = fonts, look = look,
-        onClick = { scope.action { scope.repository.saveLocator(book.id, mark.locator); scope.open(book) } },
+        onClick = { scope.openAt(book, mark.locator) },
         modifier = Modifier.fillMaxWidth().padding(start = ReadMargin + if (nested) 24.dp else 0.dp, end = ReadMargin), icon = Icons.Outlined.BookmarkBorder,
         trailing = { ReadIconButton(CosmoIcons.Close, "Remove bookmark", {
             // Gone at once, with "Removed, Undo" to put it back.
@@ -563,7 +591,7 @@ internal fun BookmarkRow(scope: ReadScope, book: ReadingBook, mark: ReadingBookm
 @Composable
 internal fun BookHighlightRow(scope: ReadScope, book: ReadingBook, mark: ReadingHighlight, modifier: Modifier = Modifier) {
     val undo = LocalOrbitUndo.current
-    HighlightRow(mark, onClick = { scope.action { scope.repository.saveLocator(book.id, ReadingLocator(mark.href, mark.progression)); scope.open(book) } },
+    HighlightRow(mark, onClick = { scope.openAt(book, mark.locator()) },
         onRemove = { scope.action {
             scope.repository.removeHighlight(mark.id)
             undo.removedThen("Highlight") { scope.repository.restoreHighlight(mark) }
@@ -603,6 +631,7 @@ private fun BookLocalDetails(scope: ReadScope, initial: ReadingBook) {
     val save = rememberReadingSave { scope.onError(it) }
     val highlights = com.cosmotune.reading.data.ReadingNotesExport.highlights(state, book.id)
     val hasNotes = highlights.isNotEmpty() || state.bookmarks.any { it.bookId == book.id }
+    val missing = !File(book.filePath).isFile
     fun exportNotes(markdown: Boolean) {
         val text = if (markdown) com.cosmotune.reading.data.ReadingNotesExport.markdown(book, state) else com.cosmotune.reading.data.ReadingNotesExport.html(book, state)
         save(com.cosmotune.reading.data.ReadingNotesExport.fileName(book, if (markdown) "md" else "html"), if (markdown) "text/markdown" else "text/html", text.toByteArray())
@@ -613,7 +642,7 @@ private fun BookLocalDetails(scope: ReadScope, initial: ReadingBook) {
             item(key = "head") { ReadBackHead("Book", onBack = { scope.navigation.book = null }) }
             item(key = "card") {
                 OrbitCoverTitleCard(
-                    cover = cover, colourUrl = book.coverAddress(), key = book.id, label = state.bookLabel(book).removePrefix("Book, ") + ", on this device", title = book.title,
+                    cover = cover, colourUrl = book.coverAddress(), key = book.id, label = state.bookLabel(book).removePrefix("Book, ") + if (missing) ", file missing" else ", on this device", title = book.title,
                     line = book.authors.joinToString(", ").ifBlank { null },
                     onContinue = { scope.open(book) },
                     modifier = Modifier.padding(horizontal = ReadMargin).padding(top = 4.dp).testTag("books:read:${book.id}"),
@@ -623,6 +652,9 @@ private fun BookLocalDetails(scope: ReadScope, initial: ReadingBook) {
                         Box {
                             com.cosmotune.ui.orbit.OrbitCardButton(CosmoIcons.MoreVertical, "More", colors, { more = true }, Modifier.testTag("books:book:more"))
                             com.cosmotune.ui.orbit.OrbitMenu(more, { more = false }, listOfNotNull(
+                                com.cosmotune.ui.orbit.OrbitMenuItem("Choose another edition", detail = "Check your notes before copying", icon = CosmoIcons.Library) {
+                                    scope.navigation.recovery = RecoverBook(book)
+                                },
                                 com.cosmotune.ui.orbit.OrbitMenuItem("Export notes as Markdown", icon = CosmoIcons.Download) { exportNotes(true) }.takeIf { hasNotes },
                                 com.cosmotune.ui.orbit.OrbitMenuItem("Export notes as a web page", icon = CosmoIcons.Download) { exportNotes(false) }.takeIf { hasNotes },
                                 com.cosmotune.ui.orbit.OrbitMenuItem("Make a text copy", detail = "A reflowing copy of this PDF's text", icon = CosmoIcons.List) {
@@ -640,9 +672,9 @@ private fun BookLocalDetails(scope: ReadScope, initial: ReadingBook) {
                     },
                 )
             }
-            if (!File(book.filePath).isFile) item(key = "missing") {
-                ReadInlineBanner("This book's file is missing from this device. Import the same file again to read it; its place and notes are kept.",
-                    Modifier.padding(horizontal = ReadMargin, vertical = 8.dp).testTag("books:missing"), actionLabel = "Import", onAction = scope.importBooks)
+            if (missing) item(key = "missing") {
+                ReadInlineBanner("File missing. Your place and notes are saved.",
+                    Modifier.padding(vertical = 8.dp).testTag("books:missing"), actionLabel = "Find file", onAction = { scope.navigation.recovery = RecoverBook(book) })
             }
             if (book.description.isNotBlank()) item(key = "about") {
                 var open by rememberSaveable(book.id) { mutableStateOf(false) }

@@ -36,7 +36,12 @@ fun mangaChaptersAhead(book: MangaBook, current: MangaChapter, state: MangaLibra
 
 /** The new chapters an update found that should be fetched automatically: in the library, not local, not yet on the device. */
 fun mangaNewToDownload(state: MangaLibraryState, fresh: Set<String>): List<Pair<MangaBook, MangaChapter>> =
-    state.books.filter { it.sourceId != "local" }.flatMap { book -> book.listedChapters().filter { it.id in fresh && !state.downloads.containsKey(it.id) }.map { book to it } }
+    state.books.filter { it.sourceId != "local" }.flatMap { book ->
+        val edition = book.savedHint(state)?.translation
+        book.listedChapters().filter {
+            it.id in fresh && it.id !in state.downloads && (edition == null || it.translation == edition)
+        }.map { book to it }
+    }
 
 /**
  * The download queue: one chapter at a time, in order, with pause and resume, retry for a failed chapter and cancel. It also
@@ -51,11 +56,12 @@ class MangaDownloadQueue internal constructor(private val store: MangaStore, pri
     private var current: Job? = null
 
     fun enqueue(book: MangaBook, chapters: List<MangaChapter>) {
-        val wanted = chapters.filter { it.sourceId != "local" && !store.state.value.downloads.containsKey(it.id) }
+        val wanted = chapters.distinctBy { it.id }.filter { it.sourceId != "local" && !store.state.value.downloads.containsKey(it.id) }
         if (wanted.isEmpty()) return
         mutable.update { queue ->
             val known = queue.items.map { it.chapter.id }.toSet()
-            queue.copy(items = queue.items.map { if (it.chapter.id in wanted.map { c -> c.id } && it.error != null) it.copy(error = null) else it } +
+            val requested = wanted.mapTo(hashSetOf()) { it.id }
+            queue.copy(items = queue.items.map { if (it.chapter.id in requested && it.error != null) it.copy(error = null) else it } +
                 wanted.filter { it.id !in known }.map { MangaQueued(book, it) })
         }
         kick()

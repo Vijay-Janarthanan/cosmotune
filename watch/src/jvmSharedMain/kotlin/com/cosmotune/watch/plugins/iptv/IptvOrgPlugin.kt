@@ -16,7 +16,10 @@ import com.cosmotune.watch.plugin.Capability
 import com.cosmotune.watch.plugin.PluginKind
 import com.cosmotune.watch.plugin.WatchPlugin
 import com.cosmotune.watch.plugins.StreamGuess
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -24,8 +27,7 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.json.decodeFromStream
+import kotlinx.serialization.json.decodeToSequence
 
 /**
  * iptv-org's public channel lists (Unlicense) through its JSON API: channels with country and categories, feeds with
@@ -39,83 +41,130 @@ class IptvOrgPlugin(
     private val guideCache: GuideCache = GuideCache(http),
     private val regional: RegionalGuide? = null,
 ) : WatchPlugin, ChannelIdentities, ChannelGuideIndex {
-    override var urlHashes: Map<WatchKey, Set<Long>> = emptyMap()
-        private set
+    override val urlHashes: Map<WatchKey, Set<Long>> get() = snapshot?.hashes.orEmpty()
     override val id = BuiltInPlugins.IPTV_ORG
     override val kind = PluginKind.IPTV_ORG
     override val displayName = "iptv-org free channels"
     override val badge = "IPTV"
     override val capabilities = setOf(Capability.LIVE, Capability.EPG, Capability.SEARCH)
 
-    private class Row(val url: String, val title: String?, val quality: String?, val headers: Map<String, String>, val labels: List<String>)
-    private val lock = Mutex()
-    private var channelList: List<Channel>? = null
-    private var loadedAt = 0L
-    private var streamsByKey: Map<WatchKey, List<Row>> = emptyMap()
+    private class Row(val url: String, val quality: String?, val userAgent: String?, val referrer: String?, val labels: List<String>)
 
-    private suspend fun load(): List<Channel> = lock.withLock {
-        channelList?.takeIf { System.currentTimeMillis() - loadedAt < 6 * WatchHttp.HOUR }?.let { return it }
-        val ttl = WatchHttp.DAY
-        // The four lists are about 26 MB of JSON. Each is read as it streams in, straight into the few fields used here,
-        // never held whole as text or as a tree of JSON objects (as trees they came to well over the 192 MB a TV gives an
-        // app, and the app closed when Watch opened), so they can still be fetched side by side.
-        val (channels, streams, feeds, logos) = coroutineScope {
-            val c = async { list("channels", ttl, ApiChannel.serializer()) }
-            val s = async { list("streams", 6 * WatchHttp.HOUR, ApiStream.serializer()) }
-            val f = async { runCatching { list("feeds", ttl, ApiFeed.serializer()) }.getOrNull() }
-            val l = async { runCatching { list("logos", ttl, ApiLogo.serializer()) }.getOrNull() }
-            Lists(c.await(), s.await(), f.await(), l.await())
-        }
-        val languages = HashMap<String, MutableSet<String>>()
-        feeds?.forEach { f -> f.channel?.let { ch -> languages.getOrPut(ch) { mutableSetOf() } += f.languages } }
-        val logoOf = HashMap<String, String>()
-        logos?.forEach { l -> val ch = l.channel; val url = l.url; if (ch != null && url != null && (l.feed == null || ch !in logoOf)) logoOf[ch] = url }
-        val meta = channels.mapNotNull { c -> c.id?.let { it to c } }.toMap()
-        val rows = HashMap<WatchKey, MutableList<Row>>()
-        val named = HashMap<WatchKey, String>()
-        for (s in streams) {
-            val url = s.url?.takeIf(StreamGuess::playableScheme) ?: continue
-            val ch = s.channel
-            val c = ch?.let { meta[it] }
-            if (c != null && (c.isNsfw == true || c.closed != null)) continue
-            val key = if (ch != null) WatchKey.channel("iptv", ch) else WatchKey.channel("iptv", "x-" + Integer.toHexString(url.hashCode()))
-            if (ch == null) named[key] = s.title ?: continue
-            val headers = buildMap { s.userAgent?.let { put("User-Agent", it) }; s.referrer?.let { put("Referer", it) } }
-            rows.getOrPut(key) { mutableListOf() } += Row(url, s.title, s.quality, headers, s.labels)
-        }
-        streamsByKey = rows
-        urlHashes = rows.mapValues { (_, copies) -> copies.mapTo(mutableSetOf()) { channelUrlHash(it.url) } }
-        val list = rows.map { (key, r) ->
-            val ch = key.id
-            val c = meta[ch]
-            Channel(key, id, c?.name ?: named[key] ?: r.first().title ?: ch, logoUrl = logoOf[ch] ?: c?.logo,
-                categories = c?.categories?.map { it.replaceFirstChar(Char::titlecase) }?.ifEmpty { null } ?: listOf("General"),
-                countries = listOfNotNull(c?.country?.lowercase()),
-                languages = (languages[ch]?.toList() ?: c?.languages.orEmpty()).map { it.lowercase() },
-                epgId = ch.takeIf { c != null }, tvgId = ch.takeIf { c != null }, labels = r.flatMap { it.labels }.distinct(),
-                maxHeight = r.maxOf { it.quality?.let { label -> StreamGuess.height(label) } ?: 0 })
-        }.sortedBy { it.name.lowercase() }
-        channelList = list
-        loadedAt = System.currentTimeMillis()
-        list
+    /** Only an id with a playable URL needs an entry in the join. All four input records are short-lived. */
+    private class Candidate(var title: String?) {
+        val streams = ArrayList<Row>(1)
+        var metadata: ApiChannel? = null
+        var languages: List<String>? = null
+        var logo: String? = null
     }
 
-    /** One of the API's lists ([name].json), decoded as it streams from the network or the disk cache into [item]s. */
-    @OptIn(ExperimentalSerializationApi::class)
-    private suspend fun <T> list(name: String, ttlMs: Long, item: KSerializer<T>): List<T> =
-        http.stream("$apiBase/$name.json", mapOf("Accept" to "application/json"), ttlMs = ttlMs) { input ->
-            http.json.decodeFromStream(ListSerializer(item), input)
+    private class Snapshot(
+        val loadedAt: Long, val channels: List<Channel>, val streams: Map<WatchKey, List<Row>>, val hashes: Map<WatchKey, Set<Long>>,
+    )
+    private val lock = Mutex()
+    @Volatile private var snapshot: Snapshot? = null
+
+    private suspend fun load(): Snapshot = lock.withLock {
+        snapshot?.takeIf { System.currentTimeMillis() - it.loadedAt < 6 * WatchHttp.HOUR }?.let { return it }
+
+        // A stream decoder for a List still retains every object. Iterate one record at a time, beginning with the
+        // playable ids, so the entire worldwide metadata, feeds and logos never coexist on a small Android heap.
+        val candidates = HashMap<String, Candidate>()
+        scan("streams", 6 * WatchHttp.HOUR, ApiStream.serializer()) { stream ->
+            val url = stream.url?.takeIf(StreamGuess::playableScheme) ?: return@scan
+            if (stream.channel == null && stream.title == null) return@scan
+            val channel = stream.channel ?: "x-" + Integer.toHexString(url.hashCode())
+            val candidate = candidates.getOrPut(channel) { Candidate(stream.title) }
+            if (stream.channel == null) candidate.title = stream.title
+            candidate.streams.add(Row(url, stream.quality, stream.userAgent, stream.referrer, stream.labels.ifEmpty { emptyList() }))
         }
 
-    override suspend fun channels(): List<Channel> = load()
+        // The map is now read-only. Each reader owns one distinct field, and completes before any entry is published.
+        // If an optional response is interrupted, discard its partial data and use the channel's own metadata.
+        val (haveFeeds, haveLogos) = coroutineScope {
+            val feeds = async {
+                optional("feeds", ApiFeed.serializer()) { feed ->
+                    val candidate = candidates[feed.channel] ?: return@optional
+                    val previous = candidate.languages
+                    candidate.languages = if (previous == null && feed.languages.size <= 1) feed.languages
+                        else (previous.orEmpty() + feed.languages).distinct()
+                }
+            }
+            val logos = async {
+                optional("logos", ApiLogo.serializer()) { logo ->
+                    val candidate = candidates[logo.channel] ?: return@optional
+                    if (logo.url != null && (logo.feed == null || candidate.logo == null)) candidate.logo = logo.url
+                }
+            }
+            scan("channels", WatchHttp.DAY, ApiChannel.serializer()) { channel ->
+                candidates[channel.id]?.metadata = channel
+            }
+            feeds.await() to logos.await()
+        }
+
+        val streams = HashMap<WatchKey, List<Row>>()
+        val channels = ArrayList<Channel>(candidates.size)
+        val iterator = candidates.entries.iterator()
+        val context = currentCoroutineContext()
+        while (iterator.hasNext()) {
+            context.ensureActive()
+            val (ch, candidate) = iterator.next()
+            iterator.remove() // Release the input metadata as its final channel takes its place.
+            val c = candidate.metadata
+            if (c?.isNsfw == true || c?.closed != null) continue
+            val key = WatchKey.channel("iptv", ch)
+            val existing = streams[key]
+            if (existing != null) {
+                // Very long ids can share a room key. Keep every playable URL for that key.
+                streams[key] = existing + candidate.streams
+                continue
+            }
+            val rows = candidate.streams
+            streams[key] = rows
+            val languages = candidate.languages.takeIf { haveFeeds } ?: c?.languages.orEmpty()
+            channels.add(Channel(key, id, c?.name ?: candidate.title ?: ch, logoUrl = candidate.logo.takeIf { haveLogos } ?: c?.logo,
+                categories = c?.categories?.map { it.replaceFirstChar(Char::titlecase) }?.ifEmpty { null } ?: GENERAL,
+                countries = listOfNotNull(c?.country?.lowercase()),
+                languages = if (languages.isEmpty()) emptyList() else languages.map { it.lowercase() },
+                epgId = ch.takeIf { c != null }, tvgId = ch.takeIf { c != null },
+                labels = if (rows.all { it.labels.isEmpty() }) emptyList() else rows.flatMap { it.labels }.distinct(),
+                maxHeight = rows.maxOf { it.quality?.let { label -> StreamGuess.height(label) } ?: 0 }))
+        }
+        channels.sortWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+        val hashes = streams.mapValues { (_, copies) ->
+            if (copies.size == 1) setOf(channelUrlHash(copies.first().url)) else copies.mapTo(mutableSetOf()) { channelUrlHash(it.url) }
+        }
+        context.ensureActive()
+        Snapshot(System.currentTimeMillis(), channels, streams, hashes).also { snapshot = it }
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    private suspend fun <T> scan(name: String, ttlMs: Long, item: KSerializer<T>, accept: (T) -> Unit) {
+        val context = currentCoroutineContext()
+        http.stream("$apiBase/$name.json", mapOf("Accept" to "application/json"), ttlMs = ttlMs) { input ->
+            for (record in http.json.decodeToSequence(input, item)) {
+                context.ensureActive()
+                accept(record)
+            }
+        }
+    }
+
+    private suspend fun <T> optional(name: String, item: KSerializer<T>, accept: (T) -> Unit): Boolean = try {
+        scan(name, WatchHttp.DAY, item, accept)
+        true
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) { false }
+
+    override suspend fun channels(): List<Channel> = load().channels
 
     override suspend fun streams(target: PlayTarget): List<Stream> {
         if (target !is PlayTarget.Live) return emptyList()
-        load()
-        return streamsByKey[target.channel.key].orEmpty().map { r ->
+        return load().streams[target.channel.key].orEmpty().map { r ->
+            val headers = buildMap { r.userAgent?.let { put("User-Agent", it) }; r.referrer?.let { put("Referer", it) } }
             Stream(StreamSource(id, displayName, badge), r.quality ?: "Live", r.labels.joinToString(" · ").ifBlank { null }, r.url,
-                StreamGuess.protocol(r.url), StreamGuess.container(r.url), r.headers, height = r.quality?.let { StreamGuess.height(it) },
-                isLive = true, isPublic = StreamGuess.isHttps(r.url) && r.headers.isEmpty())
+                StreamGuess.protocol(r.url), StreamGuess.container(r.url), headers, height = r.quality?.let { StreamGuess.height(it) },
+                isLive = true, isPublic = StreamGuess.isHttps(r.url) && headers.isEmpty())
         }
     }
 
@@ -131,11 +180,11 @@ class IptvOrgPlugin(
     }
 
     override suspend fun guideIds(fromMs: Long, toMs: Long): Set<String> =
-        guide(load(), fromMs, toMs).mapTo(mutableSetOf()) { it.epgId }
+        guide(load().channels, fromMs, toMs).mapTo(mutableSetOf()) { it.epgId }
 
     override suspend fun health(): String? = runCatching { load(); null }.getOrElse { it.message ?: "iptv-org is unreachable" }
 
-    private data class Lists(val channels: List<ApiChannel>, val streams: List<ApiStream>, val feeds: List<ApiFeed>?, val logos: List<ApiLogo>?)
+    private companion object { val GENERAL = listOf("General") }
 
     // The fields of the API's lists that are read; everything else in them is skipped while decoding.
     @Serializable private class ApiChannel(

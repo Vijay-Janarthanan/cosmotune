@@ -532,7 +532,7 @@ class VideoPlayerController(
     private fun startPosition(videoId: String, explicitStartMs: Long?, short: Boolean, live: Boolean, s: VideoSettings): Long {
         if (live) return 0
         if (explicitStartMs != null) return explicitStartMs.coerceAtLeast(0)
-        if (short || !s.resume) return 0
+        if (short || !s.resume || library.historyPaused.value) return 0
         val stored = library.positionOf(videoId) ?: return 0
         val entry = library.history.value.firstOrNull { it.item.id == videoId }
         if (entry != null && entry.isWatched) return 0

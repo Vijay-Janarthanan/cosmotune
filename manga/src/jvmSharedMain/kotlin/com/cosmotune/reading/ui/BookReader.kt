@@ -114,7 +114,6 @@ fun BookReader(repository: ReadingRepository, document: ReadingDocument, onBack:
     var selection by remember(document) { mutableStateOf<ReadingSelection?>(null) }
     var editing by remember(document) { mutableStateOf<String?>(null) }
     var noting by remember(document) { mutableStateOf<ReadingSelection?>(null) }
-    var reveal by remember(document) { mutableStateOf<String?>(null) }
     var lookingUp by remember(document) { mutableStateOf<String?>(null) }
     var footnote by remember(document) { mutableStateOf<String?>(null) }
     var autoScrolling by remember(document) { mutableStateOf(false) }
@@ -141,8 +140,16 @@ fun BookReader(repository: ReadingRepository, document: ReadingDocument, onBack:
     // The chapter's highlights are laid on whenever it loads or they change; a highlight chosen from the list is then scrolled to.
     LaunchedEffect(page, page.loads, marks) {
         val href = page.href ?: return@LaunchedEffect
-        page.run(ReadingEpubScripts.highlights(marks.filter { it.href == href }))
-        reveal?.let { id -> if (marks.find { it.id == id }?.href == href) { page.run(ReadingEpubScripts.reveal(id)); reveal = null } }
+        val visit = page.loads
+        page.applyingMarks = true
+        try {
+            page.run(ReadingEpubScripts.highlights(marks.filter { it.href == href }))
+            val id = locator.highlightId ?: return@LaunchedEffect
+            if (locator.resourceHref == href && marks.any { it.id == id && it.href == href } &&
+                page.run(ReadingEpubScripts.reveal(id)) == "") error = "This passage could not be located. Showing the saved position."
+        } finally {
+            if (visit == page.loads) page.applyingMarks = false
+        }
     }
     // The page has no way to call the app, so the reader looks at its selection twice a second.
     if (epub != null) LaunchedEffect(page) {
@@ -459,9 +466,10 @@ fun BookReader(repository: ReadingRepository, document: ReadingDocument, onBack:
             Spacer(Modifier.height(16.dp))
         }
         "Highlights" -> HighlightsPanel(marks, onOpen = { mark ->
-                panel = ""; reveal = mark.id
-                if (page.href == mark.href) scope.launch { page.run(ReadingEpubScripts.reveal(mark.id)); reveal = null }
-                else saveLocation(ReadingLocator(resourceHref = mark.href, progression = mark.progression))
+                panel = ""
+                saveLocation(mark.locator())
+                // Selecting the current passage again can leave the locator unchanged.
+                if (page.href == mark.href) scope.launch { page.run(ReadingEpubScripts.reveal(mark.id)) }
             }, onRemove = { mark -> scope.launch {
                 try { repository.removeHighlight(mark.id) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { error = "The highlight could not be removed." }
             } }, onExport = ::export, onDismiss = { panel = "" })

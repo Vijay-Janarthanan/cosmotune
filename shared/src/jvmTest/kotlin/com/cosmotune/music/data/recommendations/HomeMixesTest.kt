@@ -18,6 +18,19 @@ class HomeMixesTest {
 
     @AfterTest fun tearDown() = HomeMixes.reset()
 
+    @Test fun dailyMixFollowsRecentArtistsWithoutRepeatingTheExactSession() {
+        val first = tally(1, 2026, 1, 0)
+        val second = tally(2, 2026, 1, 0).copy(lastPlayedMs = nowMs - 180_000)
+        val session = HomeMixes.lastSession(listOf(tally(3, 2026, 1, 1), second, first, tally(4, 2026, 1, -1)), nowMs)
+        assertEquals(listOf(song(1), song(2)), session)
+        val candidates = listOf(song(1), song(3), song(6)).map { MusicCandidate(it, MusicCandidateOrigin.LIBRARY) }
+        for (offset in 0L..7) {
+            val order = MusicDiscoveryRanker.select(candidates, MusicDiscoveryContext(), MusicPlaylistKind.DAILY_MIX,
+                today = today.plusDays(offset), session = session)
+            assertEquals(listOf("id6", "id3", "id1"), order.map { it.song.videoId })
+        }
+    }
+
     @Test fun deepCutsAreFavouritesNotPlayedLately() {
         val old = (1..10).map { tally(it, 2024, plays = 10 - it + 3, daysAgo = 200) }
         val recent = tally(11, 2026, plays = 50, daysAgo = 5)

@@ -82,7 +82,8 @@ class PersonalOpdsCatalogue(
             .header("User-Agent", "Cosmotune/ReadingCatalogue")
             .apply { authorization?.let { header("Authorization", it) } }.build()
         currentCoroutineContext().ensureActive()
-        val text = http.newCall(request).awaitReading { response ->
+        val publicFeed = sourceId == TextosBookCatalogue.ID || sourceId == StandardEbooksCatalogue.ID
+        val text = http.newCall(request).awaitReading(retryHeaders = publicFeed) { response ->
             check(response.code !in setOf(401, 403)) { "The library requires valid credentials and catalogue access." }
             check(!response.isRedirect) { "Use the library's final catalogue address; redirects are not followed." }
             check(response.isSuccessful) { "The library returned HTTP ${response.code}." }

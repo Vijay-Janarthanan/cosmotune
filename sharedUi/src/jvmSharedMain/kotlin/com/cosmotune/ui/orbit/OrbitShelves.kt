@@ -27,8 +27,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -96,7 +101,11 @@ internal fun OrbitRankedRow(
 /** A shelf's horizontal row, in the platform's shelf chrome (the desktop's arrows, drag and wheel), settling on a card's edge. */
 @Composable
 fun OrbitShelfRow(side: Dp, gap: Dp, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
-    val state = rememberLazyListState()
+    OrbitShelfRow(side, gap, rememberLazyListState(), content)
+}
+
+@Composable
+fun OrbitShelfRow(side: Dp, gap: Dp, state: androidx.compose.foundation.lazy.LazyListState, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     LocalShelfRowChrome.current.Wrap(state) {
         LazyRow(
             state = state,
@@ -139,6 +148,30 @@ internal fun OrbitRecord(
 /** The record of a sideways rail: 150 dp (a grid's are narrower, [orbitRecordGrid]). */
 internal val ORBIT_RAIL_RECORD = 150.dp
 
+/** A row can have been disposed while its detail page was open. Locate the same card
+ * by browse ID even when the refreshed row came back in a different order. */
+internal class OrbitShelfReturn(val browseId: String, val consumed: () -> Unit) {
+    @Composable
+    fun modifier(): Modifier {
+        val request = remember { FocusRequester() }
+        LaunchedEffect(this) {
+            withFrameNanos { }
+            if (runCatching { request.requestFocus() }.getOrDefault(false)) consumed()
+        }
+        return Modifier.focusRequester(request)
+    }
+}
+
+@Composable
+private fun rememberRecordScroll(items: List<ShelfItem>, returning: OrbitShelfReturn?): androidx.compose.foundation.lazy.LazyListState {
+    val state = rememberLazyListState()
+    if (returning != null) LaunchedEffect(returning, items) {
+        val at = items.indexOfFirst { it.browseId == returning.browseId }
+        if (at >= 0 && state.layoutInfo.visibleItemsInfo.none { it.index == at }) state.scrollToItem(at)
+    }
+    return state
+}
+
 /** Albums as a row of records (Home's disc row). */
 @Composable
 internal fun OrbitRecordRow(
@@ -150,11 +183,13 @@ internal fun OrbitRecordRow(
     onLongClick: ((ShelfItem) -> Unit)? = null,
     onPlay: (ShelfItem) -> Unit = onClick,
     size: Dp = ORBIT_RAIL_RECORD,
+    returning: OrbitShelfReturn? = null,
 ) {
-    OrbitShelfRow(side, 14.dp) {
+    OrbitShelfRow(side, 14.dp, rememberRecordScroll(items, returning)) {
         itemsIndexed(items, key = { i, it -> shelfItemKey(it, i) }) { _, item ->
             OrbitRecord(item.title, com.cosmotune.music.ui.screens.localizeCardSubtitle(item.subtitle), item.thumbnailUrl, fonts, look, onClick = { onClick(item) }, onPlay = { onPlay(item) },
-                onLongClick = onLongClick?.let { { it(item) } }, size = size)
+                onLongClick = onLongClick?.let { { it(item) } }, size = size,
+                modifier = returning?.takeIf { it.browseId == item.browseId }?.modifier() ?: Modifier)
         }
     }
 }
@@ -169,10 +204,12 @@ internal fun OrbitPortraitRow(
     onClick: (ShelfItem) -> Unit,
     onLongClick: ((ShelfItem) -> Unit)? = null,
     size: Dp = 84.dp,
+    returning: OrbitShelfReturn? = null,
 ) {
-    OrbitShelfRow(side + 6.dp, 16.dp) {
+    OrbitShelfRow(side + 6.dp, 16.dp, rememberRecordScroll(items, returning)) {
         itemsIndexed(items, key = { i, it -> shelfItemKey(it, i) }) { _, item ->
-            OrbitPortrait(item.title, item.thumbnailUrl, size, fonts, look, onClick = { onClick(item) }, onLongClick = onLongClick?.let { { it(item) } }, modifier = Modifier.width(size + 4.dp))
+            val modifier = returning?.takeIf { it.browseId == item.browseId }?.modifier() ?: Modifier
+            OrbitPortrait(item.title, item.thumbnailUrl, size, fonts, look, onClick = { onClick(item) }, onLongClick = onLongClick?.let { { it(item) } }, modifier = modifier.width(size + 4.dp))
         }
     }
 }

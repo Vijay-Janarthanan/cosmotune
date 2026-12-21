@@ -174,7 +174,7 @@ internal object ReadingEpubScripts {
     fun page(forward: Boolean, slide: Boolean = false, curl: Boolean = false): String {
         val sign = if (forward) "" else "-"
         val how = if (slide && !curl) "smooth" else "auto"
-        val move = "if(document.documentElement.getAttribute('data-cosmo-columns'))window.scrollBy({left:${sign}window.innerWidth,behavior:'$how'});else window.scrollBy({top:${sign}window.innerHeight*0.88,behavior:'$how'});"
+        val move = "window.__cosmoAnchor=null;if(document.documentElement.getAttribute('data-cosmo-columns'))window.scrollBy({left:${sign}window.innerWidth,behavior:'$how'});else window.scrollBy({top:${sign}window.innerHeight*0.88,behavior:'$how'});"
         if (!curl) return "(function(){$move return '';})()"
         // Like paper: the screen swings away from its spine edge, the next one swings in from the other side, a shade following the fold.
         return "(function(){var b=document.body;if(!b||window.__cosmoTurning){$move return '';}window.__cosmoTurning=1;var f=$forward;" +
@@ -227,12 +227,23 @@ internal object ReadingEpubScripts {
         "if(window.innerHeight+window.scrollY>=document.documentElement.scrollHeight-2){window.__cosmoAutoEnd=1;window.__cosmoAutoId=0;return;}window.__cosmoAutoId=requestAnimationFrame(step);}" +
         "window.__cosmoAutoId=requestAnimationFrame(step);return '';})($pixelsPerSecond)"
     const val autoScrollEnded = "(function(){var e=window.__cosmoAutoEnd?'1':'';window.__cosmoAutoEnd=0;return e;})()"
-    fun restore(locator: ReadingLocator): String {
+    fun restore(locator: ReadingLocator, reflow: Boolean = false): String {
         val fragment = locator.resourceHref?.substringAfter('#', "").orEmpty()
-        return if (fragment.isNotBlank()) "(function(){var e=document.getElementById(${quote(fragment)});if(e)e.scrollIntoView();})()"
-        else "(function(){var d=document.documentElement,p=${locator.progression.coerceIn(0.0, 1.0)};if(d.getAttribute('data-cosmo-columns')){var w=Math.max(0,d.scrollWidth-window.innerWidth)*p;window.scrollTo(Math.round(w/window.innerWidth)*window.innerWidth,0);}else window.scrollTo(0,Math.max(0,d.scrollHeight-window.innerHeight)*p);})()"
+        val anchor = when {
+            reflow -> "if(window.__cosmoAnchor && window.__cosmoAnchor.place())return;"
+            locator.highlightId != null -> "if(${reveal(locator.highlightId)})return;"
+            else -> ""
+        }
+        val move = if (fragment.isNotBlank()) "var e=document.getElementById(${quote(fragment)});if(e)e.scrollIntoView();"
+        else "var d=document.documentElement,p=${locator.progression.coerceIn(0.0, 1.0)};if(d.getAttribute('data-cosmo-columns')){var w=Math.max(0,d.scrollWidth-window.innerWidth)*p;window.scrollTo(Math.round(w/window.innerWidth)*window.innerWidth,0);}else window.scrollTo(0,Math.max(0,d.scrollHeight-window.innerHeight)*p);"
+        return "(function(){$anchor window.__cosmoAnchor=null;$move})()"
     }
-    val position = "JSON.stringify((function(){var d=document.documentElement;return d.getAttribute('data-cosmo-columns')?{progression:window.scrollX/Math.max(1,d.scrollWidth-window.innerWidth),scrollOffset:window.scrollX}:{progression:window.scrollY/Math.max(1,d.scrollHeight-window.innerHeight),scrollOffset:window.scrollY};})())"
+    val position = """JSON.stringify((function(){
+        var d=document.documentElement,c=d.getAttribute('data-cosmo-columns'),a=window.__cosmoAnchor;
+        if(a && (Math.abs(a.x-window.scrollX)>1 || Math.abs(a.y-window.scrollY)>1))a=window.__cosmoAnchor=null;
+        var offset=c?Math.abs(window.scrollX):Math.max(0,window.scrollY);
+        return {highlightId:a?a.id:null,progression:offset/Math.max(1,c?d.scrollWidth-window.innerWidth:d.scrollHeight-window.innerHeight),scrollOffset:offset};
+        })())"""
     fun search(query: String): String = """(function(){
         var old=document.querySelectorAll('mark.cosmotune-match');for(var i=0;i<old.length;i++){var p=old[i].parentNode;p.replaceChild(document.createTextNode(old[i].textContent),old[i]);p.normalize();}
         var q=${quote(query)}.toLocaleLowerCase();if(!q||!document.body)return 0;
@@ -270,7 +281,7 @@ internal object ReadingEpubScripts {
 
     /** Lays [marks] (id, start, end, style) over the chapter, replacing the marks laid before. */
     fun highlights(marks: List<ReadingHighlight>): String =
-        lay(marks.joinToString(",", "[", "]") { "{i:${quote(it.id)},s:${it.start},e:${it.end},c:${quote(it.style.name.lowercase())}}" }, "cosmotune-hl", false)
+        lay(marks.joinToString(",", "[", "]") { "{i:${quote(it.id)},s:${it.start},e:${it.end},q:${quote(it.text)},c:${quote(it.style.name.lowercase())}}" }, "cosmotune-hl", false)
 
     /**
      * Marks the element [fragment] (its id) as the words a book's recorded narration speaks now, also with the book's own
@@ -297,7 +308,16 @@ internal object ReadingEpubScripts {
 
     private fun lay(list: String, kind: String, scroll: Boolean): String = """(function(list){$NODES
         var old=document.querySelectorAll('mark.$kind');for(var i=0;i<old.length;i++){var m=old[i],p=m.parentNode;while(m.firstChild)p.insertBefore(m.firstChild,m);p.removeChild(m);p.normalize();}
-        var count=0,first=null;for(var j=0;j<list.length;j++){var h=list[j],nodes=cosmoNodes(),off=0;for(var k=0;k<nodes.length;k++){var n=nodes[k],len=n.nodeValue.length,s=Math.max(h.s,off),e=Math.min(h.e,off+len);
+        function clean(s){return s.replace(/\s+/g,' ').trim();}
+        var count=0,first=null,text=null;for(var j=0;j<list.length;j++){var h=list[j],nodes=cosmoNodes(),off=0;
+        if(h.q){if(text===null)text=nodes.map(function(n){return n.nodeValue;}).join('');
+            var actual=clean(text.substring(h.s,h.e)),q=clean(h.q);
+            if(actual!==q && !(h.q.length===4000 && actual.indexOf(q)===0)){
+                var at=text.indexOf(h.q);if(at<0 || h.q.length===4000 || text.indexOf(h.q,at+1)>=0)continue;
+                h.s=at;h.e=at+h.q.length;
+            }
+        }
+        for(var k=0;k<nodes.length;k++){var n=nodes[k],len=n.nodeValue.length,s=Math.max(h.s,off),e=Math.min(h.e,off+len);
         if(s<e){var mid=n;if(s>off)mid=n.splitText(s-off);if(e-s<mid.nodeValue.length)mid.splitText(e-s);var mark=document.createElement('mark');mark.className='$kind c-'+h.c;mark.setAttribute('data-id',h.i);mid.parentNode.replaceChild(mark,mid);mark.appendChild(mid);if(!first)first=mark;count++;}
         off+=len;if(off>=h.e)break;}}
         if(${if (scroll) "true" else "false"}&&first){var r=first.getBoundingClientRect();if(r.top<0||r.bottom>window.innerHeight)first.scrollIntoView({block:'center'});}
@@ -317,8 +337,35 @@ internal object ReadingEpubScripts {
         if(body.length>lead){if(first<0&&bottom>0)first=out.length;out.push([bl.s+m.index+lead,bl.s+m.index+body.length,body.substring(lead)]);}}}
         return JSON.stringify({first:Math.max(0,first),list:out});})()""".trimIndent()
 
-    /** Scrolls the highlight [id] to the middle of the page. */
-    fun reveal(id: String) = "(function(){var m=document.querySelector('mark[data-id=\"'+${quote(id)}+'\"]');if(m)m.scrollIntoView({block:'center'});return m?'1':'';})()"
+    /** Locate the first line of a multi-node highlight again after a font finishes loading or the viewport changes. */
+    fun reveal(id: String) = """(function(id){
+        var anchor={id:id,place:function(){
+            var marks=document.querySelectorAll('mark.cosmotune-hl'),r=null;
+            for(var i=0;i<marks.length;i++){
+                if(marks[i].getAttribute('data-id')!==id)continue;
+                var rects=marks[i].getClientRects();
+                for(var j=0;j<rects.length;j++){if(rects[j].width>0&&rects[j].height>0){r=rects[j];break;}}
+                if(r)break;
+            }
+            if(!r)return false;
+            if(document.documentElement.getAttribute('data-cosmo-columns')){
+                var w=Math.max(1,window.innerWidth);
+                window.scrollTo(Math.floor((window.scrollX+r.left)/w)*w,0);
+            }else window.scrollTo(0,Math.max(0,window.scrollY+r.top-window.innerHeight/3));
+            anchor.x=window.scrollX;anchor.y=window.scrollY;return true;
+        }};
+        if(!anchor.place())return '';
+        window.__cosmoAnchor=anchor;
+        if(!window.__cosmoReflow){
+            window.__cosmoReflow=function(){var a=window.__cosmoAnchor;if(a)a.place();};
+            window.addEventListener('resize',window.__cosmoReflow);
+            if(document.fonts&&document.fonts.addEventListener)document.fonts.addEventListener('loadingdone',window.__cosmoReflow);
+            ['wheel','touchmove','keydown'].forEach(function(name){
+                window.addEventListener(name,function(){window.__cosmoAnchor=null;},true);
+            });
+        }
+        if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){if(window.__cosmoAnchor===anchor)anchor.place();});
+        return '1';})(${quote(id)})""".trimIndent()
 
     private const val HIGHLIGHT_CSS = "mark.cosmotune-hl{color:inherit!important;background:rgba(255,204,64,.42)!important;border-radius:2px}mark.cosmotune-hl.c-green{background:rgba(110,200,120,.40)!important}mark.cosmotune-hl.c-blue{background:rgba(100,160,240,.40)!important}mark.cosmotune-hl.c-pink{background:rgba(240,120,180,.40)!important}mark.cosmotune-hl.c-underline{background:none!important;text-decoration:underline!important;text-decoration-color:#e0533d!important;text-decoration-thickness:2px!important;text-underline-offset:3px}mark.cosmotune-tts{color:inherit!important;background:rgba(120,170,255,.38)!important;border-radius:2px}"
 }

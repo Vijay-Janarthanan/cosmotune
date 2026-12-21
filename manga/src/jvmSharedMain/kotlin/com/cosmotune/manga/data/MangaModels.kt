@@ -59,6 +59,8 @@ data class MangaPage(
     val archiveEntry: String? = null,
     val headers: Map<String, String> = emptyMap(),
     val requestMethod: String = "GET",
+    /** Local manifest only. Older downloads have no recorded length. */
+    val savedBytes: Long? = null,
 )
 
 @Serializable
@@ -105,6 +107,8 @@ data class MangaProgress(
     val updatedAtMs: Long = System.currentTimeMillis(),
     val reachedEnd: Boolean = mode != MangaReaderMode.WEBTOON && pageCount > 0 && page >= pageCount - 1,
     val pageOffsetPx: Int = 0,
+    /** Enough to find a withdrawn chapter on a different device without sharing provider URLs or request data. */
+    val chapter: MangaChapterHint? = null,
 ) {
     val finished: Boolean get() = pageCount > 0 && reachedEnd
 }
@@ -255,6 +259,10 @@ data class MangaLibraryState(
     val deleteAfterRead: Boolean = false,
     /** Finished Komga chapters are marked read on the Komga server too. */
     val serverWriteBack: Boolean = true,
+    /** Other translations of the same series keep independent reading positions. */
+    val editionPlaces: Map<String, List<MangaProgress>> = emptyMap(),
+    /** Previously downloaded chapters whose files must be fetched again on this device. */
+    val incompleteDownloads: Set<String> = emptySet(),
 )
 
 /** A collection (Mihon's category); a [hidden] one keeps its series out of All, and shows them only when it is chosen. */

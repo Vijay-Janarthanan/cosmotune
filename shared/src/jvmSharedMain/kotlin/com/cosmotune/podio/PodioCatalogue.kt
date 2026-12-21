@@ -82,7 +82,20 @@ data class PodioItem(val id: String, val title: String, val author: String, val 
             ?: if (YouTubePodcasts.videoId(id) != null) null else requireNotNull(PodioCatalogue.httpUrl(url)),
         localPath = downloadedPath, albumName = if (live) "Podio, live radio" else "Podio, podcast", podcastSkipSilence = skipSilence, podcastChaptersUrl = chaptersUrl)
 }
-fun RadioStation.item() = PodioItem("podio:radio:$id", name, listOf(country, language).filter(String::isNotBlank).joinToString(", "), url, artwork, live = true)
+private val regionNames by lazy {
+    Locale.getISOCountries().associateWith { Locale("", it).getDisplayCountry(Locale.ENGLISH) }
+}
+
+/** Some directory rows have only a country code. Keep regional broadcasts distinct. */
+fun RadioStation.regionLine(): String {
+    val place = country.trim().ifBlank { regionNames[countryCode.uppercase(Locale.ROOT)].orEmpty() }
+    return listOf(state.trim(), place).filter(String::isNotBlank).distinctBy { it.lowercase(Locale.ROOT) }.joinToString(", ")
+}
+
+fun RadioStation.localInfo(): String = listOf(regionLine(), language.trim().replaceFirstChar { it.uppercase() })
+    .filter(String::isNotBlank).joinToString(" · ")
+
+fun RadioStation.item() = PodioItem("podio:radio:$id", name, localInfo(), url, artwork, live = true)
 fun PodcastEpisode.item() = PodioItem("podio:episode:$id", title, show, url, artwork, durationSeconds = durationSeconds, chaptersUrl = chaptersUrl)
 /** Only download records supplied by the platform host can create a local episode row. */
 fun Song.offlinePodioItem(): PodioItem? {
@@ -273,12 +286,12 @@ class PodioCatalogue(private val client: OkHttpClient = OkHttpClient.Builder().c
     }
     /** No guide request for unrecognised streams. A missing schedule must not interrupt radio. */
     suspend fun stationSchedule(streamUrl: String): List<PodioProgramme> {
-        val service = BroadcastSchedules.service(streamUrl) ?: return emptyList()
+        val feed = BroadcastSchedules.feed(streamUrl) ?: return emptyList()
         return attempt {
-            val request = Request.Builder().url("https://rms.api.bbc.co.uk/v2/experience/inline/schedules/$service")
+            val request = Request.Builder().url(feed.url)
                 .header("User-Agent", "Cosmotune-Podio/1").build()
             val response = readRequest(request)
-            withContext(Dispatchers.Default) { BroadcastSchedules.parse(response) }
+            withContext(Dispatchers.Default) { feed.parse(response) }
         }.orEmpty()
     }
 

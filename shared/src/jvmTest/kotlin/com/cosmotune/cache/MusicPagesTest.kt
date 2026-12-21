@@ -7,6 +7,8 @@ import com.cosmotune.music.data.model.MoodGenre
 import com.cosmotune.music.data.model.MoodGenreSection
 import com.cosmotune.music.data.model.ShelfItem
 import com.cosmotune.music.data.model.Song
+import com.cosmotune.music.data.recommendations.DiscoveryRegion
+import kotlinx.serialization.builtins.ListSerializer
 import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -46,6 +48,20 @@ class MusicPagesTest {
         val moods = listOf(MoodGenreSection("Moods", listOf(MoodGenre("Chill", "FEmusic_moods", "params", stripeColor = 0xFF3355AA))))
         MusicPages.saveExplore(moods)
         assertEquals(moods, eventually { MusicPages.savedExplore() })
+    }
+
+    @Test fun aCatalogueSwitchPreservesCoreHomeWithoutReusingOldProviderOrMixResults() {
+        val before = DiscoveryRegion("IN", "ta")
+        val after = DiscoveryRegion("GB", "en")
+        val rows = shelves + listOf("sflx-station", "discovery:mix:daily_mix", "discovery:language:ta:search", "discovery:charts:IN")
+            .map { shelves.first().copy(sourceId = it) }
+        MusicPages.saveHome("saved", rows, before)
+        assertEquals(rows, eventually { MusicPages.savedHome("saved", before) })
+        assertEquals(shelves, runBlocking { MusicPages.savedHome("saved", after) })
+        // Releases before 1.0.54 stored a bare list. A switch must not drop the listener's core rows.
+        PageCache.shared.writeSaved("music:home:legacy", rows, CacheCodec.json(ListSerializer(HomeShelf.serializer())))
+        assertEquals(shelves, eventually { MusicPages.savedHome("legacy", after) })
+        assertEquals(shelves + rows.takeLast(2), runBlocking { MusicPages.savedHome("legacy", before) })
     }
 
     @Test fun signingOutForgetsTheListenersPages() {

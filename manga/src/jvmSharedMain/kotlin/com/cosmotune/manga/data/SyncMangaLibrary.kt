@@ -23,7 +23,14 @@ object SyncMangaLibrary {
             })
             val read = readOf(book, state)
             if (read.isNotEmpty()) put("read:${book.id}", buildJsonObject { putJsonArray("chapters") { read.sorted().forEach { add(it) } } })
-            state.progress[book.id]?.let { put("place:${book.id}", json.encodeToJsonElement(it).jsonObject) }
+            state.progress[book.id]?.let { place ->
+                put("place:${book.id}", buildJsonObject {
+                    val hint = place.chapter ?: book.savedHint(state)
+                    json.encodeToJsonElement(place.copy(chapter = hint)).jsonObject.forEach { (key, value) -> put(key, value) }
+                    val others = state.editionPlaces[book.id].orEmpty()
+                    if (others.isNotEmpty()) put("translations", json.encodeToJsonElement(others))
+                })
+            }
         }
         state.collections.forEach { collection ->
             put("collection:${collection.id}", buildJsonObject {
@@ -45,7 +52,7 @@ object SyncMangaLibrary {
             next = when (id.substringBefore(':')) {
                 "series" -> next.withoutBook(key)
                 "collection" -> next.copy(collections = next.collections.filterNot { it.id == key })
-                "place" -> next.copy(progress = next.progress - key)
+                "place" -> next.copy(progress = next.progress - key, editionPlaces = next.editionPlaces - key)
                 else -> next
             }
         }
@@ -77,8 +84,20 @@ object SyncMangaLibrary {
                 }
                 "place" -> {
                     val place = json.decodeFromJsonElement<MangaProgress>(data)
-                    if (place.bookId == key && next.books.any { it.id == key } && place.page in 0..100_000 && place.pageCount in 0..100_000 && place.pageOffsetPx in 0..10_000_000)
-                        next = next.copy(progress = next.progress + (key to place))
+                    fun valid(p: MangaProgress) = p.bookId == key && p.chapterId.length in 1..600 &&
+                        p.page in 0 until p.pageCount && p.pageCount <= 100_000 && p.pageOffsetPx in 0..10_000_000 &&
+                        (p.chapter?.title?.length ?: 0) <= 500
+                    if (valid(place) && next.books.any { it.id == key }) {
+                        val incoming = (data["translations"] as? JsonArray).orEmpty().take(24)
+                            .mapNotNull { runCatching { json.decodeFromJsonElement<MangaProgress>(it) }.getOrNull()?.takeIf(::valid) }
+                        next = next.withPlace(place)
+                        if (incoming.isNotEmpty()) {
+                            val merged = (incoming + next.editionPlaces[key].orEmpty()).sortedByDescending { it.updatedAtMs }
+                                .filter { it.chapter != null && it.chapter.translation != place.chapter?.translation }
+                                .distinctBy { it.chapter?.translation }.take(24)
+                            next = next.copy(editionPlaces = next.editionPlaces + (key to merged))
+                        }
+                    }
                 }
                 "collection" -> {
                     val name = data.text("name")?.trim()?.take(80)?.takeIf { it.isNotBlank() && it.none(Char::isISOControl) } ?: return@runCatching
@@ -106,7 +125,7 @@ object SyncMangaLibrary {
         val chapterIds = book.chapters.map { it.id }.toSet()
         return copy(books = books.filterNot { it.id == id }, progress = progress - id, readChapters = readChapters - chapterIds, newChapters = newChapters - chapterIds,
             collections = collections.map { it.copy(bookIds = it.bookIds - id) }, syncedRead = syncedRead - id, tracks = tracks - id,
-            downloads = downloads.filterKeys { it !in chapterIds })
+            downloads = downloads.filterKeys { it !in chapterIds }, incompleteDownloads = incompleteDownloads - chapterIds, editionPlaces = editionPlaces - id)
     }
 
     private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull

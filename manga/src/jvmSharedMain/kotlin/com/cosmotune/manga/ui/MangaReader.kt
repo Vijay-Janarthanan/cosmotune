@@ -80,7 +80,7 @@ import kotlinx.coroutines.launch
  */
 @Composable
 internal fun MangaReader(repository: MangaRepository, chapter: MangaChapter, book: MangaBook?, hasNext: Boolean, onBack: () -> Unit, onNext: () -> Unit,
-    onChapter: (MangaChapter) -> Unit = {}) {
+    onChapter: (MangaChapter) -> Unit = {}, onRecover: (() -> Unit)? = null) {
     val reading by repository.store.state.collectAsState()
     ReaderKeepScreenOn(reading.readerKeepScreenOn)
     // Time with the reader open counts toward Statistics, a minute at a time (the last part minute when it closes).
@@ -105,7 +105,7 @@ internal fun MangaReader(repository: MangaRepository, chapter: MangaChapter, boo
         var readerSettings by remember { mutableStateOf(false) }
         var chapters by remember { mutableStateOf(false) }
         val rotation = rememberReaderRotation()
-        val saved = remember { repository.store.state.value.progress[chapter.bookId]?.takeIf { it.chapterId == chapter.id } }
+        val saved = remember { repository.store.state.value.placeFor(chapter) }
         // A series keeps the direction and scale chosen for it; a new one starts with the defaults of Settings › Manga.
         var mode by rememberSaveable { mutableStateOf(repository.store.state.value.let { it.seriesMode[chapter.bookId] ?: saved?.mode ?: it.readerMode }) }
         val library by repository.store.state.collectAsState()
@@ -150,15 +150,16 @@ internal fun MangaReader(repository: MangaRepository, chapter: MangaChapter, boo
                 }
                 // The problem stands on a card of the page's own ground, so it reads in both palettes over the black.
                 error != null -> Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 72.dp, start = 16.dp, end = 16.dp).widthIn(max = 560.dp)
-                    .clip(ReadShape.md).background(orbitLook().ground).padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    .clip(ReadShape.md).background(orbitLook().ground).verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(mangaText("This chapter could not be opened"), style = ReadType.titleLarge(), color = orbitLook().ink)
                     Text(error.orEmpty(), style = ReadType.body(), color = orbitLook().dim)
                     ReadButton(mangaText("Retry"), { retry++ })
+                    if (onRecover != null) ReadTextButton(mangaText("Find this chapter"), onRecover, Modifier.testTag("manga:recover:reader"))
                     if (chapter.sourceId != "local") MangaVerificationControls(repository, chapter.sourceId, verificationAddress)
                 }
                 else -> ReaderPages(repository, chapter, book, pages, saved?.page ?: 0, saved?.pageOffsetPx ?: 0, mode, fit, zoom, { current = it }, ::zoomBy, focus,
                     controls, hasNext, { controls = !controls }, { controls = false }, ReaderActions({ settings = true }, { readerSettings = true }, { chapters = true }, rotation),
-                    onBack, onNext)
+                    onBack, onNext, onRecover)
             }
             // While the chapter loads or fails there are no pages to tap, so the way back stays in the corner.
             if (loading || error != null) WatchRoundButton(CosmoIcons.ChevronLeft, mangaText("Back"), orbitLook(), onBack, ink = Color.White,
@@ -234,7 +235,8 @@ internal class ReaderActions(val mode: () -> Unit, val settings: () -> Unit, val
 @Composable
 private fun BoxScope.ReaderPages(repository: MangaRepository, chapter: MangaChapter, book: MangaBook?, pages: List<MangaPage>, initialPage: Int, initialOffset: Int,
     mode: MangaReaderMode, fit: MangaReaderFit, zoom: MutableMap<String, Float>, onCurrent: (String) -> Unit, zoomBy: (Float) -> Unit, focus: FocusRequester,
-    controls: Boolean, hasNext: Boolean, toggleControls: () -> Unit, hideControls: () -> Unit, actions: ReaderActions, onBack: () -> Unit, onNext: () -> Unit) {
+    controls: Boolean, hasNext: Boolean, toggleControls: () -> Unit, hideControls: () -> Unit, actions: ReaderActions, onBack: () -> Unit, onNext: () -> Unit,
+    onRecover: (() -> Unit)?) {
     val library by repository.store.state.collectAsState()
     val initial = initialPage.coerceIn(pages.indices)
     // The page the reader opens on is asked for before its neighbours and before any download (see MangaRepository.expedite).
@@ -268,7 +270,11 @@ private fun BoxScope.ReaderPages(repository: MangaRepository, chapter: MangaChap
     val scope = rememberCoroutineScope()
     val page = if (mode == MangaReaderMode.WEBTOON) scroll.firstVisibleItemIndex.coerceAtMost(pages.lastIndex) else (spreads.getOrNull(pager.settledPage)?.first() ?: 0) / 4
     SideEffect { shownPage = page }
-    val lastShown = mode != MangaReaderMode.WEBTOON && pager.settledPage >= spreads.lastIndex
+    val latestSpreads by rememberUpdatedState(spreads)
+    // A placeholder or an unreadable final page must not mark the chapter read locally or on another device.
+    val decoded = remember(pages) { mutableStateMapOf<Int, Boolean>() }
+    fun finalSpreadRead() = pager.settledPage == latestSpreads.lastIndex && latestSpreads.last().all { decoded[it] == true }
+    val lastShown = mode != MangaReaderMode.WEBTOON && finalSpreadRead()
     val readyImages = remember { mutableStateMapOf<Int, Boolean>() }
     SideEffect { pages.getOrNull(page)?.let { onCurrent(it.id) } }
     // A swipe or a drag means reading has started: the chrome steps aside (a tap on the middle brings it back).
@@ -326,10 +332,10 @@ private fun BoxScope.ReaderPages(repository: MangaRepository, chapter: MangaChap
     }
     LaunchedEffect(mode, progressRetry) {
         fun current(): Triple<Int, Int, Boolean> {
-            val spread = spreads.getOrNull(pager.settledPage)
+            val spread = latestSpreads.getOrNull(pager.settledPage)
             val index = if (mode == MangaReaderMode.WEBTOON) scroll.firstVisibleItemIndex.coerceAtMost(pages.lastIndex) else (spread?.first() ?: 0) / 4
             val offset = if (mode == MangaReaderMode.WEBTOON) scroll.firstVisibleItemScrollOffset else 0
-            return Triple(index, offset, if (mode == MangaReaderMode.WEBTOON) webtoonFinished else pager.settledPage >= spreads.lastIndex)
+            return Triple(index, offset, if (mode == MangaReaderMode.WEBTOON) webtoonFinished else finalSpreadRead())
         }
         try {
             snapshotFlow { if (restorePending) null else current() }.filterNotNull().distinctUntilChanged().debounce(200).collect { (index, offset, finished) ->
@@ -403,6 +409,9 @@ private fun BoxScope.ReaderPages(repository: MangaRepository, chapter: MangaChap
         }
     }.focusRequester(focus).onPreviewKeyEvent { event ->
         if (event.type != KeyEventType.KeyDown) false
+        // Leave vertical navigation to the page's Retry and Find actions when it cannot be displayed.
+        else if ((event.key == Key.DirectionUp || event.key == Key.DirectionDown) &&
+            (if (mode == MangaReaderMode.WEBTOON) readyImages[page] == false else spreads.getOrNull(pager.settledPage)?.any { decoded[it] != true } == true)) false
         else when (event.key) {
             Key.Escape -> { if (controls) onBack() else toggleControls(); true }
             Key.F11 -> { toggleControls(); true }
@@ -426,7 +435,7 @@ private fun BoxScope.ReaderPages(repository: MangaRepository, chapter: MangaChap
             verticalArrangement = if (library.readerWebtoonGaps) Arrangement.spacedBy(16.dp) else Arrangement.Top) {
             itemsIndexed(pages, key = { _, item -> item.id }) { index, item ->
                 MangaImage(repository, item, chapter.sourceId, webtoon = true, fitWidth = true, zoom[item.id] ?: 1f, { zoom[item.id] = it }, onTap,
-                    onReady = { ready -> readyImages[index] = ready }, treatment = treatment.copy(rotateWide = false), filter = filter, onHold = { file, mark -> held = file to mark })
+                    onReady = { ready -> readyImages[index] = ready }, treatment = treatment.copy(rotateWide = false), filter = filter, onHold = { file, mark -> held = file to mark }, onRecover = onRecover)
             }
             item(key = "chapter-end") { Box(Modifier.fillMaxWidth().height(1.dp).testTag("manga:chapter-end")) }
         } else {
@@ -436,14 +445,16 @@ private fun BoxScope.ReaderPages(repository: MangaRepository, chapter: MangaChap
                 val view = spread.single()
                 val item = pages[view / 4]
                 MangaImage(repository, item, chapter.sourceId, webtoon = false, fitWidth = fit == MangaReaderFit.WIDTH, zoom[item.id] ?: 1f, { zoom[item.id] = it }, onTap,
-                    treatment = treatment.copy(half = view % 4), filter = filter, onHold = { file, mark -> held = file to mark }, onFile = { learnSize(view / 4, it) })
+                    onReady = { if (it) decoded[view] = true },
+                    treatment = treatment.copy(half = view % 4), filter = filter, onHold = { file, mark -> held = file to mark }, onFile = { learnSize(view / 4, it) }, onRecover = onRecover)
             } else Row(Modifier.fillMaxSize().testTag("manga:spread")) {
                 // Right to left reads the right-hand page first.
                 (if (mode == MangaReaderMode.PAGES_RTL) spread.reversed() else spread).forEachIndexed { side, view ->
                     val item = pages[view / 4]
                     Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = if (side == 0) Alignment.CenterEnd else Alignment.CenterStart) {
                         MangaImage(repository, item, chapter.sourceId, webtoon = false, fitWidth = false, zoom[item.id] ?: 1f, { zoom[item.id] = it },
-                            { x, y, width, height -> onTap(x + side * width, y, width * 2, height) }, treatment = treatment, filter = filter, onHold = { file, mark -> held = file to mark })
+                            { x, y, width, height -> onTap(x + side * width, y, width * 2, height) }, onReady = { if (it) decoded[view] = true },
+                            treatment = treatment, filter = filter, onHold = { file, mark -> held = file to mark }, onRecover = onRecover)
                     }
                 }
             }
@@ -540,7 +551,8 @@ internal fun readerFilter(filter: MangaReaderFilter): androidx.compose.ui.graphi
 @Composable
 private fun MangaImage(repository: MangaRepository, page: MangaPage, sourceId: String, webtoon: Boolean, fitWidth: Boolean, scale: Float,
     onScale: (Float) -> Unit, onTap: (Float, Float, Float, Float) -> Unit, onReady: (Boolean) -> Unit = {}, treatment: MangaPageTreatment = MangaPageTreatment(),
-    filter: androidx.compose.ui.graphics.ColorFilter? = null, onHold: (File, String?) -> Unit = { _, _ -> }, onFile: (File) -> Unit = {}) {
+    filter: androidx.compose.ui.graphics.ColorFilter? = null, onHold: (File, String?) -> Unit = { _, _ -> }, onFile: (File) -> Unit = {},
+    onRecover: (() -> Unit)? = null) {
     val latestHold = rememberUpdatedState(onHold)
     var file by remember(page.id) { mutableStateOf<File?>(null) }
     // The image's mark (its content), for hiding it here and wherever it comes back; shown once anyway when the listener asks.
@@ -606,6 +618,7 @@ private fun MangaImage(repository: MangaRepository, page: MangaPage, sourceId: S
         failure?.let { message -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
             Text(message, style = ReadType.body(), color = Color.White)
             ReadTextButton(mangaText("Retry page"), { latestReady.value(false); file = null; retry++ })
+            if (onRecover != null) ReadTextButton(mangaText("Find this chapter"), onRecover)
         } }
     }
 }

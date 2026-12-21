@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -229,6 +230,21 @@ internal fun ReadBackHead(kind: String, onBack: () -> Unit, modifier: Modifier =
     OrbitBackHeader(mangaText(kind), onBack, modifier.padding(horizontal = ReadMargin).padding(top = 8.dp), backLabel = mangaText(backLabel), trailing = actions)
 }
 
+/** Store a card key while details replace the shelf. The old requester belongs to a disposed composition. */
+internal class ReadingReturnFocus {
+    var pending: String? = null
+
+    @Composable fun card(key: String, requester: FocusRequester = remember { FocusRequester() }): Modifier {
+        androidx.compose.runtime.LaunchedEffect(key) {
+            if (pending == key) {
+                androidx.compose.runtime.withFrameNanos { }
+                if (pending == key) { runCatching { requester.requestFocus() }; pending = null }
+            }
+        }
+        return Modifier.focusRequester(requester)
+    }
+}
+
 /** The account slot of a phone page: the host's account button ([LocalModeProfileAction]); without one, and given [onMusic], back to Music. */
 @Composable
 internal fun ReadAccountAction(onMusic: (() -> Unit)?) {
@@ -375,7 +391,7 @@ internal fun ReadSection(title: String, modifier: Modifier = Modifier, subtitle:
 }
 
 /** What a chapter's download is doing, for the end of [ReadChapterRow]. */
-internal enum class ReadDownload { NONE, AVAILABLE, RUNNING, DONE }
+internal enum class ReadDownload { NONE, AVAILABLE, RUNNING, DONE, RETRY, CANCEL }
 
 /**
  * A chapter as a flat row (board frame 11, 60 dp or 52 with Compact rows): the chapter's [number] as a small tile where a disc would be (peach for the [next] chapter,
@@ -443,6 +459,8 @@ internal fun ReadDownloadButton(download: ReadDownload, onDownload: () -> Unit) 
             CircularProgressIndicator(Modifier.size(20.dp).semantics { contentDescription = "Downloading" }, color = look.accent, strokeWidth = 2.dp)
         }
         ReadDownload.AVAILABLE -> OrbitRoundButton(CosmoIcons.Download, mangaText("Download"), look.ink, onDownload, size = 36.dp)
+        ReadDownload.RETRY -> OrbitRoundButton(CosmoIcons.Replay, mangaText("Retry download"), look.ink, onDownload, size = 44.dp)
+        ReadDownload.CANCEL -> OrbitRoundButton(CosmoIcons.Close, mangaText("Cancel download"), look.ink, onDownload, size = 44.dp)
         ReadDownload.DONE -> OrbitRoundButton(CosmoIcons.Downloaded, mangaText("Remove download"), look.ink, onDownload, size = 36.dp, on = true, onInk = look.ground)
     }
 }

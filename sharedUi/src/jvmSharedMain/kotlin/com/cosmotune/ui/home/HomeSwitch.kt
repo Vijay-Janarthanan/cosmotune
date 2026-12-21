@@ -77,6 +77,7 @@ fun HomeSwitch(
     previewRequested: Boolean = false,
     onPreviewHandled: () -> Unit = {},
     musicQueue: HomeMusicQueue? = null,
+    homeFocus: MusicHomeFocus? = null,
 ) {
     val pickedYear by com.cosmotune.music.data.recommendations.HomeMixes.pickedYear.collectAsState()
     val region by com.cosmotune.music.data.recommendations.DiscoveryPreferences.state.collectAsState()
@@ -97,12 +98,10 @@ fun HomeSwitch(
             com.cosmotune.music.data.recommendations.DiscoveryFeed.personalShelves(region)
         }
     }
-    val shownState = remember(state, personalShelves, region.lead) {
+    val shownState = remember(state, personalShelves, region) {
         if (personalShelves.isEmpty() && state !is UiState.Success) state else {
             val current = (state as? UiState.Success)?.data.orEmpty()
-            val sources = personalShelves.mapNotNull { it.sourceId }.toSet()
-            UiState.Success(com.cosmotune.music.data.recommendations.DiscoveryFeed.homeOrder(
-                current.filterNot { it.sourceId in sources } + personalShelves, region.lead))
+            UiState.Success(com.cosmotune.music.data.recommendations.DiscoveryFeed.homeShelves(current, personalShelves, region))
         }
     }
     var playlistOpen by remember { mutableStateOf(false) }
@@ -178,5 +177,6 @@ fun HomeSwitch(
         continueEntries = continueEntries,
         onPlayShelf = onPlayShelf,
         musicQueue = musicQueue,
+        homeFocus = homeFocus,
     )
 }

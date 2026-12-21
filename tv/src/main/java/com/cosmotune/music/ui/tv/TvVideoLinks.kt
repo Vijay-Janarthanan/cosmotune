@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,6 +21,11 @@ import androidx.compose.ui.unit.dp
 import com.cosmotune.music.ui.tv.auth.TvQrCodeView
 import com.cosmotune.music.ui.tv.components.TvDialog
 import com.cosmotune.music.ui.tv.components.TvDialogButton
+import com.cosmotune.video.graph.LocalVideoGraph
+import com.cosmotune.video.graph.androidVideoGraph
+import com.cosmotune.video.ui.notice.FirstRunNoticeLayer
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 // Restrict the QR code to a public watch page and optional whole-second position.
 private val publicWatchPage = Regex("""https://www\.youtube\.com/watch\?v=[A-Za-z0-9_-]{11}(&t=[0-9]+s)?""")
@@ -28,6 +34,15 @@ private val publicWatchPage = Regex("""https://www\.youtube\.com/watch\?v=[A-Za-
 @Composable
 internal fun TvVideoLinks(content: @Composable () -> Unit) {
     val context = LocalContext.current
+    // The TV bar moves focus into the page after selecting a tab. While the notice
+    // is open, its button must be the only destination, even if the feed loads first.
+    val graph = remember(context.applicationContext) { androidVideoGraph(context.applicationContext) }
+    val seen by remember(graph) { graph.settings.settings.map { it.firstRunSeen }.distinctUntilChanged() }
+        .collectAsState(graph.settings.settings.value.firstRunSeen)
+    if (!seen) {
+        CompositionLocalProvider(LocalVideoGraph provides graph) { FirstRunNoticeLayer() }
+        return
+    }
     val otherLinks = LocalUriHandler.current
     var handoff by remember { mutableStateOf<String?>(null) }
     val handler = remember(context, otherLinks) {

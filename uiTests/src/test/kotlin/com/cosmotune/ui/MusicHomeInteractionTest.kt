@@ -11,14 +11,18 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import com.cosmotune.music.data.model.QueueTier
+import com.cosmotune.music.data.model.HomeShelf
+import com.cosmotune.music.data.model.ShelfItem
 import com.cosmotune.music.data.model.Song
 import com.cosmotune.music.data.model.UiState
 import com.cosmotune.theme.OnePalette
 import com.cosmotune.ui.home.HomeMusicQueue
+import com.cosmotune.ui.home.MusicHomeFocus
 import com.cosmotune.ui.home.OrbitHome
 import com.cosmotune.ui.theme.*
 import org.junit.Rule
@@ -28,6 +32,37 @@ import kotlin.test.assertEquals
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalTestApi::class)
 class MusicHomeInteractionTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun keyboardBackRestoresTheRecordEvenIfTheShelfReordered() {
+        val open = mutableStateOf<String?>(null)
+        val albums = mutableStateOf(List(12) { ShelfItem("Record $it", "Album", null, null, "MPRE$it") })
+        val picks = HomeShelf("Quick picks", listOf(ShelfItem("First pick", "Artist", null, "song", null)))
+        compose.setContent {
+            val colors = remember { CosmoColors::class.java.getConstructor(CosmoPaletteState::class.java)
+                .newInstance(CosmoPaletteState(OnePalette.of(true), true)) }
+            val state = rememberLazyListState()
+            val focus = remember { MusicHomeFocus() }
+            MaterialTheme {
+                CompositionLocalProvider(LocalCosmoColors provides colors, LocalCosmoType provides rememberCosmoType(), LocalReducedMotion provides true) {
+                    if (open.value == null) Box(Modifier.size(960.dp, 720.dp)) {
+                        OrbitHome(UiState.Success(listOf(picks, HomeShelf("Albums", albums.value))), state,
+                            onItemClick = { item, _ -> open.value = item.browseId }, onRetry = {}, refreshing = false,
+                            onRefresh = {}, pullState = rememberPullToRefreshState(), contentPadding = PaddingValues(),
+                            homeFocus = focus)
+                    }
+                }
+            }
+        }
+        val record = compose.onNodeWithText("Record 1")
+        record.requestFocus().performKeyInput { pressKey(Key.Enter) }
+        record.assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals("MPRE1", open.value)
+            albums.value = albums.value.reversed()
+            open.value = null
+        }
+        record.assertIsDisplayed().assertIsFocused()
+    }
 
     @Test fun previewTracksTheLiveQueueAndShowAllJumpsByPosition() {
         val width = mutableStateOf(390.dp)

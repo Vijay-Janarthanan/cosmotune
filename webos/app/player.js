@@ -25,7 +25,7 @@ const playback = (() => {
   function reveal() {
     clearTimeout(fade)
     player.classList.remove('cinema')
-    if (session.playing && session.item.kind !== 'radio' && document.activeElement === player) {
+    if (session.playing && !session.audio && document.activeElement === player) {
       fade = setTimeout(() => player.classList.add('cinema'), 4200)
     }
   }
@@ -42,6 +42,10 @@ const playback = (() => {
 
   function remember() {
     const s = session
+    if (s.media && s.canSeek && Number.isFinite(s.media.duration)) {
+      s.position = s.media.currentTime
+      s.total = s.media.duration
+    }
     if (s.started && s.canSeek && (s.ended || s.total > 0)) {
       library.remember(s.item, s.ended ? 0 : s.position, s.total)
     }
@@ -75,6 +79,10 @@ const playback = (() => {
         s.started = true
         if (document.hidden) command('pause')
       } else remember()
+      if (s.ended && s.item.kind === 'episode') {
+        library.dequeue(s.item)
+        if (!document.hidden && library.state.queue.length) return advance()
+      }
     }
     describe()
     reveal()
@@ -139,12 +147,23 @@ const playback = (() => {
     if (session && document.activeElement === session.frame) player.focus()
   }, 0))
 
-  function stream(s) {
-    const radio = s.item.kind === 'radio'
-    const media = s.media = element(radio ? 'audio' : 'video')
-    if (radio) {
+  async function stream(s) {
+    if (s.item.kind === 'episode' && !s.file) {
+      s.file = await downloads.get(s.item).catch(() => null)
+      if (s !== session || s.failed) return
+    }
+    const media = s.media = element(s.audio ? 'audio' : 'video')
+    if (s.audio) {
       const cover = element('div', 'station')
-      cover.append(artwork(s.item), element('h2', '', s.item.title), element('p', '', s.item.subtitle))
+      const info = element('p', '', s.item.subtitle)
+      cover.append(artwork(s.item), element('h2', '', s.item.title), info)
+      if (s.item.station && library.enabled('schedule')) {
+        const update = () => catalogue({ kind: 'schedule', id: s.item.station }).then(slots => {
+          if (s === session) info.textContent = programmeLine(slots) || s.item.subtitle
+        }).catch(() => { info.textContent = s.item.subtitle })
+        update()
+        s.schedule = setInterval(update, 60000)
+      }
       stage.replaceChildren(cover, media)
     } else {
       stage.replaceChildren(media)
@@ -152,8 +171,27 @@ const playback = (() => {
     media.onplaying = () => state(1)
     media.onpause = () => state(2)
     media.onended = () => state(0)
-    media.onerror = () => fail('Stream unavailable on this TV. Retry or choose another station.')
-    media.src = s.item.url
+    media.onerror = () => fail('Stream unavailable on this TV. Retry or choose another title.')
+    if (s.canSeek) {
+      media.onloadedmetadata = () => {
+        if (Number.isFinite(media.duration)) {
+          s.total = media.duration
+          if (s.position > 0 && s.position < s.total) media.currentTime = s.position
+        }
+      }
+      media.ontimeupdate = () => {
+        s.position = media.currentTime
+        if (Number.isFinite(media.duration)) s.total = media.duration
+        if (s.playing && Math.abs(s.position - s.lastWrite) >= 10) {
+          s.lastWrite = s.position
+          remember()
+        }
+        describe()
+      }
+    }
+    if (s.file) s.blob = URL.createObjectURL(s.file)
+    if (!s.blob && !/^https:\/\//.test(s.item.url)) return fail('Unsupported stream address.')
+    media.src = s.blob || s.item.url
     command('play')
   }
 
@@ -169,9 +207,14 @@ const playback = (() => {
             s.notice = 'Press Play to start the stream.'
             describe()
             toggle.focus()
-          } else fail('This stream could not start. Check your connection or choose another station.')
+          } else if (!s.failed) fail('This stream could not start. Check your connection or choose another title.')
         })
       } else if (action === 'pause') s.media.pause()
+      else if (s.canSeek && s.total > 0) {
+        const target = action === 'restart' ? 0 : s.media.currentTime + (action === 'rewind' ? -10 : 10)
+        s.media.currentTime = Math.max(0, Math.min(s.total, target))
+        if (action === 'restart') command('play')
+      }
     } else if (s.frame) {
       s.frame.contentWindow.postMessage(action, s.origin)
     }
@@ -182,10 +225,13 @@ const playback = (() => {
     if (session.media) {
       const media = session.media
       media.onplaying = media.onpause = media.onended = media.onerror = null
+      media.onloadedmetadata = media.ontimeupdate = null
+      clearInterval(session.schedule)
       media.pause()
       media.removeAttribute('src')
       media.load()
       session.media = null
+      if (session.blob) URL.revokeObjectURL(session.blob)
     }
     stage.replaceChildren()
     session.frame = null
@@ -199,11 +245,12 @@ const playback = (() => {
     session = null
   }
 
-  function open(item, after) {
+  function open(item, after, file) {
     const previous = library.progress(item)
     const s = session = {
       item, after, position: previous ? previous.position : 0, total: 0, lastWrite: 0,
-      canSeek: item.kind === 'video' && item.duration !== 'LIVE',
+      file, audio: ['episode', 'radio'].includes(item.kind),
+      canSeek: ['video', 'movie', 'episode'].includes(item.kind) && item.duration !== 'LIVE',
       notice: 'Connecting…', playing: false,
     }
     $('browse').hidden = true
@@ -212,6 +259,7 @@ const playback = (() => {
     retry.hidden = true
     toggle.hidden = false
     $('restart').hidden = !s.canSeek
+    $('next').hidden = item.kind !== 'episode' || !library.enabled('podcast') || !library.state.queue.some(entry => entry.id !== item.id)
     $('now').textContent = item.title
     stage.append(element('h2', 'loading', 'Connecting…'))
     reveal()
@@ -223,7 +271,17 @@ const playback = (() => {
     }, 25000)
     if (item.kind === 'video') {
       youtube(s).catch(() => { if (session === s) fail('Could not load the YouTube player. Please retry.') })
-    } else stream(s)
+    } else stream(s).catch(() => { if (session === s) fail('Could not start playback. Please retry.') })
+  }
+
+  function advance() {
+    if (!library.enabled('podcast')) return
+    library.dequeue(session.item)
+    const next = library.state.queue[0]
+    if (!next) return
+    const after = session.after
+    unload()
+    open(next, after)
   }
 
   function close() {
@@ -235,10 +293,11 @@ const playback = (() => {
   }
 
   retry.onclick = () => {
-    const { item, after } = session
+    const { item, after, file } = session
     unload()
-    open(item, after)
+    open(item, after, file)
   }
+  $('next').onclick = advance
   $('leave').onclick = close
   $('restart').onclick = () => { player.focus(); command('restart') }
   toggle.onclick = () => { player.focus(); command(session.playing ? 'pause' : 'play') }

@@ -115,11 +115,13 @@ internal val LocalMangaPages = androidx.compose.runtime.staticCompositionLocalOf
 
 /** Where the mode is: its tab, and what is pushed over it (a catalogue, a page, a series, a chapter). */
 internal class MangaNavigation(tab: String, book: MangaBook?, chapter: MangaChapter?) {
+    val returnFocus = ReadingReturnFocus()
     var tab by mutableStateOf(tab)
     var source by mutableStateOf<String?>(null)
     var page by mutableStateOf<String?>(null)
     var book by mutableStateOf(book)
     var chapter by mutableStateOf(chapter)
+    var recoverChapter by mutableStateOf<MangaChapterHint?>(null)
     /** What Search's box holds (kept while a series opened from it stands over it), and its hold on the box. */
     var query by mutableStateOf("")
     val searchFocus = com.cosmotune.ui.search.CosmoSearchFocus()
@@ -244,7 +246,9 @@ private fun MangaContent(contentPadding: PaddingValues, onMusic: (() -> Unit)?, 
             busy = true; error = null
             try { val detail = repository.chapters(item); if (navigation.book?.id == item.id) navigation.book = detail }
             catch (cancelled: CancellationException) { throw cancelled }
-            catch (failure: Exception) { error = failure.message }
+            catch (failure: Exception) {
+                if (navigation.book?.id == item.id) error = failure.message ?: "This source could not load the chapters."
+            }
             finally { busy = false }
         }
     }
@@ -256,11 +260,15 @@ private fun MangaContent(contentPadding: PaddingValues, onMusic: (() -> Unit)?, 
     if (current != null) {
         val book = navigation.book
         val next = book?.nextChapter(current, state.readChapters + current.id, state.skipReadChapters)
+        val recover: (() -> Unit)? = if (book == null || current.sourceId == "local") null else ({
+            navigation.recoverChapter = current.hint()
+            navigation.chapter = null
+        })
         Box(Modifier.fillMaxSize().testTag("manga:root")) {
             if (current.text) MangaNovelReader(repository, current, book = book, hasNext = next != null, onBack = { navigation.chapter = null },
-                onNext = { navigation.chapter = next }, onChapter = { navigation.chapter = it })
+                onNext = { navigation.chapter = next }, onChapter = { navigation.chapter = it }, onRecover = recover)
             else MangaReader(repository, current, book = book, hasNext = next != null, onBack = { navigation.chapter = null }, onNext = { navigation.chapter = next },
-                onChapter = { navigation.chapter = it })
+                onChapter = { navigation.chapter = it }, onRecover = recover)
         }
         return
     }
@@ -284,7 +292,9 @@ private fun MangaContent(contentPadding: PaddingValues, onMusic: (() -> Unit)?, 
             Box(Modifier.weight(1f)) {
                 val book = navigation.book
                 when {
-                    book != null -> MangaDetails(pageScope, book, onRefresh = { openBook(book) }, onRead = { chapter -> pageScope.action { repository.store.save(book); navigation.chapter = chapter } })
+                    book != null -> holder.SaveableStateProvider("series:${book.id}") {
+                        MangaDetails(pageScope, book, onRefresh = { openBook(book) }, onRead = { chapter -> pageScope.action { repository.store.save(book); navigation.chapter = chapter } })
+                    }
                     navigation.page == MangaPages.SEARCH -> MangaSearchPage(pageScope)
                     navigation.page == MangaPages.DOWNLOADS -> MangaDownloadsPage(pageScope)
                     navigation.source != null -> { val source = requireNotNull(navigation.source); holder.SaveableStateProvider("source:$source") { MangaSourcePage(pageScope, source) } }
@@ -348,8 +358,8 @@ internal fun MangaBookCard(scope: MangaScope, book: MangaBook, meta: String?, mo
     val chosen = picking?.has(book) == true
     val undo = LocalOrbitUndo.current
     val line = if (chosen) "✓ " + mangaText("Chosen") else listOfNotNull(counts?.let(::mangaCountsLine), meta).joinToString(", ").ifEmpty { null }
-    ReadCoverCard(book.title, line, cover, modifier = modifier.semantics { if (chosen) stateDescription = "Chosen" }, width = width, progress = progress, key = book.id,
-        onClick = { if (picking?.active == true) picking.toggle(book) else scope.openBook(book) },
+    ReadCoverCard(book.title, line, cover, modifier = modifier.then(scope.navigation.returnFocus.card("cover:${book.id}")).semantics { if (chosen) stateDescription = "Chosen" }, width = width, progress = progress, key = book.id,
+        onClick = { if (picking?.active == true) picking.toggle(book) else { scope.navigation.returnFocus.pending = "cover:${book.id}"; scope.openBook(book) } },
         onContinue = if (inLibrary && book.chapters.isNotEmpty() && picking?.active != true) ({ scope.continueReading(book, state) }) else null,
         onLongClick = { if (picking != null) picking.toggle(book) else mangaSetInLibrary(scope, undo, listOf(book), add = state.books.none { it.id == book.id }) })
 }
@@ -362,8 +372,9 @@ internal fun MangaBookRow(scope: MangaScope, book: MangaBook, meta: String?) {
     val picking = LocalMangaPicking.current
     val chosen = picking?.has(book) == true
     val line = if (chosen) "✓ " + mangaText("Chosen") else listOfNotNull(mangaCountsLine(mangaCoverCounts(book, state)) ?: mangaText("All read"), meta).joinToString(", ")
-    ReadCoverRow(book.title, line, cover, key = book.id, onClick = { if (picking?.active == true) picking.toggle(book) else scope.openBook(book) },
-        onLongClick = picking?.let { p -> { p.toggle(book) } }, modifier = Modifier.semantics { if (chosen) stateDescription = "Chosen" }.testTag("manga:row:${book.id}")) {
+    ReadCoverRow(book.title, line, cover, key = book.id, onClick = { if (picking?.active == true) picking.toggle(book) else {
+        scope.navigation.returnFocus.pending = "row:${book.id}"; scope.openBook(book)
+    } }, onLongClick = picking?.let { p -> { p.toggle(book) } }, modifier = scope.navigation.returnFocus.card("row:${book.id}").semantics { if (chosen) stateDescription = "Chosen" }.testTag("manga:row:${book.id}")) {
         OrbitMoon(mangaChapterFraction(book, state), orbitLook(), size = 22.dp)
     }
 }

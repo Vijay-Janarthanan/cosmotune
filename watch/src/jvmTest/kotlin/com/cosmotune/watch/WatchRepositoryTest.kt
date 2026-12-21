@@ -135,6 +135,35 @@ class WatchRepositoryTest {
         assertEquals(listOf("pluto"), r.sourcesNow(film).streams.map { it.source.pluginId })
     }
 
+    @Test fun visibleSavedCardsReuseOffersAndForgetDisabledSources() = runBlocking<Unit> {
+        val provider = Fake("pluto", listOf(stream("pluto", "1080p", 1080)))
+        val r = repo(listOf(provider))
+        val card = TitleSummary(film.key, TitleType.FILM, film.name, film.year, ids = film.ids)
+        try {
+            assertEquals("FREE · PLUTO", r.savedAvailability(card))
+            assertEquals("FREE · PLUTO", r.savedAvailability(card))
+            assertEquals(1, provider.asked)
+            r.sourcesNow(film)
+            assertEquals("Source pluto", r.savedAvailability(card))
+            r.setPluginEnabled("pluto", false)
+            assertEquals(null, r.savedAvailability(card))
+            assertEquals(2, provider.asked)
+        } finally { r.close() }
+    }
+
+    @Test fun aCancelledProviderCannotStrandOtherStreamsInPending() = runBlocking<Unit> {
+        val aborted = object : WatchPlugin by Fake("plex") {
+            override suspend fun streams(target: PlayTarget): List<Stream> = throw kotlinx.coroutines.CancellationException("aborted")
+        }
+        val r = repo(listOf(aborted, Fake("pluto", listOf(stream("pluto", "1080p", 1080)))))
+        try {
+            val result = r.sourcesNow(film)
+            assertTrue(result.done)
+            assertEquals("Request interrupted", result.errors["plex"])
+            assertEquals("pluto", result.best?.source?.pluginId)
+        } finally { r.close() }
+    }
+
     @Test fun switchesProgressMyListAndFavouritesPersistSealed() = runBlocking<Unit> {
         val dir = dir()
         val sealing = object : WatchProtection {

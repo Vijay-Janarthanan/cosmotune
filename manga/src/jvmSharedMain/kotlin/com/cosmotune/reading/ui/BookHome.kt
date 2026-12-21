@@ -175,9 +175,11 @@ private fun ReadingNow(scope: ReadScope, book: ReadingBook, state: ReadingState)
     if (showingNotes) ChapterNotesSheet(scope, book, notes) { showingNotes = false }
     OrbitCoverTitleCard(
         cover = book.coverPath?.let(::File), colourUrl = book.coverAddress(), key = book.id, label = "Reading now", title = book.title,
-        line = book.authors.joinToString(", ").ifBlank { null }, onContinue = { scope.open(book) }, onClick = { scope.navigation.book = book },
+        line = book.authors.joinToString(", ").ifBlank { null }, onContinue = { scope.open(book) }, onClick = {
+            scope.navigation.returnFocus.pending = "hero:${book.id}"; scope.navigation.book = book
+        },
         modifier = Modifier.padding(horizontal = ReadMargin, vertical = 4.dp).testTag("books:hero"),
-        cardModifier = Modifier.testTag("books:hero-card").focusRequester(card).focusProperties { down = shortcut },
+        cardModifier = scope.navigation.returnFocus.card("hero:${book.id}", card).testTag("books:hero-card").focusProperties { down = shortcut },
         scrollChips = false,
         below = { colors ->
             Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -216,7 +218,7 @@ private fun ChapterNotesSheet(scope: ReadScope, book: ReadingBook, notes: Chapte
                 Text("Bookmark a page or highlight a passage in the reader to keep it here.", style = ReadType.body(), color = orbitLook().ink)
                 ReadButton("Continue reading", { onDismiss(); scope.open(book) }, Modifier.padding(top = 12.dp))
             }
-            items(notes.items, key = { it.key }) { NoteCard(scope, it, Modifier.fillMaxWidth()) }
+            items(notes.items, key = { it.key }) { NoteCard(scope, it, Modifier.fillMaxWidth(), onDismiss) }
         }
     }
 }
@@ -279,21 +281,26 @@ private fun Ledge(scope: ReadScope, publications: List<ReadingPublication>, book
             items(books, key = { "shelf:${it.id}" }) { book ->
                 val missing = remember(book.filePath) { !File(book.filePath).isFile }
                 ShelfBook(book.id, book.title, book.coverPath?.let(::File), if (missing) "File missing" else "Local ${book.format.name}",
-                    state?.fraction(book)) { scope.navigation.book = book }
+                    state?.fraction(book), scope.navigation.returnFocus.card("shelf:${book.id}")) {
+                    scope.navigation.returnFocus.pending = "shelf:${book.id}"; scope.navigation.book = book
+                }
             }
             items(publications, key = { "publication:${it.sourceId}:${it.id}" }) { publication ->
-                ShelfBook(publication.id, publication.title, publication.coverUrl, publication.accessLabel()) { scope.navigation.publication = publication }
+                ShelfBook(publication.id, publication.title, publication.coverUrl, publication.accessLabel(),
+                    modifier = scope.navigation.returnFocus.card("listing:${publication.id}")) {
+                    scope.navigation.returnFocus.pending = "listing:${publication.id}"; scope.navigation.publication = publication
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ShelfBook(id: String, title: String, cover: Any?, access: String, fraction: Float? = null, onOpen: () -> Unit) {
+private fun ShelfBook(id: String, title: String, cover: Any?, access: String, fraction: Float? = null, modifier: Modifier = Modifier, onOpen: () -> Unit) {
     val fonts = orbitFonts()
     val look = orbitLook()
     val press = remember { MutableInteractionSource() }
-    Column(Modifier.width(106.dp).cosmoFocusRing(press, 9.dp).clickable(press, androidx.compose.foundation.LocalIndication.current,
+    Column(modifier.width(106.dp).cosmoFocusRing(press, 9.dp).clickable(press, androidx.compose.foundation.LocalIndication.current,
         role = Role.Button, onClickLabel = "Open", onClick = onOpen).testTag("books:shelf-book:$id")) {
         Box(Modifier.size(106.dp, 160.dp).clip(RoundedCornerShape(topStart = 5.dp, topEnd = 9.dp, bottomEnd = 3.dp, bottomStart = 3.dp))) {
             WatchPicture(cover, id, Modifier.fillMaxSize().semantics { if (cover != null) contentDescription = title }, radius = 0.dp)
@@ -333,7 +340,7 @@ internal fun BookNotes(scope: ReadScope) {
 }
 
 @Composable
-private fun NoteCard(scope: ReadScope, kept: Kept, modifier: Modifier) {
+private fun NoteCard(scope: ReadScope, kept: Kept, modifier: Modifier, onOpen: () -> Unit = {}) {
     val fonts = orbitFonts()
     val undo = LocalOrbitUndo.current
     val (fill, ink) = coverFill(kept.book.coverAddress(), kept.book.id)
@@ -351,8 +358,8 @@ private fun NoteCard(scope: ReadScope, kept: Kept, modifier: Modifier) {
     val press = remember { MutableInteractionSource() }
     Row(modifier.cosmoFocusRing(press, 20.dp).clip(RoundedCornerShape(20.dp)).background(Brush.horizontalGradient(listOf(fill, fill.copy(alpha = 0.8f).compositeOver(Color.Black))))
         .clickable(press, androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClickLabel = "Open in the book") {
-            val locator = bookmark?.locator ?: highlight?.let { ReadingLocator(it.href, it.progression) }
-            if (locator != null) scope.action { scope.repository.saveLocator(kept.book.id, locator); scope.open(kept.book) }
+            val locator = bookmark?.locator ?: highlight?.locator()
+            if (locator != null) { onOpen(); scope.openAt(kept.book, locator) }
         }.testTag("books:note:${highlight?.id ?: bookmark?.id}").padding(start = 16.dp, top = 12.dp, bottom = 14.dp, end = 4.dp), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f).padding(top = 2.dp)) {
             val words = highlight?.text?.replace(Regex("\\s+"), " ")?.trim() ?: bookmark?.name.orEmpty()

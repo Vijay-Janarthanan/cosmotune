@@ -5,7 +5,7 @@ import com.cosmotune.music.data.model.QueueTier
 import com.cosmotune.music.data.model.Song
 import com.cosmotune.music.data.model.isUnresolvedSpotify
 import com.cosmotune.music.data.recommendations.DiscoveryPreferences
-import com.cosmotune.music.data.recommendations.DiscoveryRegion
+import com.cosmotune.music.data.recommendations.DiscoveryChange
 import com.cosmotune.music.data.recommendations.LocalPreferenceLearning
 import com.cosmotune.music.data.recommendations.MusicBlocks
 import com.cosmotune.music.data.recommendations.MusicCandidate
@@ -64,19 +64,55 @@ internal fun suggestionEdits(
     }
 }
 
-/**
- * Home loads the new pools asynchronously. Wait for usable tracks from that exact catalogue, keeping the original queue
- * intact when the source is down or everything it offered was already in the queue.
- */
-suspend fun refreshedMusicSuggestions(
-    region: DiscoveryRegion, queue: List<Song>, current: Int, alreadyOffered: List<Song>,
+/** One per player. Match by immutable entry id, never by position or recording id. A skip, removal, manual
+ * promotion or a new queue between an edit and Undo therefore wins over the old suggestion. */
+class MusicSuggestionEdits {
+    private var applied: DiscoveryChange? = null
+    private var originals = emptyMap<String, Song>()
+
+    fun remember(change: DiscoveryChange, queue: List<Song>, edits: Map<Int, Song>) {
+        applied = change.takeIf { it.undoOf == null }
+        originals = if (applied == null) emptyMap() else edits.entries.mapNotNull { (i, song) ->
+            song.queueEntryId?.let { it to queue[i] }
+        }.toMap()
+    }
+
+    suspend fun replacements(
+        change: DiscoveryChange, queue: List<Song>, current: Int, alreadyOffered: List<Song>,
+    ): Map<Int, Song> {
+        if (change.undoOf == null) return refreshedMusicSuggestions(change, queue, current, alreadyOffered)
+        if (applied !== change.undoOf || queue.getOrNull(current)?.isMusicTrack != true) return emptyMap()
+        return buildMap {
+            for (i in current + 1 until queue.size) {
+                val row = queue[i]
+                if (!row.isMusicTrack) break
+                if (!row.isMusicSuggestion) continue
+                val original = originals[row.queueEntryId ?: continue] ?: continue
+                if (original.queueTier == row.queueTier && MusicBlocks.allows(original) && !LocalPreferenceLearning.lessLikeThis(original)) {
+                    put(i, original)
+                }
+            }
+        }
+    }
+}
+
+/** Wait for usable tracks from this exact catalogue. Keep the queue intact if the source is down. */
+private suspend fun refreshedMusicSuggestions(
+    change: DiscoveryChange, queue: List<Song>, current: Int, alreadyOffered: List<Song>,
 ): Map<Int, Song> {
+    val region = change.region
     if (queue.getOrNull(current)?.isMusicTrack != true ||
         (current + 1 until queue.size).none { queue[it].isMusicSuggestion }) return emptyMap()
     return withContext(Dispatchers.Default) {
         withTimeoutOrNull(15_000) {
             MusicCandidateService.updates.map {
-                val candidates = suggestionCandidates(MusicCandidateService.snapshot(region), region.musicLanguage)
+                val rows = MusicCandidateService.snapshot(region)
+                // A country-only change must wait for its new chart or provider pool. A cached
+                // local library is always available, even before Home starts its new request.
+                val pool = if (region.musicLanguage.isBlank() && change.previous.country != region.country) {
+                    rows.filter { it.origin == MusicCandidateOrigin.REGION_CHART || it.origin == MusicCandidateOrigin.PROVIDER }
+                } else rows
+                val candidates = suggestionCandidates(pool, region.musicLanguage)
                     .filter { MusicBlocks.allows(it) && !LocalPreferenceLearning.lessLikeThis(it) }
                 suggestionEdits(queue, current, candidates, alreadyOffered)
             }.first { it.isNotEmpty() }

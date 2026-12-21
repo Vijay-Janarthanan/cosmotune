@@ -115,7 +115,6 @@ private fun ViewerHome(memory: WatchHomeMemory, actions: WatchActions, fonts: Or
     val cached by entry.collectOnPage()
     val live by repository.continueWatching.collectAsState()
     val myList by repository.myList.collectAsState()
-    val guideDismissed by repository.setupGuideDismissed.collectAsState()
     val clock = LocalWatchClock.current
     val side = frame.side
     val recapYear = remember { com.cosmotune.recap.YearRecaps.season() }
@@ -124,7 +123,10 @@ private fun ViewerHome(memory: WatchHomeMemory, actions: WatchActions, fonts: Or
     }
     val data = if (cached.refreshing) preview ?: cached.data else cached.data
     val shelves = data?.let(memory::rows).orEmpty()
+    // Keep custom order within each group. Empty failures retain Retry after usable rows,
+    // without pushing the first available shelf below the fold.
     val visible = layout.arrange(shelves).filterNot { it.id in layout.hidden }
+        .sortedBy { it.items.isEmpty() && it.error != null }
     val going = remember(live) { live.filterNot { it.progress.completed } }
     val watched = remember(going) { going.flatMap { item -> item.summary.aliasKeys().map { it to item.progress.fraction } }.toMap() }
     val picks = remember(data, visible) {
@@ -151,9 +153,6 @@ private fun ViewerHome(memory: WatchHomeMemory, actions: WatchActions, fonts: Or
                     OrbitPageHeading("Watch", "", fonts, look, Modifier.padding(horizontal = side).padding(top = 10.dp))
                 }
             }
-            if (!guideDismissed) item(key = "watch:guide") {
-                WatchSetupCard(repository, fonts, look, Modifier.padding(horizontal = side).padding(top = 22.dp))
-            }
             // The yearly recap, through December and the first week of January.
             yearRecap?.let { recap ->
                 item(key = "watch:recap") {
@@ -169,7 +168,7 @@ private fun ViewerHome(memory: WatchHomeMemory, actions: WatchActions, fonts: Or
             if (going.isNotEmpty()) item(key = "watch:continue") {
                 val rail = rememberLazyListState()
                 Column {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = side).padding(top = if (picks.isNotEmpty() && guideDismissed) 6.dp else 24.dp, bottom = 12.dp),
+                    Row(Modifier.fillMaxWidth().padding(horizontal = side).padding(top = if (picks.isNotEmpty()) 6.dp else 24.dp, bottom = 12.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         OrbitSectionHeader("Continue watching", "", fonts, look, Modifier.weight(1f))
                         if (frame.wide) WatchRailArrows(rail, "Continue watching", look)
@@ -205,8 +204,8 @@ private fun ViewerHome(memory: WatchHomeMemory, actions: WatchActions, fonts: Or
                         Modifier.padding(horizontal = side).padding(top = 24.dp), action = "Try again", onAction = { entry.refresh() })
                 }
                 data?.empty == true && going.isEmpty() -> item(key = "watch:empty") {
-                    WatchMessage("Nothing yet", "Nothing to watch yet", "Every plugin is off or offline. Switch some on in Plugins.", fonts, look,
-                        Modifier.padding(horizontal = side).padding(top = 24.dp), action = "Open Plugins", onAction = { WatchNav.go(WatchTab.PLUGINS) })
+                    WatchMessage("Nothing yet", "Nothing to watch yet", "Check your connection or review sources in Profile.", fonts, look,
+                        Modifier.padding(horizontal = side).padding(top = 24.dp), action = "Try again", onAction = { entry.refresh() })
                 }
                 else -> {
                     visible.drop(1).forEach { row ->
@@ -355,9 +354,11 @@ private fun HomeActions(
  * so a step that is done says so; put away with Hide, or gone once every step is done.
  */
 @Composable
-internal fun WatchSetupCard(repository: WatchRepository, fonts: OrbitFonts, look: OrbitLook, modifier: Modifier = Modifier) {
+internal fun WatchSetupCard(
+    repository: WatchRepository, fonts: OrbitFonts, look: OrbitLook, modifier: Modifier = Modifier,
+    onPlugins: () -> Unit, onAddProfile: () -> Unit, onTracking: () -> Unit,
+) {
     val scope = rememberCoroutineScope()
-    val commonSettings = com.cosmotune.ui.settings.LocalOpenCommonSettings.current
     val plugins by repository.plugins.collectAsState()
     val profiles by repository.profiles.collectAsState()
     val dismissed by repository.setupGuideDismissed.collectAsState()
@@ -378,11 +379,11 @@ internal fun WatchSetupCard(repository: WatchRepository, fonts: OrbitFonts, look
                     Text(step.detail, style = fonts.body, color = look.dim, modifier = Modifier.padding(top = 2.dp))
                 }
                 if (step.done) OrbitLabel("Done", fonts, look.dim)
-                else WatchCardChip(step.action, look.ink, fonts, onClick = {
-                    if (step.target == com.cosmotune.watch.WatchSetupTarget.PLUGINS) WatchNav.go(WatchTab.PLUGINS)
-                    else if (commonSettings != null) commonSettings(com.cosmotune.ui.settings.SettingsCategory.WATCH)
-                    else WatchNav.go(WatchTab.SETTINGS)
-                })
+                else when (step.id) {
+                    "sources" -> WatchCardChip("Plugins", look.ink, fonts, onClick = onPlugins)
+                    "viewers" -> WatchCardChip("Add viewer", look.ink, fonts, onClick = onAddProfile)
+                    "tracking" -> WatchCardChip("Connect", look.ink, fonts, onClick = onTracking)
+                }
             }
         }
     }

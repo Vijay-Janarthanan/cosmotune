@@ -85,6 +85,8 @@ nav {
   height: 116rem;
   margin: 0 64rem;
 }
+nav.row { gap: 13rem; }
+nav button { font-size: 18rem; padding: 12rem 14rem; white-space: nowrap; }
 #mark {
   background: #160f10;
   border-radius: 50%;
@@ -279,3 +281,72 @@ footer { padding: 24rem 58rem 32rem; background: var(--ground); }
 }
 .station h2 { font-size: 40rem; max-width: 85%; overflow: hidden; margin-bottom: 0; }
 .station .art { height: 280rem; width: 280rem; flex-shrink: 0; }
+
+/* Provider shelves and programme rows retain Orbit's spacing and focus ring. */
+h1, h2 { overflow-wrap: anywhere; }
+h1 { max-width: 100%; }
+.covers { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.art.book, .art.manga { height: 266rem; }
+.art.book img, .art.manga img { object-fit: contain; }
+.covers .art.podcast, .covers .art.episode { height: 211rem; }
+.search + .row { margin-top: 24rem; }
+.listing, .guide { margin-top: 18rem; }
+.listing {
+  padding: 9rem 0 15rem;
+  border-bottom: 1rem solid var(--fill);
+}
+.description {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.description strong { display: block; font-weight: 700; }
+.description .subtitle { font-size: 18rem; margin-top: 6rem; white-space: normal; }
+.guide button:first-child {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 20rem;
+  border-radius: 26rem;
+  flex: 1;
+  padding: 16rem 20rem;
+}
+.guide .art { width: 112rem; height: 68rem; border-radius: 16rem; }
+.guide .art.live img { padding: 7rem; }
+.guide button:focus .subtitle { color: #633923; }
+.listing button[aria-pressed], .guide button[aria-pressed] { min-width: 90rem; }
+.listing button[aria-pressed=true]:not(:focus), .guide button[aria-pressed=true]:not(:focus) {
+  color: var(--peach);
+  background: rgba(255,185,143,.15);
+}
+#reader {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: var(--ground);
+}
+#reader article { flex: 1; min-height: 0; cursor: pointer; }
+#reader button:disabled { opacity: .38; }
+.prose {
+  margin: 42rem 120rem 14rem;
+  font: 500 25rem/1.45 Hanken, sans-serif;
+  white-space: pre-wrap;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.prose.large { font-size: 32rem; }
+.scan {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  overflow: hidden auto;
+  background: black;
+}
+.scan img { height: 100%; width: 100%; object-fit: contain; }
+.scan.large img { width: 80%; height: auto; }
+.book-title { flex: 1; min-width: 0; }
+.book-title strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#reader footer button { padding: 12rem 17rem; }
+.download-error { color: var(--peach); }

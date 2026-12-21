@@ -28,6 +28,8 @@ internal fun mergeStations(browser: List<RadioStation>, added: List<RadioStation
             val old = result[index]
             val alternatives = (listOf(old.url) + old.alternateUrls + urls).distinctBy { it.trimEnd('/') }.drop(1).take(7)
             result[index] = old.copy(language = old.language.ifBlank { station.language },
+                countryCode = old.countryCode.ifBlank { station.countryCode },
+                country = old.country.ifBlank { station.country.takeIf { old.countryCode.isBlank() || old.countryCode.equals(station.countryCode, true) }.orEmpty() },
                 tags = old.tags.ifBlank { station.tags }, alternateUrls = alternatives)
         }
         urls.forEach { byUrl.putIfAbsent(it.trimEnd('/'), index) }
@@ -69,6 +71,7 @@ internal class FamelackRadio(private val client: OkHttpClient, private val base:
         val list = lock.withLock {
             val path = when {
                 category != null -> "categories/" + category.replace(' ', '-')
+                code == "gb" && ALL !in pages -> "countries/uk"
                 code.matches(COUNTRY) && ALL !in pages -> "countries/$code"
                 else -> ALL
             }

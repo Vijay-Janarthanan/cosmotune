@@ -11,6 +11,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,6 +31,7 @@ import com.cosmotune.video.model.VideoItem
 import com.cosmotune.video.resources.Res
 import com.cosmotune.video.resources.video_home_label
 import com.cosmotune.video.ui.blocks.VideoChips
+import com.cosmotune.video.ui.blocks.LEAD_ROWS
 import com.cosmotune.video.ui.blocks.VideoShelfCard
 import com.cosmotune.video.ui.blocks.uniqueKeys
 import com.cosmotune.video.ui.branding.rememberChannelAvatar
@@ -119,6 +126,45 @@ internal fun Modifier.bleedBy(by: Dp): Modifier = layout { measurable, constrain
 /** Room under a shelf, before the feed's first card. */
 private val SHELF_BOTTOM = 12.dp
 
+/** Restore by ID because a video can become the lead while the player is open. */
+internal class HomeFocusTarget(val id: String, val row: Int, val consumed: () -> Unit)
+internal val LocalHomeTarget = compositionLocalOf<HomeFocusTarget?> { null }
+
+internal fun HomeSections.returnRow(id: String, wide: Boolean, groups: Boolean): Int? {
+    var row = if (wide) 0 else 3 // Phone heading, chips and source status.
+    val index = more.indexOfFirst { it.id == id }
+    val shelves = listOf(continuing, subscriptions, saved, shorts)
+    val next = when {
+        wide -> if (hero != null) minOf(LEAD_ROWS, more.size) else 0
+        groups || continuing.isNotEmpty() || subscriptions.isNotEmpty() || saved.isNotEmpty() -> 0
+        else -> minOf(LEAD_ROWS, more.size)
+    }
+    if (hero?.id == id || wide && index in 0 until next) return row
+    if (hero != null) row++
+    if (!wide) {
+        if (index in 0 until next) return row + index
+        row += next
+    }
+    for ((i, items) in shelves.withIndex()) {
+        if (items.any { it.id == id }) return row
+        if (items.isNotEmpty() || i == 1 && groups) row++
+    }
+    if (index < 0) return null
+    if (groups || shelves.any { it.isNotEmpty() }) row++ // More for you
+    return row + index - next
+}
+
+@Composable
+internal fun Modifier.homeFocus(id: String): Modifier {
+    val target = LocalHomeTarget.current?.takeIf { it.id == id } ?: return this
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(target) {
+        withFrameNanos { }
+        if (runCatching { requester.requestFocus() }.getOrDefault(false)) target.consumed()
+    }
+    return focusRequester(requester)
+}
+
 /**
  * A shelf of cards (spec 5.0, 5.2): what `VideoShelf` draws (the heading, a row that scrolls sideways, 16 dp in from each side, 12 dp
  * apart, the platform's arrows and wheel on the desktop), with each card's title and picture taken through DeArrow
@@ -137,15 +183,25 @@ internal fun HomeShelf(
     cardWidth: Dp = VideoMetrics.SHELF_CARD_W_DP.dp,
     downloaded: (String) -> Boolean = { false },
     onSeeAll: (() -> Unit)? = null,
+    controls: (@Composable () -> Unit)? = null,
 ) {
     val keys = remember(items) { uniqueKeys(items) }
     Column(modifier.padding(bottom = SHELF_BOTTOM)) {
         VideoSectionHeading(title, onSeeAll = onSeeAll, seeAllLabel = stringResource(SharedRes.string.show_all))
-        OrbitShelfRow(CosmoSpacing.margin, 18.dp) {
+        controls?.invoke()
+        val state = rememberLazyListState()
+        val target = LocalHomeTarget.current
+        LaunchedEffect(target, items) {
+            if (target == null) return@LaunchedEffect
+            val at = items.indexOfFirst { it.id == target.id }
+            if (at >= 0 && state.layoutInfo.visibleItemsInfo.none { it.index == at }) state.scrollToItem(at)
+        }
+        OrbitShelfRow(CosmoSpacing.margin, 18.dp, state) {
             items(count = items.size, key = { keys[it] }) { index ->
                 val item = items[index]
                 VideoShelfCard(
                     item = rememberBranded(item),
+                    modifier = Modifier.homeFocus(item.id),
                     onClick = { onOpen(item) },
                     onMore = { onMore(item) },
                     watchedFraction = watched[item.id],

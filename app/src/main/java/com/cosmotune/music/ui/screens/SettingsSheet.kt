@@ -205,6 +205,7 @@ fun SettingsScreen(
     onCloudTurnOn: () -> Unit = {},
     onCloudSignIn: () -> Unit = {},
     onCloudSyncNow: () -> Unit = {},
+    onPairLgTv: ((com.cosmotune.remote.TvLibrarySync.Pairing) -> Unit)? = null,
     onCloudSignOut: () -> Unit = {},
     /** Asked for only after the confirmation below. */
     onCloudDeleteAccount: () -> Unit = {},
@@ -516,6 +517,14 @@ fun SettingsScreen(
                     subtitle = account?.email?.takeIf { it.isNotBlank() }
                         ?: stringResource(if (signedIn) R.string.signed_in else R.string.not_signed_in),
                     onClick = onAccountScrobbling,
+                )
+            }
+            if (onPairLgTv != null) row("Pair LG TV", "webos", "sync", "scan", "QR") {
+                SettingsRow(
+                    icon = com.cosmotune.ui.components.CosmoIcons.Devices,
+                    title = "Pair LG TV",
+                    subtitle = "Scan the code in Cosmotune on your TV to sync a playlist or resume a song",
+                    onClick = { com.cosmotune.music.ui.scanLgTv(context, onPairLgTv) },
                 )
             }
             // Library sync (playlists, likes, followed artists). Opt-in: nothing is sent and no account exists until the person

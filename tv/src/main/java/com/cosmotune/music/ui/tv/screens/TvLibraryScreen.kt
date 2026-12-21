@@ -59,6 +59,7 @@ private sealed class LibraryCategory(val key: String, val title: String) {
     data object RecentlyPlayed : LibraryCategory("recent", "Recently played")
     data object Liked : LibraryCategory("liked", "Liked songs")
     data object Songs : LibraryCategory("songs", "Songs")
+    class Local(val list: com.cosmotune.music.data.spotify.LocalPlaylist) : LibraryCategory(list.browseId, list.title)
     class Collection(val shelf: HomeShelf) : LibraryCategory("shelf:${shelf.title}", shelf.title)
 }
 
@@ -84,9 +85,11 @@ fun TvLibraryScreen(
     val scope = rememberCoroutineScope()
     var menuSong by remember { mutableStateOf<Song?>(null) }
 
-    val categories = remember(library, signedIn) {
+    val local by com.cosmotune.music.data.spotify.LocalPlaylistStore.playlists.collectAsState()
+    val categories = remember(library, signedIn, local) {
         buildList {
             add(LibraryCategory.RecentlyPlayed)
+            local.forEach { add(LibraryCategory.Local(it)) }
             if (signedIn && library != null) {
                 if (library.likedSongs.isNotEmpty()) add(LibraryCategory.Liked)
                 if (library.librarySongs.isNotEmpty()) add(LibraryCategory.Songs)
@@ -173,6 +176,13 @@ fun TvLibraryScreen(
                 )
                 LibraryCategory.Songs -> TvLibrarySongs(
                     songs = library?.librarySongs.orEmpty(),
+                    playingId = playerState.song?.videoId,
+                    isPlaying = playerState.isPlaying,
+                    onPlay = play,
+                    onSongMenu = { menuSong = it },
+                )
+                is LibraryCategory.Local -> TvLibrarySongs(
+                    songs = selected.list.songs,
                     playingId = playerState.song?.videoId,
                     isPlaying = playerState.isPlaying,
                     onPlay = play,

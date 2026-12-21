@@ -611,6 +611,7 @@ private fun CosmotuneApp(
     var showSpotifyImportDialog by remember { mutableStateOf(false) }
     var sharedPlaylistLink by rememberSaveable { mutableStateOf<String?>(null) }
     var computerSignIn by remember { mutableStateOf<com.cosmotune.remote.PhoneSignIn.Link?>(null) }
+    var pairLgTv by remember { mutableStateOf<com.cosmotune.remote.TvLibrarySync.Pairing?>(null) }
     // Which album or playlist the collection menu is open on, or null when it
     // is shut. One slot for every surface that can open it â€” the shelves on
     // three tabs, the search rows, the artist page's carousels, the release
@@ -1102,6 +1103,7 @@ private fun CosmotuneApp(
     }
 
     val homeListState = rememberLazyListState()
+    val homeFocus = remember { com.cosmotune.ui.home.MusicHomeFocus() }
     val exploreListState = rememberLazyListState()
     val moodGenreListState = rememberLazyListState()
     val libraryListState = rememberLazyListState()
@@ -3167,6 +3169,7 @@ private fun CosmotuneApp(
                                 }
                             },
                             onCloudSyncNow = { AndroidCloud.syncNow() },
+                            onPairLgTv = { pairLgTv = it },
                             onCloudSignOut = { AndroidCloud.signOut() },
                             onCloudDeleteAccount = {
                                 scope.launch { Toast.makeText(context, AndroidCloud.deleteAccount(), Toast.LENGTH_SHORT).show() }
@@ -3470,6 +3473,7 @@ private fun CosmotuneApp(
                             }; Unit },
                             state = homeState,
                             listState = homeListState,
+                            homeFocus = homeFocus,
                             currentSong = player.song,
                             isPlaying = player.isPlaying,
                             onPlayPause = togglePlayPause,
@@ -4904,6 +4908,26 @@ private fun CosmotuneApp(
             }
         }
 
+        pairLgTv?.let { link ->
+            androidx.compose.runtime.key(link) {
+                com.cosmotune.music.ui.LgTvLibraryDialog(
+                    link, player.song, { player.position.positionMs to player.durationMs },
+                    listeningLibraryPage?.likedSongs.orEmpty(), localPlaylists, hazeState,
+                    onResume = { song, position ->
+                        if (!refusedByHost()) {
+                            playRequestGeneration++
+                            activeRadioSeed = null
+                            scope.launch {
+                                val session = controller
+                                if (session != null) session.playSongs(listOf(song), 0, position)
+                                else showQueueNotice("The player is still starting. Try again shortly.")
+                            }
+                        }
+                    },
+                    onDone = { pairLgTv = null },
+                )
+            }
+        }
         computerSignIn?.let { link ->
             com.cosmotune.music.ui.ComputerSignInDialog(link, hazeState = hazeState, onDone = { computerSignIn = null })
         }

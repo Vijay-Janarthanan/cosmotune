@@ -57,7 +57,9 @@ class ReadingPageControl {
         internal set
     /** Runs [script] (an expression giving a string) on the open chapter; null when the page cannot run it now. */
     suspend fun run(script: String): String? = try { evaluator?.invoke(script) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
-    internal fun loaded(href: String?) { this.href = href; loads++ }
+    // A position read between the layout pass and applying the marks would lose the requested highlight.
+    internal var applyingMarks = false
+    internal fun loaded(href: String?) { applyingMarks = href != null; this.href = href; loads++ }
     /** Side taps that turn the page (and the other way round), volume keys and keyboard keys that turn it, a slide on turning,
      *  and a swipe down the left edge for brightness ([onBrightness] hears the change, -1 to 1). */
     var tapZones = true

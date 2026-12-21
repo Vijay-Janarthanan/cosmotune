@@ -45,9 +45,16 @@ import kotlinx.serialization.Serializable
     /** KOReader's identity of the imported file (for KOReader sync), and the library server and download address it came from. */
     val koreaderHash: String = "", val serverSource: String = "", val serverLink: String = "",
     /** The series the book belongs to (and its number in it), its subjects, and the reader's own tags. */
-    val series: String = "", val seriesIndex: Double? = null, val subjects: List<String> = emptyList(), val tags: Set<String> = emptySet())
+    val series: String = "", val seriesIndex: Double? = null, val subjects: List<String> = emptyList(), val tags: Set<String> = emptySet(),
+    /** Original public acquisition, kept locally to request the same file again through the catalogue's checks. */
+    val acquisition: ReadingAcquisition? = null)
+@Serializable data class ReadingAcquisition(val sourceId: String, val publicationId: String, val address: String)
+internal fun ReadingBook.acquisitionLink(): ReadingAcquisition? = acquisition
+    ?: if (serverSource.isNotBlank() && serverLink.isNotBlank()) ReadingAcquisition(serverSource, id, serverLink) else null
 @Serializable data class ReadingLocator(val resourceHref: String? = null, val progression: Double = 0.0,
-    val page: Int = 0, val scrollOffset: Double = 0.0)
+    val page: Int = 0, val scrollOffset: Double = 0.0,
+    /** A jump to a passage survives a different font, viewport or device. Dropped when the reader scrolls away. */
+    val highlightId: String? = null)
 @Serializable data class ReadingProgress(val bookId: String, val locator: ReadingLocator, val updatedAtMs: Long = System.currentTimeMillis(),
     /** Only the reader has the EPUB spine. Keep its title and book-wide fraction beside the chapter-relative locator. */
     val chapterTitle: String = "", val overall: Double? = null)
@@ -64,6 +71,7 @@ import kotlinx.serialization.Serializable
     val createdAtMs: Long = System.currentTimeMillis(), val updatedAtMs: Long = createdAtMs,
     /** The chapter's place in the reading order and its title, for listing and exporting highlights in book order. */
     val section: Int = 0, val chapter: String = "")
+internal fun ReadingHighlight.locator() = ReadingLocator(href, progression, highlightId = id)
 @Serializable data class ReadingPreferences(val fontScale: Float = 1f, val lineHeight: Float = 1.5f,
     val theme: ReadingTheme = ReadingTheme.SYSTEM, val scrollMode: Boolean = true,
     val fontFamily: String = "serif", val marginDp: Int = 24,

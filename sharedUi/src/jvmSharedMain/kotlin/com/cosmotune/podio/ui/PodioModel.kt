@@ -142,6 +142,8 @@ internal class PodioModel(
     var archiveError by mutableStateOf<String?>(null)
     private var archiveJob: Job? = null
     var selected by mutableStateOf<RadioStation?>(null)
+    // Consumed once when the on-air card is composed again after its detail page.
+    var returnToStation: String? = null
     var nearby by mutableStateOf(emptyList<RadioStation>())
     var directoryLoading by mutableStateOf(false)
     var feedLoading by mutableStateOf(false)

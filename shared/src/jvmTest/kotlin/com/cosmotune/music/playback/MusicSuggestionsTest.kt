@@ -5,6 +5,9 @@ import com.cosmotune.music.data.model.QueueTier
 import com.cosmotune.music.data.model.Song
 import com.cosmotune.music.data.recommendations.MusicCandidate
 import com.cosmotune.music.data.recommendations.MusicCandidateOrigin
+import com.cosmotune.music.data.recommendations.DiscoveryChange
+import com.cosmotune.music.data.recommendations.DiscoveryRegion
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -14,6 +17,23 @@ import kotlin.test.assertTrue
 class MusicSuggestionsTest {
     private fun song(id: String, tier: QueueTier = QueueTier.CONTEXT) =
         Song(id, "Song $id", "Artist $id", null, queueEntryId = "entry-$id", queueTier = tier)
+
+    @Test fun undoFollowsEntryIdentityAndLeavesPlayedAndManuallyPromotedSuggestionsAlone() = runBlocking {
+        val change = DiscoveryChange(DiscoveryRegion("IN", "ta"), DiscoveryRegion("IN", "en"))
+        val undo = DiscoveryChange(change.region, change.previous, change)
+        val queue = listOf(song("now"), song("manual", QueueTier.USER_QUEUE), song("first", QueueTier.AUTOPLAY),
+            song("second", QueueTier.AUTOPLAY), song("third", QueueTier.AUTOPLAY))
+        val edits = suggestionEdits(queue, 0, listOf(song("a"), song("b"), song("c")))
+        val manager = MusicSuggestionEdits()
+        manager.remember(change, queue, edits)
+        val changed = queue.mapIndexed { i, row -> edits[i] ?: row }
+        val restored = manager.replacements(undo, changed, 0, emptyList())
+        assertEquals(queue, changed.mapIndexed { i, row -> restored[i] ?: row })
+        val moved = changed.take(3) + song("new", QueueTier.USER_QUEUE) + changed[4] + changed[3].copy(queueTier = QueueTier.USER_QUEUE)
+        assertEquals(mapOf(4 to queue[4]), manager.replacements(undo, moved, 2, emptyList()))
+        val other = DiscoveryChange(change.previous, change.region)
+        assertTrue(manager.replacements(DiscoveryChange(other.region, other.previous, other), moved, 2, emptyList()).isEmpty())
+    }
 
     @Test fun onlyFutureSuggestionsChangeAndManualPicksKeepTheirPositions() {
         val mix = song("mix").copy(playbackSourceType = PlaybackSourceType.HOME, playbackSourceId = HOME_MIX_ID)

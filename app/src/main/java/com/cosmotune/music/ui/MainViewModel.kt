@@ -61,6 +61,9 @@ import com.cosmotune.music.data.settings.SearchHistory
 import com.cosmotune.music.download.Downloads
 import android.util.LruCache
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -1033,10 +1036,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Re-fetched rather than cached for the session: playlists are edited here. */
     fun loadPlaylists() {
-        if (!_signedIn.value || _playlistsLoading.value) return
+        if (!musicFeedsVisible || !_signedIn.value || _playlistsLoading.value) return
         val identity = listenerKey()
         _playlistsLoading.value = true
-        viewModelScope.launch {
+        feedScope.launch {
             YtMusicRepository.userPlaylists().onSuccess { if (identity == listenerKey()) _playlists.value = it }
             if (identity == listenerKey()) _playlistsLoading.value = false
         }
@@ -1555,6 +1558,48 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val sourceLibraryChanges = mutableSetOf<String>()
     private var providerHomeJob: Job? = null
     private var providerHomeIdentity: Any? = null
+    private var homeLoadJob: Job? = null
+    private var exploreLoadJob: Job? = null
+    private var libraryLoadJob: Job? = null
+    private var moodGenreArtworkJob: Job? = null
+
+    // This activity-scoped model also supplies Video's account. Only Music's catalogue
+    // jobs belong here. Switching modes must leave account, queue and playback alone.
+    private val feedScope = CoroutineScope(viewModelScope.coroutineContext + SupervisorJob(viewModelScope.coroutineContext[Job]))
+    private var musicFeedsVisible = false
+    private var needsHome = true
+    private var needsExplore = true
+    private var needsLibrary = true
+    private val _refreshing = MutableStateFlow(emptySet<Feed>())
+    val refreshing: StateFlow<Set<Feed>> = _refreshing.asStateFlow()
+
+    private fun setMusicFeedsVisible(visible: Boolean) {
+        if (musicFeedsVisible == visible) return
+        musicFeedsVisible = visible
+        if (!visible) {
+            needsHome = homeLoadJob?.isActive == true || providerHomeJob?.isActive == true ||
+                _home.value is UiState.Loading || Feed.HOME in _refreshing.value
+            needsExplore = exploreLoadJob?.isActive == true || Feed.EXPLORE in _refreshing.value
+            needsLibrary = libraryLoadJob?.isActive == true || likedSyncJob?.isActive == true ||
+                Feed.LIBRARY in _refreshing.value
+            homeLoadGeneration.incrementAndGet()
+            feedScope.coroutineContext.cancelChildren()
+            _refreshing.value = emptySet()
+            _homeLoadingMore.value = false
+            _homePendingShelves.value = 0
+            _homeRecentlyPlayedLoading.value = false
+            _playlistsLoading.value = false
+            homeStaged = null
+            return
+        }
+        if (needsHome) loadHome(startup = true)
+        if (needsExplore) loadExplore(startup = true)
+        else (_explore.value as? UiState.Success)?.data?.let(::loadMoodGenreArtwork)
+        if (_signedIn.value) {
+            if (needsLibrary) loadLibrary()
+            if (_playlists.value.isEmpty()) loadPlaylists()
+        }
+    }
 
     /** Video mode's view of this sign-in; installed while this view model lives (see [AndroidAccountHost]). */
     private val videoAccountHost = AndroidAccountHost(
@@ -1584,19 +1629,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         startSuggestPipeline()
         startTypeaheadMediaPipeline()
-        loadHome(startup = true)
-        loadExplore(startup = true)
+        // TV navigates independently of the phone mode switcher.
+        if (app.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)) {
+            setMusicFeedsVisible(true)
+        } else viewModelScope.launch {
+            com.cosmotune.ui.settings.cosmoLookSettings(app).mode.collect { mode ->
+                setMusicFeedsVisible(mode == com.cosmotune.design.AppMode.MUSIC)
+            }
+        }
         viewModelScope.launch {
             // Home as it settles is kept for the next start, per listener (never the copy shown before the feed answered).
             _home.debounce(2_000).collect { state ->
                 if (state is UiState.Success && homeStaged == null && state.data.isNotEmpty()) MusicPages.saveHome(listenerKey(), state.data)
             }
         }
-        if (_signedIn.value) {
-            loadLibrary()
-            loadAccount()
-            loadPlaylists()
-        }
+        if (_signedIn.value) loadAccount()
         viewModelScope.launch {
             // drop(1): the current value is just the count so far, not a play.
             PlaybackTracker.registeredPlays.drop(1).collect { homeStale = true }
@@ -1714,9 +1761,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     enum class Feed { HOME, EXPLORE, LIBRARY }
 
-    private val _refreshing = MutableStateFlow(emptySet<Feed>())
-    val refreshing: StateFlow<Set<Feed>> = _refreshing.asStateFlow()
-
     /**
      * Re-fetches [feed] in place. Unlike the `load*` entry points this leaves
      * the current content on screen rather than dropping back to the loading
@@ -1724,23 +1768,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * experience than the stale content it replaces.
      */
     fun refresh(feed: Feed) {
-        if (feed in _refreshing.value) return
+        if (!musicFeedsVisible || feed in _refreshing.value) return
         if (feed == Feed.LIBRARY && !_signedIn.value) return
         val identity = listenerKey()
         _refreshing.value = _refreshing.value + feed
-        viewModelScope.launch {
-            when (feed) {
-                Feed.HOME -> refreshHome(identity)
-                Feed.EXPLORE -> fetchExplore()
-                Feed.LIBRARY -> fetchLibrary(identity)
+        feedScope.launch {
+            try {
+                when (feed) {
+                    Feed.HOME -> refreshHome(identity)
+                    Feed.EXPLORE -> fetchExplore()
+                    Feed.LIBRARY -> fetchLibrary(identity)
+                }
+            } finally {
+                _refreshing.value = _refreshing.value - feed
             }
-            _refreshing.value = _refreshing.value - feed
         }
     }
 
     fun loadExplore(startup: Boolean = false) {
+        if (!musicFeedsVisible) { needsExplore = true; return }
+        exploreLoadJob?.cancel()
         if (_explore.value !is UiState.Success) _explore.value = UiState.Loading
-        viewModelScope.launch {
+        exploreLoadJob = feedScope.launch {
             // The moods of the last run, at once, while they are asked for again.
             if (_explore.value is UiState.Loading) MusicPages.savedExplore()?.let { saved ->
                 val withCovers = com.cosmotune.cache.ExploreCovers.apply(saved)
@@ -1780,8 +1829,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         (state as? UiState.Success)?.data?.let { sections -> MusicPages.saveExplore(sections); loadMoodGenreArtwork(sections) }
     }
 
-    private var moodGenreArtworkJob: Job? = null
-
     /**
      * Category buttons do not carry thumbnails themselves; each borrows the first cover of the shelves it opens. The covers are
      * kept on the disk ([com.cosmotune.cache.ExploreCovers]): each is asked once, a few at a time, and the whole set again in
@@ -1789,7 +1836,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun loadMoodGenreArtwork(sections: List<MoodGenreSection>) {
         moodGenreArtworkJob?.cancel()
-        moodGenreArtworkJob = viewModelScope.launch {
+        moodGenreArtworkJob = feedScope.launch {
+            // Each missing tile needs a whole browse response. Keep these behind
+            // the first screen and skip the pass entirely on a quick mode switch.
+            homeLoadJob?.join()
+            delay(1_500)
             com.cosmotune.cache.ExploreCovers.resolve(
                 sections,
                 fetch = { item -> YtMusicRepository.moodGenreArtwork(item.browseId, item.params) },
@@ -1827,8 +1878,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** [startup] is true only for the load [init] starts, the one that gets a delayed second try ([retryHomeSoon]). */
     fun loadHome(startup: Boolean = false) {
+        if (!musicFeedsVisible) {
+            needsHome = true
+            _home.value = UiState.Loading
+            return
+        }
         val identity = listenerKey()
         val generation = homeLoadGeneration.incrementAndGet()
+        homeLoadJob?.cancel()
         _home.value = UiState.Loading
         homeStaged = null
         homeContinuation = null
@@ -1837,7 +1894,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _homeRecentlyPlayedLoading.value = _signedIn.value
         // This listener's Home of the last run, from the disk, while the feed is fetched: the shelves that land are staged
         // ([homeStaged]) and swapped in with the core feed.
-        viewModelScope.launch {
+        feedScope.launch {
             val saved = MusicPages.savedHome(identity) ?: return@launch
             if (!isCurrentHomeLoad(identity, generation) || _home.value !is UiState.Loading || saved.isEmpty()) return@launch
             homeStaged = mutableListOf()
@@ -1849,14 +1906,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // one at the tail.
         _homePendingShelves.value = 2 + YtMusicRepository.HOME_SUPPLEMENT_BROWSE_IDS.size
         providerHomeJob?.cancel()
-        providerHomeJob = viewModelScope.launch {
-            try {
-                com.cosmotune.providers.DiscoveryHome.load() { shelves ->
-                    if (isCurrentHomeLoad(identity, generation)) publishProviderHomeShelves(shelves)
-                }
-            } finally { homeShelfRequestSettled(identity, generation) }
-        }
-        viewModelScope.launch {
+        homeLoadJob = feedScope.launch {
             launch {
                 try {
                     YtMusicRepository.home()
@@ -1873,13 +1923,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         }
                         .onFailure { failure ->
                             if (isCurrentHomeLoad(identity, generation) && homeStaged != null) {
-                                // Offline with last run's Home on screen: it stays, with a note, and what landed is dropped. A
-                                // start-up lookup failure (no network yet) is tried once more, as it is without the copy.
+                                // Keep the saved core and release independently successful provider and
+                                // chart results. A failed core request must not discard the new catalogue.
+                                val staged = homeStaged
                                 homeStaged = null
+                                homeSeenTitles.addAll((_home.value as? UiState.Success)?.data.orEmpty().map { it.title.lowercase(Locale.ROOT) })
+                                staged?.forEach { it() }
                                 _refreshFailed.value += Feed.HOME
                                 if (startup && StartupRetry.shouldRetry(failure.message, homeStartupRetried)) {
                                     homeStartupRetried = true
-                                    viewModelScope.launch {
+                                    feedScope.launch {
                                         delay(StartupRetry.DELAY_MS)
                                         if (isCurrentHomeLoad(identity, generation)) refresh(Feed.HOME)
                                     }
@@ -1922,6 +1975,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
+        providerHomeJob = feedScope.launch {
+            try {
+                com.cosmotune.providers.DiscoveryHome.load() { shelves ->
+                    if (isCurrentHomeLoad(identity, generation)) publishProviderHomeShelves(shelves)
+                }
+            } finally { homeShelfRequestSettled(identity, generation) }
+        }
     }
 
     /**
@@ -1943,7 +2003,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun retryHomeSoon(identity: String?, generation: Long) {
         homeStartupRetried = true
-        viewModelScope.launch {
+        feedScope.launch {
             delay(StartupRetry.DELAY_MS)
             if (isCurrentHomeLoad(identity, generation) && _home.value is UiState.Loading) loadHome()
         }
@@ -1999,7 +2059,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         val generation = homeLoadGeneration.get()
         providerHomeJob?.cancel()
-        providerHomeJob = viewModelScope.launch {
+        providerHomeJob = feedScope.launch {
             com.cosmotune.providers.DiscoveryHome.load(force = true) { shelves ->
                 if (isCurrentHomeLoad(identity, generation)) publishProviderHomeShelves(shelves)
             }
@@ -2012,11 +2072,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * loaded — [homeContinuation] covers all three by construction.
      */
     fun loadMoreHome() {
+        if (!musicFeedsVisible) return
         val token = homeContinuation ?: return
         if (_homeLoadingMore.value) return
         val identity = listenerKey()
         _homeLoadingMore.value = true
-        viewModelScope.launch {
+        feedScope.launch {
             YtMusicRepository.moreHome(token).onSuccess { feed ->
                 if (identity == listenerKey()) {
                     val existing = (_home.value as? UiState.Success)?.data ?: emptyList()
@@ -2035,9 +2096,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun loadLibrary() {
         if (!_signedIn.value) return
+        if (!musicFeedsVisible) { needsLibrary = true; return }
+        libraryLoadJob?.cancel()
         val identity = listenerKey()
         if (_library.value !is UiState.Success) _library.value = UiState.Loading
-        viewModelScope.launch {
+        libraryLoadJob = feedScope.launch {
             // This listener's library shelves of the last run, at once, while they are asked for again.
             if (_library.value is UiState.Loading) MusicPages.savedLibrary(identity)?.let { saved ->
                 if (identity == listenerKey() && _library.value is UiState.Loading) _library.value = UiState.Success(saved)
@@ -2082,7 +2145,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun syncLikedMusic(identity: String?, token: String) {
         likedSyncJob?.cancel()
-        likedSyncJob = viewModelScope.launch {
+        likedSyncJob = feedScope.launch {
             YtMusicRepository.syncLikedMusic(token) { next ->
                 if (identity != listenerKey()) null else YtMusicRepository.moreSongs(next).getOrNull()
             }

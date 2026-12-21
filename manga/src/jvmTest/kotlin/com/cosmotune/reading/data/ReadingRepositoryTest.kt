@@ -142,6 +142,25 @@ class ReadingRepositoryTest {
         assertEquals("private-secret", ReadingRepository(root, protection).state.value.sources.single().password)
     }
 
+    @Test fun publicGetRetriesOnlyOnceBeforeHeadersAndNeverReplaysTheBody() = runBlocking<Unit> {
+        var requests = 0
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            requests++
+            if (requests != 2 && requests != 3) throw java.net.SocketTimeoutException()
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body("ok".toResponseBody()).build()
+        }.build()
+        fun call() = client.newCall(okhttp3.Request.Builder().url("https://archive.org/").build())
+        assertEquals("ok", call().awaitReading(retryHeaders = true) { it.body.string() })
+        assertEquals(2, requests)
+        assertFailsWith<java.net.SocketTimeoutException> {
+            call().awaitReading<Unit>(retryHeaders = true) { throw java.net.SocketTimeoutException() }
+        }
+        assertEquals(3, requests)
+        assertFailsWith<java.net.SocketTimeoutException> { call().awaitReading(retryHeaders = true) { it.body.string() } }
+        assertEquals(5, requests)
+    }
+
     @Test fun standardEbooksImmediateRefreshOpensTheAdvertisedEpubAndKeepsThePublicLink() = runBlocking<Unit> {
         val path = "/ebooks/writer/the-book/downloads/book.epub"
         val advertised = "https://standardebooks.org$path?source=feed"
@@ -167,6 +186,14 @@ class ReadingRepositoryTest {
         assertEquals(details.url, book.sourceUrl)
         assertFalse(File(repository.root, "reading.json").readText().contains("download-token"))
         assertEquals("OEBPS/text/chapter.xhtml", assertIs<ReadingDocument.Epub>(repository.openDocument(book.id)).spine.single().href)
+        assertEquals(advertised, book.acquisition?.address)
+        assertTrue(File(book.filePath).delete())
+        val reopened = ReadingRepository(repository.root, client = client)
+        val recovered = reopened.downloadAgain(reopened.state.value.books.single())
+        assertEquals(book.id, recovered.id)
+        assertEquals(listOf(advertised, "https://standardebooks.org$path?download-token=fixture").let { it + it }, calls)
+        assertFalse(File(repository.root, "reading.json").readText().contains("download-token"))
+        assertIs<ReadingDocument.Epub>(reopened.openDocument(book.id))
     }
 
     @Test fun standardEbooksRejectsLoginPagesAndRefreshesOutsideTheSelectedEdition() {

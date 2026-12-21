@@ -14,6 +14,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.FormatSize
@@ -83,7 +85,7 @@ internal fun novelThemeName(theme: MangaNovelStyle.Theme) = when (theme) {
  */
 @Composable
 internal fun MangaNovelReader(repository: MangaRepository, chapter: MangaChapter, book: MangaBook?, hasNext: Boolean, onBack: () -> Unit, onNext: () -> Unit,
-    onChapter: (MangaChapter) -> Unit = {}) {
+    onChapter: (MangaChapter) -> Unit = {}, onRecover: (() -> Unit)? = null) {
     val library by repository.store.state.collectAsState()
     ReaderKeepScreenOn(library.readerKeepScreenOn)
     LaunchedEffect(Unit) {
@@ -114,10 +116,11 @@ internal fun MangaNovelReader(repository: MangaRepository, chapter: MangaChapter
             val loaded = text
             when {
                 error != null -> Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 72.dp, start = 16.dp, end = 16.dp).widthIn(max = 560.dp)
-                    .clip(ReadShape.md).background(orbitLook().ground).padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    .clip(ReadShape.md).background(orbitLook().ground).verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(mangaText("This chapter could not be opened"), style = ReadType.titleLarge(), color = orbitLook().ink)
                     Text(error.orEmpty(), style = ReadType.body(), color = orbitLook().dim)
                     ReadButton(mangaText("Retry"), { retry++ })
+                    if (onRecover != null) ReadTextButton(mangaText("Find this chapter"), onRecover, Modifier.testTag("manga:recover:reader"))
                     MangaVerificationControls(repository, chapter.sourceId, verificationAddress)
                 }
                 loaded == null -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -139,7 +142,7 @@ private data class NovelMove(val place: MangaNovelPosition? = null, val by: Int 
 private fun BoxScope.NovelBody(repository: MangaRepository, chapter: MangaChapter, book: MangaBook?, text: MangaNovelChapter, style: MangaNovelStyle, ink: Color,
     hasNext: Boolean, onBack: () -> Unit, onNext: () -> Unit, onChapter: (MangaChapter) -> Unit) {
     val library by repository.store.state.collectAsState()
-    val saved = remember { repository.store.state.value.progress[chapter.bookId]?.takeIf { it.chapterId == chapter.id } }
+    val saved = remember { repository.store.state.value.placeFor(chapter) }
     var place by remember { mutableStateOf(MangaNovelLayout.position(saved, text)) }
     var finished by remember { mutableStateOf(false) }
     var controls by remember { mutableStateOf(false) }

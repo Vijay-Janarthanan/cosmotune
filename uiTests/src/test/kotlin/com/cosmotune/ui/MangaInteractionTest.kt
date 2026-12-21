@@ -103,12 +103,16 @@ class MangaInteractionTest {
 
     @Test fun globalSearchKeepsWorkingSourcesAndOpensTheSeriesOnItsOwnSource() {
         val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val lastSource = kotlinx.coroutines.CompletableDeferred<Unit>()
         val store = MangaStore(temporary.newFolder())
         val repository = MangaRepository(store) { config, _ -> object : MangaSource {
             override val config = config
             override suspend fun browse(query: String, offset: Int): MangaBrowsePage {
                 calls += config.id
-                if (config.id == "fixture:failed") error("Unavailable fixture")
+                if (config.id == "fixture:failed") {
+                    if (query.isNotBlank()) lastSource.await()
+                    error("Unavailable fixture")
+                }
                 return MangaBrowsePage(listOf(MangaBook(config.id + ":book", config.id, if (query.isBlank()) "A catalogue series" else "A searched series")), null)
             }
             override suspend fun details(book: MangaBook) = book.copy(chapters = listOf(MangaChapter("chapter", book.id, config.id, "Chapter one", "chapter")))
@@ -125,8 +129,11 @@ class MangaInteractionTest {
         compose.waitUntil(10_000) { compose.onAllNodesWithText("A searched series").fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithText("Working source", substring = false).onFirst().assertExists()
         // Each source's answer arrives on its own, so the failed one's note can come after the working one's series.
+        compose.onNodeWithTag("manga:browse:unavailable").assertDoesNotExist()
+        lastSource.complete(Unit)
         compose.waitUntil(10_000) { compose.onAllNodesWithText("1 sources unavailable.", substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("1 sources unavailable.", substring = true).assertExists()
+        compose.onNodeWithTag("manga:browse:unavailable").assertTextContains("Unavailable source", substring = true)
         assertFalse(calls.contains("fixture:disabled"))
         // Let the list settle after the last source answers, so the tap lands on the row and not on a moving one.
         compose.waitForIdle()

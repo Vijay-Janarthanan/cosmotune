@@ -17,6 +17,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -98,6 +100,26 @@ class FocusModality {
 }
 
 val LocalFocusModality = staticCompositionLocalOf { FocusModality.Shared }
+
+/** A pointer can pick a filter immediately before a keyboard or remote opens a card.
+ * Compose may still report touch mode on Enter. Observe the key before the click saves
+ * its return target, leaving activation itself to the focused card. Keep this off text fields. */
+@Composable
+fun Modifier.trackCardActivation(): Modifier {
+    val input = LocalInputModeManager.current
+    val modality = LocalFocusModality.current
+    return onPreviewKeyEvent { event ->
+        if (event.type == KeyEventType.KeyDown) {
+            when (event.key) {
+                Key.Enter, Key.NumPadEnter, Key.DirectionCenter, Key.Spacebar -> {
+                    if (input.inputMode != InputMode.Keyboard) input.requestInputMode(InputMode.Keyboard)
+                    modality.on(InputModality.Event.NAVIGATION_KEY)
+                }
+            }
+        }
+        false
+    }
+}
 
 /**
  * Keeps [LocalFocusModality] up to date from what happens inside this box: a key of navigation going down or up (up as well, because

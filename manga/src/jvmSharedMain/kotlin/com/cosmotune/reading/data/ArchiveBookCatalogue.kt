@@ -41,7 +41,7 @@ internal class ArchiveBookCatalogue(client: OkHttpClient) {
     }
 
     private suspend fun read(url: HttpUrl): JsonObject =
-        http.newCall(Request.Builder().url(url).header("Accept", "application/json").build()).awaitReading {
+        http.newCall(Request.Builder().url(url).header("Accept", "application/json").build()).awaitReading(retryHeaders = true) {
             Json.parseToJsonElement(it.catalogueText(8 * 1024 * 1024)).jsonObject
         }
 

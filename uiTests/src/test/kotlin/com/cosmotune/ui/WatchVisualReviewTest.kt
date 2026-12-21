@@ -372,10 +372,12 @@ class WatchVisualReviewTest {
         override suspend fun dismissSetupGuide() { dismissed.value = true }
     }
 
-    @Test fun firstOpenShowsTheSetupGuideOnHomeUntilItIsHidden() = hosts {
+    @Test fun firstOpenKeepsTheGuideInsideProfileSettingsUntilHidden() = hosts {
         each { dark, size, tag ->
             val repository = FirstOpen()
             WatchNav.go(WatchTab.HOME); page(dark, size, repository)
+            compose.onNodeWithText("Set up Watch your way").assertDoesNotExist()
+            compose.runOnIdle { WatchNav.go(WatchTab.SETTINGS) }
             compose.onNodeWithText("Set up Watch your way").assertIsDisplayed()
             compose.onNodeWithText("Choose where films come from").assertIsDisplayed()
             capture("guide-$tag")

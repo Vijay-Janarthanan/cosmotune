@@ -3,7 +3,11 @@ package com.cosmotune.cache
 import com.cosmotune.music.data.model.HomeShelf
 import com.cosmotune.music.data.model.LibraryPage
 import com.cosmotune.music.data.model.MoodGenreSection
+import com.cosmotune.music.data.recommendations.DiscoveryFeed
+import com.cosmotune.music.data.recommendations.DiscoveryPreferences
+import com.cosmotune.music.data.recommendations.DiscoveryRegion
 import java.util.Locale
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 
 /**
@@ -13,7 +17,12 @@ import kotlinx.serialization.builtins.ListSerializer
  */
 object MusicPages {
     private const val HOME_SHELVES = 40
-    private val HOME = CacheCodec.json(ListSerializer(HomeShelf.serializer()))
+    @Serializable private data class SavedHome(val shelves: List<HomeShelf>, val country: String?, val language: String?)
+    private val legacy = CacheCodec.json(ListSerializer(HomeShelf.serializer()))
+    private val stamped = CacheCodec.json(SavedHome.serializer())
+    private val HOME = CacheCodec(stamped.encode) { text ->
+        if (text.trimStart().startsWith("[")) SavedHome(legacy.decode(text), null, null) else stamped.decode(text)
+    }
     private val EXPLORE = CacheCodec.json(ListSerializer(MoodGenreSection.serializer()))
     private val LIBRARY = CacheCodec.json(LibraryPage.serializer())
 
@@ -22,9 +31,20 @@ object MusicPages {
     private fun libraryKey(identity: String?) = "music:library:" + who(identity)
     private fun exploreKey() = "music:explore:" + Locale.getDefault().toLanguageTag()
 
-    suspend fun savedHome(identity: String?): List<HomeShelf>? = PageCache.shared.readSaved(homeKey(identity), HOME)?.second
+    suspend fun savedHome(identity: String?, region: DiscoveryRegion = DiscoveryPreferences.state.value): List<HomeShelf>? {
+        val page = PageCache.shared.readSaved(homeKey(identity), HOME)?.second ?: return null
+        val sameCatalogue = page.country == region.country && page.language == region.musicLanguage
+        // Providers and generated mixes don't encode the catalogue in their source IDs.
+        // Keep the listener's ordinary shelves and any explicitly matching older charts.
+        return page.shelves.filter { shelf ->
+            val id = shelf.sourceId.orEmpty()
+            DiscoveryFeed.matchesCatalogue(shelf, region) &&
+                (sameCatalogue || !id.startsWith("sflx-") && !id.startsWith("discovery:mix:"))
+        }
+    }
 
-    fun saveHome(identity: String?, shelves: List<HomeShelf>) = PageCache.shared.writeSaved(homeKey(identity), shelves.take(HOME_SHELVES), HOME)
+    fun saveHome(identity: String?, shelves: List<HomeShelf>, region: DiscoveryRegion = DiscoveryPreferences.state.value) =
+        PageCache.shared.writeSaved(homeKey(identity), SavedHome(shelves.take(HOME_SHELVES), region.country, region.musicLanguage), HOME)
 
     suspend fun savedExplore(): List<MoodGenreSection>? = PageCache.shared.readSaved(exploreKey(), EXPLORE)?.second
 

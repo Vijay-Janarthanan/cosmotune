@@ -25,6 +25,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -36,6 +37,17 @@ import com.cosmotune.music.data.model.HomeShelf
 import com.cosmotune.music.data.model.ShelfItem
 import com.cosmotune.music.data.model.Song
 import com.cosmotune.music.data.model.UiState
+import com.cosmotune.music.data.model.PlaybackSourceType
+import com.cosmotune.music.data.listentogether.ListenTogether
+import com.cosmotune.music.data.recommendations.DiscoveryFeed
+import com.cosmotune.music.data.recommendations.MusicCandidateService
+import com.cosmotune.music.data.recommendations.MusicDiscoveryContext
+import com.cosmotune.music.data.recommendations.MusicBlocks
+import com.cosmotune.music.data.spotify.LocalPlaylistStore
+import com.cosmotune.music.playback.QueueCoordinator
+import com.cosmotune.music.playback.QueueSource
+import com.cosmotune.music.playback.HOME_MIX_ID
+import com.cosmotune.ui.home.HomeMusicQueue
 import com.cosmotune.music.playback.playSongs
 import com.cosmotune.music.ui.MainViewModel
 import com.cosmotune.music.ui.tv.components.TvActivityIndicator
@@ -53,6 +65,8 @@ import com.cosmotune.music.ui.tv.components.TvShelfPlaceholder
 import com.cosmotune.music.ui.tv.dialogs.TvSongMenu
 import com.cosmotune.music.ui.tv.theme.TvDimensions
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun TvHomeScreen(
@@ -79,50 +93,83 @@ fun TvHomeScreen(
     val scope = rememberCoroutineScope()
     var menuSong by remember { mutableStateOf<Song?>(null) }
 
-    val stateWithShortcuts = if (local.isEmpty()) homeState else
-        UiState.Success((homeState as? UiState.Success)?.data.orEmpty() + local)
-    when (val state = stateWithShortcuts) {
-        is UiState.Loading -> TvShelvesLoading(modifier)
-        is UiState.Error -> TvErrorState(
-            message = state.message,
-            onRetry = { viewModel.refresh(MainViewModel.Feed.HOME) },
-            modifier = modifier,
-        )
-        is UiState.Success -> {
-            if (state.data.isEmpty()) {
-                TvEmptyState(
-                    title = "Nothing here yet",
-                    message = "Sign in from Settings, or check your connection, to see your recommendations.",
-                    modifier = modifier,
-                )
-            } else {
-                val onPlaySong: (Song) -> Unit = { song ->
-                    scope.launch { mediaController?.playSongs(listOf(song), 0) }
-                    onNavigateToNowPlaying()
-                }
-                TvShelfFeed(
-                    shelves = state.data,
-                    loadingMore = loadingMore,
-                    onNearEnd = { viewModel.loadMoreHome() },
-                    onPlaySong = onPlaySong,
-                    onSongMenu = { menuSong = it },
-                    onNavigateToDetail = onNavigateToDetail,
-                    picksFirst = true,
-                    playingId = playerState.song?.videoId,
-                    modifier = modifier,
-                    header = {
-                        TvHomeCard(
-                            playerState = playerState,
-                            first = state.data.firstOrNull()?.items?.firstOrNull(),
-                            onOpenNowPlaying = onNavigateToNowPlaying,
-                            onTogglePlay = { mediaController?.let { if (it.isPlaying) it.pause() else it.play() } },
-                            onOpenItem = { openShelfItem(it, onPlaySong, onNavigateToDetail) },
-                        )
-                    },
-                )
-            }
+    val party by ListenTogether.state.collectAsState()
+    val playlists by LocalPlaylistStore.playlists.collectAsState()
+    val history by viewModel.history.collectAsState()
+    val signedIn by viewModel.signedIn.collectAsState()
+    LaunchedEffect(signedIn) { if (signedIn && history is UiState.Loading) viewModel.loadHistory() }
+    val files = androidx.compose.ui.platform.LocalContext.current.filesDir
+    val followed = com.cosmotune.ui.home.rememberFollowedMusicArtists(java.io.File(files, "cosmotune-listening.json"), Unit)
+    val personal by produceState(emptyList<HomeShelf>(), region, library, history, playlists, followed, homeState) {
+        value = withContext(Dispatchers.Default) {
+            val page = (library as? UiState.Success)?.data
+            val liked = page?.likedSongs.orEmpty()
+            MusicCandidateService.updateContext(MusicDiscoveryContext(
+                library = liked + page?.librarySongs.orEmpty() + playlists.flatMap { it.songs },
+                history = (history as? UiState.Success)?.data.orEmpty(),
+                likedIds = liked.mapTo(HashSet()) { it.videoId },
+                followedArtists = followed,
+            ))
+            DiscoveryFeed.personalShelves(region)
         }
     }
+    val shelves = remember(homeState, personal, region, local) {
+        DiscoveryFeed.homeShelves((homeState as? UiState.Success)?.data.orEmpty(), personal, region).mapNotNull { shelf ->
+            val items = shelf.items.filter { it.song?.let(MusicBlocks::allows) != false }.distinctBy { it.itemKey() }
+            if (items.isEmpty()) null else shelf.copy(items = items)
+        } + local
+    }
+    val queue = HomeMusicQueue.from(playerState.queue, playerState.queueIndex, party.inParty) { index ->
+        if (!party.controlsLocked) mediaController?.let { QueueCoordinator.jumpToQueueItem(it, index, playerState.queue) }
+        onNavigateToNowPlaying()
+    }
+    val onPlaySong: (Song) -> Unit = { song ->
+        if (!party.controlsLocked) {
+            scope.launch { mediaController?.playSongs(listOf(song), 0) }
+            onNavigateToNowPlaying()
+        }
+    }
+    val first = shelves.firstOrNull()
+    TvShelfFeed(
+        shelves = shelves,
+        loadingMore = loadingMore,
+        onNearEnd = { if (homeState is UiState.Success) viewModel.loadMoreHome() },
+        onPlaySong = onPlaySong,
+        onSongMenu = { menuSong = it },
+        onNavigateToDetail = onNavigateToDetail,
+        picksFirst = true,
+        playingId = playerState.song?.videoId,
+        modifier = modifier,
+        header = {
+            Column {
+                TvHomeCard(
+                    playerState = playerState,
+                    first = first?.items?.firstOrNull(),
+                    onOpenNowPlaying = onNavigateToNowPlaying,
+                    onTogglePlay = { if (!party.controlsLocked) mediaController?.let { if (it.isPlaying) it.pause() else it.play() } },
+                    onOpenItem = { item ->
+                        val mix = first?.takeIf { it.sourceId?.startsWith("discovery:mix:") == true }
+                            ?.items.orEmpty().mapNotNull { it.song }
+                        if (mix.size > 1 && !party.inParty && !party.controlsLocked) {
+                            val result = QueueCoordinator.buildContextQueue(playerState.queue, playerState.queueIndex, mix, 0,
+                                QueueSource("Your mix", PlaybackSourceType.HOME, HOME_MIX_ID))
+                            scope.launch { mediaController?.playSongs(result.timeline, result.startIndex) }
+                            onNavigateToNowPlaying()
+                        } else openShelfItem(item, onPlaySong, onNavigateToDetail)
+                    },
+                )
+                Box(Modifier.padding(horizontal = TvDimensions.SafeMarginHorizontal)) {
+                    TvMusicDiscovery(queue) { viewModel.loadHome() }
+                }
+                if (shelves.isEmpty()) when (val state = homeState) {
+                    UiState.Loading -> TvShelfPlaceholder()
+                    is UiState.Error -> TvErrorState(state.message, { viewModel.loadHome() })
+                    is UiState.Success -> TvEmptyState("Nothing here yet", "Choose a region or try refreshing your recommendations.",
+                        action = { com.cosmotune.music.ui.tv.components.TvButton("Refresh", { viewModel.loadHome() }) })
+                }
+            }
+        },
+    )
 
     menuSong?.let { song ->
         TvSongMenu(
@@ -339,7 +386,7 @@ private fun ShelfItem.itemKey(): String = videoId ?: browseId ?: title
 private fun HomeShelf.isArtistShelf(): Boolean =
     items.isNotEmpty() && items.count { it.browseId?.startsWith("UC") == true } * 2 > items.size
 
-internal fun ShelfItem.toSong(): Song? = videoId?.let {
+internal fun ShelfItem.toSong(): Song? = song ?: videoId?.let {
     Song(videoId = it, title = title, artist = subtitle, thumbnailUrl = thumbnailUrl)
 }
 

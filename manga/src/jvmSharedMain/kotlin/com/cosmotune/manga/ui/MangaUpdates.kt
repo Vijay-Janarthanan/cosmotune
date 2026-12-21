@@ -245,9 +245,11 @@ internal fun MangaHistoryPage(scope: MangaScope) {
 @Composable
 internal fun MangaDownloadsPage(scope: MangaScope) {
     val state by scope.repository.store.state.collectAsState()
+    LaunchedEffect(scope.repository) { runCatching { scope.repository.checkDownloads() } }
     val palette = LocalCosmoColors.current.palette
     val list = rememberLazyListState()
     val groups = state.books.mapNotNull { book -> book.listedChapters().filter { state.downloads.containsKey(it.id) }.takeIf { it.isNotEmpty() }?.let { book to it } }
+    val incomplete = state.books.flatMap { book -> book.chapters.filter { it.id in state.incompleteDownloads }.map { book to it } }
     val undo = LocalOrbitUndo.current
     val queue by scope.repository.downloads.state.collectAsState()
     Column(Modifier.fillMaxSize()) {
@@ -271,7 +273,7 @@ internal fun MangaDownloadsPage(scope: MangaScope) {
                     val line = entry.error ?: if (entry.chapter.id == queue.running && entry.total > 0) "${entry.done} of ${entry.total} pages" else if (entry.chapter.id == queue.running) mangaText("Starting…") else mangaText("Waiting")
                     ReadChapterRow(
                         title = entry.book.title + ", " + entry.chapter.title, meta = line,
-                        read = false, fresh = false, download = if (entry.error != null) ReadDownload.AVAILABLE else ReadDownload.RUNNING,
+                        read = false, fresh = false, download = if (entry.error != null) ReadDownload.RETRY else ReadDownload.CANCEL,
                         onClick = { scope.openBook(entry.book) }, onLongClick = { scope.openBook(entry.book) },
                         onDownload = { if (entry.error != null) scope.repository.downloads.retry(entry.chapter.id) else scope.repository.downloads.cancel(entry.chapter.id) },
                         modifier = Modifier.padding(horizontal = ReadMargin).testTag("manga:queue:${entry.chapter.id}"),
@@ -279,14 +281,23 @@ internal fun MangaDownloadsPage(scope: MangaScope) {
                 }
                 item(key = "queue:gap") { Spacer(Modifier.height(16.dp)) }
             }
-            if (groups.isEmpty()) item(key = "empty") {
+            items(incomplete.filter { pair -> queue.items.none { it.chapter.id == pair.second.id } }, key = { "repair:${it.second.id}" }) { (book, chapter) ->
+                ReadChapterRow(title = book.title + ", " + chapter.title, meta = mangaText("Download incomplete"),
+                    read = chapter.id in state.readChapters, fresh = false, download = ReadDownload.RETRY,
+                    onClick = { scope.openBook(book) }, onLongClick = { scope.openBook(book) },
+                    onDownload = { mangaDownload(scope, book, listOf(chapter)) },
+                    modifier = Modifier.padding(horizontal = ReadMargin).testTag("manga:repair:${chapter.id}"))
+            }
+            if (groups.isEmpty() && incomplete.isEmpty() && queue.items.isEmpty()) item(key = "empty") {
                 ReadEmpty(mangaText("No downloads"), mangaText("Download chapters from a series page to read them without a connection."))
             }
             groups.forEach { (book, chapters) ->
                 item(key = "series:${book.id}") { ReadOverline(book.title) }
                 items(chapters, key = { "download:${it.id}" }) { chapter ->
                     ReadChapterRow(
-                        title = chapter.title, meta = "${state.downloads[chapter.id]?.size ?: 0} " + mangaText("pages"),
+                        title = chapter.title, meta = listOfNotNull(mangaEditionLanguage(book, chapter),
+                            state.placeFor(chapter)?.takeIf { !it.finished }?.let { mangaPlace(it, chapter.text) }
+                                ?: if (chapter.text) mangaText("Offline") else "${state.downloads[chapter.id]?.size ?: 0} " + mangaText("pages")).joinToString(" · "),
                         read = chapter.id in state.readChapters, fresh = chapter.id in state.newChapters, download = ReadDownload.DONE,
                         onClick = { scope.navigation.book = book; scope.navigation.chapter = chapter },
                         onLongClick = { scope.openBook(book) },

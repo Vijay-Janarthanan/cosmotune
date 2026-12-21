@@ -95,10 +95,12 @@ internal class WatchSearchMemory(private val profile: String, private val source
     val language = mutableStateOf<WatchLanguage?>(null)
     val source = mutableStateOf<String?>(null)
     @Volatile var found: WatchFound? = null
+    var returnTitle: String? = null
     private var gridQuery: WatchQuery? = null
     private var gridState = LazyGridState()
     fun grid(query: WatchQuery): LazyGridState {
         if (gridQuery != query) {
+            returnTitle = null
             gridQuery = query
             gridState = LazyGridState()
         }
@@ -428,7 +430,12 @@ private fun DiscoveryPage(actions: WatchActions, fonts: OrbitFonts, look: OrbitL
                 }
             }
             items(r.titles, key = { "t:" + it.key.value }) { s ->
-                WatchPoster(s, fonts, look) { if (typing) finishTyping(); open(s) }
+                val returning = watchReturnFocus(memory.returnTitle == s.key.value) { memory.returnTitle = null }
+                WatchPoster(s, fonts, look, modifier = returning) {
+                    if (typing) finishTyping()
+                    memory.returnTitle = s.key.value
+                    open(s)
+                }
             }
             if (typing) pageControls(true)
             pageControls(false)

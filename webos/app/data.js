@@ -14,7 +14,7 @@ function request(method, payload) {
       if (response && response.returnValue) resolve(response.data)
       else reject(new Error('Source unavailable'))
     }
-    const timeout = setTimeout(() => finish(null), 21000)
+    const timeout = setTimeout(() => finish(null), payload.kind === 'guide' ? 29000 : 21000)
     bridge.onservicecallback = raw => {
       let result
       try { result = JSON.parse(raw) } catch (_) { /* malformed service reply */ }
@@ -34,7 +34,8 @@ const shelves = new Map()
 async function catalogue(params) {
   const key = JSON.stringify(params)
   const previous = shelves.get(key)
-  if (previous && Date.now() - previous.at < 5 * 60 * 1000) return previous.items
+  const ttl = ['guide', 'schedule'].includes(params.kind) ? 60000 : 300000
+  if (previous && Date.now() - previous.at < ttl) return previous.items
   const items = await request('browse', params)
   if (items.length) {
     shelves.set(key, { items, at: Date.now() })
@@ -53,7 +54,9 @@ function element(tag, className, value) {
 
 function artwork(item, sample) {
   const cover = element('span', 'art ' + item.kind, item.title.slice(0, 2).toUpperCase())
-  if (item.image) {
+  const available = item.addon ? library.state.addons.some(plugin => plugin.base === item.addon && !plugin.off)
+    : library.enabled(item.provider || provider(item.kind))
+  if (item.image && available) {
     const image = element('img')
     image.alt = ''
     image.loading = sample ? 'eager' : 'lazy'
@@ -89,19 +92,42 @@ const library = (() => {
     const previous = JSON.parse(localStorage.getItem(key))
     if (previous && Array.isArray(previous.saved) && Array.isArray(previous.recent)) state = previous
   } catch (_) { /* Storage is optional on the TV. */ }
+  for (const name of ['queue', 'reading', 'disabled', 'addons']) if (!Array.isArray(state[name])) state[name] = []
   function write() {
     try { localStorage.setItem(key, JSON.stringify(state)) } catch (_) { /* session only */ }
   }
   const same = (a, b) => a.kind === b.kind && a.id === b.id
   const saved = item => state.saved.some(entry => same(item, entry))
   const progress = item => state.recent.find(entry => same(item, entry))
+  const bookmark = item => state.reading.find(entry => same(item, entry))
+  const queued = item => state.queue.some(entry => same(item, entry))
+  function enqueue(item) {
+    if (item.kind !== 'episode' || queued(item) || state.queue.length >= 40) return false
+    state.queue.push(item)
+    write()
+    return true
+  }
+  function dequeue(item) {
+    state.queue = state.queue.filter(entry => !same(item, entry))
+    write()
+  }
+  function mark(item, position, total) {
+    state.reading = state.reading.filter(entry => !same(item, entry))
+    if (position > 0 && position < total) {
+      state.reading.unshift({ ...item, position, total })
+      state.reading.length = Math.min(32, state.reading.length)
+    }
+    write()
+  }
   function toggle(item) {
+    if (item.addon) item = { ...item, url: undefined }
     state.saved = saved(item) ? state.saved.filter(entry => !same(entry, item)) : [item, ...state.saved].slice(0, 120)
     write()
   }
   function remember(item, position, total) {
+    if (item.addon) item = { ...item, url: undefined }
     state.recent = state.recent.filter(entry => !same(entry, item))
-    if (item.kind === 'video' && item.duration !== 'LIVE' && position >= 5 && total - position > 5) {
+    if (['video', 'movie', 'episode'].includes(item.kind) && item.duration !== 'LIVE' && position >= 5 && total - position > 5) {
       state.recent.unshift({ ...item, position: Math.floor(position), total: Math.floor(total) })
       state.recent.length = Math.min(32, state.recent.length)
     }
@@ -113,5 +139,15 @@ const library = (() => {
     write()
   }
   document.body.dataset.theme = state.theme
-  return { state, saved, progress, toggle, remember, setTheme, clear() { state.recent = []; write() } }
+  const enabled = key => !state.disabled.includes(key)
+  function switchPlugin(key) {
+    state.disabled = enabled(key) ? [...state.disabled, key] : state.disabled.filter(value => value !== key)
+    shelves.clear()
+    write()
+  }
+  return {
+    state, saved, progress, toggle, remember, setTheme, write, enabled, switchPlugin,
+    bookmark, mark, queued, enqueue, dequeue,
+    clear() { state.recent = []; state.reading = []; write() },
+  }
 })()

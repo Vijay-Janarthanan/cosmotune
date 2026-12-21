@@ -7,6 +7,7 @@ const dialog = $('confirm')
 const tabName = tab => tab.getAttribute('aria-label') || tab.textContent
 const currentTab = () => nav.querySelector('[aria-current]')
 let page = 'Home'
+const trail = []
 let dismiss
 let column = 0
 
@@ -65,21 +66,25 @@ function ask(message, action, onAccept) {
   cancel.focus()
 }
 
-function play(item, node) {
-  playback.open(item, () => {
-    if (page === 'My list') {
+function play(item, node, file) {
+  if (!file && !allowed(item, node)) return
+  const after = () => {
+    if (page === 'My list' && !trail.length) {
       const index = [...content.querySelectorAll('button')].indexOf(node)
       showList()
       const buttons = content.querySelectorAll('button')
-      focus(buttons[Math.min(index, buttons.length - 1)] || currentTab())
+      focus([...buttons].find(tile => tile.dataset.item === item.id) || buttons[Math.min(index, buttons.length - 1)] || currentTab())
     } else {
-      for (const refresh of content.querySelectorAll('[data-item]')) refresh.update()
-      const recent = node.closest('#recent')
-      if (page === 'Home') refreshRecent()
-      const replacement = recent && [...recent.querySelectorAll('[data-item]')].find(tile => tile.dataset.item === item.id)
+      for (const refresh of content.querySelectorAll('[data-item], [data-refresh], [data-queued]')) refresh.update()
+      if (!trail.length && page === 'Home') refreshRecent()
+      if (!trail.length && page === 'Video') refreshVideo()
+      if ($('queue')) return drawQueue(0)
+      const replacement = [...content.querySelectorAll('[data-item]')].find(tile => tile.dataset.item === item.id)
       focus(node.isConnected ? node : replacement || currentTab())
     }
-  })
+  }
+  if (item.kind === 'book' || item.kind === 'manga') reader.open(item, after, file)
+  else playback.open(item, after, file)
 }
 
 // Sample only a tiny copy of the public, CORS-enabled YouTube cover.
@@ -102,7 +107,7 @@ function colorFromCover(image) {
 }
 
 function tile(item, hero = false) {
-  const tile = button('', () => play(item, tile), hero ? 'feature' : 'tile')
+  const tile = button('', () => openItem(item, tile), hero ? 'feature' : 'tile')
   tile.dataset.item = item.id
   const cover = artwork(item, hero ? colorFromCover : null)
   const title = element('strong', '', item.title)
@@ -123,11 +128,13 @@ function tile(item, hero = false) {
   }
   cover.append(progress, saved)
   tile.update = () => {
-    const recent = library.progress(item)
+    const mark = library.bookmark(item)
+    const recent = mark || library.progress(item)
     saved.hidden = !library.saved(item)
     progress.hidden = !recent
     if (recent) progress.style.width = (recent.position / recent.total * 100) + '%'
-    subtitle.textContent = recent ? 'Resume at ' + clock(recent.position) + ' · ' + item.subtitle : item.subtitle
+    const at = mark ? Math.floor(mark.position * 100 / mark.total) + '%' : recent ? clock(recent.position) : ''
+    subtitle.textContent = recent ? 'Resume at ' + at + ' · ' + item.subtitle : item.subtitle
   }
   tile.update()
   return tile
@@ -135,11 +142,12 @@ function tile(item, hero = false) {
 
 function grid(parent, items, limit) {
   const radio = items.every(item => item.kind === 'radio')
-  const columns = radio ? 6 : 4
+  const portrait = items.every(item => ['book', 'manga', 'podcast', 'episode'].includes(item.kind))
+  const columns = radio ? 6 : portrait ? 5 : 4
   let row
   items.slice(0, limit).forEach((item, index) => {
     if (index % columns === 0) {
-      row = element('div', 'row grid' + (radio ? ' discs' : ''))
+      row = element('div', 'row grid' + (radio ? ' discs' : portrait ? ' covers' : ''))
       parent.append(row)
     }
     row.append(tile(item))
@@ -156,6 +164,8 @@ function section(parent, heading, items, limit) {
 // playing item. A failed source still leaves the navigation and retry reachable.
 async function load(area, params, draw, move) {
   const owner = document.activeElement
+  const plugin = provider(params.kind)
+  if (!library.enabled(plugin)) return unavailable(area, plugin)
   const busy = element('p', 'loading', 'Loading…')
   area.replaceChildren(busy)
   let items
@@ -163,7 +173,7 @@ async function load(area, params, draw, move) {
     items = await catalogue(params)
   } catch (_) {
     if (!busy.isConnected) return
-    const source = { video: 'YouTube', radio: 'Radio Browser', live: 'the TV directory' }[params.kind]
+    const source = plugins[plugin].name
     const row = element('div', 'row')
     row.append(button('Retry', () => load(area, params, draw, true)))
     area.replaceChildren(element('p', '', 'Could not reach ' + source + '. Check your connection and retry.'), row)
@@ -172,9 +182,10 @@ async function load(area, params, draw, move) {
     if (!busy.isConnected) return
     area.replaceChildren()
     if (items.length) draw(items)
-    else area.append(element('p', '', 'No matches. Try another search or category.'))
+    else area.append(element('p', '', emptyMessage(params.kind)))
   }
-  if (move && !playback.active() && dialog.hidden && (document.activeElement === owner || !owner.isConnected)) {
+  if (move && !playback.active() && !reader.active() && dialog.hidden &&
+      (document.activeElement === owner || (!owner.isConnected && document.activeElement === document.body))) {
     focus(area.querySelector('button') || content.querySelector('input,button') || currentTab())
   }
 }
@@ -183,7 +194,9 @@ function refreshRecent() {
   const holder = $('recent')
   if (!holder) return
   holder.replaceChildren()
-  section(holder, 'Continue watching', library.state.recent, 4)
+  section(holder, 'Continue watching', library.state.recent.filter(item => item.kind !== 'episode'), 4)
+  section(holder, 'Continue listening', library.state.recent.filter(item => item.kind === 'episode'), 5)
+  section(holder, 'Continue reading', library.state.reading, 5)
 }
 
 function home(move) {
@@ -194,14 +207,18 @@ function home(move) {
   const videos = element('section')
   content.append(featured, recent, concerts, videos)
   refreshRecent()
-  load(featured, { kind: 'video', query: topics.Music['Live sessions'] }, ([first, ...items]) => {
+  if (!library.enabled('video')) return unavailable(featured, 'video')
+  const seen = new Set(library.state.recent.filter(item => item.kind === 'video').slice(0, 4).map(item => 'video:' + item.id))
+  load(featured, { kind: 'video', query: discoverVideo.musicQuery('Live sessions') }, results => {
+    const [first, ...items] = discoverVideo.unique(results, seen)
+    if (!first) return
     const row = element('div', 'row')
     row.append(tile(first, true))
     featured.append(row)
     section(concerts, 'Live sessions', items, 4)
   }, move)
   load(videos, { kind: 'video', query: topics.Video.Nature }, items => {
-    section(videos, 'Explore nature', items, 4)
+    section(videos, 'Explore nature', discoverVideo.unique(items.slice(0, 4), seen))
   })
 }
 
@@ -222,23 +239,41 @@ function collection() {
   const choices = topics[page]
   const area = element('section')
   const labels = Object.keys(choices)
+  const video = page === 'Video'
+  let current = labels[0]
   function select(label, move) {
-    load(area, { kind: 'video', query: choices[label] }, items => section(area, label, items), move)
+    current = label
+    const query = video ? choices[label] : discoverVideo.musicQuery(label)
+    load(area, { kind: 'video', query }, items => {
+      if (video) {
+        const shelf = $('video-history')
+        if (!shelf) return
+        shelf.topic = label
+        discoverVideo.videoShelf(items)
+        if (move && !trail.length && !playback.active() && dialog.hidden && document.activeElement.closest('.chips')) {
+          focus(shelf.querySelector('.topics .tile') || document.activeElement)
+        }
+      } else section(area, label, discoverVideo.unique(items))
+    }, move && !video)
   }
   content.append(element('span', 'label', 'YouTube'), element('h1', '', page),
     chips(labels, labels[0], label => select(label, true)), area)
+  if (page === 'Video') {
+    const history = element('section')
+    history.id = 'video-history'
+    area.before(history)
+    if (library.enabled('video')) refreshVideo()
+  } else if (library.enabled('video')) discoverVideo.music(area, () => select(current, false))
   select(labels[0])
 }
 
-function search(kind) {
-  const video = kind === 'video'
-  const live = kind === 'live'
-  const label = video ? 'Search YouTube' : live ? 'Live TV' : 'Radio'
-  const placeholder = video ? 'Search videos or paste a YouTube link' : live ? 'Channel in this category' : 'Station name'
+function refreshVideo() {
+  discoverVideo.videoShelf()
+}
+
+function searchBox(placeholder, run) {
   const row = element('div', 'row search')
   const field = element('input')
-  const area = element('section')
-  let category = categories[0]
   field.type = 'text'
   field.maxLength = 240
   field.placeholder = placeholder
@@ -256,15 +291,6 @@ function search(kind) {
   }
   const submit = button('Search', () => run(true), 'accent')
   row.append(field, submit)
-  function run(move) {
-    const query = field.value.trim()
-    if (video && !query) {
-      field.click()
-      return
-    }
-    const heading = query ? 'Search results' : live ? category : 'Stations'
-    load(area, { kind, query, category: category.toLowerCase() }, items => section(area, heading, items), move)
-  }
   field.onkeydown = event => {
     if (event.keyCode !== 13 || field.readOnly || event.isComposing) return
     event.preventDefault()
@@ -272,7 +298,35 @@ function search(kind) {
     focus(submit)
     run(true)
   }
+  return { row, field, submit }
+}
+
+function search(kind) {
+  const video = kind === 'video'
+  const live = kind === 'live'
+  const label = video ? 'Search YouTube' : live ? 'Live TV' : 'Radio'
+  const placeholder = video ? 'Search videos or paste a YouTube link' : live ? 'Channel in this category' : 'Station name'
+  const area = element('section')
+  let category = categories[0]
+  const { row, field, submit } = searchBox(placeholder, run)
+  function run(move) {
+    const query = field.value.trim()
+    if (video && !query) {
+      field.click()
+      return
+    }
+    const heading = query ? 'Search results' : live ? category : 'Stations'
+    load(area, { kind, query, category: category.toLowerCase() }, items => {
+      section(area, heading, items)
+      if (video) discoverVideo.channelAction(area, items)
+    }, move)
+  }
   content.append(element('span', 'label', video ? 'Video' : live ? 'iptv-org' : 'Radio Browser'), element('h1', '', label))
+  if (live || kind === 'radio') {
+    const tools = element('div', 'row')
+    tools.append(button(live ? 'Programme guide' : 'Radio schedules', () => detail(document.activeElement, live ? showGuide : radioGuide)))
+    content.append(tools)
+  }
   if (live) content.append(chips(categories, category, label => { category = label; run(true) }))
   content.append(row, area)
   if (video) {
@@ -288,16 +342,24 @@ function search(kind) {
 function showList() {
   content.replaceChildren(element('span', 'label', 'On this TV'), element('h1', '', 'My list'))
   const { recent, saved } = library.state
-  if (!recent.length && !saved.length) {
+  content.append(management())
+  if (!recent.length && !saved.length && !library.state.reading.length && !library.state.phone?.items?.length) {
     content.append(element('p', '', 'While playing, press ↓ and choose + My list to save a video, channel or station.'))
     const row = element('div', 'row')
     row.append(button('Browse videos', () => navigate('Video', true), 'accent'))
     content.append(row)
   }
-  section(content, 'Continue watching', recent)
+  section(content, 'Continue watching', recent.filter(item => item.kind !== 'episode'))
+  section(content, 'Continue listening', recent.filter(item => item.kind === 'episode'))
+  section(content, 'Continue reading', library.state.reading)
   section(content, 'Videos', saved.filter(item => item.kind === 'video'))
+  section(content, 'Films and series', saved.filter(item => item.kind === 'movie'))
+  section(content, 'Podcasts', saved.filter(item => item.kind === 'podcast'))
+  section(content, 'Episodes', saved.filter(item => item.kind === 'episode'))
+  section(content, 'Books and manga', saved.filter(item => ['book', 'manga'].includes(item.kind)))
   section(content, 'Live TV', saved.filter(item => item.kind === 'live'))
   section(content, 'Radio', saved.filter(item => item.kind === 'radio'))
+  if (typeof renderPaired === 'function') renderPaired(content)
 }
 
 function settings() {
@@ -305,7 +367,7 @@ function settings() {
   const selected = Object.keys(themes).find(label => themes[label] === library.state.theme)
   const actions = element('div', 'row')
   const clear = button('Clear watch history', () => {
-    ask('Clear watch history on this TV?', 'Clear', () => {
+    ask('Clear watch, listening and reading progress on this TV?', 'Clear', () => {
       library.clear()
       clear.textContent = 'History cleared'
     })
@@ -313,13 +375,17 @@ function settings() {
   actions.append(clear)
   content.append(element('span', 'label', 'Cosmotune · webOS TV'), element('h1', '', 'Settings'),
     element('h2', '', 'Theme'), chips(Object.keys(themes), selected, label => library.setTheme(themes[label])),
-    element('h2', '', 'History'), element('p', '', 'My list and playback positions stay on this TV.'), actions,
+    element('h2', '', 'Library and sources'), management(),
+    element('h2', '', 'History'), element('p', '', 'Manage playback and reading progress on this TV.'), actions,
     element('h2', '', 'Playback'),
     element('p', '', 'Use OK to play or pause. Press ← or → to seek, ↓ for controls and Back to return.'),
-    element('p', '', 'YouTube, iptv-org and Radio Browser supply the catalogues. Availability depends on the source and region.'))
+    element('p', '', 'Playback depends on the source, TV and region.'))
+  if (typeof renderLink === 'function') renderLink(content)
 }
 
 function navigate(name, move) {
+  for (const prior of trail) prior.previous.remove()
+  trail.length = 0
   page = name
   column = 0
   for (const tab of tabs) {
@@ -332,6 +398,8 @@ function navigate(name, move) {
   if (page === 'Home') return home(move)
   if (page === 'My list') showList()
   else if (page === 'Settings') settings()
+  else if (page === 'Watch') watch()
+  else if (page === 'Podcasts' || page === 'Read' || page === 'Manga') discover()
   else if (topics[page]) collection()
   else search({ Search: 'video', Radio: 'radio', 'Live TV': 'live' }[page])
   if (move) focus(content.querySelector('input,button'))
@@ -340,20 +408,22 @@ function navigate(name, move) {
 function back() {
   if (!dialog.hidden) return dismiss()
   if (document.activeElement.tagName === 'INPUT' && !document.activeElement.readOnly) {
-    document.activeElement.blur()
-    return focus(content.querySelector('input'))
+    const field = document.activeElement
+    field.blur()
+    return focus(field)
   }
+  if (trail.length) return returnFromDetail()
   if (page !== 'Home') return navigate('Home', false)
   if (content.contains(document.activeElement)) return focus(currentTab())
   ask('Exit Cosmotune?', 'Exit', () => window.close())
 }
 
 function move(code) {
-  const rows = [...(dialog.hidden ? $('browse') : dialog).querySelectorAll('.row')]
+  const cells = row => [...row.querySelectorAll('button,input')].filter(node => !node.disabled && node.offsetWidth)
+  const rows = [...(dialog.hidden ? $('browse') : dialog).querySelectorAll('.row')].filter(row => cells(row).length)
   const active = document.activeElement
   const row = active.closest('.row')
   if (!row) return focus(dialog.hidden ? currentTab() : dialog.querySelector('button'))
-  const cells = row => [...row.querySelectorAll('button,input')]
   if (code === 37 || code === 39) {
     const list = cells(row)
     const next = list.indexOf(active) + (code === 37 ? -1 : 1)
@@ -375,7 +445,10 @@ document.addEventListener('keydown', event => {
   const code = event.keyCode
   const editing = event.target.tagName === 'INPUT' && !event.target.readOnly
   if (editing && (event.isComposing || [8, 37, 39, 32].includes(code))) return
-  if (playback.active()) {
+  if (reader.active()) {
+    if (event.repeat && [13, 32].includes(code)) event.preventDefault()
+    else if (!reader.key(code)) return
+  } else if (playback.active()) {
     if (event.repeat && [13, 32, 179].includes(code)) event.preventDefault()
     else if (!playback.key(code)) return
   } else if ([461, 27, 8].includes(code)) {
@@ -393,3 +466,8 @@ document.addEventListener('mouseover', event => {
   if (button && (dialog.hidden || dialog.contains(button))) button.focus({ preventScroll: true })
 })
 navigate('Home', false)
+setInterval(() => {
+  if (!document.hidden && !playback.active()) {
+    for (const label of content.querySelectorAll('.guide .subtitle')) if (label.update) label.update()
+  }
+}, 30000)

@@ -82,6 +82,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import kotlinx.serialization.json.jsonPrimitive
@@ -855,14 +857,37 @@ class DefaultWatchRepository(
             }
     }
 
-    override suspend fun liveNow(limit: Int): List<LiveNowItem> {
-        val ranked = channels()
+    // A cold movie screen must not fetch the worldwide channel lists, webcams, and all
+    // their logos just to fill one strip. Reuse a matching directory after Live has run.
+    // Until then only check the top local broadcasters from the built-in definitions.
+    internal suspend fun homeLivePreview(): List<LiveNowItem> {
+        val enabled = activePlugins().filter { Capability.LIVE in it.capabilities }
+        val cached = directoryCache?.takeIf {
+            it.raw === channelCache?.second && channelSources == enabled.map { plugin -> plugin.id }
+        }
+        val preview = cached ?: run {
+            val broadcasters = enabled.filterIsInstance<OfficialLivePlugin>()
+            if (broadcasters.isEmpty()) return emptyList()
+            val rows = broadcasters.flatMap { p -> p.channelList.map(p::channelOf) }
+            ChannelDirectory(rows.groupBy { it.key }, broadcasters)
+        }
+        return livePage(preview, 12, 1)
+    }
+
+    override suspend fun liveNow(limit: Int): List<LiveNowItem> = livePage(directory(), limit, LIVE_NOW_PAGES)
+
+    private suspend fun livePage(listings: ChannelDirectory, limit: Int, pages: Int): List<LiveNowItem> {
+        if (limit <= 0) return emptyList()
         val t = config.now()
+        val state = store.state.value
+        val ranked = kotlinx.coroutines.withContext(Dispatchers.Default) {
+            listings.browse(ChannelFilter(), state.favourites, config.place(), liveHealth.results(state.activeProfile, t), t, false).first
+        }
         // A channel played from a YouTube live (DD, Live on YouTube) is only "live now" while it has something live; the row
         // looks a little further down the ranking (a few pages at most) to stay full.
         val out = mutableListOf<LiveNowItem>()
-        for (page in ranked.chunked(limit.coerceAtLeast(1)).take(LIVE_NOW_PAGES)) {
-            val window = guide(page, t - 6 * WatchHttp.HOUR, t + 12 * WatchHttp.HOUR)
+        for (page in ranked.asSequence().chunked(limit).take(pages)) {
+            val window = guideFrom(listings, page, t - 6 * WatchHttp.HOUR, t + 12 * WatchHttp.HOUR)
             out += window.rows.map { row ->
                 val i = row.programmes.indexOfFirst { it.isOnAt(t) }
                 LiveNowItem(row.channel, row.programmes.getOrNull(i), if (i >= 0) row.programmes.getOrNull(i + 1) else row.programmes.firstOrNull { it.startMs > t })
@@ -916,6 +941,45 @@ class DefaultWatchRepository(
 
     override suspend fun title(key: WatchKey): Title? = loadTitle(key, knownCard(key))
     override suspend fun title(summary: TitleSummary): Title? = loadTitle(summary.key, summary.linked(knownCard(summary.key)))
+
+    private val offers = SavedOffers(config.now)
+
+    override suspend fun savedAvailability(summary: TitleSummary): String? {
+        val revision = sessionRevision.value
+        val card = resolvedCard(summary)
+        return offers.lookup(card, revision) {
+            val enabled = activePlugins()
+            val refs = card.routes().map { it.pluginId } + card.origin
+            val catalogue = enabled.filter { it.id in refs && Capability.STREAMS in it.capabilities }
+            val listings = enabled.filter { Capability.WHERE_TO_WATCH in it.capabilities }
+            val cached = card.aliasKeys().firstNotNullOfOrNull(::cachedTitle)
+            val external = cached?.whereToWatch.orEmpty().map { it.name }
+            when {
+                catalogue.isNotEmpty() -> offerLine("From", catalogue.map { it.displayName })
+                external.isNotEmpty() -> offerLine("Listed on", external)
+                else -> {
+                    val names = mutableListOf<String>()
+                    if (metadata is TmdbMetadata && cached == null) {
+                        metadataKey(card.key, card)?.let { key ->
+                            runCatching { metadata.title(key)?.whereToWatch }.getOrNull()?.mapTo(names) { it.name }
+                            currentCoroutineContext().ensureActive()
+                        }
+                    }
+                    if (names.isEmpty() && listings.isNotEmpty() && card.type == TitleType.FILM) {
+                        val film = PlayTarget.Film(card.key, card.ids, card.name, card.year, card.runtimeMin, card.providerRefs)
+                        for (p in listings) {
+                            runCatching { p.whereToWatch(film.forProvider(p.id)) }.getOrNull()?.mapTo(names) { it.name }
+                            currentCoroutineContext().ensureActive()
+                        }
+                    }
+                    offerLine("Listed on", names) ?: if (card.type == TitleType.FILM) {
+                        // Same bounded public lookup as Home, never search private add-ons or open a player here.
+                        probeFree(listOf(card))[card.key]
+                    } else null
+                }
+            }
+        }.takeIf { revision == sessionRevision.value }
+    }
 
     private suspend fun <T> readPage(load: suspend () -> T): T? = try {
         withTimeoutOrNull(config.timeoutMs) { load() }
@@ -1135,6 +1199,7 @@ class DefaultWatchRepository(
     private fun resolveSources(
         target: PlayTarget, hint: StreamHint?, previous: SourcesState? = null, only: Set<String>? = null,
     ): Flow<SourcesState> = channelFlow {
+        val revision = sessionRevision.value
         val full = previous?.target ?: enrich(target)
         val live = (full as? PlayTarget.Live)?.channel
         val owners = live?.let { directoryCache?.owners(it) ?: (listOf(it) + it.also) }.orEmpty().groupBy { it.pluginId }
@@ -1162,7 +1227,9 @@ class DefaultWatchRepository(
         suspend fun emitNow() {
             val ranked = ranker.rank(streams, hint)
             val ordered = if (cooling.isEmpty()) ranked else ranked.sortedBy { channelUrlHash(it.url) in cooling }
-            send(SourcesState(full, ordered, pending.toSet(), errors.toMap(), where.distinctBy { it.name }, timedOut.toSet(), names, incompatible))
+            val update = SourcesState(full, ordered, pending.toSet(), errors.toMap(), where.distinctBy { it.name }, timedOut.toSet(), names, incompatible)
+            if (live == null && revision == sessionRevision.value) offers.record(update, revision)
+            send(update)
         }
         lock.withLock { emitNow() }
         coroutineScope {
@@ -1181,12 +1248,15 @@ class DefaultWatchRepository(
                         else Pair(p.streams(full.forProvider(p.id)), emptyList<WatchProvider>())
                     }
                 }
+                // A plug-in can cancel its own child job. Never strand that plug-in in "checking",
+                // but do propagate cancellation when the viewer has left this request.
+                currentCoroutineContext().ensureActive()
                 lock.withLock {
                     pending -= p.id
                     result.onSuccess { answer ->
                         if (answer == null) timedOut += p.id
                         else { streams += answer.first; where += answer.second }
-                    }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it else errors[p.id] = it.message ?: "Not responding" }
+                    }.onFailure { errors[p.id] = if (it is kotlinx.coroutines.CancellationException) "Request interrupted" else it.message ?: "Not responding" }
                     emitNow()
                 }
             }
@@ -1327,7 +1397,10 @@ class DefaultWatchRepository(
 
     override suspend fun guide(channels: List<Channel>, fromMs: Long, toMs: Long): GuideWindow {
         if (channels.isEmpty()) return GuideWindow(fromMs, toMs, emptyList())
-        val directory = directory()
+        return guideFrom(directory(), channels, fromMs, toMs)
+    }
+
+    private suspend fun guideFrom(directory: ChannelDirectory, channels: List<Channel>, fromMs: Long, toMs: Long): GuideWindow {
         val owners = channels.flatMap(directory::owners).groupBy { it.pluginId }
         val plugins = activePlugins().filter { it.id in owners && Capability.EPG in it.capabilities }
         val programmes = each(plugins) { p ->

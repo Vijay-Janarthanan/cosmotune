@@ -105,7 +105,8 @@ class ReadingRepository(val root: File, protection: MangaFileProtection = Unseal
         withContext(Dispatchers.IO) { importOwned(name, open, null) }
     }
 
-    private suspend fun importOwned(name: String, open: () -> InputStream, source: ReadingPublication?, server: Pair<String, String>? = null): ReadingBook {
+    private suspend fun importOwned(name: String, open: () -> InputStream, source: ReadingPublication?, server: Pair<String, String>? = null,
+        acquisition: ReadingAcquisition? = null): ReadingBook {
         val convertKind = ReadingConvert.kindOf(name)
         val extension = if (convertKind != null) "epub" else name.substringAfterLast('.', "").lowercase()
         require(extension in setOf("epub", "pdf")) { "Read opens EPUB, PDF, MOBI, AZW3, FB2, TXT, HTML, Markdown, Word, RTF and CBZ books." }
@@ -127,6 +128,7 @@ class ReadingRepository(val root: File, protection: MangaFileProtection = Unseal
                 output.fd.sync()
             } }
             val id = digest.digest().joinToString("") { "%02x".format(it) }
+            val previous = state.value.books.find { it.id == id }
             val target = File(files, "$id.$extension")
             val fallback = File(name).nameWithoutExtension.removeSuffix(".fb2").take(300).ifBlank { "Imported book" }
             var fileSha = ""
@@ -135,32 +137,37 @@ class ReadingRepository(val root: File, protection: MangaFileProtection = Unseal
                 // Converted once, here: the book keeps its original file's identity and owns the EPUB made from it.
                 val converted = File.createTempFile("convert-", ".part", files)
                 try {
-                    ReadingConvert.writeEpub(ReadingConvert.convert(convertKind, temporary, source?.title?.takeIf(String::isNotBlank) ?: fallback), converted)
+                    val title = previous?.title ?: source?.title?.takeIf(String::isNotBlank) ?: fallback
+                    ReadingConvert.writeEpub(ReadingConvert.convert(convertKind, temporary, title), converted)
                     fileSha = sha256(converted)
                     ReadingStore.move(converted, temporary)
                 } finally { converted.delete() }
             }
             val parsed = if (extension == "epub") ReadingEpub.open(temporary, File(documents, id)) else null
             if (parsed == null) validatePdf(temporary)
-            val previous = state.value.books.find { it.id == id }
-            val book = ReadingBook(id, parsed?.title?.takeIf(String::isNotBlank) ?: source?.title?.takeIf(String::isNotBlank) ?: fallback,
+            val book = previous?.copy(filePath = target.path, coverPath = parsed?.cover?.path, fileSha = fileSha,
+                serverSource = server?.first ?: previous.serverSource, serverLink = server?.second ?: previous.serverLink,
+                acquisition = acquisition ?: previous.acquisition)
+                ?: ReadingBook(id, parsed?.title?.takeIf(String::isNotBlank) ?: source?.title?.takeIf(String::isNotBlank) ?: fallback,
                 authors = parsed?.authors?.takeIf { it.isNotEmpty() } ?: source?.authors.orEmpty(),
                 format = if (extension == "epub") ReadingFormat.EPUB else ReadingFormat.PDF, filePath = target.path,
                 coverPath = parsed?.cover?.path, language = parsed?.language ?: source?.languages?.firstOrNull().orEmpty(),
                 description = parsed?.description ?: source?.description.orEmpty(),
-                sourceUrl = source?.links?.firstOrNull { it.kind == ReadingLinkKind.DETAILS }?.url ?: previous?.sourceUrl,
-                addedAtMs = previous?.addedAtMs ?: System.currentTimeMillis(),
+                sourceUrl = source?.links?.firstOrNull { it.kind == ReadingLinkKind.DETAILS }?.url,
                 originalFormat = convertKind?.let(ReadingConvert::label).orEmpty(), fileSha = fileSha, koreaderHash = koreaderHash,
-                serverSource = server?.first ?: previous?.serverSource.orEmpty(), serverLink = server?.second ?: previous?.serverLink.orEmpty(),
+                serverSource = server?.first.orEmpty(), serverLink = server?.second.orEmpty(),
                 series = parsed?.series.orEmpty(), seriesIndex = parsed?.seriesIndex, subjects = parsed?.subjects.orEmpty(),
-                tags = previous?.tags.orEmpty())
+                acquisition = acquisition)
             ReadingStore.move(temporary, target)
             store.update { it.copy(books = it.books.filterNot { old -> old.id == book.id } + book) }
             return book
         } finally { temporary.delete() }
     }
 
-    suspend fun openDocument(bookId: String): ReadingDocument = imports.withLock { withContext(Dispatchers.IO) {
+    suspend fun openDocument(bookId: String): ReadingDocument = inspectDocument(bookId, recordVisit = true)
+
+    /** A preview must verify the owned file without changing history or the last reading position. */
+    internal suspend fun inspectDocument(bookId: String, recordVisit: Boolean = false): ReadingDocument = imports.withLock { withContext(Dispatchers.IO) {
         val book = state.value.books.find { it.id == bookId } ?: error("This book is no longer in the library.")
         val file = ownedFile(book)
         require(file.isFile && file.length() <= MAX_FILE_BYTES) { "The imported book file is missing or too large." }
@@ -169,7 +176,7 @@ class ReadingRepository(val root: File, protection: MangaFileProtection = Unseal
         else ReadingEpub.open(file, File(documents, book.id)).let {
             ReadingDocument.Epub(book, it.root, it.spine, it.navigation, it.resources, it.overlays, it.overlayClass)
         }
-        store.update { old -> old.copy(opened = (old.opened + (bookId to System.currentTimeMillis())).entries.sortedBy { it.value }.takeLast(500).associate { it.key to it.value }) }
+        if (recordVisit) store.update { old -> old.copy(opened = (old.opened + (bookId to System.currentTimeMillis())).entries.sortedBy { it.value }.takeLast(500).associate { it.key to it.value }) }
         document
     } }
 
@@ -638,6 +645,14 @@ class ReadingRepository(val root: File, protection: MangaFileProtection = Unseal
         }
     }
 
+    /** A provider may now serve a different edition. The caller compares file identities before offering to copy notes. */
+    internal suspend fun downloadAgain(book: ReadingBook): ReadingBook {
+        val original = requireNotNull(book.acquisitionLink()) { "Import the original file from your device." }
+        val type = if (book.format == ReadingFormat.PDF) "application/pdf" else "application/epub+zip"
+        val link = ReadingLink(book.title, original.address, type, kind = ReadingLinkKind.ACQUIRE)
+        return download(ReadingPublication(original.publicationId, book.title, book.authors, links = listOf(link), sourceId = original.sourceId), link)
+    }
+
     suspend fun download(publication: ReadingPublication, link: ReadingLink, onProgress: (Long, Long?) -> Unit = { _, _ -> }): ReadingBook = imports.withLock {
         withContext(Dispatchers.IO) {
             require(link in publication.links && link.kind == ReadingLinkKind.ACQUIRE) { "Open borrowing, purchase and sample links on their source." }
@@ -662,7 +677,11 @@ class ReadingRepository(val root: File, protection: MangaFileProtection = Unseal
                 }
                 require(allowed) { "Connect this publication's library before downloading it." }
             }
-            val http = client.newBuilder().followRedirects(false).followSslRedirects(false).callTimeout(5, TimeUnit.MINUTES).build()
+            val http = client.newBuilder().followRedirects(false).followSslRedirects(false).callTimeout(5, TimeUnit.MINUTES).apply {
+                // Textos prepares the edition before sending headers, often longer than OkHttp's 10-second read timeout.
+                if (source == null && publication.sourceId == TextosBookCatalogue.ID && client.readTimeoutMillis in 1..59_999)
+                    readTimeout(60, TimeUnit.SECONDS)
+            }.build()
             val request = Request.Builder().url(url).header("Accept", link.mediaType).apply {
                 source?.username?.takeIf(String::isNotEmpty)?.let { header("Authorization", Credentials.basic(it, source.password, Charsets.UTF_8)) }
             }.build()
@@ -671,7 +690,7 @@ class ReadingRepository(val root: File, protection: MangaFileProtection = Unseal
                 var nextRequest = request
                 var completed = false
                 for (hop in 0..4) {
-                val redirect = http.newCall(nextRequest).awaitReading { response ->
+                val redirect = http.newCall(nextRequest).awaitReading(retryHeaders = source == null) { response ->
                     if (response.isRedirect) {
                         val address = response.header("Location")?.let { response.request.url.resolve(it) } ?: error("The download redirect has no valid target.")
                         val sameOrigin = address.scheme == url.scheme && address.host == url.host && address.port == url.port
@@ -720,7 +739,16 @@ class ReadingRepository(val root: File, protection: MangaFileProtection = Unseal
                 }
                 check(completed) { "The source returned too many download redirects." }
                 currentCoroutineContext().ensureActive()
-                importOwned("${publication.title}.$format", { download.inputStream() }, publication, source?.let { it.id to link.url })
+                // Public feeds may mark an enclosure with ?source=feed. Keep its stable edition path and this known
+                // publisher marker only. A temporary token must be requested afresh, never written to the library.
+                val acquisition = if (source != null) null else {
+                    val address = url.newBuilder().query(null).apply {
+                        if (publication.sourceId == StandardEbooksCatalogue.ID && url.queryParameter("source") == "feed")
+                            addQueryParameter("source", "feed")
+                    }.build()
+                    ReadingAcquisition(publication.sourceId, publication.id, address.toString())
+                }
+                importOwned("${publication.title}.$format", { download.inputStream() }, publication, source?.let { it.id to link.url }, acquisition)
             } finally { download.delete() }
         }
     }
@@ -740,7 +768,7 @@ class ReadingRepository(val root: File, protection: MangaFileProtection = Unseal
         return expected
     }
     private fun validateLocator(value: ReadingLocator) {
-        require(value.progression.isFinite() && value.progression in 0.0..1.0 && value.page in 0..1_000_000 &&
+        require((value.highlightId?.length ?: 0) <= 128 && value.progression.isFinite() && value.progression in 0.0..1.0 && value.page in 0..1_000_000 &&
             value.scrollOffset.isFinite() && value.scrollOffset in 0.0..1_000_000_000.0 && (value.resourceHref?.length ?: 0) <= 2_048) { "Invalid reading position." }
     }
     private fun note(value: String) = value.trim().also { require(it.length <= 10_000) { "Keep a note under 10,000 characters." } }

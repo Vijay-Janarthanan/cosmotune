@@ -205,7 +205,8 @@ Video's own wiring. Our own files that know about the stored mode and the drawer
 
 1. **Make it unreachable, in one line.** In `shared/src/commonMain/kotlin/com/cosmotune/design/AppModes.kt` make
    `AppModes.available` answer false for `AppMode.VIDEO` again (`mode == AppMode.MUSIC`). The drawer shows Video as "Later", the
-   hosts draw Music, and a stored Video falls back to Music. Remove the Video destination from the TV navigation in `TvApp.kt` as well.
+   hosts draw Music, and a stored Video falls back to Music. Remove the Video destination from the TV navigation in `TvApp.kt`
+   and its first-run notice and link handler in `TvVideoLinks.kt`.
 2. **To remove the code**, delete `video/`, `shared/src/*/kotlin/com/cosmotune/video/` (main and test source sets),
    `shared/src/jvmTest/resources/video/`, `app/src/*/java/com/cosmotune/video/` and `desktopApp/src/*/kotlin/com/cosmotune/video/`.
 3. **Revert the rows above**: the `StreamResolver` line goes back to `private val init by lazy { NewPipe.init(OkHttpDownloader()) }`;
@@ -240,6 +241,8 @@ Video's own wiring. Our own files that know about the stored mode and the drawer
    (the tray and the mini player then follow Music alone).
    The phone's `app/src/main/java/com/cosmotune/music/CosmotuneApplication.kt` schedules Video's background work (new-video alerts
    and automatic backups, `com.cosmotune.video.background.VideoBackgroundWorker`): take that one line out with the Video code.
+   In `app/src/main/java/com/cosmotune/music/ui/LgTvLibraryDialog.kt`, remove `VideoItem.forTv`, the `androidVideoGraph`
+   lookup, the history pause check and the Continue watching and Watch later options. Keep the Music and receive-only options.
    The Video-specific Compose fixtures are `uiTests/src/test/kotlin/com/cosmotune/ui/VideoHomeInteractionTest.kt` (the featured video),
    `uiTests/src/test/kotlin/com/cosmotune/ui/VideoMiniPlayerInteractionTest.kt` (the transport)
    and `uiTests/src/test/kotlin/com/cosmotune/ui/VideoWatchNavigationInteractionTest.kt` (the watch page's back stack); remove them and the `testImplementation(project(":video"))` dependency from `uiTests/build.gradle.kts` too.

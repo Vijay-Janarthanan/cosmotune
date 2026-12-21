@@ -52,7 +52,8 @@ import java.util.Locale
  */
 @Composable
 internal fun RadioDetail(station: RadioStation, m: PodioModel, env: PodioEnv, song: String?, neighbours: List<RadioStation>, volume: Float, onVolume: ((Float) -> Unit)?,
-    onPrevious: (() -> Unit)?, onNext: (() -> Unit)?, onBack: () -> Unit, timer: PodioTimer? = null, nextName: String? = null) {
+    onPrevious: (() -> Unit)?, onNext: (() -> Unit)?, onBack: () -> Unit, timer: PodioTimer? = null, nextName: String? = null,
+    backLabel: String = "Back") {
     val fonts = orbitFonts()
     val look = orbitLook()
     val catalogue = m.catalogue
@@ -74,7 +75,7 @@ internal fun RadioDetail(station: RadioStation, m: PodioModel, env: PodioEnv, so
         val side = orbitPageSide(maxWidth)
         WatchWash(stationCardColors(station).fill, look)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = env.bottom + 16.dp)) {
-            PodioBackHead("Station", onBack, fonts, look, side, backLabel = "Back to the map") {
+            PodioBackHead("Station", onBack, fonts, look, side, backLabel = backLabel) {
                 // A saved station can be renamed, given a picture or pointed at another stream.
                 if (!station.fromFamelack && !com.cosmotune.podio.PodioStationLinks.isCustom(station)) OrbitPageButton(Icons.Outlined.ThumbUp, "Vote for this station", { m.vote(station) })
                 if (env.saved.stations.any { it.id == station.id }) OrbitPageButton(Icons.Outlined.Edit, "Edit station", { m.editStation(env.saved.stations.first { it.id == station.id }) })

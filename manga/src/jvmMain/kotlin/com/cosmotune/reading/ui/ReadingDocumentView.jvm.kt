@@ -77,11 +77,13 @@ internal actual val readingCenterTap: Boolean = false
                             loadedHref = actual?.substringBefore('#')
                             val desired = requested.resourceHref?.substringBefore('#') ?: document.spine.first().href
                             if (actual != null && desired != loadedHref) requested = ReadingLocator(actual)
-                            loaded = loadedHref != null
+                            loaded = false
                             controller.fx { engine.executeScript(ReadingEpubScripts.preferences(latestPrefs, latestDark, controller.content.origin)); engine.executeScript(ReadingEpubScripts.restore(requested)) }
                             delay(200)
+                            if (actual == null || loadedHref != actual.substringBefore('#')) return@launch
                             controller.fx { engine.executeScript(ReadingEpubScripts.restore(requested)) }
                             ready = true
+                            loaded = true
                             control?.loaded(loadedHref)
                             matches = (controller.fx { engine.executeScript(ReadingEpubScripts.search(latestSearch)) } as? Number)?.toInt() ?: 0
                         }
@@ -107,18 +109,21 @@ internal actual val readingCenterTap: Boolean = false
             controller.fx { engine.load(controller.content.url(locator.resourceHref?.takeIf { it.substringBefore('#') == href } ?: href)) }
         } else controller.fx { engine.executeScript(ReadingEpubScripts.restore(locator)) }
     }
-    LaunchedEffect(controller, preferences, dark) { if (ready && loadedHref != null) controller.fx { engine.executeScript(ReadingEpubScripts.preferences(preferences, dark, controller.content.origin)); engine.executeScript(ReadingEpubScripts.restore(lastEmitted ?: requested)) } }
+    LaunchedEffect(controller, preferences, dark) { if (ready && loaded) controller.fx { engine.executeScript(ReadingEpubScripts.preferences(preferences, dark, controller.content.origin)); engine.executeScript(ReadingEpubScripts.restore(lastEmitted?.takeIf { it.resourceHref == loadedHref } ?: requested, reflow = true)) } }
     LaunchedEffect(controller, searchQuery) { if (ready && loadedHref != null) matches = (controller.fx { engine.executeScript(ReadingEpubScripts.search(searchQuery)) } as? Number)?.toInt() ?: 0 }
     LaunchedEffect(controller) {
         while (isActive) {
             delay(650)
-            if (!ready || !loaded || loadedHref == null) continue
+            if (!ready || !loaded || loadedHref == null || control?.applyingMarks == true) continue
+            val chapter = loadedHref
             runCatching {
                 val result = controller.fx { engine.executeScript(ReadingEpubScripts.position)?.toString() }
                 val values = Json.parseToJsonElement(result ?: "{}").jsonObject
                 val currentHref = controller.content.href(controller.fx { engine.location })?.substringBefore('#') ?: return@runCatching
+                if (!loaded || chapter != currentHref || chapter != loadedHref || control?.applyingMarks == true) return@runCatching
                 val next = ReadingLocator(currentHref, values["progression"]?.jsonPrimitive?.doubleOrNull?.coerceIn(0.0, 1.0) ?: 0.0,
-                    scrollOffset = values["scrollOffset"]?.jsonPrimitive?.doubleOrNull ?: 0.0)
+                    scrollOffset = values["scrollOffset"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
+                    highlightId = values["highlightId"]?.jsonPrimitive?.contentOrNull)
                 loadedHref = currentHref
                 if (next != lastEmitted) { lastEmitted = next; latestLocator(next) }
             }

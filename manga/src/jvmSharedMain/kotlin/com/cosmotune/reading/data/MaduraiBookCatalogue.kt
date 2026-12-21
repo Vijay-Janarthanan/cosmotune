@@ -17,7 +17,7 @@ internal class MaduraiBookCatalogue(client: OkHttpClient) {
 
     suspend fun browse(query: String, offset: Int): ReadingSearchPage {
         val books = lock.withLock {
-            catalogue ?: http.newCall(Request.Builder().url(INDEX).build()).awaitReading {
+            catalogue ?: http.newCall(Request.Builder().url(INDEX).build()).awaitReading(retryHeaders = true) {
                 parse(it.catalogueText(2 * 1024 * 1024)).also { items ->
                     check(items.isNotEmpty()) { "Project Madurai returned an empty catalogue." }
                     catalogue = items

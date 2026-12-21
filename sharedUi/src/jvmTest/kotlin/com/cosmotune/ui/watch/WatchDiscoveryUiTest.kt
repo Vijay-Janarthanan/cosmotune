@@ -17,6 +17,14 @@ import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 
 class WatchDiscoveryUiTest {
+    @Test fun stageProtectsBlackLetteringWithoutWashingOutColouredLogos() {
+        fun ink(vararg pixels: Int) = stageInk(com.cosmotune.music.ui.graphics.imageBitmapOf(pixels, pixels.size, 1))
+        assertEquals(StageInk.LIGHT, ink(0, 0xff000000.toInt(), 0xff202020.toInt(), 0))
+        assertEquals(StageInk.ORIGINAL, ink(0, 0xffff4500.toInt(), 0xffffffff.toInt(), 0))
+        assertEquals(StageInk.TEXT, ink(0, 0, 0))
+        assertEquals(StageInk.TEXT, ink(0xff101010.toInt(), 0xff020202.toInt()))
+    }
+
     @Test fun plexBrowserFallbackIsOnlyForFailedFreeLookupsWithNoPlayableCopy() {
         val failure = setOf(com.cosmotune.watch.plugin.BuiltInPlugins.PLEX)
         assertEquals("https://watch.plex.tv/search?q=One%20%26%20Two", plexSearchFallback("One & Two", failure, false))

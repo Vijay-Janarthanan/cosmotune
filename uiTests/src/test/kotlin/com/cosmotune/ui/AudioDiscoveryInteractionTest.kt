@@ -105,6 +105,15 @@ class AudioDiscoveryInteractionTest {
         compose.onNodeWithTag("home:lead:FOLLOWING").performClick()
         compose.waitUntil { DiscoveryPreferences.state.value.lead == com.cosmotune.music.data.recommendations.DiscoveryLead.FOLLOWING }
         assertEquals(2, refreshed, "Moving a section must not reload the catalogue")
+        compose.onNodeWithText("Undo").performClick()
+        compose.waitUntil { DiscoveryPreferences.state.value.musicLanguage.isBlank() && refreshed == 3 }
+        assertEquals("ZZ", DiscoveryPreferences.state.value.country)
+        assertEquals(com.cosmotune.music.data.recommendations.DiscoveryLead.FOLLOWING, DiscoveryPreferences.state.value.lead)
+        compose.onNodeWithTag("home:country").performClick()
+        compose.onNodeWithTag("home:country:GB").performClick()
+        compose.waitUntil { DiscoveryPreferences.state.value.country == "GB" && refreshed == 4 }
+        compose.onNodeWithText("Undo").performClick()
+        compose.waitUntil { DiscoveryPreferences.state.value.country == "ZZ" && refreshed == 5 }
     }
 
     @Test fun phoneDiscoveryActionsFitTogetherWithoutHorizontalScrolling() {

@@ -45,6 +45,8 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -67,6 +69,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
+import com.cosmotune.music.ui.graphics.forPixelAccess
+import com.cosmotune.music.ui.graphics.toImageBitmap
 import com.cosmotune.music.sharedui.resources.Res
 import com.cosmotune.music.sharedui.resources.ic_logo
 import com.cosmotune.watch.model.TitleSummary
@@ -186,6 +192,32 @@ internal fun StageWords(
     }
 }
 
+// Some providers supply black lettering for a light page. Measure ink only, never the
+// transparent space around it. Preserve coloured logos and use the title for blank art.
+internal enum class StageInk { ORIGINAL, LIGHT, TEXT }
+
+internal fun stageInk(image: ImageBitmap): StageInk {
+    val row = IntArray(image.width)
+    var opaque = 0
+    var dark = 0
+    var total = 0
+    for (y in 0 until image.height step (image.height / 24).coerceAtLeast(1)) {
+        image.readPixels(row, startY = y, width = image.width, height = 1)
+        for (pixel in row) {
+            total++
+            if ((pixel ushr 24) < 112) continue
+            opaque++
+            if ((pixel shr 16 and 255) < 110 && (pixel shr 8 and 255) < 110 && (pixel and 255) < 110) dark++
+        }
+    }
+    return when {
+        opaque == 0 -> StageInk.TEXT
+        dark * 4 < opaque * 3 -> StageInk.ORIGINAL
+        opaque * 10 > total * 9 -> StageInk.TEXT
+        else -> StageInk.LIGHT
+    }
+}
+
 /** A logo is optional provider artwork. Keep a readable title during fetch and after a failed image request. */
 @Composable
 internal fun StageTitle(summary: TitleSummary, fonts: OrbitFonts, wide: Boolean, modifier: Modifier = Modifier, centered: Boolean = false) {
@@ -193,14 +225,25 @@ internal fun StageTitle(summary: TitleSummary, fonts: OrbitFonts, wide: Boolean,
     val tv = LocalWatchTv.current
     val height = when { tv -> 80.dp; wide -> 116.dp; else -> 88.dp }
     val size = when { tv -> 31.sp; wide -> 40.sp; summary.name.length <= 20 -> 32.sp; else -> 26.sp }
-    var loaded by remember(url) { mutableStateOf(false) }
+    var ink by remember(url) { mutableStateOf(StageInk.TEXT) }
+    val context = LocalPlatformContext.current
+    val logo = remember(context, url) {
+        url?.let { ImageRequest.Builder(context).data(it).size(960, 352).forPixelAccess().build() }
+    }
+    val loaded = ink != StageInk.TEXT
     Box(modifier.semantics(mergeDescendants = true) { heading() },
         contentAlignment = if (centered) Alignment.BottomCenter else Alignment.BottomStart) {
-        if (url != null) AsyncImage(
-            model = url, contentDescription = if (loaded) summary.name else null,
+        if (logo != null) AsyncImage(
+            model = logo, contentDescription = if (loaded) summary.name else null,
+            alpha = if (loaded) 1f else 0f,
+            colorFilter = if (ink == StageInk.LIGHT) ColorFilter.tint(ON_ART.ink) else null,
             modifier = Modifier.size(if (wide) 310.dp else 224.dp, height),
             alignment = if (centered) Alignment.BottomCenter else Alignment.BottomStart,
-            contentScale = ContentScale.Fit, onSuccess = { loaded = true }, onError = { loaded = false },
+            contentScale = ContentScale.Fit,
+            onSuccess = { result ->
+                ink = try { stageInk(result.result.image.toImageBitmap()) } catch (_: Exception) { StageInk.TEXT }
+            },
+            onError = { ink = StageInk.TEXT },
         )
         if (!loaded) Text(summary.name, style = fonts.heroTitle.copy(fontSize = size, lineHeight = size * 1.1f),
             color = ON_ART.ink, textAlign = if (centered) TextAlign.Center else TextAlign.Start,

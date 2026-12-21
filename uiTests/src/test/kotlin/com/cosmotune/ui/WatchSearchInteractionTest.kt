@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -72,6 +74,33 @@ class WatchSearchInteractionTest {
     }
 
     private fun shows(text: String) = compose.onAllNodesWithText(text, substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty()
+
+    @Test fun savedTitlesKeepTheirSourceAndRemoteFocusInBothLayouts() = hosts {
+        val backing = FakeWatchRepository(now = { evening })
+        val repository = object : com.cosmotune.watch.WatchRepository by backing {
+            override suspend fun savedAvailability(summary: com.cosmotune.watch.model.TitleSummary) = "Source Archive"
+        }
+        WatchNav.go(WatchTab.MY_LIST)
+        compose.setContent {
+            PodioTestTheme {
+                Box(Modifier.size(920.dp, 780.dp)) {
+                    ProvideWatch(repository = repository, clock = { evening }) {
+                        WatchApp(showNavigation = false, pageUnderPlayer = true)
+                    }
+                }
+            }
+        }
+        repeat(2) { layout ->
+            waitFor("Source Archive")
+            compose.onAllNodesWithText("Source Archive")[0].performClick()
+            compose.waitForIdle()
+            compose.runOnIdle { assertTrue(WatchNav.back()) }
+            waitFor("Source Archive")
+            compose.waitForIdle()
+            compose.onAllNodesWithText("Source Archive")[0].assertIsFocused()
+            if (layout == 0) compose.onNodeWithContentDescription("List view").performClick()
+        }
+    }
 
     @Test fun browseFilterClearAndSearchAgain() = hosts {
         WatchNav.go(WatchTab.SEARCH)

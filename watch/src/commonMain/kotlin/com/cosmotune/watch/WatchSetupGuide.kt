@@ -6,7 +6,7 @@ import com.cosmotune.watch.plugin.PluginInfo
 /** Where a first-use step sends the viewer. */
 enum class WatchSetupTarget { PLUGINS, SETTINGS }
 
-/** One line of the first-use guide on Watch's Home: what it is for, and whether it is already done. */
+/** One line of the first-use guide in Watch profile settings. */
 data class WatchSetupStep(val id: String, val title: String, val detail: String, val action: String, val target: WatchSetupTarget, val done: Boolean)
 
 /**

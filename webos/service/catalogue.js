@@ -1,52 +1,13 @@
 'use strict'
 
-// This service only reads metadata at the fixed public sources below. Streams are
-// opened by the TV's own media element or the visible YouTube IFrame player.
-const https = require('https')
-const { version } = require('./package.json')
+const { read, secureUrl, clean } = require('./public')
+const { watch, files, manga } = require('./archive')
+const { podcasts, schedule, stationCode } = require('./audio')
+const { guide } = require('./guide')
+const { books } = require('./books')
+const { subscriptions, channelId } = require('./discovery')
 const videoId = /^[a-zA-Z0-9_-]{11}$/
 const categories = ['news', 'movies', 'music', 'sports', 'documentary', 'kids', 'entertainment', 'general']
-const clean = value => typeof value === 'string' ? value.trim().slice(0, 240) : ''
-
-function read(address) {
-  return new Promise((resolve, reject) => {
-    const request = https.get(address, {
-      headers: { 'User-Agent': 'Cosmotune/' + version + ' (webOS TV; +https://cosmotune.shutterisland.in/)' },
-    }, response => {
-      if (response.statusCode !== 200) {
-        response.destroy()
-        reject(new Error('Catalogue unavailable'))
-        return
-      }
-      const buffers = []
-      let bytes = 0
-      response.on('data', chunk => {
-        bytes += chunk.length
-        if (bytes > 5 * 1024 * 1024) response.destroy(new Error('Catalogue too large'))
-        else buffers.push(chunk)
-      })
-      response.on('error', reject)
-      response.on('aborted', () => reject(new Error('Interrupted response')))
-      response.on('end', () => resolve(Buffer.concat(buffers).toString('utf8')))
-    })
-    const timeout = setTimeout(() => request.destroy(new Error('Catalogue timed out')), 9000)
-    request.on('error', reject)
-    request.on('close', () => clearTimeout(timeout))
-  })
-}
-
-function secureUrl(value) {
-  try {
-    const url = new URL(value)
-    const host = url.hostname
-    if (url.protocol !== 'https:' || url.username || url.password || value.length > 2048 ||
-        !host.includes('.') || host.endsWith('.local') || host.endsWith('.localhost') ||
-        /^(0|10|127|169\.254|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(host)) return ''
-    return url.href
-  } catch (_) {
-    return ''
-  }
-}
 
 function linkedVideo(query) {
   if (query.startsWith('id:') && videoId.test(query.slice(3))) return query.slice(3)
@@ -98,7 +59,11 @@ function videos(html) {
     if (!title || !videoId.test(id) || results.has(id) || item.upcomingEventData) return
     const live = (item.badges || []).some(badge =>
       badge.metadataBadgeRenderer && badge.metadataBadgeRenderer.style === 'BADGE_STYLE_TYPE_LIVE_NOW')
-    results.set(id, video(id, title, text(item.ownerText || item.shortBylineText), live ? 'LIVE' : text(item.lengthText)))
+    const byline = item.ownerText || item.shortBylineText
+    const card = video(id, title, text(byline), live ? 'LIVE' : text(item.lengthText))
+    const owner = channelId(byline)
+    if (owner) card.channel = owner
+    results.set(id, card)
   }
   visit(data.contents)
   return Array.from(results.values())
@@ -116,11 +81,11 @@ async function youtube(query) {
   }
 }
 
-function channels(playlist, category, query) {
+function channels(playlist, category, query, limit = 72) {
   if (!playlist.startsWith('#EXTM3U')) throw new Error('Invalid channel list')
   const results = new Map()
   const lines = playlist.split(/\r?\n/)
-  for (let i = 0; i < lines.length && results.size < 72; i++) {
+  for (let i = 0; i < lines.length && results.size < limit; i++) {
     const line = lines[i]
     if (!line.startsWith('#EXTINF:') || /\[(?:Geo-blocked|Not 24\/7)\]/i.test(line)) continue
     const id = /tvg-id="([^"@]+)/.exec(line)
@@ -144,14 +109,26 @@ function stations(list) {
     const title = clean(item.name)
     if (!url || !title || !/^[\w-]{1,64}$/.test(id) || results.has(id) || item.lastcheckok === 0) continue
     const subtitle = [clean(item.country), clean(item.codec)].filter(Boolean).join(' · ')
-    results.set(id, { kind: 'radio', id, title, subtitle, url, image: secureUrl(item.favicon) })
+    const itemData = { kind: 'radio', id, title, subtitle, url, image: secureUrl(item.favicon) }
+    const code = stationCode(url)
+    if (code) itemData.station = code
+    results.set(id, itemData)
     if (results.size >= 48) break
   }
   return Array.from(results.values())
 }
 
-async function browse({ kind, query, category }) {
+async function browse({ kind, query, category, id }) {
   const term = clean(query)
+  if (kind === 'video' && id) return subscriptions(id)
+  if (kind === 'watch') return watch(category, term)
+  if (kind === 'files') return files(id)
+  if (kind === 'podcast') return podcasts(term)
+  if (kind === 'episode' && id) return podcasts('', id)
+  if (kind === 'schedule') return schedule(id)
+  if (kind === 'book') return books(term)
+  if (kind === 'manga') return manga(term)
+  if (kind === 'guide') return guide(category, channels)
   if (kind === 'video' && term) return youtube(term)
   if (kind === 'live' && categories.includes(category)) {
     const list = await read('https://iptv-org.github.io/iptv/categories/' + category + '.m3u')
