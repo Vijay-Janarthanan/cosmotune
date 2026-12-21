@@ -97,6 +97,8 @@ object LocalPlaylistStore {
         val id = "sp_local_lg_tv_saves"
         val current = _playlists.value.firstOrNull { it.id == id }
         if (current != null) {
+            val known = current.songs.mapTo(hashSetOf(), Song::videoId)
+            if (songs.all { it.videoId in known }) return
             update(id) { it.copy(songs = (it.songs + songs).distinctBy(Song::videoId), link = it.link?.edited()) }
         } else {
             val updated = listOf(LocalPlaylist(id, "LG TV", songs.distinctBy(Song::videoId))) + _playlists.value

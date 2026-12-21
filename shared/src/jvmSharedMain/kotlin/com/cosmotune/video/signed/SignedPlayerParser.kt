@@ -175,30 +175,46 @@ internal object SignedPlayerParser {
         val player = playback.player
         val info = player.obj("videoDetails")
         val micro = player.obj("microformat").obj("playerMicroformatRenderer")
-        val owner = next?.let { firstObject(it, "videoOwnerRenderer") }
-        val text = info.str("shortDescription").orEmpty()
+        // A playable stream can arrive without any videoDetails. Read the current
+        // video's renderers only. A generic title lookup can pick an Up next card.
+        val watch = next?.takeIf {
+            val current = it.obj("currentVideoEndpoint").obj("watchEndpoint").str("videoId")
+            current.isNullOrBlank() || current == videoId
+        }
+        val primary = firstObject(watch, "videoPrimaryInfoRenderer")
+        val secondary = firstObject(watch, "videoSecondaryInfoRenderer")
+        val owner = secondary.obj("owner").obj("videoOwnerRenderer") ?: firstObject(watch, "videoOwnerRenderer")
+        fun JsonObject?.label(key: String) = YoutubeFeedParser.text(this?.get(key))?.trim()
+        val title = info.label("title") ?: primary.label("title") ?: micro.label("title")
+            ?: firstObject(watch, "slimVideoInformationRenderer").label("title")
+        val text = info.label("shortDescription") ?: secondary.label("attributedDescription")
+            ?: secondary.label("description") ?: firstObject(watch, "expandableVideoDescriptionBodyRenderer").label("attributedDescriptionBodyText")
+            ?: micro.label("description").orEmpty()
         val isLive = info.bool("isLive") || (info.bool("isLiveContent") && info.long("lengthSeconds") == 0L)
-        val related = next?.let { YoutubeFeedParser.parseRelated(it, videoId).videos }.orEmpty()
+        val related = watch?.let { YoutubeFeedParser.parseRelated(it, videoId).videos }.orEmpty()
         return VideoDetails(
             item = VideoItem(
                 id = videoId,
-                title = info.str("title").orEmpty(),
-                channelId = info.str("channelId"),
-                channelName = info.str("author"),
+                title = title.orEmpty(),
+                channelId = info.label("channelId") ?: owner.obj("navigationEndpoint").obj("browseEndpoint").label("browseId")
+                    ?: micro.label("externalChannelId"),
+                channelName = info.label("author") ?: owner.label("title") ?: micro.label("ownerChannelName"),
                 channelAvatarUrl = YoutubeFeedParser.bestUrl(owner.obj("thumbnail").arr("thumbnails")),
-                thumbnailUrl = YoutubeFeedParser.bestUrl(info.obj("thumbnail").arr("thumbnails")),
-                durationSec = info.long("lengthSeconds")?.takeIf { it > 0 },
-                viewCount = info.long("viewCount"),
+                thumbnailUrl = YoutubeFeedParser.bestUrl(info.obj("thumbnail").arr("thumbnails"))
+                    ?: YoutubeFeedParser.bestUrl(micro.obj("thumbnail").arr("thumbnails")),
+                durationSec = (info.long("lengthSeconds") ?: micro.long("lengthSeconds"))?.takeIf { it > 0 },
+                viewCount = info.long("viewCount") ?: micro.long("viewCount")
+                    ?: YoutubeFeedParser.parseCount(primary.obj("viewCount").obj("videoViewCountRenderer").label("viewCount")),
                 uploadedAtMs = null,
-                uploadedText = micro.str("publishDate"),
+                uploadedText = micro.label("publishDate") ?: micro.label("uploadDate") ?: primary.label("dateText") ?: primary.label("relativeDateText"),
                 isLive = isLive,
                 isUpcoming = info.bool("isUpcoming"),
             ),
             description = NewPipeMapper.plainDescription(text, videoId),
-            likeCount = next?.let(::likesOf),
+            likeCount = watch?.let(::likesOf),
             category = micro.str("category"),
             tags = info.arr("keywords").orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
-            chapters = next?.let(::chaptersOf).orEmpty(),
+            chapters = watch?.let(::chaptersOf).orEmpty(),
             related = related.map { ListItem.Video(it) },
             subtitles = subtitlesOf(player),
             storyboard = storyboardOf(player),

@@ -161,6 +161,29 @@ class VideoWatchNavigationInteractionTest {
         }
     }
 
+    @Test fun desktopWatchShowsTheTitleAndDescriptionWithoutLosingTheVideoOrQueue() {
+        val a = FakeVideoSource.videos[0].copy(title = "Kart review")
+        val details = kotlinx.coroutines.runBlocking { FakeVideoSource().details(a.id) }.copy(
+            item = a, description = com.cosmotune.video.model.Description("Race starts here\nMore about the track", emptyList()),
+        )
+        val playback = FakeVideoPlayback(initial = PlaybackUiState.Idle.copy(item = a, details = details, status = PlayerStatus.READY))
+        val navigator = VideoNavigator().apply { push(VideoRoute.Watch(a.id)) }
+        compose.setContent { Theme {
+            CompositionLocalProvider(LocalVideoGraph provides graph(playback), LocalVideoNavigator provides navigator) {
+                Box(Modifier.size(1060.dp, 740.dp)) { VideoNavHost(navigator, PaddingValues(), wide = true) }
+            }
+        } }
+        val card = hasAnyAncestor(hasTestTag("video:watch:card"))
+        compose.onNode(hasText("Race starts here") and card, useUnmergedTree = true).assertIsDisplayed()
+        compose.onNode(hasText("Kart review") and card).assertIsDisplayed().performClick()
+        compose.onNodeWithTag("video:watch:descriptionPanel").assertIsDisplayed()
+        compose.onNode(hasText("More about the track", substring = true) and
+            hasAnyAncestor(hasTestTag("video:watch:descriptionPanel")), useUnmergedTree = true).assertIsDisplayed()
+        compose.onNode(hasText("Kart review") and card).performClick()
+        compose.onNodeWithTag("video:watch:descriptionPanel").assertDoesNotExist()
+        compose.runOnIdle { assertTrue(playback.calls.none { it.startsWith("play(") }) }
+    }
+
     private fun ownersSteps(wide: Boolean) {
         val a = FakeVideoSource.videos[0]
         val b = FakeVideoSource.videos[1]

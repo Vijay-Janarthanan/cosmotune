@@ -27,10 +27,13 @@ async function books(query) {
 // multi-megabyte novel off the bus as a single JSON response.
 let edition
 async function text({ id, offset }) {
-  if (typeof id !== 'string' || !/^[1-9]\d{0,6}$/.test(id) || !Number.isSafeInteger(offset) || offset < 0) {
+  if (typeof id !== 'string' || id.length > 450 || !Number.isSafeInteger(offset) || offset < 0) {
     throw new Error('Invalid page')
   }
-  if (!edition || id !== edition.id) {
+  if (id.startsWith('novel-')) {
+    if (!edition || id !== edition.id) edition = { id, body: await require('./novels').novelText(id) }
+  } else if (!/^[1-9]\d{0,6}$/.test(id)) throw new Error('Invalid edition')
+  else if (!edition || id !== edition.id) {
     const body = await read(gutenberg + '/cache/epub/' + id + '/pg' + id + '.txt')
     if (!/Project Gutenberg/i.test(body.slice(0, 1000))) throw new Error('No text edition')
     edition = { id, body: body.replace(/\r\n?/g, '\n') }

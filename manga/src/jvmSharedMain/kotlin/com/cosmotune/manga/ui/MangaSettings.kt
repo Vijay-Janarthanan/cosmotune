@@ -61,6 +61,7 @@ internal fun MangaSettingsContent(repository: MangaRepository, modifier: Modifie
         catch (failure: Exception) { error = failure.message ?: "Manga settings could not be saved" }
     }
     Column(modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("settings:manga")) {
+        IReaderSettings(repository)
         ReadOverline(mangaText("Reader"), inset = ReadMargin - 4.dp)
         Column(Modifier.fillMaxWidth().padding(horizontal = ReadMargin), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(mangaText("Direction for new series"), style = ReadType.rowTitle(), color = look.ink)

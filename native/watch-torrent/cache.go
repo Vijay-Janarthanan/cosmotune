@@ -18,6 +18,7 @@ type pieceCache struct {
 	used     int64
 	recent   list.List
 	entries  map[int]*list.Element
+	onEvict  func(int)
 }
 
 type entry struct {
@@ -37,11 +38,12 @@ func (c *pieceCache) OpenTorrent(_ context.Context, info *metainfo.Info, _ metai
 		return storage.TorrentImpl{}, errors.New("unsupported torrent piece size")
 	}
 	c.entries = make(map[int]*list.Element)
-	capacity := func() (int64, bool) { return c.capacity, true }
+	// Keep the byte limit in WriteAt. With TorrentImpl.Capacity set, the pinned
+	// reader recursively retries even context.Canceled when a seek drops a request.
+	// Notify the client of evictions instead, so it can fetch those pieces again.
 	return storage.TorrentImpl{
-		Capacity: &capacity,
-		Piece:    func(p metainfo.Piece) storage.PieceImpl { return cachedPiece{c, p.Index(), p.Length()} },
-		Close:    func() error { return nil },
+		Piece: func(p metainfo.Piece) storage.PieceImpl { return cachedPiece{c, p.Index(), p.Length()} },
+		Close: func() error { return nil },
 	}, nil
 }
 
@@ -63,11 +65,10 @@ func (p cachedPiece) ReadAt(dst []byte, offset int64) (int, error) {
 
 func (p cachedPiece) WriteAt(src []byte, offset int64) (int, error) {
 	c := p.cache
-	c.mu.Lock()
-	defer c.mu.Unlock()
 	if offset < 0 || offset > p.length || int64(len(src)) > p.length-offset || p.length > c.capacity {
 		return 0, io.ErrShortWrite
 	}
+	c.mu.Lock()
 	item := c.entries[p.index]
 	if item == nil {
 		for c.used+p.length > c.capacity {
@@ -76,13 +77,19 @@ func (p cachedPiece) WriteAt(src []byte, offset int64) (int, error) {
 			delete(c.entries, old.index)
 			c.used -= int64(len(old.data))
 			c.recent.Remove(last)
+			if old.complete && c.onEvict != nil {
+				// UpdateCompletion calls back into Completion, so release the cache lock first.
+				defer c.onEvict(old.index)
+			}
 		}
 		item = c.recent.PushFront(&entry{index: p.index, data: make([]byte, p.length)})
 		c.entries[p.index] = item
 		c.used += p.length
 	}
 	c.recent.MoveToFront(item)
-	return copy(item.Value.(*entry).data[offset:], src), nil
+	n := copy(item.Value.(*entry).data[offset:], src)
+	c.mu.Unlock()
+	return n, nil
 }
 
 func (p cachedPiece) MarkComplete() error {

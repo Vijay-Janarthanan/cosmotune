@@ -498,6 +498,23 @@ class WatchVisualReviewTest {
         compose.onNodeWithTag("watch:source:quality").assertIsDisplayed()
     }
 
+    @Test fun fastMovieScrubUsesTheReleasePositionAndTheNextSkipStartsThere() = hosts {
+        val repository = FakeWatchRepository()
+        val player = StillPlayer(repository)
+        WatchNav.go(WatchTab.FILMS)
+        WatchNav.open(WatchRoute.Play(PlayTarget.Film(film.key, film.ids, film.name), film))
+        page(true, phone, repository, WatchPlayback(player) { _, modifier -> Box(modifier.background(Color.Black)) })
+        compose.onNodeWithTag("player:seek").performTouchInput {
+            down(percentOffset(0.25f, 0.5f))
+            updatePointerTo(0, percentOffset(0.75f, 0.5f))
+            up()
+        }
+        val jumped = player.engine.positionMs()
+        check(kotlin.math.abs(jumped - 2_205_000L) < 10_000L) { "Expected 75% of the film, got $jumped" }
+        compose.onNodeWithContentDescription("Ahead 30 seconds").performClick()
+        assertEquals(jumped + 30_000L, player.engine.positionMs())
+    }
+
     @Test fun portraitTransportSitsBelowThePictureAndPreservesPositionAcrossMenus() = hosts {
         val repository = FakeWatchRepository()
         val player = StillPlayer(repository)

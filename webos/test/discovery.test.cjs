@@ -7,6 +7,29 @@ const vm = require('node:vm')
 const { uploads, subscriptions, channelId } = require('../service/discovery')
 const channel = 'UCwmZiChSryoWQCZMIQezgTg'
 
+test('A failed feed uses only the selected channel’s Videos grid, excluding mixes and unrelated cards', async () => {
+  const tile = (id, type) => ({ richItemRenderer: { content: { lockupViewModel: {
+    contentType: type, contentId: id, metadata: { lockupMetadataViewModel: { title: { content: 'Nature' } } },
+  } } } })
+  const data = {
+    metadata: { channelMetadataRenderer: { externalId: channel, title: 'Earth' } },
+    contents: { twoColumnBrowseResultsRenderer: { tabs: [{ tabRenderer: {
+      selected: true, endpoint: { commandMetadata: { webCommandMetadata: { url: '/@earth/videos' } } },
+      content: { richGridRenderer: { contents: [tile('aqz-KE-bpKQ', 'LOCKUP_CONTENT_TYPE_VIDEO'),
+        tile('M7lc1UVf-VE', 'LOCKUP_CONTENT_TYPE_PLAYLIST')] } },
+    } }] } },
+  }
+  const readPage = async url => {
+    if (url.includes('/feeds/')) throw new Error('Service unavailable')
+    assert.equal(url, 'https://www.youtube.com/channel/' + channel + '/videos')
+    return '<script>var ytInitialData = ' + JSON.stringify(data) + ';</script>'
+  }
+  const results = await subscriptions([channel], readPage)
+  assert.deepEqual(results.map(r => [r.id, r.channel, r.title]), [['aqz-KE-bpKQ', channel, 'Nature']])
+  data.metadata.channelMetadataRenderer.externalId = 'another-channel'
+  await assert.rejects(subscriptions([channel], readPage))
+})
+
 test('YouTube channels are captured by ID and uploads are scoped to their public feed', async () => {
   const endpoint = id => ({ runs: [{ navigationEndpoint: { browseEndpoint: { browseId: id } } }] })
   assert.equal(channelId(endpoint(channel)), channel)

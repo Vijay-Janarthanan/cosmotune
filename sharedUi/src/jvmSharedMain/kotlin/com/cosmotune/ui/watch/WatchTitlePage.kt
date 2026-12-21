@@ -171,6 +171,12 @@ internal fun WatchTitlePage(summary: TitleSummary, actions: WatchActions, fonts:
                 TitleStage(
                     shown, page, series, fonts, frame, inList, nextUp, resume, sources, season,
                     onSources = { sourceKey = target?.key?.value },
+                    onPlex = { offer ->
+                        val selected = target ?: com.cosmotune.watch.model.PlayTarget.Item(
+                            shown.key, offer.source.pluginId, shown.key.id, shown.name,
+                        )
+                        actions.playStream(shown, selected, offer, current)
+                    },
                     onPlay = play, onMyList = { actions.setInMyList(shown, it) },
                     watchTogether = actions.watchTogetherReady && playable,
                     onWatchTogether = { actions.watchTogether(shown, page, best) },
@@ -323,6 +329,7 @@ private fun TitleStage(
     watchTogether: Boolean,
     onWatchTogether: () -> Unit,
     onSources: () -> Unit,
+    onPlex: (com.cosmotune.watch.model.Stream) -> Unit,
     onDownload: (() -> Unit)?,
     onTrailer: (com.cosmotune.watch.model.Trailer) -> Unit,
     onAnimeMapping: () -> Unit,
@@ -371,6 +378,9 @@ private fun TitleStage(
     }
     val playable = !series || nextUp?.upcoming == false
     val count = remember(sources?.streams) { sources?.streams?.count { it.isPlayable } ?: 0 }
+    val plex = page?.whereToWatch?.firstOrNull { it.type == "ads" && it.name == "Plex" }?.link?.let {
+        com.cosmotune.watch.model.PlexWeb.offer(it)
+    }?.takeIf { !series || nextUp == null }
     val sourceLabel = when (count) { 0 -> "Sources"; 1 -> "1 source"; else -> "$count sources" }
     WatchStage(
         height, frame,
@@ -416,12 +426,18 @@ private fun TitleStage(
                 verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 if (playable) {
                     val focus = remember { FocusRequester() }
-                    StagePlay(playLabel(series, nextUp, null, resume, numbered.size), fonts, onPlay,
+                    StagePlay(if (plex != null) "Play on Plex" else playLabel(series, nextUp, null, resume, numbered.size), fonts,
+                        if (plex != null) ({ onPlex(plex) }) else onPlay,
                         Modifier.focusRequester(focus).testTag("watch:title:play"))
                     var initialFocus by rememberSaveable(s.key.value) { mutableStateOf(true) }
                     if (tv && initialFocus) LaunchedEffect(focus) { focus.requestFocus(); initialFocus = false }
                     SourcePill(sourceLabel, Icons.Outlined.Layers, fonts, ON_ART, Modifier.testTag("watch:title:sources"),
                         label = "Choose source for ${s.name}", height = 48.dp, onClick = onSources)
+                }
+                if (!playable && plex != null) {
+                    val focus = remember { FocusRequester() }
+                    StagePlay("Play on Plex", fonts, { onPlex(plex) }, Modifier.focusRequester(focus).testTag("watch:title:plex"))
+                    if (tv) LaunchedEffect(focus) { focus.requestFocus() }
                 }
                 StageButton(if (inList) CosmoIcons.Check else CosmoIcons.Plus, if (inList) "Remove from My list" else "Add to My list",
                     { onMyList(!inList) }, on = inList, size = 48.dp)

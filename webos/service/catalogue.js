@@ -5,7 +5,7 @@ const { watch, files, manga } = require('./archive')
 const { podcasts, schedule, stationCode } = require('./audio')
 const { guide } = require('./guide')
 const { books } = require('./books')
-const { subscriptions, channelId } = require('./discovery')
+const { subscriptions, channelId, youtubeData } = require('./discovery')
 const videoId = /^[a-zA-Z0-9_-]{11}$/
 const categories = ['news', 'movies', 'music', 'sports', 'documentary', 'kids', 'entertainment', 'general']
 
@@ -40,12 +40,7 @@ function text(node) {
 }
 
 function videos(html) {
-  const marker = /(?:var\s+ytInitialData|window\["ytInitialData"\])\s*=\s*/.exec(html)
-  if (!marker) throw new Error('Missing YouTube page data')
-  const start = marker.index + marker[0].length
-  const end = html.indexOf('</script>', start)
-  const data = JSON.parse(html.slice(start, html.lastIndexOf('}', end) + 1))
-  if (!data.contents) throw new Error('No public catalogue')
+  const data = youtubeData(html)
   const results = new Map()
   function visit(node) {
     if (!node || typeof node !== 'object' || results.size >= 32) return
@@ -127,6 +122,7 @@ async function browse({ kind, query, category, id }) {
   if (kind === 'episode' && id) return podcasts('', id)
   if (kind === 'schedule') return schedule(id)
   if (kind === 'book') return books(term)
+  if (typeof kind === 'string' && kind.startsWith('novel-')) return require('./novels').page(kind, id)
   if (kind === 'manga') return manga(term)
   if (kind === 'guide') return guide(category, channels)
   if (kind === 'video' && term) return youtube(term)

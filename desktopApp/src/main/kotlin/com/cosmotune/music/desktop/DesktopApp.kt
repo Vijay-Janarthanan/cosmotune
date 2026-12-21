@@ -6564,7 +6564,7 @@ private fun DesktopSettingsScreen(
     }
     val settingsQuery = query
     val searching = settingsQuery.isNotBlank()
-    val settingsVersion = remember { System.getProperty("cosmotune.version") ?: "1.0.54" }
+    val settingsVersion = remember { System.getProperty("cosmotune.version") ?: "1.0.55" }
     val highlight = remember { com.cosmotune.ui.settings.SettingsHighlight() }
     // The pages the desktop has: a category with none of its settings here (backup is the phone's) is left out of the list.
     val pages = remember {
@@ -7683,12 +7683,12 @@ private fun DesktopSettingsScreen(
             }
             DesktopSettingsSection.READ -> {
                 SettingsGroup("Reader and libraries") {
-                    if (settingsRowVisible("Reader look", "font typeface text size margins brightness opds connected libraries")) com.cosmotune.reading.ui.ReadSettingsSection()
+                    if (settingsRowVisible("Reader look", "font typeface text size margins brightness opds connected libraries ireader web novels providers")) com.cosmotune.reading.ui.ReadSettingsSection()
                 }
             }
             DesktopSettingsSection.MANGA -> {
                 SettingsGroup("Reader, storage and sources") {
-                    if (settingsRowVisible("Manga settings", "reader storage cache komga extensions parser backup updates verification")) com.cosmotune.manga.ui.MangaSettingsSection()
+                    if (settingsRowVisible("Manga settings", "reader storage cache komga extensions parser backup updates verification ireader web novels providers")) com.cosmotune.manga.ui.MangaSettingsSection()
                 }
             }
             DesktopSettingsSection.PODIO -> {
@@ -7938,7 +7938,7 @@ private fun DesktopSettingsScreen(
 /** The line at the foot of the settings sheet, as Android has it. */
 @Composable
 private fun DesktopSettingsFooter(onLicenses: () -> Unit) {
-    val version = remember { System.getProperty("cosmotune.version") ?: "1.0.54" }
+    val version = remember { System.getProperty("cosmotune.version") ?: "1.0.55" }
     val linkStyles = TextLinkStyles(
         style = SpanStyle(color = DesktopAccent, textDecoration = TextDecoration.Underline),
     )

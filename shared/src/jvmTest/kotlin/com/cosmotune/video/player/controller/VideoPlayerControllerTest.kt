@@ -33,6 +33,9 @@ import com.cosmotune.video.settings.FakeVideoSettingsRepository
 import com.cosmotune.video.settings.SegmentBehaviour
 import com.cosmotune.video.settings.VideoSettings
 import com.cosmotune.video.source.FakeVideoSource
+import com.cosmotune.video.source.VideoSource
+import com.cosmotune.video.model.Description
+import com.cosmotune.video.model.VideoDetails
 import com.cosmotune.video.source.VideoSourceError
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -190,6 +193,40 @@ class VideoPlayerControllerTest {
     private val behaviours = SegmentCategory.defaults() + (SegmentCategory.INTERACTION to SegmentBehaviour.MUTE)
 
     // ---------------------------------------------------------------- 1. play
+
+    @Test
+    fun aPlayableButSparseAnswerDoesNotEraseTheSelectedCard() = runTest {
+        val r = rig()
+        val source = object : VideoSource by r.source {
+            override suspend fun details(videoId: String): VideoDetails {
+                val full = r.source.details(videoId)
+                return full.copy(item = full.item.copy(title = "", channelId = null, channelName = "  ", thumbnailUrl = null),
+                    description = Description("", emptyList()))
+            }
+        }
+        val controller = VideoPlayerController(
+            source, r.engine, r.library, r.settings, r.segments, r.chooser, NoSegmentDecider(), { false }, backgroundScope,
+        ) { FakeVideoSource.NOW_MS }
+        val chosen = item("fakevideo01").copy(title = "Kart review", channelName = "The creator", snippet = "A short review")
+        controller.play(chosen)
+        runCurrent()
+        val state = controller.state.value
+        val details = assertNotNull(state.details)
+        assertEquals(chosen.title, details.item.title)
+        assertEquals(chosen.thumbnailUrl, details.item.thumbnailUrl)
+        assertEquals(chosen.channelName, state.item?.channelName)
+        assertEquals(chosen.snippet, details.description.text)
+        assertEquals(chosen.title, r.engine.lastRequest?.title)
+        assertEquals(1, r.loads.size)
+
+        // Playlist "play all" opens by ID, and the queue only keeps subsequent items.
+        val fromPlaylist = item("fakevideo02").copy(title = "Second review", snippet = "A second race")
+        controller.play(fromPlaylist.id, queue = listOf(chosen, fromPlaylist))
+        runCurrent()
+        assertEquals(fromPlaylist.title, controller.state.value.item?.title)
+        assertEquals(fromPlaylist.snippet, controller.state.value.details?.description?.text)
+        assertEquals(2, r.loads.size)
+    }
 
     @Test
     fun playFetchesTheDetailsAndLoadsTheEngineWithTheChoice() = runTest {

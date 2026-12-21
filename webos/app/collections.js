@@ -10,6 +10,11 @@ const plugins = {
   podcast: { name: 'Apple Podcasts', use: 'Find shows and play publisher audio' },
   book: { name: 'Project Gutenberg', use: 'Search and read text editions' },
   manga: { name: 'Internet Archive · Japanese rare books', use: 'Historical manga scans' },
+  'novel-full': { name: 'NovelFull', use: 'English' },
+  'novel-novgo': { name: 'AllNovelFull', use: 'English' },
+  'novel-chi': { name: 'Chireads', use: 'French' },
+  'novel-hall': { name: 'NovelHall', use: 'English' },
+  'novel-wuxia': { name: 'WuxiaWorldSite', use: 'English' },
 }
 const provider = kind => ({ movie: 'watch', files: 'watch', episode: 'podcast' }[kind] || kind)
 
@@ -60,8 +65,11 @@ function management() {
 function managePlugins() {
   content.append(element('h1', '', 'Plugins'))
   addons.settings(content)
+  content.append(element('h2', '', 'Web novels'))
+  novelManagement()
   content.append(element('h2', '', 'Built-in providers'), element('p', '', 'Choose providers for this TV. Downloads remain available.'))
   for (const [key, plugin] of Object.entries(plugins)) {
+    if (key.startsWith('novel-')) continue
     const row = element('div', 'row listing')
     const title = description(plugin.name, plugin.use)
     const switcher = button('', () => {
@@ -78,6 +86,85 @@ function managePlugins() {
     row.append(title, switcher)
     content.append(row)
   }
+}
+
+function novelManagement() {
+  const note = element('p', '', 'Add an iReader provider to browse its public chapters on this TV.')
+  content.append(note)
+  for (const [key, plugin] of Object.entries(plugins)) {
+    if (!key.startsWith('novel-')) continue
+    const row = element('div', 'row listing')
+    const browse = button('Browse', () => detail(browse, () => novelList(key)))
+    let checking = false
+    const toggle = button('', async () => {
+      if (checking) return
+      if (!library.enabled(key)) {
+        checking = true
+        toggle.textContent = 'Checking…'
+        try {
+          const items = await catalogue({ kind: key })
+          if (!items.length) throw new Error()
+        } catch (_) {
+          note.textContent = plugin.name + ' is unavailable. Try a different provider or retry later.'
+          return
+        } finally {
+          checking = false
+          update()
+        }
+        if (!content.contains(row) || library.enabled(key)) return
+      }
+      library.switchPlugin(key)
+      update()
+      note.textContent = plugin.name + (library.enabled(key) ? ' added. Choose Browse to pick a title.' : ' removed. Your saved chapters are kept.')
+    })
+    function update() {
+      browse.hidden = !library.enabled(key)
+      toggle.textContent = browse.hidden ? 'Add' : 'Remove'
+      toggle.setAttribute('aria-label', toggle.textContent + ' ' + plugin.name)
+      browse.setAttribute('aria-label', 'Browse ' + plugin.name)
+    }
+    update()
+    row.append(description(plugin.name, plugin.use), browse, toggle)
+    content.append(row)
+  }
+}
+
+function novelList(kind, book) {
+  const area = element('section')
+  const title = book ? book.title : plugins[kind].name
+  content.append(element('h1', '', title), area)
+  load(area, book ? { kind, id: book.id } : { kind }, items => {
+    const list = element('section')
+    const { row, field } = searchBox(book ? 'Find a chapter' : 'Find a title', () => draw(true))
+    function draw(move) {
+      const query = field.value.trim().toLowerCase()
+      const matches = items.filter(item => item.title.toLowerCase().includes(query))
+      list.replaceChildren(element('p', '', matches.length + (book ? ' chapters listed' : ' titles listed')))
+      let offset = 0
+      function more() {
+        const start = offset
+        for (const item of matches.slice(offset, offset + 30)) {
+          const line = element('div', 'row listing')
+          const action = button(book ? 'Read' : 'Chapters', () => {
+            if (book) openItem({ ...item, subtitle: title }, action)
+            else detail(action, () => novelList(kind, item))
+          })
+          action.setAttribute('aria-label', action.textContent + ' ' + item.title)
+          line.append(description(item.title, book ? title : plugins[kind].name), action)
+          list.append(line)
+          if (offset++ === start && (move || start)) focus(action)
+        }
+        if (offset < matches.length) {
+          const next = element('div', 'row')
+          next.append(button('Show more', () => { next.remove(); more() }))
+          list.append(next)
+        }
+      }
+      more()
+    }
+    area.append(row, list)
+    draw(false)
+  }, true)
 }
 
 function allowed(item, node) {
@@ -206,6 +293,10 @@ function discover() {
   if (kind === 'book' || kind === 'podcast') {
     const actions = element('div', 'row')
     if (kind === 'podcast') actions.append(button('Podcast queue', () => detail(document.activeElement, queuePage)))
+    if (kind === 'book') actions.append(button('Web novels', () => detail(document.activeElement, () => {
+      content.append(element('h1', '', 'Web novels'))
+      novelManagement()
+    })))
     actions.append(button('Downloads', () => detail(document.activeElement, showDownloads)))
     content.append(actions)
   }

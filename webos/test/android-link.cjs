@@ -7,13 +7,24 @@ const { pairing } = require('../service/link')
 const serial = process.argv[2]
 assert.match(serial || '', /^emulator-\d+$/)
 const adb = (...args) => execFileSync('adb', ['-s', serial, ...args], { encoding: 'utf8', timeout: 60000, windowsHide: true })
-async function run() {
+async function run(automatic) {
   const send = pairing(() => '127.0.0.1')
   const video = { id: 'aqz-KE-bpKQ', title: 'Big Buck Bunny', position: 37, total: 596, saved: true }
-  const { ticket, uri } = await send({ action: 'begin', library: { name: 'LG TV', videos: [video] } })
+  const { ticket, uri } = await send({ action: 'begin', automatic, library: { name: 'LG TV', videos: [video] } })
   const port = 'tcp:' + new URL(new URL(uri).searchParams.get('to')).port
+  let first, resume, timer
   try {
     adb('reverse', '--no-rebind', port, port)
+    if (automatic) {
+      timer = setInterval(async () => {
+        const reply = await send({ action: 'poll', ticket })
+        if (!reply) return
+        clearInterval(timer)
+        first = reply
+        resume = { action: 'listen', binding: reply.binding, library: { name: 'LG TV', videos: [{ ...video, position: 66 }] } }
+        await send(resume)
+      }, 80)
+    }
     const result = await new Promise((resolve, reject) => {
       const args = ['-s', serial, 'shell', 'am', 'instrument', '-w',
         '-e', 'class', 'com.cosmotune.music.LgPairingAndroidTest',
@@ -25,10 +36,14 @@ async function run() {
       })
     }).finally(() => adb('reverse', '--remove', port))
     assert.match(result, /OK \(1 test\)/)
-    const received = await send({ action: 'poll', ticket })
+    const received = automatic ? first : await send({ action: 'poll', ticket })
     assert.equal(received.videos[0].position, 93)
     assert.equal(received.name, 'தமிழ்')
-    console.log('PASS · Android and webOS sent and received distinct resume positions')
-  } finally { await send({ action: 'cancel', ticket }).catch(() => {}) }
+    if (automatic) assert.equal((await send(resume)).name, 'Updated selection')
+    console.log('PASS · Android ↔ webOS', automatic ? 'encrypted restore and auto sync' : 'one-time sync')
+  } finally {
+    clearInterval(timer)
+    await send(resume ? { action: 'sleep', binding: resume.binding } : { action: 'cancel', ticket }).catch(() => {})
+  }
 }
-run().catch(error => { console.error(error); process.exitCode = 1 })
+run(false).then(() => run(true)).catch(error => { console.error(error); process.exitCode = 1 })

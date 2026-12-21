@@ -117,6 +117,7 @@ internal class WatchPlayerControls(
     val toggleMute: () -> Unit = {},
     val cast: (() -> Unit)? = null,
     val remote: Boolean = false,
+    val buffered: () -> Long = { 0L },
     /** Enters picture-in-picture now; null where there is none (no support, or the film plays on a cast receiver). */
     val pictureInPicture: (() -> Unit)? = null,
     /** The engine's speed, for full screen's long press at 2x; null where it cannot change (a cast receiver). */
@@ -179,6 +180,10 @@ internal fun WatchPlayerPage(route: WatchRoute.Play, actions: WatchActions, font
         }
     }
     val state by player.state.collectAsState()
+    if (state.embedded && state.stream?.protocol == com.cosmotune.watch.model.StreamProtocol.PLEX_WEB) {
+        PlexPlayerPage(state, player)
+        return
+    }
     val snapshot by player.engine.snapshot.collectAsState()
     val watchPrefs by actions.repository.preferences.collectAsState()
     LaunchedEffect(player, watchPrefs.sound) { player.setSoundMix(watchPrefs.sound) }
@@ -212,7 +217,8 @@ internal fun WatchPlayerPage(route: WatchRoute.Play, actions: WatchActions, font
             nextChannel = channel?.let { channelAfter(channelRing, it.key) }?.let { next -> { actions.playChannel(next) } },
             playPause = { val target = castRenderer; if (target != null) castScope.launch { if (target.state.value.playing) target.pause() else target.play() }
                 else if (player.engine.snapshot.value.playing) player.engine.pause() else player.engine.play() },
-            seekTo = { position -> val target = castRenderer; if (target != null) castScope.launch { target.seek(position) } else player.engine.seekTo(position) },
+            seekTo = { position -> val target = castRenderer; if (target != null) castScope.launch { target.seek(position) } else player.seekTo(position) },
+            buffered = { if (castRenderer != null) 0L else player.engine.snapshot.value.bufferedMs },
             switchStream = player::switchStream,
             selectAudio = player::selectAudio,
             selectSubtitle = player::selectSubtitle,
@@ -299,7 +305,7 @@ internal fun WatchPlayerPage(route: WatchRoute.Play, actions: WatchActions, font
         state = state,
         playing = if (castRenderer != null) remoteState.playing else snapshot.playing,
         aspect = aspect,
-        position = { castRenderer?.state?.value?.positionMs ?: player.engine.positionMs() },
+        position = { castRenderer?.state?.value?.positionMs ?: player.positionMs() },
         durationMs = remoteState.durationMs.takeIf { castRenderer != null && it > 0 } ?: state.durationMs.takeIf { it > 0 } ?: snapshot.durationMs,
         surface = playback.surface,
         embedded = playback.embedded.takeIf { state.embedded && castRenderer == null },
@@ -552,13 +558,13 @@ private fun WatchPlaybackFailure(state: WatchPlayerState, controls: WatchPlayerC
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         WatchMessage(
             if (state.status == WatchPlayerStatus.NOT_FOUND) "Sources" else "Playback",
-            if (state.status == WatchPlayerStatus.NOT_FOUND) "No playable copy yet" else "This copy did not play",
+            state.externalService?.let { "Available on $it" } ?: if (state.status == WatchPlayerStatus.NOT_FOUND) "No playable copy yet" else "This copy did not play",
             state.error ?: "The source could not start.", fonts, look,
             action = "Try again".takeIf { controls.retry != null }, onAction = controls.retry,
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (state.sources != null || state.streams.any { it.isPlayable && it != state.stream }) {
-                PlayerSourcesButton(state, controls, fonts, look, label = "Try another source")
+                PlayerSourcesButton(state, controls, fonts, look, label = if (state.externalService != null) "Sources" else "Try another source")
             }
             WatchCardChip("Open Plugins", look.ink, fonts, onClick = { controls.close(); WatchNav.go(WatchTab.PLUGINS) })
         }
@@ -1018,6 +1024,7 @@ internal fun watchSpec(
         durationMs = if (failed || (live && !shift)) 0L else durationMs,
         onPlayPause = controls.playPause,
         onSeek = controls.seekTo,
+        buffered = controls.buffered,
         live = if (live) PlayerLive(behind = { com.cosmotune.watch.LiveShift.isBehind(durationMs, position()) }, onGoLive = { controls.seekTo(durationMs) }) else null,
         chapters = if (live) emptyList() else state.chapters.map { PlayerChapter(it.startMs, it.title) },
         captions = if (controls.remote) null else PlayerCaptions(on = state.selectedSubtitleId != null, available = state.subtitles.isNotEmpty(),
@@ -1032,7 +1039,7 @@ internal fun watchSpec(
         fill = PlayerToggle(view == VideoView.FILL) { setView(if (it) VideoView.FILL else VideoView.WHOLE) },
         seekPreview = state.previews?.let { previews -> { at -> WatchSeekThumb(previews, at) } },
         problem = if (!failed) null else PlayerProblem(
-            if (state.status == WatchPlayerStatus.NOT_FOUND) "No playable copy yet" else "This copy did not play",
+            state.externalService?.let { "Available on $it" } ?: if (state.status == WatchPlayerStatus.NOT_FOUND) "No playable copy yet" else "This copy did not play",
             state.error ?: "The source could not start.",
             // In a watch-together room the room holds the film: Try again joins it again from where it is.
             onRetry = controls.retry ?: controls.watchTogether,

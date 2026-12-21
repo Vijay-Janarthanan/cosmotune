@@ -85,6 +85,7 @@ val Stream.watchDelivery: String get() = when {
         StreamProtocol.HLS -> "HLS"
         StreamProtocol.DASH -> "DASH"
         StreamProtocol.YOUTUBE -> "YouTube"
+        StreamProtocol.PLEX_WEB -> "Plex player · Free with ads"
         StreamProtocol.EXTERNAL -> "Opens in your browser"
         StreamProtocol.PROGRESSIVE -> "Progressive stream"
     }

@@ -214,7 +214,7 @@ data class EpgProgramme(
     fun progressAt(ms: Long): Float = if (stopMs <= startMs) 0f else ((ms - startMs).toFloat() / (stopMs - startMs)).coerceIn(0f, 1f)
 }
 
-enum class StreamProtocol { HLS, DASH, PROGRESSIVE, LOCAL_FILE, YOUTUBE, EXTERNAL }
+enum class StreamProtocol { HLS, DASH, PROGRESSIVE, LOCAL_FILE, YOUTUBE, EXTERNAL, PLEX_WEB }
 
 /** The engine's guess at a progressive container, or the probe's answer. */
 enum class Container { MP4, MKV, TS, WEBM, AVI, MOV, UNKNOWN }
@@ -300,7 +300,11 @@ data class Stream(
     /** This viewer's explicit Audio filter, for this play only. It must never be shared or saved with the source. */
     @kotlinx.serialization.Transient val requestedAudioLanguage: String? = null,
 ) {
-    val isPlayable: Boolean get() = protocol != StreamProtocol.EXTERNAL
+    val isPlayable: Boolean get() = when (protocol) {
+        StreamProtocol.EXTERNAL -> false
+        StreamProtocol.PLEX_WEB -> PlexWeb.accepts(this)
+        else -> true
+    }
     val isTorrent: Boolean get() = url.startsWith("magnet:?xt=urn:btih:")
     /** "4K", "1080p", "720p", "SD", from [height]. */
     val qualityBadge: String? get() = height?.takeIf { it > 0 }?.let {

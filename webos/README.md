@@ -15,6 +15,8 @@ A packaged LG TV app with the Orbit TV layout, Cosmotune launcher art, Archivo a
 
 ## Downloads and plugins
 
+Go to **Settings → Plugins → Web novels** or **Read → Web novels** to add a compatible [iReader provider](https://ireaderorg.netlify.app/sources). Choose **Browse**, then **Chapters** and **Read**. The TV supports NovelFull, AllNovelFull, NovelHall, Chireads and WuxiaWorldSite. Each site controls which titles and chapters are publicly listed. Zoom, progress, My list and downloads use the TV's regular text reader. Removing a provider keeps downloaded chapters.
+
 Open **My list → Downloads** or **Settings → Downloads** to play, read or remove completed downloads. Choose Download in the book reader or beside a podcast episode. Books retain their Gutenberg notices. For audio, supported publisher CDNs must allow the TV app to read the file with CORS. Episodes have a 96 MiB limit. The TV’s IndexedDB quota may be lower. Keep the app open during transfers. Only completed files are stored. Downloading YouTube, Archive video, live streams and manga scans is unsupported.
 
 Open **Settings → Plugins** to switch providers on or off. Watch sources can install up to eight public Stremio manifests. Cinemeta and Public Domain Movies offer catalogues. You can also enter an HTTPS URL ending in `/manifest.json` at a public GitHub Pages site, Vercel, Render or Netlify app. Only unconfigured manifests on the supported hosts are accepted. Leave out credentials, parameters and private keys. The TV asks before contacting the provider.
@@ -25,7 +27,7 @@ The renderer reads JSON directly with CORS and credentials omitted. A provider s
 
 Choose **Language** in Music to change the public catalogue on this TV. **Undo** restores the previous selection. In Video, unfinished videos come first, followed by saved videos and new uploads. Choose **Manage channels** in Video or beneath YouTube search results to group channels on the TV. Use **Off** to remove one. Each group follows up to six public YouTube channel feeds, independently of your Google subscriptions.
 
-Open **Settings → Phone & account → Pair Android phone**. On Android, open **Settings → General → Account & sync → Pair LG TV** or search Settings for **LG**. Scan and match the code on the same private network. Share a playlist, liked music, the current song, a video in progress or Watch later. You can also choose **Receive only**. The phone imports saved YouTube videos into a local LG TV playlist that follows its usual account sync settings. Repeat to refresh. The TV receives no sign-in credentials. [Full pairing guide](../docs/LG_TV_SYNC.md)
+Open **Settings → Phone & account → Pair for auto sync** on the TV. On Android, open **Settings → General → Account & sync → Pair LG TV**. Scan and match the code, choose a shelf or **Receive only**, then select **Pair & sync**. While both apps are open on the same private network, the TV refreshes **My list** and the phone imports saved YouTube videos into the **LG TV** playlist. Choose **Disconnect phone** to remove the shared shelf and stop reconnecting. For a single transfer use **Pair Android phone** and **Sync once**. [Full pairing guide](../docs/LG_TV_SYNC.md)
 
 ## Controls
 
@@ -62,7 +64,7 @@ Use Node 22 on the build machine. Run from the repository root in a writable che
 node webos/prepare.cjs
 node --test webos/test/*.test.cjs
 npm exec --yes --package=@webos-tools/cli@3.2.6 -- ares-package --no-minify -o build/webos webos/app webos/service
-npm exec --yes --package=@webos-tools/cli@3.2.6 -- ares-package -i build/webos/com.cosmotune.webos_1.0.54_all.ipk
+npm exec --yes --package=@webos-tools/cli@3.2.6 -- ares-package -i build/webos/com.cosmotune.webos_1.0.55_all.ipk
 ```
 
 The [LG CLI](https://webostv.developer.lge.com/develop/tools/cli-dev-guide) should report application `com.cosmotune.webos` and service `com.cosmotune.webos.service` at the same version. Keep `app/appinfo.json` and `service/package.json` in step at release time. The two launcher PNGs are resampled from `app/src/main/ic_launcher-playstore.png` at [LG's required sizes](https://webostv.developer.lge.com/develop/getting-started/app-resources).
@@ -70,7 +72,7 @@ The [LG CLI](https://webostv.developer.lge.com/develop/tools/cli-dev-guide) shou
 For a TV with [Developer Mode and device pairing](https://webostv.developer.lge.com/develop/getting-started/developer-mode-app) already set up, replace `my-tv` with the LG CLI device name.
 
 ```sh
-npm exec --yes --package=@webos-tools/cli@3.2.6 -- ares-install -d my-tv build/webos/com.cosmotune.webos_1.0.54_all.ipk
+npm exec --yes --package=@webos-tools/cli@3.2.6 -- ares-install -d my-tv build/webos/com.cosmotune.webos_1.0.55_all.ipk
 npm exec --yes --package=@webos-tools/cli@3.2.6 -- ares-launch -d my-tv com.cosmotune.webos
 ```
 
@@ -82,7 +84,7 @@ The packaged page uses the TV's service bridge to call its bundled [JavaScript s
 2. `player` serves a single HTML document on an ephemeral IPv4 loopback port. The browser supplies a real HTTP referrer from this origin, since a packaged `file://` page normally sends none. The only accepted request is a GET to a random, single-use path with the expected Host header. The listener closes after serving the document or after 4.5 seconds. It serves no media, account data, filesystem paths or generic proxy. Playback continues independently when [the service idles out](https://webostv.developer.lge.com/develop/guides/js-service-faq).
 3. That document loads the [YouTube IFrame Player API](https://developers.google.com/youtube/iframe_api_reference). It uses the actual loopback origin and supplies the installed app ID as the widget referrer in [YouTube's app identity format](https://developers.google.com/youtube/terms/required-minimum-functionality). The sandboxed player has its own visible viewport. Cosmotune’s controls sit below it. The app checks the sending window and origin before accepting playback events. YouTube receives normal embedded-player requests and determines availability.
 
-4. `text` reads an edition by numeric Gutenberg ID in bounded chunks. A single edition stays in service memory between reads. Downloaded books and audio stay on the TV. Stream, artwork and scan requests go directly to the publisher. Schedule lookups use a station identifier or region code.
+4. `text` reads an edition by numeric Gutenberg ID or a chapter by a validated provider key and path in bounded chunks. A single edition stays in service memory between reads. Downloaded books and audio stay on the TV. Stream, artwork and scan requests go directly to the publisher. Schedule lookups use a station identifier or region code.
 5. `link` handles user-initiated phone pairing. The bundled QR code generator runs locally.
 
 For Gutenberg HTTPS connections on Node versions below 18, the service supplements the old bundled roots with [SSL.com TLS RSA Root CA 2022](https://www.ssl.com/repository/). The public PEM comes from [Node’s Mozilla CA bundle](https://nodejs.org/download/release/latest-v22.x/docs/api/tls.html#tlsrootcertificates). An offline test compares it to the issuer's published SHA-256 fingerprint. Chain and hostname verification stay enabled.

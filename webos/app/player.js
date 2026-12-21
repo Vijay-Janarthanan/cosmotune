@@ -65,6 +65,15 @@ const playback = (() => {
     describe()
   }
 
+  function watchStartup(s) {
+    clearTimeout(timeout)
+    timeout = setTimeout(() => {
+      if (session === s && !s.started && !s.failed) {
+        fail('Playback did not start. Check your connection and retry.')
+      }
+    }, Math.max(0, Math.min(25000, s.startupLimit - Date.now())))
+  }
+
   function state(value) {
     const s = session
     if (s.failed) return
@@ -72,6 +81,7 @@ const playback = (() => {
       s.notice = 'Buffering…'
     } else if ([0, 1, 2].includes(value)) {
       clearTimeout(timeout)
+      if (s.media) s.media.onprogress = null
       s.playing = value === 1
       s.ended = value === 0
       s.notice = s.ended ? 'Finished' : ''
@@ -172,16 +182,33 @@ const playback = (() => {
     media.onpause = () => state(2)
     media.onended = () => state(0)
     media.onerror = () => fail('Stream unavailable on this TV. Retry or choose another title.')
-    if (s.canSeek) {
-      media.onloadedmetadata = () => {
-        if (Number.isFinite(media.duration)) {
-          s.total = media.duration
-          if (s.position > 0 && s.position < s.total) media.currentTime = s.position
+    if (s.item.kind === 'movie') {
+      // Large MP4s may need multiple requests before the first frame. A stalled
+      // connection still times out, even if it keeps firing progress events.
+      let bufferedEnd = 0
+      media.onprogress = () => {
+        const ranges = media.buffered
+        const end = ranges.length ? ranges.end(ranges.length - 1) : 0
+        if (end > bufferedEnd && session === s && !s.started && !s.failed && Date.now() < s.startupLimit) {
+          bufferedEnd = end
+          watchStartup(s)
         }
       }
+    }
+    if (s.canSeek) {
+      const applyPosition = () => {
+        if (!Number.isFinite(media.duration) || media.duration <= 0) return
+        s.total = media.duration
+        if (s.pendingPosition == null) return
+        const target = s.pendingPosition
+        s.pendingPosition = null
+        if (target < s.total || s.userSeek) media.currentTime = Math.min(target, s.total)
+      }
+      media.onloadedmetadata = applyPosition
       media.ontimeupdate = () => {
+        applyPosition()
+        if (s.pendingPosition != null) return
         s.position = media.currentTime
-        if (Number.isFinite(media.duration)) s.total = media.duration
         if (s.playing && Math.abs(s.position - s.lastWrite) >= 10) {
           s.lastWrite = s.position
           remember()
@@ -201,18 +228,24 @@ const playback = (() => {
     if (s.media) {
       if (action === 'play') {
         s.media.play().catch(error => {
-          if (s !== session || error.name === 'AbortError') return
+          if (s !== session || s.failed || error.name === 'AbortError') return
           if (error.name === 'NotAllowedError') {
             clearTimeout(timeout)
+            s.media.onprogress = null
             s.notice = 'Press Play to start the stream.'
             describe()
             toggle.focus()
           } else if (!s.failed) fail('This stream could not start. Check your connection or choose another title.')
         })
       } else if (action === 'pause') s.media.pause()
-      else if (s.canSeek && s.total > 0) {
-        const target = action === 'restart' ? 0 : s.media.currentTime + (action === 'rewind' ? -10 : 10)
-        s.media.currentTime = Math.max(0, Math.min(s.total, target))
+      else if (s.canSeek) {
+        const from = s.pendingPosition == null ? s.media.currentTime : s.pendingPosition
+        const target = action === 'restart' ? 0 : Math.max(0, from + (action === 'rewind' ? -10 : 10))
+        if (s.total > 0) s.media.currentTime = Math.min(s.total, target)
+        else {
+          s.userSeek = true
+          s.pendingPosition = target
+        }
         if (action === 'restart') command('play')
       }
     } else if (s.frame) {
@@ -225,7 +258,7 @@ const playback = (() => {
     if (session.media) {
       const media = session.media
       media.onplaying = media.onpause = media.onended = media.onerror = null
-      media.onloadedmetadata = media.ontimeupdate = null
+      media.onloadedmetadata = media.ontimeupdate = media.onprogress = null
       clearInterval(session.schedule)
       media.pause()
       media.removeAttribute('src')
@@ -249,6 +282,8 @@ const playback = (() => {
     const previous = library.progress(item)
     const s = session = {
       item, after, position: previous ? previous.position : 0, total: 0, lastWrite: 0,
+      pendingPosition: previous && previous.position > 0 ? previous.position : null,
+      startupLimit: Date.now() + 60000,
       file, audio: ['episode', 'radio'].includes(item.kind),
       canSeek: ['video', 'movie', 'episode'].includes(item.kind) && item.duration !== 'LIVE',
       notice: 'Connecting…', playing: false,
@@ -264,11 +299,7 @@ const playback = (() => {
     stage.append(element('h2', 'loading', 'Connecting…'))
     reveal()
     describe()
-    timeout = setTimeout(() => {
-      if (session === s) {
-        fail('Playback did not start. Check your connection and retry.')
-      }
-    }, 25000)
+    watchStartup(s)
     if (item.kind === 'video') {
       youtube(s).catch(() => { if (session === s) fail('Could not load the YouTube player. Please retry.') })
     } else stream(s).catch(() => { if (session === s) fail('Could not start playback. Please retry.') })

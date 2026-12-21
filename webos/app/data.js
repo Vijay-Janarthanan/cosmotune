@@ -14,7 +14,7 @@ function request(method, payload) {
       if (response && response.returnValue) resolve(response.data)
       else reject(new Error('Source unavailable'))
     }
-    const timeout = setTimeout(() => finish(null), payload.kind === 'guide' ? 29000 : 21000)
+    const timeout = setTimeout(() => finish(null), ['guide', 'watch', 'files', 'manga'].includes(payload.kind) ? 29000 : 21000)
     bridge.onservicecallback = raw => {
       let result
       try { result = JSON.parse(raw) } catch (_) { /* malformed service reply */ }
@@ -36,7 +36,22 @@ async function catalogue(params) {
   const previous = shelves.get(key)
   const ttl = ['guide', 'schedule'].includes(params.kind) ? 60000 : 300000
   if (previous && Date.now() - previous.at < ttl) return previous.items
-  const items = await request('browse', params)
+  let items
+  try {
+    items = await request('browse', params)
+  } catch (error) {
+    // Keep an already loaded Archive shelf searchable through a temporary outage.
+    // Never put a partial match into the results cache or borrow another category.
+    if (params.kind === 'watch' || params.kind === 'manga') {
+      const query = (params.query || '').trim().toLowerCase()
+      const shelf = shelves.get(JSON.stringify({ ...params, query: '' }))
+      if (query && shelf) {
+        const matches = shelf.items.filter(item => item.title.toLowerCase().includes(query))
+        if (matches.length) return matches
+      }
+    }
+    throw error
+  }
   if (items.length) {
     shelves.set(key, { items, at: Date.now() })
     if (shelves.size > 8) shelves.delete(shelves.keys().next().value)
@@ -92,7 +107,7 @@ const library = (() => {
     const previous = JSON.parse(localStorage.getItem(key))
     if (previous && Array.isArray(previous.saved) && Array.isArray(previous.recent)) state = previous
   } catch (_) { /* Storage is optional on the TV. */ }
-  for (const name of ['queue', 'reading', 'disabled', 'addons']) if (!Array.isArray(state[name])) state[name] = []
+  for (const name of ['queue', 'reading', 'disabled', 'addons', 'novels']) if (!Array.isArray(state[name])) state[name] = []
   function write() {
     try { localStorage.setItem(key, JSON.stringify(state)) } catch (_) { /* session only */ }
   }
@@ -139,9 +154,10 @@ const library = (() => {
     write()
   }
   document.body.dataset.theme = state.theme
-  const enabled = key => !state.disabled.includes(key)
+  const enabled = key => typeof key === 'string' && key.startsWith('novel-') ? state.novels.includes(key) : !state.disabled.includes(key)
   function switchPlugin(key) {
-    state.disabled = enabled(key) ? [...state.disabled, key] : state.disabled.filter(value => value !== key)
+    if (key.startsWith('novel-')) state.novels = enabled(key) ? state.novels.filter(value => value !== key) : [...state.novels, key]
+    else state.disabled = enabled(key) ? [...state.disabled, key] : state.disabled.filter(value => value !== key)
     shelves.clear()
     write()
   }

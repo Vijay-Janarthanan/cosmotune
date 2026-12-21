@@ -49,7 +49,7 @@ internal fun MangaSources(repository: MangaRepository, bottom: androidx.compose.
     val scope = rememberCoroutineScope()
     val activeParsers by repository.context.parserUpdates.bundle.collectAsState()
     // Novels from Wikisource stand in the same list as the manga sources; their chapters open in the text reader.
-    val catalogue = remember(activeParsers) { WikisourceNovelSource.descriptors + KotatsuSource.catalogue(activeParsers) }
+    val catalogue = remember(activeParsers) { WikisourceNovelSource.descriptors + IReaderDirectory.descriptors + KotatsuSource.catalogue(activeParsers) }
     val list = rememberLazyListState()
     val look = orbitLook()
     var query by remember { mutableStateOf("") }
@@ -99,6 +99,10 @@ internal fun MangaSources(repository: MangaRepository, bottom: androidx.compose.
                 Row(Modifier.fillMaxWidth().padding(horizontal = ReadMargin).heightIn(min = com.cosmotune.ui.orbit.orbitRowHeight()).clip(ReadShape.sm)
                     .testTag("manga:source:${source.id}")
                     .toggleable(value = enabled, role = Role.Switch, onValueChange = { value -> action {
+                        if (source.kind == IReaderDirectory.KIND) {
+                            repository.setIReaderProvider(IReaderDirectory.entry(source.id), value)
+                            return@action
+                        }
                         val previous = state.sources.find { it.id == source.id }
                         repository.store.source(previous?.copy(enabled = value) ?: (if (source.kind == WikisourceNovelSource.KIND) WikisourceNovelSource.config(source.language).copy(enabled = value)
                             else MangaSourceConfig(source.id, name = source.title, language = source.language, enabled = value)))
@@ -106,7 +110,7 @@ internal fun MangaSources(repository: MangaRepository, bottom: androidx.compose.
                     .padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(source.title, style = ReadType.rowTitle(), color = look.ink)
-                        Text(languageName(source.language) + if (source.kind == WikisourceNovelSource.KIND) ", " + mangaText("Novels") else "", style = ReadType.meta(), color = look.dim)
+                        Text(languageName(source.language) + if (source.isNovel) ", " + mangaText("Novels") else "", style = ReadType.meta(), color = look.dim)
                     }
                     Box(Modifier.clearAndSetSemantics { }) { OrbitSwitch(enabled, onChange = {}, look = look, label = source.title, enabled = false) }
                 }
@@ -114,6 +118,8 @@ internal fun MangaSources(repository: MangaRepository, bottom: androidx.compose.
         }
     }
 }
+
+private val MangaSourceDescriptor.isNovel get() = kind == WikisourceNovelSource.KIND || kind == IReaderDirectory.KIND
 
 internal enum class MangaSourceFilter(val label: String) {
     ALL("All"), ENABLED("Enabled"), PINNED("Pinned"), MANGA("Manga"), NOVELS("Novels")
@@ -129,7 +135,7 @@ internal fun filterSources(
             MangaSourceFilter.ALL -> true
             MangaSourceFilter.ENABLED -> source.id in enabled
             MangaSourceFilter.PINNED -> source.id in pinned
-            MangaSourceFilter.MANGA -> source.kind != WikisourceNovelSource.KIND
-            MangaSourceFilter.NOVELS -> source.kind == WikisourceNovelSource.KIND
+            MangaSourceFilter.MANGA -> !source.isNovel
+            MangaSourceFilter.NOVELS -> source.isNovel
         }
 }.sortedWith(compareByDescending<MangaSourceDescriptor> { it.id in pinned }.thenByDescending { it.id in enabled })

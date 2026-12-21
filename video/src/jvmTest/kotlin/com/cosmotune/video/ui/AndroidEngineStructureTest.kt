@@ -113,13 +113,41 @@ class AndroidEngineStructureTest {
         val extractors = flat(read("$dir/VideoExtractors.kt"))
         assertTrue("private val network: DefaultExtractorsFactory = DefaultExtractorsFactory()" in extractors)
         assertTrue("if (uri.scheme != \"file\" && uri.scheme != \"content\") return network.createExtractors(uri, responseHeaders)" in extractors,
-            "the data manifest and network requests use stock extractors, with extra seek reads restricted to local media")
+            "the data manifest and servers without verified range support still use stock extractors")
         assertTrue("const val LIVE_OFFSET_MS = 10_000L" in factory, "live 10 s behind the edge")
         assertTrue("return default.createMediaSource(mediaItem)" in factory, "everything but the pair scheme goes through the default factory")
         assertTrue(
             "DefaultDataSource.Factory(context, ChunkedRangeDataSource.Factory(GooglevideoDataSource.Factory()))" in factory,
             "the default data source reads data: addresses over the googlevideo chain (W3)",
         )
+    }
+
+    @Test fun onlyTheProgressiveMovieCanUseTheRangeReaderAndItsTailIndex() {
+        val match = after(engine, "private fun movieUrl(", 550)
+        assertTrue("request.live || request.input !is MediaInput.Url" in match)
+        assertTrue("MimeTypes.APPLICATION_M3U8" in match && "MimeTypes.APPLICATION_MPD" in match)
+        val open = after(googlevideo, "override fun open(dataSpec: DataSpec)", 650)
+        assertTrue("url == set.movieUrl" in open && "dataSpec.length == C.LENGTH_UNSET.toLong()" in open)
+        val movie = after(googlevideo, "private fun openMovie(", 1400)
+        assertTrue("\"Range\" to \"bytes=0-\"" in movie && "if (upstream.responseCode != 206) return opened" in movie)
+        assertTrue("MovieByteRanges.open(" in movie && "upstream.open(spec.buildUpon().setPosition(position)" in movie)
+        assertTrue("return movie?.length ?: opened" in movie)
+        val extractors = flat(read("$dir/VideoExtractors.kt"))
+        assertTrue("if (movie != null && spec.position == 0L) set.rangedMovieUrl" in movie)
+        assertTrue("ranged != null && (uri.toString() == ranged || uri.toString() == requests.movieUrl)" in extractors)
+        assertTrue("setFragmentedMp4ExtractorFlags(FragmentedMp4Extractor.FLAG_READ_MFRA_FOR_SEEK_MAP)" in extractors)
+    }
+
+    @Test fun aSeekBeforeTheMovieIsSeekableWaitsForTheCommandAndExpiresWithTheLoad() {
+        val seek = after(engine, "override fun seekTo(ms: Long)", 700)
+        assertTrue("if (load != requestedLoads.get()) return@command" in seek)
+        assertTrue("current?.live == false" in seek && "!c.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)" in seek)
+        assertTrue("pendingSeekMs = if (defer) target else null" in seek)
+        assertTrue("pendingSeekMs ?: c.currentPosition" in after(engine, "override fun positionMs(): Long", 350))
+        val publish = after(engine, "private fun publish()", 1300)
+        assertTrue("c.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) -> { pendingSeekMs = null c.seekTo(target)" in publish)
+        assertTrue("current = request pendingSeekMs = null" in flat(engine))
+        assertTrue("pendingSeekMs = null" in after(engine, "private fun disconnect()", 160))
     }
 
     @Test fun thePairSchemeMergesProgressiveSourcesWithTheSubtitlesAsTheirOwnSources() {

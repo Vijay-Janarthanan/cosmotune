@@ -138,6 +138,7 @@ fun readingGlances(): Map<com.cosmotune.design.AppMode, com.cosmotune.ui.kit.Mod
 
 /** Where Read is: its tab and what is pushed over it. */
 internal class ReadNavigation(tab: String) {
+    var novels by mutableStateOf(false)
     val returnFocus = ReadingReturnFocus()
     var tab by mutableStateOf(tab)
     var book by mutableStateOf<ReadingBook?>(null)
@@ -147,17 +148,19 @@ internal class ReadNavigation(tab: String) {
     /** What Search's box holds (kept while a result's page stands over it), and its hold on the box. */
     var query by mutableStateOf("")
     val searchFocus = com.cosmotune.ui.search.CosmoSearchFocus()
-    val atRoot: Boolean get() = book == null && publication == null && !search
+    val atRoot: Boolean get() = book == null && publication == null && !search && !novels
 
     /** The round Search button: opens Search, or, on it, clears the box and focuses it. */
     fun tapSearch() {
+        novels = false
         if (search && book == null && publication == null) query = "" else { book = null; publication = null; search = true }
         searchFocus.request()
     }
 
-    fun select(next: String) { tab = next; book = null; publication = null; search = false }
+    fun select(next: String) { tab = next; book = null; publication = null; search = false; novels = false }
 
     fun back(): Boolean = when {
+        novels -> { novels = false; true }
         publication != null -> { publication = null; true }
         book != null -> { book = null; true }
         search -> { search = false; true }
@@ -310,6 +313,11 @@ private fun ReadContent(repository: ReadingRepository, pages: PageCache, content
         return
     }
     MangaBackHandler(!navigation.atRoot || navigation.tab != BookTabs.HOME) { navigation.back() }
+    if (navigation.novels) {
+        MangaApp(contentPadding = contentPadding, showHeader = false, showNavigation = false,
+            onReaderVisibility = onReaderVisibility, onExitNovels = { navigation.novels = false })
+        return
+    }
     ReadModeFrame(BookTabs.bar, navigation.tab, { navigation.select(it) }, showNavigation, showNavigation && navigation.atRoot, onMusic, showAccount,
         modifier = Modifier.testTag("books:root").padding(top = contentPadding.calculateTopPadding()),
         search = com.cosmotune.ui.shell.CosmoNavSearch("Search", selected = navigation.search, onClick = navigation::tapSearch)) { chrome ->

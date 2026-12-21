@@ -49,7 +49,7 @@ object BuiltInPlugins {
             setOf(Capability.LIVE, Capability.EPG, Capability.STREAMS)),
         Def(YOUTUBE_LIVE, PluginKind.YOUTUBE_LIVE, "Live on YouTube", "Live TV, broadcasters' own 24x7 news streams: Tamil, Telugu, Malayalam, Kannada, Hindi, English", "YT LIVE", true,
             setOf(Capability.LIVE, Capability.EPG, Capability.STREAMS)),
-        Def(PLEX, PluginKind.PLEX_FREE, "Plex free", "Free films and series, live TV", "PLEX", true,
+        Def(PLEX, PluginKind.PLEX_FREE, "Plex free", "Free films, series and live TV · In-app Plex player", "PLEX", true,
             setOf(Capability.CATALOG, Capability.SEARCH, Capability.STREAMS, Capability.LIVE, Capability.EPG, Capability.META)),
         Def(ARCHIVE, PluginKind.INTERNET_ARCHIVE, "Internet Archive", "Classic and public-domain films", "ARC", true,
             setOf(Capability.CATALOG, Capability.SEARCH, Capability.STREAMS, Capability.META)),

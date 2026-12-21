@@ -145,6 +145,7 @@ class MangaRepository(val store: MangaStore,
             "suwayomi" -> SuwayomiSource(config, context.httpClient)
             "template" -> TemplateMangaSource(config, context.httpClient)
             WikisourceNovelSource.KIND -> WikisourceNovelSource(config, context.httpClient)
+            IReaderDirectory.KIND -> IReaderSource(config, context.httpClient)
             "mihon" -> platformSource?.invoke(config, context) ?: error("APK extension sources require the Android app")
             else -> error("Unknown manga source type: ${config.kind}")
         } }

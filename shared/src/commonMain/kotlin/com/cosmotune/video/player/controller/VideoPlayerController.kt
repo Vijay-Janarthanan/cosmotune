@@ -261,7 +261,9 @@ class VideoPlayerController(
         }
         // "Try again" on the page plays the same video again: the set in hand is the one the engine failed with.
         val failed = current?.takeIf { it.videoId == videoId && it.local == null && it.error != null }
-        begin(videoId, startMs ?: failed?.let(::recoveryPosition), short, local = null, known = known, freshStreams = failed?.errorFromEngine == true)
+        // Play all passes an ID and a list. QueueState keeps only the items on either side.
+        val selected = known ?: queue.firstOrNull { it.id == videoId && !it.isPlaylistCard }
+        begin(videoId, startMs ?: failed?.let(::recoveryPosition), short, local = null, known = selected, freshStreams = failed?.errorFromEngine == true)
     }
 
     @Synchronized
@@ -407,9 +409,34 @@ class VideoPlayerController(
         publish()
     }
 
+    /** Preserve the selected card across sparse stream responses, including for
+     * the system media session. Playback flags always come from the fresh data. */
+    private fun VideoDetails.withCard(card: VideoItem?): VideoDetails {
+        if (card == null || card.id != item.id || card.isPlaylistCard) return this
+        val sameChannel = item.channelId.isNullOrBlank() || card.channelId.isNullOrBlank() || item.channelId == card.channelId
+        val merged = item.copy(
+            title = item.title.ifBlank { card.title },
+            channelId = item.channelId?.takeIf { it.isNotBlank() } ?: card.channelId,
+            channelName = item.channelName?.takeIf { it.isNotBlank() } ?: card.channelName?.takeIf { sameChannel },
+            channelAvatarUrl = item.channelAvatarUrl?.takeIf { it.isNotBlank() } ?: card.channelAvatarUrl?.takeIf { sameChannel },
+            thumbnailUrl = item.thumbnailUrl?.takeIf { it.isNotBlank() } ?: card.thumbnailUrl,
+            durationSec = item.durationSec ?: card.durationSec?.takeUnless { item.isLive || item.isUpcoming },
+            viewCount = item.viewCount ?: card.viewCount,
+            uploadedAtMs = item.uploadedAtMs ?: card.uploadedAtMs,
+            uploadedText = item.uploadedText?.takeIf { it.isNotBlank() } ?: card.uploadedText,
+        )
+        val snippet = (item.snippet?.takeIf { it.isNotBlank() } ?: card.snippet)?.trim()
+        val summary = if (description.text.isBlank() && !snippet.isNullOrEmpty()) Description(snippet, emptyList()) else description
+        return if (merged == item && summary === description) this else copy(item = merged, description = summary)
+    }
+
     @Synchronized
-    private fun applyRemote(l: Load, details: VideoDetails, streams: StreamSet, explicitStartMs: Long?) {
+    private fun applyRemote(l: Load, response: VideoDetails, streams: StreamSet, explicitStartMs: Long?) {
         if (load !== l) return
+        val details = response.withCard(l.knownItem)
+        if (details !== response) cache[l.videoId]?.takeIf { it.details === response }?.let {
+            cache[l.videoId] = Cached(details, it.atMs, it.ahead)
+        }
         val s = settings.settings.value
         val item = if (l.short && !details.item.isShort) details.item.copy(isShort = true) else details.item
         if (item.isUpcoming) {
@@ -877,13 +904,15 @@ class VideoPlayerController(
     @Synchronized
     private fun applyLiveReload(l: Load, seq: Int, fresh: VideoDetails) {
         if (load !== l || l.opSeq != seq) return
-        if (!fresh.item.isUpcoming) putInCache(l.videoId, fresh, ahead = false)
+        val details = fresh.withCard(l.item)
+        if (!details.item.isUpcoming) putInCache(l.videoId, details, ahead = false)
         if (fresh.kind != StreamKind.LIVE || fresh.streams.hlsUrl == null) {
             playOnOrStop(l)                     // the broadcast is over
             publish()
             return
         }
-        l.details = fresh
+        l.details = details
+        l.item = details.item
         startRelatedIfMissing(l)
         reloadWith(l, fresh.streams, startMs = 0, play = true, pinned = null)
     }

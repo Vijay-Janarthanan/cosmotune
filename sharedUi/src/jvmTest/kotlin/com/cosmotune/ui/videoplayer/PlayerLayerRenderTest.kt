@@ -152,6 +152,20 @@ class PlayerLayerRenderTest {
         playNext = {}, cancelNext = {}, close = {},
     )
 
+    @Test fun movieTimelineReadsTheActualLiveBuffer() {
+        var loaded = 38_000L
+        val liveControls = WatchPlayerControls(
+            playPause = {}, seekTo = {}, switchStream = {}, selectAudio = {}, selectSubtitle = {}, searchSubtitles = {}, subtitleDelay = {},
+            playNext = {}, cancelNext = {}, close = {}, buffered = { loaded },
+        )
+        val spec = watchSpec(film, playing = true, position = { 20_000 }, durationMs = 2_760_000, controls = liveControls,
+            view = VideoView.WHOLE, setView = {}, onFullScreen = {}, programme = null, channels = emptyList(), onChannel = {},
+            onEpisodes = null, onSubtitleLook = {})
+        check(spec.buffered() == loaded)
+        loaded = 80_000L
+        check(spec.buffered() == loaded)
+    }
+
     @Composable
     private fun WatchFrame(shown: Boolean) {
         val spec = watchSpec(film, playing = true, position = { 55_000 }, durationMs = 2_760_000, controls = controls, view = VideoView.WHOLE, setView = {},

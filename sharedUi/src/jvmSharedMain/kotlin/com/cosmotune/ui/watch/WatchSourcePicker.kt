@@ -211,7 +211,9 @@ private fun WatchSourcePicker(
     val failed = sources?.let { it.timedOut + it.errors.keys }.orEmpty()
     val links = remember(streams, sources?.whereToWatch, failed, summary?.name) {
         val services = (streams.filterNot { it.isPlayable }.map { ExternalService(it.source.pluginName, it.label, it.url) } +
-            sources?.whereToWatch.orEmpty().map { ExternalService(it.name, "Check availability", it.link) })
+            sources?.whereToWatch.orEmpty().filterNot { other ->
+                other.name == "Plex" && copies.any { it.protocol == com.cosmotune.watch.model.StreamProtocol.PLEX_WEB }
+            }.map { ExternalService(it.name, "Check availability", it.link) })
             .distinctBy { it.name to it.link }
         val search = plexSearchFallback(summary?.name, failed, copies.isNotEmpty() || target is PlayTarget.Live)
         if (search != null && services.none { it.name.contains("Plex", ignoreCase = true) }) {
@@ -343,16 +345,23 @@ private fun WatchSourcePicker(
                 }
             }
         }
-        external?.let { service ->
-            val uri = LocalUriHandler.current
-            var failedOpen by remember { mutableStateOf(false) }
-            CosmoAlertDialog(onDismissRequest = { external = null }, title = "Open ${service.name}?",
-                message = if (failedOpen) "Could not open this service." else "This service opens in a browser and may require a subscription.",
-                dismissLabel = "Cancel", confirmLabel = "Open", onConfirm = {
-                    runCatching { service.link?.let(uri::openUri) }.onSuccess { external = null }.onFailure { failedOpen = true }
-                })
-        }
+        external?.let { service -> ConfirmWatchLink(service.name, service.link) { external = null } }
     }
+}
+
+@Composable
+internal fun ConfirmWatchLink(name: String, link: String?, close: () -> Unit) {
+    val uri = LocalUriHandler.current
+    var failedOpen by remember(link) { mutableStateOf(false) }
+    CosmoAlertDialog(onDismissRequest = close, title = "Open $name?",
+        message = when {
+            failedOpen -> "Could not open this service. Check that a browser is installed."
+            link?.startsWith("https://watch.plex.tv/") == true -> "Plex opens in your browser. Free titles play with ads where available."
+            else -> "This service opens in a browser and may require a subscription."
+        },
+        dismissLabel = "Cancel", confirmLabel = "Open", onConfirm = {
+            runCatching { uri.openUri(requireNotNull(link)) }.onSuccess { close() }.onFailure { failedOpen = true }
+        })
 }
 
 private fun PlayTarget?.sourceTitle(): String = when (this) {

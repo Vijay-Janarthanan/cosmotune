@@ -14,6 +14,7 @@ import com.cosmotune.video.player.VideoPlayback
 import com.cosmotune.video.player.VideoPlayerEngine
 import com.cosmotune.watch.ServerDefaultSubtitle
 import com.cosmotune.watch.WatchPlayer
+import com.cosmotune.watch.model.PlexWeb
 import com.cosmotune.watch.WatchPlaybackLease
 import com.cosmotune.watch.WatchPlayerState
 import com.cosmotune.watch.WatchPlayerStatus
@@ -103,6 +104,7 @@ class EngineWatchPlayer(
     private val playbackLock = Any()
     private var playbackId = 0L
     private var playbackLease: WatchPlaybackLease? = null
+    @Volatile private var openingPositionMs: Long? = null
     private val tried = mutableSetOf<Pair<String, Int?>>()
     private var liveStarted = false
     private var external = listOf<Subtitle>()
@@ -271,7 +273,8 @@ class EngineWatchPlayer(
             val best = last?.best ?: fallback?.also { backup -> mutable.update { it.copy(streams = listOf(backup)) } }
             if (best != null) start(best)
             else mutable.update { it.copy(status = WatchPlayerStatus.NOT_FOUND, error =
-                last?.errors?.values?.firstOrNull { it == com.cosmotune.watch.plugins.stremio.BundledTorrentPlayback.DISABLED }
+                it.externalService?.let { name -> "Open Sources and choose $name to watch in your browser." }
+                    ?: last?.errors?.values?.firstOrNull { it == com.cosmotune.watch.plugins.stremio.BundledTorrentPlayback.DISABLED }
                     ?: when {
                         last?.timedOut.orEmpty().isNotEmpty() -> "A source timed out before returning a playable copy. Retry or check the source in Plugins."
                         last?.errors.orEmpty().isNotEmpty() -> "A source could not answer and the others offered no playable copy. Retry or check Plugins."
@@ -292,6 +295,7 @@ class EngineWatchPlayer(
         serverSubtitleApplied = false
         stoppedReportedFor = null
         lastSavedAt = now()
+        if (stream.isTorrent && !stream.isLive && target !is PlayTarget.Live) openingPositionMs = startMs
         mutable.update { it.copy(status = WatchPlayerStatus.LOADING, stream = stream, embedded = false, error = null, durationMs = stream.durationMs ?: 0, isLive = stream.isLive || target is PlayTarget.Live) }
         val rewind = !directLive && target is PlayTarget.Live && stream.protocol == StreamProtocol.HLS &&
             stream.isPublic && stream.headers.isEmpty() && repository.preferences.value.localLiveRewind
@@ -315,7 +319,8 @@ class EngineWatchPlayer(
                     } else {
                         playbackLease = lease
                         lease.resolvedBy?.let { name -> mutable.update { it.copy(stream = stream.copy(source = stream.source.copy(pluginName = "${stream.source.pluginName}, $name"))) } }
-                        load(stream, lease.url, startMs, current, target)
+                        load(stream, lease.url, openingPositionMs ?: startMs, current, target)
+                        openingPositionMs = null
                         startTicker()
                     }
                 }
@@ -328,6 +333,18 @@ class EngineWatchPlayer(
         }
         when (stream.protocol) {
             StreamProtocol.EXTERNAL -> { failover("That source only opens elsewhere"); return }
+            StreamProtocol.PLEX_WEB -> synchronized(playbackLock) {
+                if (attempt != playbackId) return
+                if (!PlexWeb.accepts(stream)) {
+                    failover("Invalid Plex player address")
+                    return
+                }
+                stopOthers()
+                engine.unload()
+                // Keep the official player entirely out of mpv/Media3 and the native progress ticker.
+                mutable.update { it.copy(embedded = true, failover = null, audioTracks = emptyList(), subtitles = emptyList()) }
+                return
+            }
             StreamProtocol.YOUTUBE -> synchronized(playbackLock) {
                 if (attempt != playbackId) return
                 val id = stream.url.substringAfter("v=").substringBefore('&')
@@ -555,6 +572,22 @@ class EngineWatchPlayer(
         }
     }
 
+    override fun plexPlayback(stream: Stream, status: WatchPlayerStatus) {
+        if (!PlexWeb.accepts(stream)) return
+        mutable.update { current ->
+            if (!current.embedded || current.stream !== stream) current else current.copy(status = status,
+                error = if (status == WatchPlayerStatus.ERROR) "Plex could not start this video." else null)
+        }
+    }
+
+    override fun positionMs(): Long = openingPositionMs ?: engine.positionMs()
+
+    override fun seekTo(ms: Long) = synchronized(playbackLock) {
+        // The decoder was unloaded while the helper finds peers. Keep only the last
+        // position requested for this opening, without reopening the source.
+        if (openingPositionMs != null) openingPositionMs = ms.coerceAtLeast(0L) else engine.seekTo(ms)
+    }
+
     override fun switchStream(stream: Stream) {
         val current = state.value
         if (stream.requestedAudioLanguage != null && current.status != WatchPlayerStatus.ERROR &&
@@ -565,7 +598,7 @@ class EngineWatchPlayer(
             }
             return
         }
-        val position = if (state.value.isLive) 0 else engine.positionMs()
+        val position = if (state.value.isLive) 0 else positionMs()
         saveNow()
         tried.remove(stream.url to stream.torrentFileIndex)
         play(stream, position)
@@ -750,6 +783,7 @@ class EngineWatchPlayer(
     }
 
     private fun releasePlayback(): Long = synchronized(playbackLock) {
+        openingPositionMs = null
         requestedAudio = null
         playbackResolve?.cancel()
         playbackResolve = null
@@ -764,7 +798,7 @@ class EngineWatchPlayer(
         val s = state.value
         val target = s.target ?: return
         val stream = s.stream ?: return
-        if (target is PlayTarget.Live || s.isLive) return
+        if (target is PlayTarget.Live || s.isLive || stream.protocol == StreamProtocol.PLEX_WEB) return
         val duration = if (s.durationMs > 0) s.durationMs else engine.snapshot.value.durationMs
         if (duration <= 0) return
         val position = if (ended) duration else engine.positionMs().coerceIn(0, duration)

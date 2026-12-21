@@ -17,11 +17,14 @@ import com.cosmotune.video.player.MatroskaClusters
 import com.cosmotune.video.player.FragmentSeekIndex
 import java.io.File
 
-/** Extra tail reads are safe for downloads, but on a network stream could trigger a full reload. */
+/** Extra tail reads are safe for downloads and movies that honoured a byte range. */
 @OptIn(UnstableApi::class)
 internal class VideoExtractors(
     private val network: DefaultExtractorsFactory = DefaultExtractorsFactory(),
 ) : ExtractorsFactory by network {
+    private val rangedMovies = DefaultExtractorsFactory()
+        .setFragmentedMp4ExtractorFlags(FragmentedMp4Extractor.FLAG_READ_MFRA_FOR_SEEK_MAP)
+        .setTsExtractorTimestampSearchBytes(188 * 5_000)
     private val downloads = DefaultExtractorsFactory()
         .setFragmentedMp4ExtractorFlags(
             FragmentedMp4Extractor.FLAG_READ_MFRA_FOR_SEEK_MAP or FragmentedMp4Extractor.FLAG_MERGE_FRAGMENTED_SIDX,
@@ -30,6 +33,12 @@ internal class VideoExtractors(
         .setTsExtractorTimestampSearchBytes(188 * 5_000)
 
     override fun createExtractors(uri: Uri, responseHeaders: Map<String, List<String>>): Array<Extractor> {
+        // A fragmented MP4 may carry its only seek index at the end. Do not probe a server that ignored Range.
+        val requests = VideoRequestHeaders.current
+        val ranged = requests.rangedMovieUrl
+        if (ranged != null && (uri.toString() == ranged || uri.toString() == requests.movieUrl)) {
+            return rangedMovies.createExtractors(uri, responseHeaders)
+        }
         if (uri.scheme != "file" && uri.scheme != "content") return network.createExtractors(uri, responseHeaders)
         val result = downloads.createExtractors(uri, responseHeaders)
         val path = uri.path?.takeIf { uri.scheme == "file" } ?: return result

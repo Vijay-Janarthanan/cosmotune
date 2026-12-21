@@ -141,6 +141,37 @@ class EngineWatchPlayerTest {
         assertEquals("The player could not decode this copy. Try another source.", player.state.value.error)
     }
 
+    @Test fun plexUsesItsOwnSurfaceThenSwitchesBackWithoutSendingHtmlToTheDecoder() = runBlocking<Unit> {
+        val plex = com.cosmotune.watch.model.PlexWeb.offer("https://watch.plex.tv/movie/ember-road")!!
+        val native = stream("Server", "https://example.org/movie.mp4")
+        val engine = FakeVideoPlayerEngine()
+        val player = EngineWatchPlayer(Repo(listOf(plex, native)), engine, scope = CoroutineScope(SupervisorJob() + Dispatchers.Default), settleMs = 0)
+        try {
+            player.open(PlayTarget.Film(film.key, film.ids, film.name), film)
+            until("Plex surface") { player.state.value.embedded }
+            assertEquals(null, engine.lastRequest)
+            player.plexPlayback(plex, WatchPlayerStatus.PLAYING)
+            assertEquals(WatchPlayerStatus.PLAYING, player.state.value.status)
+            player.switchStream(native)
+            until("native stream") { engine.lastRequest != null }
+            player.plexPlayback(plex, WatchPlayerStatus.ERROR)
+            assertTrue(!player.state.value.embedded && player.state.value.error == null)
+            assertEquals(native.url, (engine.lastRequest!!.input as MediaInput.Url).url)
+        } finally { player.stop() }
+    }
+
+    @Test fun plexWebDestinationIsKeptAndExplainedWithoutSendingHtmlToThePlayer() = runBlocking<Unit> {
+        val page = stream("Plex", "https://watch.plex.tv/movie/ember-road", StreamProtocol.EXTERNAL)
+        val player = EngineWatchPlayer(Repo(listOf(page)), FakeVideoPlayerEngine(), scope = CoroutineScope(SupervisorJob() + Dispatchers.Default), settleMs = 0)
+        player.open(PlayTarget.Film(film.key, film.ids, film.name), film)
+        until("external option") { player.state.value.status == WatchPlayerStatus.NOT_FOUND }
+        val state = player.state.value
+        assertEquals(null, state.stream)
+        assertEquals(page.url, state.streams.single().url)
+        assertTrue(state.error.orEmpty().contains("Plex"))
+        assertTrue(state.error.orEmpty().contains("Sources"))
+    }
+
     @Test fun nothingFoundSaysSo() = runBlocking<Unit> {
         val player = EngineWatchPlayer(Repo(emptyList()), FakeVideoPlayerEngine(), scope = CoroutineScope(SupervisorJob() + Dispatchers.Default), settleMs = 0)
         player.open(PlayTarget.Film(film.key, film.ids, film.name), film)
@@ -258,6 +289,30 @@ class EngineWatchPlayerTest {
         assertEquals(0, engine.lastRequest!!.startMs)
         assertTrue(player.state.value.muted)
         player.stop()
+    }
+
+    @Test fun seekDuringMoviePreparationUsesTheLastRequestedPositionOnFirstLoad() = runBlocking<Unit> {
+        val engine = FakeVideoPlayerEngine()
+        val torrent = stream("addon", "magnet:?xt=urn:btih:" + "e".repeat(40))
+        val ready = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val repo = object : WatchRepository by Repo(listOf(torrent)) {
+            override suspend fun openPlayback(stream: Stream): WatchPlaybackLease {
+                ready.await()
+                return WatchPlaybackLease("http://127.0.0.1:3001/local.mp4") {}
+            }
+        }
+        val player = EngineWatchPlayer(repo, engine, settleMs = 0)
+        try {
+            player.open(repo.targetOf(film), film, startMs = 15_000L)
+            until("awaiting source") { player.state.value.stream == torrent }
+            player.seekTo(player.positionMs() + 30_000L)
+            player.seekTo(player.positionMs() + 30_000L)
+            assertEquals(75_000L, player.positionMs())
+            player.seekTo(103_456L)
+            ready.complete(Unit)
+            until("first load") { engine.lastRequest != null }
+            assertEquals(103_456L, engine.lastRequest?.startMs)
+        } finally { player.stop() }
     }
 
     @Test fun theTorrentHelperIsReleasedWhenTheViewerSwitchesCopies() = runBlocking<Unit> {

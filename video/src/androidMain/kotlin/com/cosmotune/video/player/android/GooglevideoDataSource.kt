@@ -23,8 +23,8 @@ import java.util.concurrent.TimeUnit
  *   POST with the body [GooglevideoRequests.POST_BODY];
  * - if the first response of a stream set is a 400 or a 405, the set switches to a GET with a `Range` header (Music's way), the
  *   request is sent again that way at once, and the choice is remembered for the set ([VideoRequestHeaders.StreamSetRequests]);
- * - a 403 is not handled here: it surfaces as [HttpDataSource.InvalidResponseCodeException] with the code 403, which the engine
- *   reports as `SourceExpired` (spec 6.1).
+ * - a googlevideo 403 surfaces as [HttpDataSource.InvalidResponseCodeException], which the engine reports as `SourceExpired`.
+ * - a progressive Watch movie uses [MovieByteRanges] for servers that cap open-ended requests.
  *
  * The [upstream] is an [OkHttpDataSource] on Video's own [client]: built from `OkHttpClient.Builder()`, so it has no cookie jar,
  * and no interceptor adds anything of an account. The factory sets no User-Agent of its own: OkHttpDataSource would append it
@@ -43,6 +43,7 @@ class GooglevideoDataSource(private val upstream: HttpDataSource) : DataSource {
 
     /** What is left of the bytes the caller asked for, when the request was turned into `&range=`; [C.LENGTH_UNSET] otherwise. */
     private var bytesRemaining = C.LENGTH_UNSET.toLong()
+    private var movie: MovieByteRanges? = null
 
     override fun addTransferListener(transferListener: TransferListener) {
         upstream.addTransferListener(transferListener)
@@ -50,9 +51,15 @@ class GooglevideoDataSource(private val upstream: HttpDataSource) : DataSource {
 
     override fun open(dataSpec: DataSpec): Long {
         bytesRemaining = C.LENGTH_UNSET.toLong()
+        movie = null
         val set = VideoRequestHeaders.current
         val headers = if (set.values.isEmpty()) dataSpec.httpRequestHeaders else set.values + dataSpec.httpRequestHeaders
         val url = dataSpec.uri.toString()
+        if (url == set.movieUrl && dataSpec.httpMethod == DataSpec.HTTP_METHOD_GET &&
+            dataSpec.length == C.LENGTH_UNSET.toLong() && headers.keys.none { it.equals("Range", ignoreCase = true) }
+        ) {
+            return openMovie(dataSpec.buildUpon().setHttpRequestHeaders(headers).build(), set)
+        }
         if (!set.rangeRules || !GooglevideoRequests.isVideoplayback(url)) {
             return upstream.open(dataSpec.buildUpon().setHttpRequestHeaders(headers).build())
         }
@@ -86,6 +93,38 @@ class GooglevideoDataSource(private val upstream: HttpDataSource) : DataSource {
         return bytesRemaining
     }
 
+    /** Ask for an open range even at zero. This allows a server to report the file size on a chunked response. */
+    private fun openMovie(spec: DataSpec, set: VideoRequestHeaders.StreamSetRequests): Long {
+        val opened = if (spec.position != 0L) {
+            // OkHttpDataSource already adds the Range header at non-zero offsets.
+            upstream.open(spec)
+        } else {
+            set.rangedMovieUrl = null
+            val ranged = spec.buildUpon().setHttpRequestHeaders(spec.httpRequestHeaders + ("Range" to "bytes=0-")).build()
+            try {
+                upstream.open(ranged)
+            } catch (e: HttpDataSource.InvalidResponseCodeException) {
+                // A server that rejects Range may still serve an ordinary GET.
+                if (e.responseCode !in setOf(400, 403, 405, 416, 501)) throw e
+                upstream.close()
+                upstream.open(spec)
+            }
+        }
+        if (upstream.responseCode != 206) return opened
+        movie = MovieByteRanges.open(
+            spec.position,
+            MovieByteRanges.contentRange(upstream.responseHeaders),
+            reopen = { position ->
+                upstream.close()
+                upstream.open(spec.buildUpon().setPosition(position).build())
+                if (upstream.responseCode == 206) MovieByteRanges.contentRange(upstream.responseHeaders) else null
+            },
+            upstream = upstream::read,
+        )
+        if (movie != null && spec.position == 0L) set.rangedMovieUrl = (upstream.uri ?: spec.uri).toString()
+        return movie?.length ?: opened
+    }
+
     /** Music's way: a GET of the numbered address, the byte range as a `Range` header (OkHttpDataSource writes it from the spec). */
     private fun openGet(dataSpec: DataSpec, numberedUrl: String, headers: Map<String, String>): Long {
         bytesRemaining = C.LENGTH_UNSET.toLong()
@@ -107,6 +146,7 @@ class GooglevideoDataSource(private val upstream: HttpDataSource) : DataSource {
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        movie?.let { return it.read(buffer, offset, length) }
         if (bytesRemaining == C.LENGTH_UNSET.toLong()) return upstream.read(buffer, offset, length)
         if (bytesRemaining == 0L) return C.RESULT_END_OF_INPUT
         val read = upstream.read(buffer, offset, minOf(length.toLong(), bytesRemaining).toInt())
@@ -123,6 +163,7 @@ class GooglevideoDataSource(private val upstream: HttpDataSource) : DataSource {
     override fun getResponseHeaders(): Map<String, List<String>> = upstream.responseHeaders
 
     override fun close() {
+        movie = null
         bytesRemaining = C.LENGTH_UNSET.toLong()
         upstream.close()
     }

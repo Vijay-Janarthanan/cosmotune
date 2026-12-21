@@ -16,7 +16,17 @@ object VideoRequestHeaders {
      * never anything of an account) and whether its googlevideo requests follow the range rules ([rangeRules]: false for a live HLS
      * set, whose segment addresses take neither `&range=` nor `&rn=` nor the POST, as in NewPipe).
      */
-    class StreamSetRequests(val values: Map<String, String>, val rangeRules: Boolean) {
+    class StreamSetRequests(
+        val values: Map<String, String>,
+        val rangeRules: Boolean,
+        /** The progressive movie itself. Manifests, segments and side-loaded subtitles keep their own request semantics. */
+        val movieUrl: String? = null,
+    ) {
+        /** The first read returned a verified 206. Keep the final URI too, in case the movie redirected. */
+        @Volatile
+        var rangedMovieUrl: String? = null
+            internal set
+
         /** Set once a POST of this set was answered: from then on a 400 or 405 is an error, not a reason to switch. */
         @Volatile
         var postConfirmed: Boolean = false

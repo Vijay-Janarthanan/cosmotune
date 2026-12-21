@@ -29,6 +29,34 @@ class MangaSourceManagementInteractionTest {
     @get:Rule val compose = createComposeRule()
     @get:Rule val temporary = TemporaryFolder()
 
+    @Test fun webNovelsDirectoryFiltersAndRemovesAProviderAtLargeText() {
+        val repository = MangaRepository(MangaStore(temporary.newFolder()))
+        val id = "ireader:ireader.royalroad.en"
+        kotlinx.coroutines.runBlocking {
+            repository.store.source(com.cosmotune.manga.data.MangaSourceConfig(id, "ireader", "RoyalRoad", "en", "https://www.royalroad.com"))
+        }
+        val colors = CosmoColors::class.java.getConstructor(CosmoPaletteState::class.java)
+            .newInstance(CosmoPaletteState(CosmoBrandPalettes.of(true), true))
+        compose.setContent {
+            CompositionLocalProvider(LocalCosmoColors provides colors, LocalCosmoType provides rememberCosmoType(), LocalDensity provides Density(1f, 1.5f)) {
+                MaterialTheme {
+                    Box(Modifier.requiredWidth(360.dp)) {
+                        MangaApp(repository = repository, showNavigation = false, showHeader = false, onExitNovels = {})
+                    }
+                }
+            }
+        }
+        compose.onNodeWithTag("novels:open:$id").assertExists()
+        compose.onNodeWithTag("novels:manage").performClick()
+        compose.onNodeWithTag("ireader:directory").performScrollToNode(hasTestTag("ireader:search"))
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("ireader:search"))).performTextInput("royal")
+        compose.onNodeWithTag("ireader:directory").performScrollToNode(hasTestTag("ireader:$id"))
+        compose.onNodeWithTag("ireader:$id").assertIsDisplayed().performClick()
+        compose.waitUntil(10_000) { repository.store.state.value.sources.none { it.id == id } }
+        compose.onNodeWithTag("ireader:$id").assertContentDescriptionContains("Add RoyalRoad")
+        assertTrue(MangaStore(repository.store.root).state.value.sources.none { it.id == id })
+    }
+
     @Test fun largeTextSourceManagementKeepsFiltersAndNamedSwitchesReachable() {
         val repository = MangaRepository(MangaStore(temporary.newFolder()))
         val source = KotatsuSource.catalogue().first { it.title == "MANGA Plus English" && it.language == "en" }

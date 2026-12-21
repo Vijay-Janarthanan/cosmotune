@@ -82,6 +82,7 @@ fun MangaApp(
     showHeader: Boolean = true,
     onReaderVisibility: (Boolean) -> Unit = {},
     showNavigation: Boolean = true,
+    onExitNovels: (() -> Unit)? = null,
 ) {
     var retry by remember { mutableIntStateOf(0) }
     val initialized = key(retry) { repository?.let { Result.success(it) } ?: rememberMangaRepository() }
@@ -104,7 +105,7 @@ fun MangaApp(
         val lockScope = rememberCoroutineScope()
         MangaLockGate(locks.lockManga, locks.lockPin, { change -> lockScope.launch { ready.store.update(change) } }) {
             androidx.compose.runtime.CompositionLocalProvider(LocalMangaPages provides pages) {
-                MangaContent(contentPadding, onMusic.takeIf { showLeave }, ready, showHeader, onReaderVisibility, showNavigation)
+                MangaContent(contentPadding, onMusic.takeIf { showLeave }, ready, showHeader, onReaderVisibility, showNavigation, onExitNovels)
             }
         }
     }
@@ -174,14 +175,14 @@ internal class MangaScope(
 
 @Composable
 private fun MangaContent(contentPadding: PaddingValues, onMusic: (() -> Unit)?, repository: MangaRepository, showAccount: Boolean,
-    onReaderVisibility: (Boolean) -> Unit, showNavigation: Boolean) {
+    onReaderVisibility: (Boolean) -> Unit, showNavigation: Boolean, onExitNovels: (() -> Unit)?) {
     MangaBackgroundUpdates(repository)
     LaunchedEffect(repository) { repository.refreshParsers() }
     val state by repository.store.state.collectAsState()
     val scope = rememberCoroutineScope()
     var savedTab by rememberSaveable { mutableStateOf(MangaTabs.HOME) }
     val navigation = remember {
-        val book = state.books.find { it.id == state.activeBookId }
+        val book = state.books.find { onExitNovels == null && it.id == state.activeBookId }
         MangaNavigation(savedTab, book, book?.chapters?.find { it.id == state.activeChapterId })
     }
     LaunchedEffect(navigation.tab) { savedTab = navigation.tab }
@@ -190,14 +191,14 @@ private fun MangaContent(contentPadding: PaddingValues, onMusic: (() -> Unit)?, 
     DisposableEffect(Unit) { onDispose { readerVisibility(false) } }
     // The desktop sidebar's rows and this page's tabs are one choice. The page states where it starts before it listens, so a row
     // chosen in an earlier visit (or in Read) cannot flip it.
-    LaunchedEffect(Unit) {
+    if (onExitNovels == null) LaunchedEffect(Unit) {
         ModeNav.mangaTab.value = navigation.tab
         ModeNav.mangaTab.collect { name -> val next = MangaTabs.of(name); if (next != navigation.tab) navigation.select(next) }
     }
-    LaunchedEffect(navigation.tab) { ModeNav.mangaTab.value = navigation.tab }
+    if (onExitNovels == null) LaunchedEffect(navigation.tab) { ModeNav.mangaTab.value = navigation.tab }
     // The desktop sidebar's Search row: lit while Search is open; its tap opens it (or clears and focuses it); another row closes it.
-    LaunchedEffect(navigation.searching) { ModeNav.mangaSearch.open.value = navigation.searching }
-    LaunchedEffect(Unit) {
+    if (onExitNovels == null) LaunchedEffect(navigation.searching) { ModeNav.mangaSearch.open.value = navigation.searching }
+    if (onExitNovels == null) LaunchedEffect(Unit) {
         val seen = ModeNav.mangaSearch.taps.value
         launch { ModeNav.mangaSearch.taps.collect { if (it != seen) navigation.tapSearch() } }
         ModeNav.mangaSearch.open.drop(1).collect { open -> if (!open && navigation.searching) navigation.page = null }
@@ -233,7 +234,7 @@ private fun MangaContent(contentPadding: PaddingValues, onMusic: (() -> Unit)?, 
         val id = navigation.source ?: return@LaunchedEffect
         if (state.sources.none { it.id == id && it.enabled && MangaSourcePolicy.allowed(it) }) navigation.source = null
     }
-    LaunchedEffect(navigation.book?.id, navigation.chapter?.id) {
+    if (onExitNovels == null) LaunchedEffect(navigation.book?.id, navigation.chapter?.id) {
         try { repository.store.navigate(navigation.book?.id, navigation.chapter?.id) }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) { error = failure.message ?: "Reading position could not be saved" }
@@ -298,6 +299,7 @@ private fun MangaContent(contentPadding: PaddingValues, onMusic: (() -> Unit)?, 
                     navigation.page == MangaPages.SEARCH -> MangaSearchPage(pageScope)
                     navigation.page == MangaPages.DOWNLOADS -> MangaDownloadsPage(pageScope)
                     navigation.source != null -> { val source = requireNotNull(navigation.source); holder.SaveableStateProvider("source:$source") { MangaSourcePage(pageScope, source) } }
+                    onExitNovels != null -> holder.SaveableStateProvider("tab:novels") { IReaderShelf(pageScope, onExitNovels) }
                     navigation.tab == MangaTabs.SOURCES -> holder.SaveableStateProvider("tab:browse") { MangaBrowse(pageScope) }
                     navigation.tab == MangaTabs.UPDATES -> holder.SaveableStateProvider("tab:updates") { MangaUpdatesPage(pageScope) }
                     navigation.tab == MangaTabs.MANAGE -> holder.SaveableStateProvider("tab:sources") { MangaSources(repository, bottom) }

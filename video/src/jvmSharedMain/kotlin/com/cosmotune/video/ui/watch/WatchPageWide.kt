@@ -35,6 +35,7 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.cosmotune.ui.theme.CosmoSpacing
@@ -52,6 +53,9 @@ import com.cosmotune.video.resources.video_transcript
 import com.cosmotune.video.resources.video_up_next
 import com.cosmotune.video.settings.VideoSettings
 import com.cosmotune.video.ui.actions.rememberDownloadedIds
+import com.cosmotune.video.ui.blocks.MetaLine
+import com.cosmotune.video.ui.blocks.rememberNowMs
+import com.cosmotune.video.ui.shell.VideoBackHandler
 import com.cosmotune.video.ui.comments.CommentsPanel
 import com.cosmotune.video.ui.chat.LiveChatPanel
 import com.cosmotune.video.ui.player.PlayerLayout
@@ -187,7 +191,12 @@ internal fun WatchPageWide(
     val side = ((contentWidth - gap) / 3).coerceAtLeast(SIDE_MIN)
     val mainWidth = (contentWidth - gap - side).coerceAtLeast(0.dp)
     // The video leaves the top row, the card and a little of the page under them their room.
-    val available = (height - top - bottom - TOP_ROW_H - CARD_ROOM).coerceAtLeast(120.dp)
+    val description = view.description
+    val preview = remember(description?.text) {
+        description?.text?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }
+    }
+    val previewRoom = if (preview != null) 22.dp else 0.dp
+    val available = (height - top - bottom - TOP_ROW_H - CARD_ROOM - previewRoom).coerceAtLeast(120.dp)
     val current by playback.state.collectAsState()
     val playerHeight = watchFrameHeight(if (theatre) contentWidth else mainWidth, if (theatre) available * WatchRules.THEATRE_MAX_SHARE else available, aspect, WatchSession.fill)
         .coerceAtLeast(if (current.embedded != null) 200.dp else 0.dp)
@@ -206,6 +215,9 @@ internal fun WatchPageWide(
     }
     var chosen by rememberSaveable(view.videoId) { mutableStateOf(WideSegment.UP_NEXT) }
     val shownSegment = if (chosen in segments) chosen else WideSegment.UP_NEXT
+    var showDescription by rememberSaveable(view.videoId) { mutableStateOf(false) }
+    val descriptionOpen = showDescription && description != null && info != null
+    VideoBackHandler(enabled = descriptionOpen && !fullWindow) { showDescription = false }
     val screen = WatchScreen(
         fill = WatchSession.fill, onFill = { WatchSession.fill = it }, onCinema = openFullWindow,
         theatre = theatre, onTheatre = toggleTheatre, onMini = enterPip,
@@ -221,6 +233,8 @@ internal fun WatchPageWide(
         WatchTransportCard(
             playback = playback, title = view.title, thumbnail = info?.item?.thumbnailUrl, key = view.videoId, screen = screen, wide = true,
             fonts = fonts, look = look, modifier = m,
+            onTitle = if (description != null) ({ showDescription = !showDescription }) else null,
+            descriptionPreview = preview,
             onDownload = if (streamable) ({ callbacks.onChip(WatchChip.DOWNLOAD) }) else null,
             downloaded = info?.downloadedLabel != null,
         )
@@ -236,7 +250,7 @@ internal fun WatchPageWide(
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
-            view.description?.let { description ->
+            if (description != null) {
                 item(key = "description") { DescriptionInline(description, callbacks.onSeek, 0.dp) }
             }
         }
@@ -250,6 +264,10 @@ internal fun WatchPageWide(
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val name = playerKeyName(event) ?: return@onPreviewKeyEvent false
+                if (descriptionOpen && !fullWindow && name == "Escape") {
+                    showDescription = false
+                    return@onPreviewKeyEvent true
+                }
                 if (current.embedded != null && name.lowercase() !in setOf("escape", "f", "t")) return@onPreviewKeyEvent false
                 onWatchPageKey(
                     name = name,
@@ -270,7 +288,12 @@ internal fun WatchPageWide(
                 label = watchLabel(info), fonts = fonts, look = look,
                 onCollapse = if (navigator.canPop) ({ navigator.pop(); Unit }) else null,
                 onMore = info?.let { { callbacks.onMore(it.item) } },
-                chips = if (segments.size > 1) ({ WatchSegmentChips(segments, shownSegment, { chosen = it }, fonts, look) }) else null,
+                chips = if (segments.size > 1) ({
+                    WatchSegmentChips(segments, shownSegment.takeUnless { descriptionOpen }, {
+                        showDescription = false
+                        chosen = it
+                    }, fonts, look)
+                }) else null,
                 modifier = Modifier.padding(bottom = 6.dp),
             )
             if (theatre) {
@@ -291,7 +314,17 @@ internal fun WatchPageWide(
                     }
                 }
                 Spacer(Modifier.width(gap))
-                WideSideColumn(view, shownSegment, callbacks, Modifier.width(side).fillMaxHeight().padding(bottom = bottom))
+                val pane = Modifier.width(side).fillMaxHeight().padding(bottom = bottom)
+                if (descriptionOpen) {
+                    DescriptionSheet(
+                        title = view.title, originalTitle = view.originalTitle,
+                        meta = MetaLine(info.item, rememberNowMs(), showChannel = true),
+                        description = description, chapters = view.chapters, onSeek = callbacks.onSeek,
+                        onDismiss = { showDescription = false }, modifier = pane.testTag("video:watch:descriptionPanel"),
+                    )
+                } else {
+                    WideSideColumn(view, shownSegment, callbacks, pane)
+                }
             }
         }
     }

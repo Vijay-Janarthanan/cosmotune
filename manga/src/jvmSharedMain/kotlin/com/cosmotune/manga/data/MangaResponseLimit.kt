@@ -15,7 +15,11 @@ internal class MangaResponseLimit : Interceptor {
         val response = chain.proceed(chain.request())
         val body = response.body
         val type = body.contentType()
-        val limit = if (type?.type == "image" || type?.subtype == "octet-stream" || chain.request().header("Accept") == "image/*") MangaArchive.MAX_PAGE_BYTES else 2L * 1024 * 1024
+        val limit = when {
+            chain.request().tag(IReaderContents::class.java) != null -> 6L * 1024 * 1024
+            type?.type == "image" || type?.subtype == "octet-stream" || chain.request().header("Accept") == "image/*" -> MangaArchive.MAX_PAGE_BYTES
+            else -> 2L * 1024 * 1024
+        }
         if (body.contentLength() > limit) { response.close(); throw IOException("Source response exceeds the ${limit / 1024 / 1024} MB limit") }
         val bounded = object : ResponseBody() {
             private val input: BufferedSource by lazy {
@@ -36,3 +40,6 @@ internal class MangaResponseLimit : Interceptor {
         return response.newBuilder().body(bounded).build()
     }
 }
+
+/** A large contents page from a built-in iReader profile. Network response headers cannot set this marker. */
+internal object IReaderContents

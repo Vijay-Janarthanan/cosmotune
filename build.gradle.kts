@@ -31,8 +31,8 @@ plugins {
 }
 
 // Phone and Wear OS releases must have matching identity, version and signing keys.
-extra["cosmotuneVersionCode"] = 61
-extra["cosmotuneVersionName"] = providers.gradleProperty("cosmotune.version").getOrElse("1.0.54")
+extra["cosmotuneVersionCode"] = 62
+extra["cosmotuneVersionName"] = providers.gradleProperty("cosmotune.version").getOrElse("1.0.55")
 extra["cosmotuneBetaSuffix"] = ""
 
 // Tests that only draw the screens into build/ for a person to look at, and check nothing. They take longer than every other

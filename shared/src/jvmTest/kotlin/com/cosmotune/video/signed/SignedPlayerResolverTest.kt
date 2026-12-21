@@ -351,6 +351,35 @@ class SignedPlayerResolverTest {
         assertEquals(setOf("User-Agent"), SignedPlayerParser.mediaHeaders(SignedPlayerClient.IOS).keys)
     }
 
+    @Test fun sparsePlayerUsesTheWatchPageWithoutMixingInUpNext() = runTest {
+        val http = FakeSignedHttp()
+        http.answer(SignedPlayerClient.TV_SAMSUNG, PlayerJson.PLAYABLE)
+        val base = SignedFixtures.resolver(SignedFixtures.session(), http).resolve("vid", clients)
+        val player = Json.parseToJsonElement("""{"videoDetails":{"title":" ","author":"","shortDescription":""},
+            "microformat":{"playerMicroformatRenderer":{"title":{"simpleText":"Short title"},"ownerChannelName":"Publisher",
+            "externalChannelId":"UCme","description":{"simpleText":"Short summary"},"viewCount":"304","lengthSeconds":"345"}}}""").jsonObject
+        val sparse = SignedPlayback(base.client, player, base.streams)
+        val next = Json.parseToJsonElement("""{"currentVideoEndpoint":{"watchEndpoint":{"videoId":"vid"}},
+          "contents":{"items":[{"compactVideoRenderer":{"title":{"simpleText":"Other video"}}},
+          {"videoPrimaryInfoRenderer":{"title":{"runs":[{"text":"Kart "},{"text":"review"}]},"dateText":{"simpleText":"12 June 2026"}}},
+          {"videoSecondaryInfoRenderer":{"owner":{"videoOwnerRenderer":{"title":{"runs":[{"text":"The creator"}]},
+          "navigationEndpoint":{"browseEndpoint":{"browseId":"UCme"}}}},"attributedDescription":{"content":"Race starts at 0:30"}}}]}}""").jsonObject
+        val details = SignedPlayerParser.details("vid", sparse, next, SignedFixtures.NOW_MS)
+        assertEquals("Kart review", details.item.title)
+        assertEquals("The creator", details.item.channelName)
+        assertEquals("UCme", details.item.channelId)
+        assertEquals("12 June 2026", details.item.uploadedText)
+        assertEquals(304L, details.item.viewCount)
+        assertEquals(345L, details.item.durationSec)
+        assertEquals("Race starts at 0:30", details.description.text)
+        assertEquals(30_000L, details.description.links.single().timestampMs)
+        assertEquals(base.streams, details.streams)
+        val other = SignedPlayerParser.details("other", sparse, next, SignedFixtures.NOW_MS)
+        assertEquals("Short title", other.item.title)
+        assertEquals("Publisher", other.item.channelName)
+        assertEquals("Short summary", other.description.text)
+    }
+
     @Test fun theWatchPageIsReadFromThePlayerAndNextAnswers() = runTest {
         val http = FakeSignedHttp()
         http.answer(SignedPlayerClient.TV_SAMSUNG, PlayerJson.PLAYABLE)

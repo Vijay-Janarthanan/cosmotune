@@ -131,7 +131,7 @@ internal fun WatchTopRow(
 
 /** The segment chips (Up next, Chapters when there are some, Comments unless offline): the one showing is solid ink. */
 @Composable
-internal fun RowScope.WatchSegmentChips(segments: List<WideSegment>, chosen: WideSegment, onChoose: (WideSegment) -> Unit, fonts: OrbitFonts, look: OrbitLook) {
+internal fun RowScope.WatchSegmentChips(segments: List<WideSegment>, chosen: WideSegment?, onChoose: (WideSegment) -> Unit, fonts: OrbitFonts, look: OrbitLook) {
     for (segment in segments) {
         OrbitSelectChip(stringResource(segment.label), selected = segment == chosen, fonts = fonts, look = look, onClick = { onChoose(segment) })
     }

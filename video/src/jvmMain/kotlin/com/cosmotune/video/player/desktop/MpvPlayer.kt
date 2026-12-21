@@ -34,6 +34,7 @@ import com.cosmotune.video.player.TrackType
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import java.util.Locale
+import kotlin.math.abs
 
 /**
  * One mpv core for the desktop engine (spec 6.3): created with the options of spec 6.3 set before `mpv_initialize`, warnings
@@ -128,9 +129,19 @@ internal class MpvPlayer(
     private var clockAtNanos = 0L
     private var clockRunning = false
     private var clockSpeed = 1.0
+    private var awaitingSeek: SeekTarget? = null
+
+    // time-pos events for the previous frame can already be queued when the engine issues a seek.
+    // Keep the real clock running underneath the target, including when an input refuses to move.
+    internal class SeekTarget(val ms: Long, private val started: Long) {
+        fun landed(positionMs: Long): Boolean = abs(positionMs - ms) <= 250L
+        fun waiting(now: Long, status: PlayerStatus): Boolean =
+            status == PlayerStatus.BUFFERING || (status == PlayerStatus.READY && now - started < 1_500_000_000L)
+    }
 
     @Volatile private var running = true
     private val events: Thread
+    private val normalCache: Map<String, String>
 
     init {
         try {
@@ -143,6 +154,9 @@ internal class MpvPlayer(
             }
             val initialized = mpv.mpv_initialize(handle)
             check(initialized >= 0) { "mpv_initialize: ${mpv.mpv_error_string(initialized)}" }
+            // One core serves multiple inputs. Remember this build's defaults before any movie or user options.
+            normalCache = MOVIE_CACHE.keys.mapNotNull { name -> string(name)?.let { name to it } }.toMap() +
+                ("demuxer-max-back-bytes" to "50MiB")
             mpv.mpv_request_log_messages(handle, "warn")
             for (observed in Observed.entries) mpv.mpv_observe_property(handle, observed.ordinal + 1L, observed.property, observed.format)
         } catch (e: Throwable) {
@@ -177,20 +191,25 @@ internal class MpvPlayer(
     /**
      * Issues the engine's load number [generation]: loads [url] (an `edl://` address, an HLS address, a loopback address or a
      * local path) paused, from [startMs] (live: from the live edge), with video off when [audioOnly], and the request headers
-     * mpv itself sends (only HLS reaches the source directly). [remote] decides what an error at the end of the file means.
+     * mpv itself sends for HLS and Watch. [remote] decides what an error at the end of the file means.
      */
     fun load(
         generation: Int, url: String, startMs: Long, live: Boolean, remote: Boolean, audioOnly: Boolean, userAgent: String?,
-        headerFields: List<String>,
+        headerFields: List<String>, watchMovie: Boolean = false,
     ) {
         set("pause", "yes")
         set("start", if (live) "none" else seconds(startMs))
         set("stream-lavf-o", if (live) LIVE_LAVF_OPTIONS else "")
         // Live TV can be paused and rewound: the channel goes on being read while paused, and what was seen is kept behind the playhead.
         set("demuxer-readahead-secs", if (live) "3600" else "30")
-        set("demuxer-max-back-bytes", if (live) "300MiB" else "50MiB")
+        val cache = when {
+            live -> normalCache + ("demuxer-max-back-bytes" to "300MiB")
+            watchMovie -> MOVIE_CACHE
+            else -> normalCache
+        }
+        for ((name, value) in cache) set(name, value)
         set("user-agent", userAgent ?: DEFAULT_USER_AGENT)
-        // the proxy the listener set, for what mpv fetches itself (HLS); the rest comes through the loopback proxy
+        // The listener's proxy for HLS and Watch. Split streams come through the loopback proxy.
         set("http-proxy", com.cosmotune.video.source.VideoProxy.mpvHttpProxy())
         set("http-header-fields", headerFields.joinToString(","))
         set("vid", if (audioOnly) "no" else "auto")
@@ -241,13 +260,14 @@ internal class MpvPlayer(
 
     /** Seeks to [ms] (`seek <s> absolute+exact`); the playhead moves there at once. The file must be loaded. */
     fun seek(ms: Long) {
-        jumpClock(ms)
-        command("seek", seconds(ms), "absolute+exact")
+        synchronized(clock) { awaitingSeek = SeekTarget(ms, System.nanoTime()) }
+        if (command("seek", seconds(ms), "absolute+exact") < 0) synchronized(clock) { awaitingSeek = null }
     }
 
-    /** Moves the playhead [positionMs] reports to [ms] now, before mpv confirms (a seek just asked for). */
-    fun jumpClock(ms: Long) {
+    /** A new load or stop replaces both the playhead and any outstanding seek. */
+    private fun jumpClock(ms: Long) {
         synchronized(clock) {
+            awaitingSeek = null
             clockMs = ms
             clockAtNanos = System.nanoTime()
         }
@@ -281,8 +301,12 @@ internal class MpvPlayer(
     /** The playhead in milliseconds: the last `time-pos` plus the wall time since it while playing. Never calls into mpv. */
     fun positionMs(): Long {
         synchronized(clock) {
-            var ms = clockMs
-            if (clockRunning) ms += ((System.nanoTime() - clockAtNanos) / 1_000_000.0 * clockSpeed).toLong()
+            val now = System.nanoTime()
+            val target = awaitingSeek
+            var ms = if (target != null && target.waiting(now, snapshot.value.status)) target.ms else {
+                awaitingSeek = null
+                clockMs + if (clockRunning) ((now - clockAtNanos) / 1_000_000.0 * clockSpeed).toLong() else 0L
+            }
             val duration = durationMs
             // A live stream has no end to stop at (Y-28).
             if (!live && duration > 0 && ms > duration) ms = duration
@@ -345,6 +369,7 @@ internal class MpvPlayer(
             if (data != null) synchronized(lock) {
                 if (isCurrentFile()) synchronized(clock) {
                     clockMs = (data.getDouble(0) * 1000).toLong()
+                    if (awaitingSeek?.landed(clockMs) == true) awaitingSeek = null
                     clockAtNanos = System.nanoTime()
                 }
             }
@@ -546,6 +571,19 @@ internal class MpvPlayer(
          * for streamed input is never set (it breaks live HLS, spec 2.4).
          */
         val DEFAULT_OPTIONS: Map<String, String> = defaultOptions(System.getProperty("os.name"))
+
+        /**
+         * A 50 MiB back buffer covers only four seconds of a 100 Mbit/s movie. Keep a ten-second skip
+         * in memory at that rate and leave headroom ahead. Cap read-ahead by time too on lower bitrates.
+         * A larger stream buffer keeps small interleaved MP4 reads from becoming HTTP range requests.
+         * The core is reused, so restore every option for other inputs, including the live rewind window.
+         */
+        internal val MOVIE_CACHE = mapOf(
+            "demuxer-max-bytes" to "256MiB",
+            "demuxer-max-back-bytes" to "128MiB",
+            "stream-buffer-size" to "1MiB",
+            "cache-secs" to "90",
+        )
 
         internal fun defaultOptions(osName: String): Map<String, String> = buildMap {
             put("vo", "libmpv")

@@ -7,13 +7,26 @@ const films = ['feature_films', 'silent_films', 'film_noir', 'SciFi_Horror', 'cl
 const collections = [...films, 'classic_tv']
 const excluded = /\b(?:sex|sexy|sexual|sexploitation|nude|nudist|nudity|naked|erotic|erotica|porn\w*|xxx|stripper|striptease|burlesque|adult|stag film)\b/i
 
+// Slow searches need time to finish. Keep the original attempt and retry inside one Luna deadline.
+async function archiveRead(address, load = read) {
+  const deadline = Date.now() + 26500
+  try { return await load(address, null, 21000) } catch (error) {
+    if (error.retryAfter || (![502, 503, 504].includes(error.status) &&
+      !['ETIMEDOUT', 'ECONNRESET', 'EAI_AGAIN'].includes(error.code))) throw error
+    await new Promise(resolve => setTimeout(resolve, 300))
+    const remaining = deadline - Date.now()
+    if (remaining < 1000) throw error
+    return load(address, null, remaining)
+  }
+}
+
 async function search(filter, order, query) {
   const term = query.replace(/["\\\x00-\x1f]/g, ' ').trim()
   if (term) filter += ' AND title:"' + term + '"'
   const address = base + '/advancedsearch.php?q=' + encodeURIComponent(filter) +
     '&fl[]=identifier&fl[]=title&fl[]=year&fl[]=collection&fl[]=subject&fl[]=imagecount&fl[]=volume' +
     '&rows=40&output=json&sort[]=' + order
-  return JSON.parse(await read(address)).response.docs
+  return JSON.parse(await archiveRead(address)).response.docs
 }
 
 function visible(item) {
@@ -59,7 +72,7 @@ function sources(meta, id) {
 
 async function files(id) {
   if (!validId(id)) throw new Error('Invalid item')
-  return sources(JSON.parse(await read(base + '/metadata/' + id)), id)
+  return sources(JSON.parse(await archiveRead(base + '/metadata/' + id)), id)
 }
 
 async function manga(query) {
@@ -72,4 +85,4 @@ async function manga(query) {
     }))
 }
 
-module.exports = { watch, files, sources, manga }
+module.exports = { watch, files, sources, manga, archiveRead }

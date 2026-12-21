@@ -42,52 +42,41 @@ fun scanLgTv(context: Context, accept: (TvLibrarySync.Pairing) -> Unit) {
     }.onFailure { failed() }
 }
 
-private fun Song.publicVideo(): Video? {
+internal fun Song.publicVideo(): Video? {
     val id = publicHandoffId(videoId) ?: return null
     if (title.isBlank()) return null
     return Video(id, title.trim().take(150), artist.take(100))
 }
 
-private fun Video.song() = Song(id, title, subtitle, "https://i.ytimg.com/vi/$id/hqdefault.jpg", isVideo = true)
+internal fun Video.song() = Song(id, title, subtitle, "https://i.ytimg.com/vi/$id/hqdefault.jpg", isVideo = true)
 
-private fun com.cosmotune.video.model.VideoItem.forTv(): Video? {
+internal fun com.cosmotune.video.model.VideoItem.forTv(): Video? {
     if (isPaid || isPlaylistCard || isUpcoming || isLive || title.isBlank() || publicHandoffId(id) == null) return null
     return Video(id, title.trim().take(150), channelName.orEmpty().take(100))
 }
 
 @Composable
 fun LgTvLibraryDialog(
-    pair: TvLibrarySync.Pairing, playing: Song?, time: () -> Pair<Long, Long>,
+    pair: TvLibrarySync.Pairing, owner: String?, playing: Song?, time: () -> Pair<Long, Long>,
     likes: List<Song>, playlists: List<LocalPlaylist>, hazeState: HazeState?,
     onResume: (Song, Long) -> Unit, onDone: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val library = remember(context) {
-        if (com.cosmotune.design.AppModes.available(com.cosmotune.design.AppMode.VIDEO))
-            com.cosmotune.video.graph.androidVideoGraph(context.applicationContext).library else null
-    }
+    val library = remember(context) { lgVideos(context) }
     val paused = library?.historyPaused?.collectAsState()?.value ?: true
-    val options = remember(pair, paused) {
+    val options: List<Pair<String, Shelf>> = remember(pair, paused, owner) {
         buildList {
-            add(Shelf("Receive only", emptyList()))
-            playing?.publicVideo()?.let { add(Shelf("Now playing", listOf(it))) }
-            if (library != null) {
-                if (!paused) {
-                    val resume = library.history.value.asSequence().filter { !it.isWatched && it.positionMs in 10000 until it.durationMs && it.durationMs <= 604800000L }
-                        .mapNotNull { entry -> entry.item.forTv()?.copy(position = (entry.positionMs / 1000).toInt(), total = (entry.durationMs / 1000).toInt()) }
-                        .firstOrNull()
-                    if (resume != null) add(Shelf("Continue watching", listOf(resume)))
-                }
-                val later = library.watchLater.value.asSequence().mapNotNull { it.forTv() }.take(120).toList()
-                if (later.isNotEmpty()) add(Shelf("Watch later", later))
+            add("receive" to Shelf("Receive only", emptyList()))
+            fun option(source: String) {
+                val shelf = lgShelf(source, playing, time, library, likes, playlists)
+                if (shelf != null && shelf.videos.isNotEmpty()) add(source to shelf)
             }
-            fun include(name: String, songs: List<Song>) {
-                val videos = songs.asSequence().mapNotNull { it.publicVideo() }.distinctBy { it.id }.take(120).toList()
-                if (videos.isNotEmpty()) add(Shelf(name.take(70), videos))
-            }
-            include("Liked music", likes)
-            playlists.forEach { include(it.title, it.songs) }
+            option("playing")
+            option("history")
+            option("later")
+            option("likes")
+            playlists.forEach { option("playlist/" + it.id) }
         }
     }
     var choice by remember(options) { mutableIntStateOf(0) }
@@ -103,29 +92,34 @@ fun LgTvLibraryDialog(
             message = when {
                 failed -> "Check both devices are on the same Wi-Fi, then scan a new TV code."
                 result != null -> listOfNotNull(
+                    if (pair.automatic) "Auto sync is on while both apps are open." else null,
                     if (saved > 0) "$saved saved videos in your LG TV playlist." else "No saved videos on the TV.",
                     resume?.let { "Continue ${it.title} on this phone?" },
                 ).joinToString(" ")
+                pair.automatic && owner == null -> "Wait for your account to finish loading, then confirm the code."
+                pair.automatic -> "Match the code on your TV. While both apps are open on this Wi-Fi, share the selected shelf and receive TV saves and progress. Choose Receive only to keep your library private. Disconnect in Account & sync."
                 else -> "Match this code to your own TV. Saved YouTube videos join your LG TV playlist and follow your sync settings. Choose what to share back, up to 120 tracks. The TV keeps one shared shelf."
             },
-            confirmLabel = when { failed -> null; result == null -> "Sync once"; resume != null -> "Resume"; else -> null },
+            confirmLabel = when { failed -> null; result == null -> if (pair.automatic) "Pair & sync" else "Sync once"; resume != null -> "Resume"; else -> null },
             onConfirm = {
                 if (resume != null) {
                     onResume(resume.song(), resume.position * 1000L)
                     onDone()
                 } else if (!busy && result == null) {
                     busy = true
-                    val selected = options[choice]
-                    val (position, duration) = time()
-                    val outgoing = selected.copy(videos = selected.videos.mapIndexed { i, video ->
-                        if (i == 0 && video.position == 0 && selected.name == "Now playing" && playing?.videoId == video.id &&
-                            duration in 1L..604800000L && duration > position && position > 0L)
-                            video.copy(position = (position / 1000).toInt(), total = (duration / 1000).toInt())
-                        else video
-                    })
+                    val (source, selected) = options[choice]
+                    val outgoing = lgShelf(source, playing, time, library, likes, playlists)
                     scope.launch {
                         try {
-                            val response = TvLibrarySync.exchange(pair, outgoing)
+                            val shelf = checkNotNull(outgoing)
+                            val response = if (pair.automatic) {
+                                val (received, device) = TvLibrarySync.connect(pair, shelf)
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    LgAutoSync.save(context, device, source, selected.name, checkNotNull(owner))
+                                }
+                                LgAutoSync.resume.value = received.videos.firstOrNull { it.position > 0 && it.position < it.total - 5 }
+                                received
+                            } else TvLibrarySync.exchange(pair, shelf)
                             LocalPlaylistStore.mergeTvSaves(response.videos.filter { it.saved }.map { it.song() })
                             result = response
                         } catch (e: CancellationException) { throw e }
@@ -135,16 +129,69 @@ fun LgTvLibraryDialog(
                 }
             },
             dismissLabel = if (result == null && !failed) "Cancel" else "Done", onDismiss = onDone,
-            confirmEnabled = !busy, dismissEnabled = !busy, busy = busy,
+            confirmEnabled = !busy && (!pair.automatic || owner != null), dismissEnabled = !busy, busy = busy,
             extra = {
                 if (result == null && !failed) Column(Modifier.selectableGroup()) {
-                    options.forEachIndexed { index, shelf ->
+                    options.forEachIndexed { index, (_, shelf) ->
                         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
                             selected = index == choice, enabled = !busy, role = Role.RadioButton, onClick = { choice = index },
                         ), verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(selected = index == choice, onClick = null)
                             Text("  " + shelf.name + if (index > 0) " · ${shelf.videos.size}" else "", style = orbitFonts().body, color = orbitLook().ink)
                         }
+                    }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+internal fun LgConnectionDialog(
+    owner: String?, hazeState: HazeState?, onResume: (Song, Long) -> Unit, onDone: () -> Unit,
+) {
+    val link by LgAutoSync.paired.collectAsState()
+    val status by LgAutoSync.status.collectAsState()
+    val recent by LgAutoSync.resume.collectAsState()
+    val resume = recent?.takeIf { link?.matches(owner) == true }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var confirm by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    CosmoDialogCard(onDismiss = { if (!busy) onDone() }, maxWidth = 480.dp, hazeState = hazeState) {
+        CosmoDialogBody(
+            overline = "LG webOS",
+            title = if (confirm) "Disconnect LG TV?" else "Automatic sync",
+            message = if (confirm) "This phone will stop sharing. To remove the shelf on the TV, choose Disconnect phone there."
+                else status + ". Keep both apps open on the same Wi-Fi. If the TV address has changed, disconnect and pair again.",
+            confirmLabel = if (confirm) "Disconnect" else "Sync now",
+            confirmEnabled = !busy && (confirm || link?.matches(owner) == true),
+            onConfirm = {
+                if (confirm) {
+                    busy = true
+                    scope.launch {
+                        try {
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { LgAutoSync.forget(context) }
+                            onDone()
+                        } catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { Toast.makeText(context, "Could not remove this pairing.", Toast.LENGTH_SHORT).show() }
+                        finally { busy = false }
+                    }
+                } else {
+                    LgAutoSync.status.value = "Connecting to LG TV"
+                    LgAutoSync.refresh.value++
+                }
+            },
+            dismissLabel = if (confirm) "Cancel" else "Done", dismissEnabled = !busy,
+            onDismiss = { if (confirm) confirm = false else onDone() }, busy = busy,
+            extra = {
+                if (!confirm) {
+                    if (resume != null) androidx.compose.material3.TextButton(onClick = {
+                        onResume(resume.song(), resume.position * 1000L)
+                        onDone()
+                    }) { Text("Resume " + resume.title, color = orbitLook().ink) }
+                    androidx.compose.material3.TextButton(onClick = { confirm = true }) {
+                        Text("Disconnect LG TV", color = orbitLook().ink)
                     }
                 }
             },

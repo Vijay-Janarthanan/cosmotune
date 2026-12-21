@@ -164,6 +164,8 @@ class ReadingRepositoryTest {
     @Test fun standardEbooksImmediateRefreshOpensTheAdvertisedEpubAndKeepsThePublicLink() = runBlocking<Unit> {
         val path = "/ebooks/writer/the-book/downloads/book.epub"
         val advertised = "https://standardebooks.org$path?source=feed"
+        // Serve identical bytes on both downloads. Recreating the ZIP changes entry timestamps and the book ID.
+        val bookBytes = epub()
         val details = ReadingLink("View book", "https://standardebooks.org/ebooks/writer/the-book", kind = ReadingLinkKind.DETAILS)
         val link = ReadingLink("Compatible EPUB", advertised, "application/epub+zip", kind = ReadingLinkKind.ACQUIRE)
         val publication = ReadingPublication("one", "A story", links = listOf(details, link), sourceId = StandardEbooksCatalogue.ID)
@@ -175,7 +177,7 @@ class ReadingRepositoryTest {
             val body = when (address) {
                 advertised -> """<html><head><meta http-equiv="refresh" content="0; url=$path?download-token=fixture" /></head></html>"""
                     .toResponseBody("application/xhtml+xml; charset=utf-8".toMediaType())
-                "https://standardebooks.org$path?download-token=fixture" -> epub().toResponseBody("application/epub+zip".toMediaType())
+                "https://standardebooks.org$path?download-token=fixture" -> bookBytes.toResponseBody("application/epub+zip".toMediaType())
                 else -> error("Unexpected download address")
             }
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(body).build()

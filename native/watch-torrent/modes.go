@@ -166,6 +166,19 @@ func choose(files []*torrent.File, indexes []int) []*torrent.File {
 	return chosen
 }
 
+// BytesCompleted includes unverified chunks. Wait for the selected pieces to
+// finish verification and storage to promote their part files before exit.
+func filesVerified(files []*torrent.File) bool {
+	for _, file := range files {
+		for _, piece := range file.State() {
+			if !piece.Complete {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // Reports progress every [every] until the chosen files are complete, then, when seeding is allowed, keeps sharing for
 // seedMinutes (0 keeps going until the listener stops it from Downloads).
 func keep(ctx context.Context, item *torrent.Torrent, chosen []*torrent.File, seed bool, seedMinutes int, every time.Duration, send func(reply)) error {
@@ -189,7 +202,7 @@ func keep(ctx context.Context, item *torrent.Torrent, chosen []*torrent.File, se
 			rate = (done - last) * 1000 / max(every.Milliseconds(), 1)
 		}
 		last = done
-		if done >= total && !completed {
+		if !completed && done >= total && filesVerified(chosen) {
 			completed = true
 			send(reply{Complete: true, Progress: &progress{Done: done, Total: total, Peers: stats.ActivePeers, Seeding: seed}})
 			if !seed {

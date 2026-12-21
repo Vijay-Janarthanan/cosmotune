@@ -34,6 +34,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 
 /**
@@ -107,6 +108,8 @@ class DesktopVideoEngine internal constructor(
     /** The number of the latest load or unload; a task of an older one is skipped. */
     private val generation = AtomicInteger()
     @Volatile private var pendingStartMs = 0L
+    private class Seek(val generation: Int, val targetMs: Long)
+    private val pendingSeek = AtomicReference<Seek?>()
     @Volatile private var playerRef: MpvPlayer? = null
     @Volatile private var proxyRef: LoopbackProxy? = null
     @Volatile private var currentToken: String? = null
@@ -135,21 +138,27 @@ class DesktopVideoEngine internal constructor(
     // The engine thread's own state.
     private var renderer: MpvRenderer? = null
     private var request: PlaybackRequest? = null
-    private var pendingSeekMs: Long? = null
     private val addedSubtitles = HashSet<String>()
 
     // ---- VideoPlayerEngine --------------------------------------------------------------------------------------------
 
     override fun positionMs(): Long {
+        val seek = pendingSeek.get()
+        if (seek != null && seek.generation == generation.get()) return seek.targetMs
         val player = playerRef
         return if (player == null || player.pending()) pendingStartMs else player.positionMs()
+    }
+
+    private fun nextGeneration(): Int = synchronized(lifecycleLock) {
+        pendingSeek.set(null)
+        generation.incrementAndGet()
     }
 
     override fun load(request: PlaybackRequest) {
         if (released) return
         setAudioMix(com.cosmotune.video.player.AudioMix.NORMAL)
         steadyHwdec = optionHwdec
-        val number = generation.incrementAndGet()
+        val number = nextGeneration()
         pendingStartMs = if (request.live) 0 else request.startMs.coerceAtLeast(0)
         tracedId = request.videoId
         restarted = false
@@ -174,13 +183,27 @@ class DesktopVideoEngine internal constructor(
     }
 
     override fun seekTo(ms: Long) {
-        val target = ms.coerceAtLeast(0)
-        val player = playerRef
-        if (player == null || player.pending()) pendingStartMs = target else player.jumpClock(target)
+        val seek = synchronized(lifecycleLock) {
+            if (released || unsupported) return
+            Seek(generation.get(), ms.coerceAtLeast(0)).also { pendingSeek.set(it) }
+        }
         post {
             val p = playerRef ?: return@post
+            if (pendingSeek.get() !== seek || seek.generation != generation.get()) return@post
             handOverToHardware()
-            if (p.isLoaded()) p.seek(target) else pendingSeekMs = target
+            seekWhenLoaded(p)
+        }
+    }
+
+    // Both the seek task and FILE_LOADED can be first. Always use the newest request, and only once.
+    // Keep it visible to positionMs until mpv takes over so rapid skips add up while the engine is busy.
+    private fun seekWhenLoaded(player: MpvPlayer) {
+        val seek = pendingSeek.get() ?: return
+        if (seek.generation != player.issued || !player.isLoaded()) return
+        try {
+            player.seek(seek.targetMs)
+        } finally {
+            pendingSeek.compareAndSet(seek, null)
         }
     }
 
@@ -243,7 +266,7 @@ class DesktopVideoEngine internal constructor(
      */
     override fun unload() {
         if (released) return
-        val number = generation.incrementAndGet()
+        val number = nextGeneration()
         pendingStartMs = 0
         tracedId = null
         exchange.onFirstFrame = null
@@ -256,7 +279,6 @@ class DesktopVideoEngine internal constructor(
         }
         post {
             request = null
-            pendingSeekMs = null
             addedSubtitles.clear()
             currentToken = null
             proxyRef?.reset()
@@ -268,7 +290,7 @@ class DesktopVideoEngine internal constructor(
         synchronized(lifecycleLock) {
             if (released) return
             released = true
-            generation.incrementAndGet()
+            nextGeneration()
             snapshotFlow.value = PlayerSnapshot.Idle
         }
         exchange.clear(freeBuffers = true)
@@ -338,7 +360,6 @@ class DesktopVideoEngine internal constructor(
         val player = ensurePlayer() ?: return
         if (fresh) StartupTrace.mark(request.videoId, "mpv core created", "in ${StartupTrace.msSince(began)}ms")
         this.request = request
-        pendingSeekMs = null
         addedSubtitles.clear()
         textChoice = null
         audioChoice = null
@@ -359,7 +380,8 @@ class DesktopVideoEngine internal constructor(
         player.set("hwdec", start)
         hardwareDue = start != steadyHwdec
         StartupTrace.mark(request.videoId, "mpv loadfile", "${if (target.direct) "direct" else if (target.remote) "through the loopback proxy" else "local file"}, decoding with hwdec=$start")
-        player.load(number, target.url, request.startMs.coerceAtLeast(0), request.live, target.remote, audioOnly, userAgent, fields)
+        player.load(number, target.url, request.startMs.coerceAtLeast(0), request.live, target.remote, audioOnly, userAgent, fields,
+            watchMovie = isNetworkMovie(request))
         // The listener's own options come last, so they win over the per-load ones.
         applyListenerOptions(player)
     }
@@ -504,10 +526,7 @@ class DesktopVideoEngine internal constructor(
     private fun afterFileLoaded() {
         val player = playerRef ?: return
         if (!player.isLoaded()) return
-        pendingSeekMs?.let {
-            pendingSeekMs = null
-            player.seek(it)
-        }
+        seekWhenLoaded(player)
         applySubtitles()
         refreshTracks()
     }
@@ -628,6 +647,11 @@ class DesktopVideoEngine internal constructor(
 
         private const val MIN_SPEED = 0.25f
         private const val MAX_SPEED = 4f
+
+        internal fun isNetworkMovie(request: PlaybackRequest): Boolean {
+            val input = request.input as? MediaInput.Url ?: return false
+            return !request.live && (input.url.startsWith("http://", true) || input.url.startsWith("https://", true))
+        }
 
         /**
          * The subtitle files [request] offers: its side-loaded tracks (addresses mpv fetches when one is chosen) and a

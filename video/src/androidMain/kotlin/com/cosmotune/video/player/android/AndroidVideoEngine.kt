@@ -188,6 +188,7 @@ class AndroidVideoEngine(context: Context) : VideoPlayerEngine, VideoSurfaceProv
     private var staleError: PlaybackException? = null
 
     private var seenReady = false
+    private var pendingSeekMs: Long? = null
     private var videoDecoder: String? = null
     private var ticking = false
 
@@ -273,7 +274,7 @@ class AndroidVideoEngine(context: Context) : VideoPlayerEngine, VideoSurfaceProv
     override fun positionMs(): Long {
         if (Looper.myLooper() === mainLooper) {
             val c = controller
-            return if (c != null && c.isConnected && !loadPending()) c.currentPosition else anchor.positionMs
+            return if (c != null && c.isConnected && !loadPending()) pendingSeekMs ?: c.currentPosition else anchor.positionMs
         }
         val a = anchor
         if (!a.advancing) return a.positionMs
@@ -319,7 +320,10 @@ class AndroidVideoEngine(context: Context) : VideoPlayerEngine, VideoSurfaceProv
             }
             return
         }
-        VideoRequestHeaders.current = VideoRequestHeaders.StreamSetRequests(request.headers, rangeRules = request.input !is MediaInput.Hls && request.input !is MediaInput.Url)
+        VideoRequestHeaders.current = VideoRequestHeaders.StreamSetRequests(request.headers,
+            rangeRules = request.input !is MediaInput.Hls && request.input !is MediaInput.Url,
+            movieUrl = movieUrl(request, item),
+        )
         // True as soon as this returns: loading, not playing, no error, nothing of the previous video.
         requestedLoads.incrementAndGet()
         anchor = Anchor(from, SystemClock.elapsedRealtime(), advancing = false, speed = speed, durationMs = 0)
@@ -334,6 +338,7 @@ class AndroidVideoEngine(context: Context) : VideoPlayerEngine, VideoSurfaceProv
             appliedLoads++
             if (released) return@onMain
             current = request
+            pendingSeekMs = null
             engineError = null
             staleError = attached.let { holderPlayer -> if (holderPlayer != null) holderPlayer.playerError else controller?.playerError }
             seenReady = false
@@ -367,7 +372,17 @@ class AndroidVideoEngine(context: Context) : VideoPlayerEngine, VideoSurfaceProv
         val target = ms.coerceAtLeast(0)
         val a = anchor
         anchor = Anchor(target, SystemClock.elapsedRealtime(), a.advancing, a.speed, a.durationMs)
-        command { it.seekTo(target) }
+        val load = requestedLoads.get()
+        command { c ->
+            if (load != requestedLoads.get()) return@command
+            // A controller drops seek commands until the service has published the movie's seek map.
+            // While preparing, keep just the last target, including any further skips from that position.
+            val preparing = c.playbackState == Player.STATE_BUFFERING || c.playbackState == Player.STATE_IDLE
+            val defer = current?.live == false && (preparing || c.isCurrentMediaItemSeekable) &&
+                !c.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
+            pendingSeekMs = if (defer) target else null
+            if (!defer) c.seekTo(target)
+        }
     }
 
     override fun setSpeed(speed: Float) {
@@ -699,6 +714,7 @@ class AndroidVideoEngine(context: Context) : VideoPlayerEngine, VideoSurfaceProv
     /** Stops what plays, clears it and lets go of the controller (and so of the service). */
     @MainThread
     private fun disconnect() {
+        pendingSeekMs = null
         detachHolder()
         connecting?.let { MediaController.releaseFuture(it) }
         connecting = null
@@ -785,6 +801,18 @@ class AndroidVideoEngine(context: Context) : VideoPlayerEngine, VideoSurfaceProv
         if (playerError == null) staleError = null
         val failure = playerError?.takeUnless { it === staleError }
         val error = engineError ?: failure?.let(::errorOf)
+        pendingSeekMs?.let { target ->
+            when {
+                error != null || c == null || c.playbackState == Player.STATE_ENDED -> pendingSeekMs = null
+                c.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) -> {
+                    // Clear first. A seek can synchronously deliver another player event.
+                    pendingSeekMs = null
+                    c.seekTo(target)
+                }
+                c.playbackState == Player.STATE_READY && !c.isCurrentMediaItemSeekable -> pendingSeekMs = null
+                else -> Unit
+            }
+        }
         val state = c?.playbackState ?: Player.STATE_IDLE
         if (state == Player.STATE_READY) seenReady = true
         val status = when {
@@ -825,9 +853,9 @@ class AndroidVideoEngine(context: Context) : VideoPlayerEngine, VideoSurfaceProv
             droppedFrames = droppedSinceLoad(holderPlayer),
         )
         anchor = Anchor(
-            positionMs = c?.currentPosition ?: anchor.positionMs,
+            positionMs = pendingSeekMs ?: c?.currentPosition ?: anchor.positionMs,
             atRealtimeMs = SystemClock.elapsedRealtime(),
-            advancing = playing && status == PlayerStatus.READY,
+            advancing = pendingSeekMs == null && playing && status == PlayerStatus.READY,
             speed = nowSpeed,
             durationMs = durationMs,
         )
@@ -902,6 +930,13 @@ class AndroidVideoEngine(context: Context) : VideoPlayerEngine, VideoSurfaceProv
          */
         @Volatile
         var surfaceKind: SurfaceKind = SurfaceKind.CONTENT_FRAME
+
+        private fun movieUrl(request: PlaybackRequest, item: MediaItem): String? {
+            if (request.live || request.input !is MediaInput.Url) return null
+            val local = item.localConfiguration ?: return null
+            if (local.mimeType == MimeTypes.APPLICATION_M3U8 || local.mimeType == MimeTypes.APPLICATION_MPD) return null
+            return local.uri.takeIf { it.scheme == "http" || it.scheme == "https" }?.toString()
+        }
 
         /** The item [request] plays: id, metadata, the input as an address, the subtitles. Throws for an input with nothing to play. */
         internal fun mediaItemOf(request: PlaybackRequest): MediaItem {

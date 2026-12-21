@@ -91,6 +91,8 @@ kotlin {
         // Matrix33 changed shape between skiko 0.9 and 0.15, and bytecode built
         // against 0.9 NoSuchMethodError'd the desktop's 0.15 at draw time.
         jvmMain.dependencies {
+            // Same system WebView as Video. Plex runs its own player, with no bundled Chromium.
+            implementation("ca.weblite:webview:1.16.0")
             implementation("org.json:json:20240303")
             api("org.jetbrains.compose.ui:ui-desktop:$CMP_DESKTOP")
             // Desktop's Material version comes from the same Compose plugin accessor. The

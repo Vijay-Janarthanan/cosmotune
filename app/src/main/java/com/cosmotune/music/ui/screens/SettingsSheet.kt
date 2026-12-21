@@ -206,6 +206,7 @@ fun SettingsScreen(
     onCloudSignIn: () -> Unit = {},
     onCloudSyncNow: () -> Unit = {},
     onPairLgTv: ((com.cosmotune.remote.TvLibrarySync.Pairing) -> Unit)? = null,
+    onManageLgTv: () -> Unit = {},
     onCloudSignOut: () -> Unit = {},
     /** Asked for only after the confirmation below. */
     onCloudDeleteAccount: () -> Unit = {},
@@ -519,12 +520,15 @@ fun SettingsScreen(
                     onClick = onAccountScrobbling,
                 )
             }
-            if (onPairLgTv != null) row("Pair LG TV", "webos", "sync", "scan", "QR") {
+            if (onPairLgTv != null) row("Pair LG TV", "webos", "sync", "scan", "QR", "disconnect") {
+                val paired by com.cosmotune.music.ui.LgAutoSync.paired.collectAsStateWithLifecycle()
+                val status by com.cosmotune.music.ui.LgAutoSync.status.collectAsStateWithLifecycle()
                 SettingsRow(
                     icon = com.cosmotune.ui.components.CosmoIcons.Devices,
-                    title = "Pair LG TV",
-                    subtitle = "Scan the code in Cosmotune on your TV to sync a playlist or resume a song",
-                    onClick = { com.cosmotune.music.ui.scanLgTv(context, onPairLgTv) },
+                    title = if (paired != null) "LG TV" else "Pair LG TV",
+                    subtitle = if (paired != null) status.ifBlank { "Automatic sync · Manage connection" }
+                        else "Scan the TV code for a one-time transfer or automatic sync",
+                    onClick = { if (paired != null) onManageLgTv() else com.cosmotune.music.ui.scanLgTv(context, onPairLgTv) },
                 )
             }
             // Library sync (playlists, likes, followed artists). Opt-in: nothing is sent and no account exists until the person
@@ -1802,13 +1806,13 @@ fun SettingsScreen(
             }
         }
         SearchableSettingsGroup(search, category = SettingsCategory.READ, header = "Reader and libraries") {
-            row("Reader look", "font", "typeface", "text size", "margins", "brightness", "keep screen on", "opds", "connected libraries",
+            row("Reader look", "font", "typeface", "text size", "margins", "brightness", "keep screen on", "opds", "connected libraries", "ireader", "web novels", "providers",
                 summary = "Page colour, typeface, size, brightness, connected libraries") {
                 com.cosmotune.reading.ui.ReadSettingsSection()
             }
         }
         SearchableSettingsGroup(search, category = SettingsCategory.MANGA, header = "Reader, storage and sources") {
-            row("Manga settings", "reader", "storage", "cache", "komga", "extensions", "parser", "backup", "updates", "verification",
+            row("Manga settings", "reader", "storage", "cache", "komga", "extensions", "parser", "backup", "updates", "verification", "ireader", "web novels", "providers",
                 summary = "Reader defaults, page storage, Komga, extensions, parser updates, backup") {
                 com.cosmotune.manga.ui.MangaSettingsSection()
             }

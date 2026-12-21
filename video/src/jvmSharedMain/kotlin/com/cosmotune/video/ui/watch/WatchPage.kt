@@ -244,9 +244,10 @@ private fun rememberWatchView(videoId: String, state: PlaybackUiState, settings:
     val watchLater by graph.library.watchLater.collectAsState()
     val subscriptions by graph.library.subscriptions.collectAsState()
     val downloadedLabel by rememberDownloadedLabel(graph.downloads, videoId)
+    val displayTitle = item?.let { rememberVideoTitle(it).ifBlank { it.title } }
     val title = when {
-        item != null -> rememberVideoTitle(item)
-        state.failedVideoId == videoId -> stringResource(Res.string.video_watch_id, videoId)
+        !displayTitle.isNullOrBlank() -> displayTitle
+        item != null || state.failedVideoId == videoId -> stringResource(Res.string.video_watch_id, videoId)
         else -> ""
     }
     val contentFilter = rememberContentFilter()
@@ -270,7 +271,7 @@ private fun rememberWatchView(videoId: String, state: PlaybackUiState, settings:
         videoId = videoId,
         info = info,
         title = title,
-        originalTitle = item?.title?.takeIf { it != title },
+        originalTitle = item?.title?.takeIf { it.isNotBlank() && it != title },
         description = details?.description?.takeIf { it.text.isNotBlank() },
         chapters = chapters,
         related = if (offline || settings.hideUpNext) emptyList() else related,

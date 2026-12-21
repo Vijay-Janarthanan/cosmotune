@@ -18,6 +18,7 @@ internal fun externalBlock(stream: Stream?): String? = when {
     stream == null -> "Nothing is playing yet."
     stream.isTorrent -> "Torrents play only in Cosmotune's own player."
     stream.protocol == StreamProtocol.YOUTUBE -> "YouTube copies play in Cosmotune's own player."
+    stream.protocol == StreamProtocol.PLEX_WEB -> "Plex Free uses its own player inside Cosmotune."
     stream.protocol == StreamProtocol.EXTERNAL -> "This copy opens on its own site."
     !stream.url.startsWith("http://") && !stream.url.startsWith("https://") && !stream.url.startsWith("file:") -> "This copy can't be opened elsewhere."
     else -> null

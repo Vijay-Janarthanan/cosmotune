@@ -54,6 +54,8 @@ class PlexPlugin(
     private var cachedToken: String? = null
     @Volatile private var unavailableUntil = 0L
 
+    internal fun retryGuest() { unavailableUntil = 0L }
+
     suspend fun token(): String = lock.withLock {
         cachedToken?.let { return@withLock it }
         // A missing guest endpoint is shared by all cards. A visible grid must not

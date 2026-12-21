@@ -182,11 +182,16 @@ object FreeServices {
     fun plex(http: WatchHttp, lists: FreeLiveLists, clientId: String, vodBase: String = "https://vod.provider.plex.tv",
         plexTv: String = "https://plex.tv", epgBase: String = "https://epg.provider.plex.tv"): WatchPlugin {
         val vod = PlexPlugin(BuiltInPlugins.PLEX, "Plex", "PLEX", PluginKind.PLEX_FREE, http, vodBase, { PlexPlugin.anonymousToken(http, clientId, plexTv) }, clientId)
-        return LiveAndVodPlugin(BuiltInPlugins.PLEX, "Plex free", "PLEX", PluginKind.PLEX_FREE,
+        val native = LiveAndVodPlugin(BuiltInPlugins.PLEX, "Plex free", "PLEX", PluginKind.PLEX_FREE,
             ServiceLive(BuiltInPlugins.PLEX, "Plex", "PLEX", PluginKind.PLEX_FREE, http, lists, "Plex") { cid, _ ->
                 "$epgBase/library/parts/$cid.m3u8" to mapOf("X-Plex-Token" to vod.token(), "X-Plex-Client-Identifier" to clientId)
             },
             catalogsOf = vod::catalogs, pageOf = vod::catalogPage, batchOf = vod::catalogBatch, searchOf = { vod.search(it, null) }, titleOf = vod::title,
-            vodStreams = vod::streams)
+            episodesOf = vod::episodes, vodStreams = vod::streams)
+        // The public guest API rejects third-party products. Keep native playback for
+        // deployments with their own guest endpoint, independently of personal PMS.
+        val official = plexTv.trimEnd('/') == "https://plex.tv"
+        val pages = PlexPublic(http, if (official) "https://watch.plex.tv" else plexTv)
+        return PlexFreeSource(native, vod, pages, official)
     }
 }

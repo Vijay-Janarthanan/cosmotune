@@ -345,6 +345,7 @@ class WatchDownloads(
         stream.isLive -> "Live channels can't be downloaded."
         stream.protocol == StreamProtocol.HLS || stream.protocol == StreamProtocol.DASH -> "This copy is a stream (HLS or DASH), not a file, so it can't be downloaded."
         stream.protocol == StreamProtocol.YOUTUBE -> "Free on YouTube titles are downloaded in Video mode."
+        stream.protocol == StreamProtocol.PLEX_WEB -> "Plex Free plays online in the Plex player."
         stream.protocol == StreamProtocol.EXTERNAL -> "This copy opens outside the app."
         stream.protocol == StreamProtocol.LOCAL_FILE -> "This copy is already on this device."
         !stream.url.startsWith("https://") && !stream.url.startsWith("http://") -> "This copy can't be downloaded."

@@ -71,6 +71,7 @@ fun ReadSettingsSection(modifier: Modifier = Modifier) {
                 ReadChip("Save style", false, { update(state.preferences.copy(customCss = css)) }, Modifier.testTag("settings:read:css:save"), icon = CosmoIcons.Check)
             }
         }
+        com.cosmotune.manga.ui.rememberMangaRepository().getOrNull()?.let { com.cosmotune.manga.ui.IReaderSettings(it) }
         ReadOverline("Connected libraries", inset = 16.dp)
         Text(if (state.sources.isEmpty()) "Connect a library's OPDS address to browse and borrow from it in Browse." else state.sources.joinToString(", ") { it.name },
             style = ReadType.body(), color = look.dim, modifier = Modifier.padding(horizontal = 20.dp))

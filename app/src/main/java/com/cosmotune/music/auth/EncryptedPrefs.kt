@@ -32,6 +32,11 @@ internal object EncryptedPrefs {
     /** One store per file per process; every failed open was a Keystore round trip. */
     private val opened = HashMap<String, SharedPreferences>()
 
+    /** Remembered LAN device links cannot fall back to plain preferences. */
+    @Synchronized
+    fun secureOnly(context: Context, name: String): SharedPreferences =
+        opened.getOrPut(name) { create(context.applicationContext, name) }
+
     @Synchronized
     fun open(context: Context, name: String, plainName: String): SharedPreferences =
         opened.getOrPut(name) { resolve(context.applicationContext, name, plainName) }

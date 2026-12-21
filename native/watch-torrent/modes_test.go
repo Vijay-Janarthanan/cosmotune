@@ -92,7 +92,17 @@ func TestSharesListsAndDownloadsAFolderBetweenLocalPeers(t *testing.T) {
 	}
 	chosen[0].Download()
 	var replies []reply
-	if err := keep(ctx, item, chosen, false, 0, 50*time.Millisecond, func(r reply) { replies = append(replies, r) }); err != nil {
+	// Poll during the interval between receiving the last chunk and promoting the part file.
+	if err := keep(ctx, item, chosen, false, 0, time.Millisecond, func(r reply) {
+		if r.Complete {
+			for _, piece := range chosen[0].State() {
+				if !piece.Complete {
+					t.Fatal("reported completion before the selected file was verified")
+				}
+			}
+		}
+		replies = append(replies, r)
+	}); err != nil {
 		t.Fatal(err)
 	}
 	last := replies[len(replies)-1]

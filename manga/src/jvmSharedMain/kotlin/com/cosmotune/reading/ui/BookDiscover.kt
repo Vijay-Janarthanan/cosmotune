@@ -157,6 +157,7 @@ internal fun BookDiscover(scope: ReadScope) {
             }
             item(key = "catalogues") {
                 ReadChipRow(Modifier.padding(vertical = 4.dp)) {
+                    ReadChip("Web novels", false, { scope.navigation.novels = true }, Modifier.testTag("books:webnovels"), icon = CosmoIcons.Library)
                     listOf("Trending", "Public domain", "New Classics", "Archive books", "Global Grey", "Textbooks", "Spanish books", "Tamil books", "My libraries").forEach { item ->
                         ReadChip(item, category == item || (item == "Trending" && category == "Search"), { category = item; query = "" })
                     }

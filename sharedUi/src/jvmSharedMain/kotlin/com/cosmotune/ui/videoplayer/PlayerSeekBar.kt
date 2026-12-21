@@ -139,8 +139,9 @@ internal fun PlayerSeekBar(
                     try { while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) { lifted = true; change.consume(); break }
                         at = (change.position.x / width).coerceIn(0f, 1f)
+                        // A fast drag can arrive as just a press and release.
+                        if (!change.pressed) { lifted = true; change.consume(); break }
                         if (!dragging && kotlin.math.abs(change.position.x - down.position.x) > if (down.type == PointerType.Mouse) 0f else viewConfiguration.touchSlop / 2) {
                             dragging = true
                             scrubbed(true)

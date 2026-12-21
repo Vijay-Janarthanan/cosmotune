@@ -94,7 +94,8 @@ func main() {
 	config.DisableWebseeds = true
 	config.IPBlocklist = nonPublicPeers{}
 	config.EstablishedConnsPerTorrent = 32
-	config.DefaultStorage = &pieceCache{capacity: cacheCapacity(request.CacheMB)}
+	cache := &pieceCache{capacity: cacheCapacity(request.CacheMB)}
+	config.DefaultStorage = cache
 	if request.Bind != "" {
 		host, err := interfaceIPv4(request.Bind)
 		if err != nil {
@@ -114,14 +115,16 @@ func main() {
 	case "share":
 		err = share(ctx, config, request, send)
 	default:
-		err = run(ctx, config, request, send)
+		// Leave space for verified data when several ranges overlap during a seek.
+		config.MaxUnverifiedBytes = min(config.MaxUnverifiedBytes, cache.capacity/2)
+		err = run(ctx, config, request, cache, send)
 	}
 	if err != nil && ctx.Err() == nil {
 		send(reply{Error: err.Error()})
 	}
 }
 
-func run(ctx context.Context, config *torrent.ClientConfig, request offer, send func(reply)) error {
+func run(ctx context.Context, config *torrent.ClientConfig, request offer, cache *pieceCache, send func(reply)) error {
 	client, err := torrent.NewClient(config)
 	if err != nil {
 		return errors.New("The built-in torrent engine could not start")
@@ -135,7 +138,7 @@ func run(ctx context.Context, config *torrent.ClientConfig, request offer, send 
 	if err != nil {
 		return err
 	}
-	return serve(ctx, file, send)
+	return serve(ctx, file, cache, send)
 }
 
 var carrierNAT = netip.MustParsePrefix("100.64.0.0/10")
@@ -175,7 +178,32 @@ func publicTracker(ctx context.Context, raw string) string {
 	return ""
 }
 
-func serve(ctx context.Context, file *torrent.File, send func(reply)) error {
+// Start with the requested piece for probes and fresh seeks. For continuous
+// playback, grow the window with the read position. Leave room for back seeks
+// and bound the number of pieces whose priorities change on each read.
+func streamReadahead(capacity, pieceLength int64) torrent.ReadaheadFunc {
+	limit := min(capacity/3, max(32<<20, pieceLength+1), 256*pieceLength)
+	return func(pos torrent.ReadaheadContext) int64 {
+		read := pos.CurrentPos - pos.ContiguousReadStartPos
+		if read < 32<<10 {
+			return 1
+		}
+		return min(limit, max(4<<20, pieceLength+1, read))
+	}
+}
+
+// Let the player learn the file length and seek support even if the requested
+// piece is still waiting on peers. net/http normally buffers these headers.
+type streamResponse struct{ http.ResponseWriter }
+
+func (w streamResponse) WriteHeader(code int) {
+	w.ResponseWriter.WriteHeader(code)
+	if code == http.StatusOK || code == http.StatusPartialContent {
+		_ = http.NewResponseController(w.ResponseWriter).Flush()
+	}
+}
+
+func serve(ctx context.Context, file *torrent.File, cache *pieceCache, send func(reply)) error {
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return errors.New("The player could not open its local streaming connection")
@@ -186,6 +214,10 @@ func serve(ctx context.Context, file *torrent.File, send func(reply)) error {
 		return errors.New("The player could not create a streaming session")
 	}
 	route := "/" + hex.EncodeToString(secret) + "/video" + strings.ToLower(path.Ext(file.Path()))
+	cache.mu.Lock()
+	cache.onEvict = func(index int) { file.Torrent().Piece(index).UpdateCompletion() }
+	cache.mu.Unlock()
+	ahead := streamReadahead(cache.capacity, file.Torrent().Info().PieceLength)
 	server := &http.Server{
 		ReadHeaderTimeout: 5 * time.Second,
 		BaseContext:       func(net.Listener) context.Context { return ctx },
@@ -197,9 +229,9 @@ func serve(ctx context.Context, file *torrent.File, send func(reply)) error {
 			reader := file.NewReader()
 			defer reader.Close()
 			reader.SetContext(r.Context())
-			reader.SetReadahead(4 << 20)
+			reader.SetReadaheadFunc(ahead)
 			w.Header().Set("Content-Type", "application/octet-stream")
-			http.ServeContent(w, r, path.Base(file.Path()), time.Time{}, reader)
+			http.ServeContent(streamResponse{w}, r, path.Base(file.Path()), time.Time{}, reader)
 		}),
 	}
 	go func() { _ = server.Serve(listener) }()

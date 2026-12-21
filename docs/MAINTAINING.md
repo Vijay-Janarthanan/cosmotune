@@ -241,8 +241,10 @@ Video's own wiring. Our own files that know about the stored mode and the drawer
    (the tray and the mini player then follow Music alone).
    The phone's `app/src/main/java/com/cosmotune/music/CosmotuneApplication.kt` schedules Video's background work (new-video alerts
    and automatic backups, `com.cosmotune.video.background.VideoBackgroundWorker`): take that one line out with the Video code.
-   In `app/src/main/java/com/cosmotune/music/ui/LgTvLibraryDialog.kt`, remove `VideoItem.forTv`, the `androidVideoGraph`
-   lookup, the history pause check and the Continue watching and Watch later options. Keep the Music and receive-only options.
+   In `app/src/main/java/com/cosmotune/music/ui/LgTvLibraryDialog.kt`, remove `VideoItem.forTv`, the history pause check
+   and the Continue watching and Watch later options. In `app/src/main/java/com/cosmotune/music/ui/LgAutoSync.kt`,
+   remove `lgVideos`, the `VideoLibrary` parameter and the history and later branches of `lgShelf`. Update its callers in
+   both files. Keep the Music and receive-only options.
    The Video-specific Compose fixtures are `uiTests/src/test/kotlin/com/cosmotune/ui/VideoHomeInteractionTest.kt` (the featured video),
    `uiTests/src/test/kotlin/com/cosmotune/ui/VideoMiniPlayerInteractionTest.kt` (the transport)
    and `uiTests/src/test/kotlin/com/cosmotune/ui/VideoWatchNavigationInteractionTest.kt` (the watch page's back stack); remove them and the `testImplementation(project(":video"))` dependency from `uiTests/build.gradle.kts` too.
@@ -259,6 +261,8 @@ Video's own wiring. Our own files that know about the stored mode and the drawer
    `desktopApp/src/main/kotlin/com/cosmotune/desktop/DesktopWatch.kt` and its optional native playback check in
    `desktopApp/src/test/kotlin/com/cosmotune/desktop/DesktopWatchProviderLiveTest.kt`. Also update the TV screen in
    `tv/src/main/java/com/cosmotune/music/ui/tv/screens/TvWatchScreen.kt` and `uiTests/src/test/kotlin/com/cosmotune/ui/WatchVisualReviewTest.kt`.
+   In `app/src/androidTest/java/com/cosmotune/music/PlexPlayerAndroidTest.kt`, replace Video's fake engine with the new
+   Watch test engine. The Plex test verifies that the web player owns playback and the native decoder stays idle.
    Give Watch an engine of its own first, or make Watch unreachable the same way as step 1.
 5. **Find what is left**: `grep -rl "com.cosmotune.video" --include=*.kt --include=*.kts --include=*.xml .` must print nothing, then run
    `./gradlew :shared:jvmTest :sharedUi:jvmTest :desktopApp:compileKotlin :app:assembleDevDebug` and the guard. `LegalTextsTest` fails

@@ -5,10 +5,30 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const vm = require('node:vm')
 const { browse, secureUrl } = require('../service/catalogue')
-const { sources } = require('../service/archive')
+const { sources, archiveRead } = require('../service/archive')
 const { audioItems, stationCode, radioListings } = require('../service/audio')
 const { indexGuide, xmlTime } = require('../service/guide')
 const { publications, text } = require('../service/books')
+
+test('Archive retries one transient catalogue failure within the bridge deadline', async () => {
+  for (const [reason, attempts] of [[{ status: 503 }, 2], [{ code: 'ETIMEDOUT' }, 2],
+    [{ status: 429 }, 1], [{ status: 403 }, 1], [{ status: 503, retryAfter: '30' }, 1], [{}, 1]]) {
+    let count = 0
+    const request = () => archiveRead('fixture', async (_, stream, timeout) => {
+      assert.equal(stream, null)
+      assert.ok(timeout > 0 && timeout <= 26500)
+      if (!count) assert.equal(timeout, 21000)
+      if (++count === 1) throw Object.assign(new Error('fixture'), reason)
+      return 'data'
+    })
+    if (attempts === 2) assert.equal(await request(), 'data')
+    else await assert.rejects(request)
+    assert.equal(count, attempts)
+  }
+  let failed = 0
+  await assert.rejects(archiveRead('fixture', async () => { failed++; throw Object.assign(new Error(), { status: 502 }) }))
+  assert.equal(failed, 2)
+})
 
 test('legacy Gutenberg trust anchor matches the public SSL.com TLS RSA Root CA 2022 fingerprint', () => {
   const { X509Certificate } = require('node:crypto')
@@ -121,6 +141,25 @@ test('OPDS entries use only Gutenberg numeric identifiers, plain names and fixed
 function script(file, name, context = {}) {
   return vm.runInNewContext(fs.readFileSync(require.resolve('../app/' + file), 'utf8') + '\n' + name, context)
 }
+
+test('an unavailable Archive search can still find titles from the same loaded shelf', async () => {
+  const catalogue = script('data', 'catalogue', {
+    document: { body: { dataset: {} } }, localStorage: { getItem() {} }, setTimeout, clearTimeout,
+    PalmServiceBridge: class {
+      call(url, params) {
+        const { query } = JSON.parse(params)
+        this.onservicecallback(JSON.stringify({ returnValue: !query, data: [{ title: 'A Film' }, { title: 'Another' }] }))
+      }
+      cancel() {}
+    },
+  })
+  await catalogue({ kind: 'watch', category: 'feature_films', query: '' })
+  const items = await catalogue({ kind: 'watch', category: 'feature_films', query: 'film' })
+  assert.equal(items.length, 1)
+  assert.equal(items[0].title, 'A Film')
+  await assert.rejects(catalogue({ kind: 'watch', category: 'classic_tv', query: 'film' }))
+  await assert.rejects(catalogue({ kind: 'watch', category: 'feature_films', query: 'Unknown' }))
+})
 
 test('Stremio imports only public host paths and ignores unsupported media and credential URLs', () => {
   const addons = script('addons', 'addons', { URL })

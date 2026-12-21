@@ -104,6 +104,8 @@ object CosmoIcons {
         circle(6f, 14.25f, 2.25f); circle(12f, 7.75f, 2.25f); circle(18f, 12.25f, 2.25f)
     }
     val VolumeLow by icon("volume-low") { stroke("M4 9.6h3.2L11.5 6v12l-4.3-3.6H4z"); stroke("M15 9.2a4 4 0 0 1 0 5.6") }
+    val Muted by icon("muted") { stroke("M4 9.6h3.2L11.5 6v12l-4.3-3.6H4z"); stroke("M15 10l5 5m0-5-5 5") }
+    val OpenExternal by icon("open-external") { stroke("M10 5H5v14h14v-5M14 4h6v6M20 4l-9 9") }
     val Timer by icon("timer") { stroke("M19 14.6A7.6 7.6 0 0 1 9.4 5a7.6 7.6 0 1 0 9.6 9.6z") }
     val Share by icon("share") {
         stroke("M12 14.5V4"); stroke("M8 7.5 12 3.5l4 4")
@@ -112,11 +114,11 @@ object CosmoIcons {
     val Replay by icon("replay") { stroke("M4.6 12a7.4 7.4 0 1 0 2.2-5.3"); stroke("M4.4 4.6v3.6H8"); stroke("M9.6 15v-2.4"); stroke("M12 15V9.6"); stroke("M14.4 15v-3.6") }
     val Replay30 by icon("replay30") {
         stroke("M4.2 12a7.8 7.8 0 1 0 2.3-5.5M4.2 4.3v3.8H8")
-        fill("M7 9h4v7H7v-1.4h2.6v-1.4H7v-1.4h2.6v-1.4H7z M12.5 9h4.5v7h-4.5z M13.9 10.4h1.7v4.2h-1.7z")
+        cutOut("M7 9h4v7H7v-1.4h2.6v-1.4H7v-1.4h2.6v-1.4H7z M12.5 9h4.5v7h-4.5z M13.9 10.4h1.7v4.2h-1.7z")
     }
     val Forward30 by icon("forward30") {
         stroke("M19.8 12a7.8 7.8 0 1 1-2.3-5.5M19.8 4.3v3.8H16")
-        fill("M7 9h4v7H7v-1.4h2.6v-1.4H7v-1.4h2.6v-1.4H7z M12.5 9h4.5v7h-4.5z M13.9 10.4h1.7v4.2h-1.7z")
+        cutOut("M7 9h4v7H7v-1.4h2.6v-1.4H7v-1.4h2.6v-1.4H7z M12.5 9h4.5v7h-4.5z M13.9 10.4h1.7v4.2h-1.7z")
     }
     val Brightness by icon("brightness") {
         circle(12f, 12f, 3.5f)

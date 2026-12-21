@@ -154,6 +154,10 @@ internal fun TvWatchPlayer(route: WatchRoute.Play, playback: WatchPlayback?, mod
     }
 
     val state by player.state.collectAsState()
+    if (state.embedded && state.stream?.protocol == com.cosmotune.watch.model.StreamProtocol.PLEX_WEB) {
+        com.cosmotune.ui.watch.PlexPlayerPage(state, player, modifier)
+        return
+    }
     val embedded = playback.embedded
     if (state.embedded && embedded != null) {
         TvEmbeddedWatchPlayer(state, player, embedded, modifier)
@@ -203,8 +207,8 @@ internal fun TvWatchPlayer(route: WatchRoute.Play, playback: WatchPlayback?, mod
     rememberWatchPip(pip, player, state, playing, snapshot.videoWidth, snapshot.videoHeight, local = true,
         nextChannel = nextChannel?.let { next -> { WatchNav.playChannel(next) } }, surface = playback.surface)
     val seekBy: (Long) -> Unit = { delta ->
-        val to = (player.engine.positionMs() + delta).coerceAtLeast(0L).let { if (durationMs > 0) it.coerceAtMost(durationMs) else it }
-        player.engine.seekTo(to)
+        val to = (player.positionMs() + delta).coerceAtLeast(0L).let { if (durationMs > 0) it.coerceAtMost(durationMs) else it }
+        player.seekTo(to)
         seekNote = (if (delta < 0) "− ${-delta / 1000} s" else "+ ${delta / 1000} s") + ", " + clock(to)
         seekTick++
     }
@@ -288,9 +292,9 @@ internal fun TvWatchPlayer(route: WatchRoute.Play, playback: WatchPlayback?, mod
 
         when {
             failed -> TvWatchPlayerMessage(
-                title = if (state.status == WatchPlayerStatus.NOT_FOUND) "No playable sources" else "This source couldn’t play",
+                title = state.externalService?.let { "Available on $it" } ?: if (state.status == WatchPlayerStatus.NOT_FOUND) "No playable sources" else "This source couldn’t play",
                 body = state.error ?: "Retry or check your providers in Plugins.",
-                action = "Retry".takeIf { retry != null },
+                action = "Retry".takeIf { retry != null && state.externalService == null },
                 onAction = retry,
                 onSources = if (state.sources != null || state.streams.isNotEmpty()) ({ menu = TvWatchMenu.SOURCES }) else null,
                 onGuide = if (liveChannel != null) ({ menu = TvWatchMenu.CHANNELS }) else null,
@@ -662,9 +666,9 @@ private fun TvFilmCard(
 
 @Composable
 private fun TvPlaybackTime(player: WatchPlayer, state: WatchPlayerState, playing: Boolean, durationMs: Long, seekTick: Int) {
-    val position by produceState(player.engine.positionMs(), state.target?.key, playing, state.status, seekTick) {
+    val position by produceState(player.positionMs(), state.target?.key, playing, state.status, seekTick) {
         do {
-            value = player.engine.positionMs().coerceAtLeast(0L)
+            value = player.positionMs().coerceAtLeast(0L)
             delay(500)
         } while (playing)
     }
@@ -703,10 +707,12 @@ private fun TvTimeline(player: WatchPlayer, playing: Boolean, durationMs: Long, 
             .padding(horizontal = 6.dp)
             .drawBehind {
                 frame.longValue
-                val fraction = (player.engine.positionMs().toFloat() / durationMs).coerceIn(0f, 1f)
+                val fraction = (player.positionMs().toFloat() / durationMs).coerceIn(0f, 1f)
+                val buffered = (player.engine.snapshot.value.bufferedMs.toFloat() / durationMs).coerceIn(0f, 1f)
                 val start = Offset(0f, center.y)
                 val head = Offset(size.width * fraction, center.y)
                 drawLine(Color.White.copy(alpha = 0.35f), start, Offset(size.width, center.y), 3.dp.toPx(), StrokeCap.Round)
+                if (buffered > fraction) drawLine(Color.White.copy(alpha = 0.55f), head, Offset(size.width * buffered, center.y), 3.dp.toPx(), StrokeCap.Round)
                 drawLine(TvGlass.Peach, start, head, 3.dp.toPx(), StrokeCap.Round)
                 drawCircle(TvGlass.Peach, radius = 5.dp.toPx(), center = head)
             },

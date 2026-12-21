@@ -20,7 +20,7 @@ function legacyTrust(address) {
 
 // Regional XMLTV files are much larger after inflation. Feed them to a
 // streaming parser instead of retaining the entire guide on the TV.
-function read(address, consumeGuide) {
+function read(address, consumeGuide, timeoutMs = consumeGuide ? 17000 : 9000) {
   return new Promise((resolve, reject) => {
     const decoder = new StringDecoder('utf8')
     const max = consumeGuide ? 28 * 1024 * 1024 : 5 * 1024 * 1024
@@ -41,7 +41,8 @@ function read(address, consumeGuide) {
     }, response => {
       response.on('error', fail)
       response.on('aborted', () => fail(new Error('Interrupted response')))
-      if (response.statusCode !== 200) return fail(new Error('Catalogue unavailable'))
+      if (response.statusCode !== 200) return fail(Object.assign(new Error('Catalogue unavailable'),
+        { status: response.statusCode, retryAfter: response.headers['retry-after'] }))
       response.on('data', chunk => {
         bytes += chunk.length
         if (bytes > max) fail(new Error('Catalogue too large'))
@@ -61,7 +62,7 @@ function read(address, consumeGuide) {
         resolve(body + decoder.end())
       })
     })
-    const timer = setTimeout(() => fail(new Error('Catalogue timed out')), consumeGuide ? 17000 : 9000)
+    const timer = setTimeout(() => fail(Object.assign(new Error('Catalogue timed out'), { code: 'ETIMEDOUT' })), timeoutMs)
     request.on('error', fail)
   })
 }

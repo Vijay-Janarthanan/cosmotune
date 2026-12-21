@@ -182,6 +182,10 @@ Visit the [Cosmotune website](https://cosmotune.shutterisland.in/), [official do
       Browse, check the Live TV guide or open Search and My list. Built-in plugins can each be switched on or off. They include free live
       channels (iptv-org, Free-TV/IPTV, Famelack, Pluto TV, Samsung TV Plus, Plex), free films and series (Plex, the Internet Archive, official free YouTube
       channels), and Stremio's Public Domain Movies, OpenSubtitles and WatchHub add-ons.</p>
+      <p><b>Plex Free.</b> Choose <b>Play on Plex</b> or select Plex in Sources. On Android, Android TV and desktop,
+      the official Plex player runs inside Watch. Plex controls ads and regional availability. Choose <b>Unmute</b>
+      for sound if playback starts muted. <b>Open in browser</b> is available if your system web player cannot play a title.
+      A personal Plex Media Server remains a separate source.</p>
       <p><b>Make Watch yours.</b> Open the menu on a shelf to pin, hide or reorder it. Choose <b>Show all</b> for a grid.
       Each viewer keeps a separate place in each catalogue. Search shows results as sources respond, with more results and
       retries for individual catalogues.</p>
@@ -237,6 +241,11 @@ Visit the [Cosmotune website](https://cosmotune.shutterisland.in/), [official do
       book aloud. Audiobooks play from LibriVox or your own Audiobookshelf server, and Manga has a feed, downloads and a reader that
       crops and splits pages. Check book access and chapter notes on the shelf. Saved manga series show edition language,
       page and unread chapter counts when known.</p>
+      <p>For web novels, go to <b>Settings → Read → iReader providers</b>. Search by name or language, choose <b>Add</b>,
+      then visit <b>Read → Browse → Web novels</b>. Manga shares the same list. The
+      <a href="https://ireaderorg.netlify.app/sources">iReader directory</a> also lists sites that need a compatible
+      reader. Cosmotune checks the selected catalogue and reads public chapters without installing third-party packages.
+      Removing a provider keeps saved books, downloaded chapters and progress.</p>
     </td>
     <td align="center"><img alt="A public-domain novel open in Read on a phone, one phrase highlighted in yellow and a word selected, with highlight colours, underline, note, look up, copy and read aloud" src="docs/images/phone-book-reader-light.webp" width="230"></td>
   </tr>
@@ -284,8 +293,8 @@ Cosmotune works with no account. If you want your playlists to follow you from p
 
 ## Download
 
-Version 1.0.54. The links below always fetch the newest release.
-[1.0.54 release notes](docs/releases/1.0.54.md) · [All releases](https://github.com/Vijay-Janarthanan/cosmotune/releases) · [Report a bug](https://github.com/Vijay-Janarthanan/cosmotune/issues)
+Version 1.0.55. The links below always fetch the newest release.
+[1.0.55 release notes](docs/releases/1.0.55.md) · [All releases](https://github.com/Vijay-Janarthanan/cosmotune/releases) · [Report a bug](https://github.com/Vijay-Janarthanan/cosmotune/issues)
 
 ### Android
 
@@ -348,7 +357,7 @@ Open **Settings → Connections → Listen Together** to create or join a music 
 [Download Cosmotune for LG webOS](https://github.com/Vijay-Janarthanan/cosmotune/releases/latest/download/Cosmotune-webOS.ipk) · [Install with LG Developer Mode](webos/README.md)
 
 The webOS preview supports public videos, music, classic films and series, live TV guides, radio, podcasts, books and illustrated works.
-Pair an Android phone to share a playlist or song and bring TV saves back into your library. [Pairing guide](docs/LG_TV_SYNC.md)
+Pair an Android phone to share a playlist or song and bring TV saves back into your library. Choose a one-time transfer or automatic sync while both apps are open on the same private network. [Pairing guide](docs/LG_TV_SYNC.md)
 Use the directional pad and OK to browse, play and pause. Back returns to the previous screen.
 The package targets webOS TV 22 or newer. Developer Mode installations expire with the session.
 

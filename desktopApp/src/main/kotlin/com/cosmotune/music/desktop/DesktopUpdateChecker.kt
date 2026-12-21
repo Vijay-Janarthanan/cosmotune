@@ -56,7 +56,7 @@ internal object DesktopUpdateChecker {
 
     private const val LATEST_RELEASE_URL = com.cosmotune.CosmoConfig.LATEST_RELEASE_API
 
-    val currentVersion: String = System.getProperty("cosmotune.version") ?: "1.0.54"
+    val currentVersion: String = System.getProperty("cosmotune.version") ?: "1.0.55"
 
     private val json = Json { ignoreUnknownKeys = true }
 

@@ -37,6 +37,7 @@ import com.cosmotune.ui.orbit.coverFill
 import com.cosmotune.video.player.PlaybackUiState
 import com.cosmotune.video.player.VideoPlayback
 import com.cosmotune.video.resources.Res
+import com.cosmotune.video.resources.video_description
 import com.cosmotune.video.resources.video_badge_live
 import com.cosmotune.video.resources.video_badge_upcoming
 import com.cosmotune.video.resources.video_download
@@ -80,7 +81,7 @@ internal class WatchScreen(
 
 /**
  * The card for the video [playback] plays, its colour from [thumbnail] ([key] picks the stand-in while it loads): the mono line, the
- * title as shown ([title], DeArrow's when on; a tap on it is [onTitle], the phone's description) and the buttons the picture does
+ * title as shown ([title], DeArrow's when on; a tap on it is [onTitle], the description) and the buttons the picture does
  * not have (previous and next, the download on the desktop, the screen menu). Play, the seek line, captions, settings and
  * SponsorBlock's Skip are on the picture now (the player-controls board the owner approved on 2026-11-30), so nothing shows twice.
  * [onDownload] is the download button (null hides it, as for a live stream). [wide] lays it out as the desktop's card.
@@ -99,6 +100,7 @@ internal fun WatchTransportCard(
     onTitle: (() -> Unit)? = null,
     onDownload: (() -> Unit)? = null,
     downloaded: Boolean = false,
+    descriptionPreview: String? = null,
 ) {
     val state by playback.state.collectAsState()
     val (fill, ink) = coverFill(thumbnail, key)
@@ -106,7 +108,22 @@ internal fun WatchTransportCard(
     Box(modifier.fillMaxWidth().clip(CARD_SHAPE).background(fill).testTag("video:watch:card")) {
         Column(Modifier.fillMaxWidth().padding(start = if (wide) 24.dp else 20.dp, top = 20.dp, end = if (wide) 24.dp else 20.dp, bottom = if (wide) 16.dp else 14.dp)) {
             WatchCardLabel(state, fonts, ink)
-            WatchCardTitle(title, fonts, ink, if (wide) 22 else 21, if (wide) WIDE_TITLE_LINES else 2, onTitle, Modifier.padding(top = if (wide) 8.dp else 10.dp))
+            val openDetails = if (onTitle != null) Modifier.clickable(
+                role = Role.Button, onClickLabel = stringResource(Res.string.video_description), onClick = onTitle,
+            ) else Modifier
+            Column(Modifier.padding(top = if (wide) 8.dp else 10.dp).clip(RoundedCornerShape(10.dp)).then(openDetails)) {
+                val size = if (wide) 22 else 21
+                Text(
+                    title, style = fonts.heroTitle.copy(fontSize = size.sp, lineHeight = (size + 3).sp), color = ink,
+                    maxLines = if (wide) WIDE_TITLE_LINES else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() },
+                )
+                if (wide && !descriptionPreview.isNullOrBlank()) {
+                    Text(
+                        descriptionPreview, style = fonts.body, color = ink.copy(alpha = 0.88f), maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
             Box(Modifier.padding(top = 12.dp)) {
                 WatchCardButtons(playback, state, ink, fill, screen, wide, onDownload, downloaded, screenOpen = screenOpen, onScreenOpen = { screenOpen = it })
             }
@@ -129,15 +146,6 @@ private fun WatchCardLabel(state: PlaybackUiState, fonts: OrbitFonts, ink: Color
     }
     val text = listOfNotNull(head, state.quality?.label?.takeIf { state.error == null }).joinToString(", ")
     Text(text, style = fonts.label, color = ink.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-}
-
-@Composable
-private fun WatchCardTitle(title: String, fonts: OrbitFonts, ink: Color, sizeSp: Int, lines: Int, onTitle: (() -> Unit)?, modifier: Modifier) {
-    Text(
-        title, style = fonts.heroTitle.copy(fontSize = sizeSp.sp, lineHeight = (sizeSp + 3).sp), color = ink, maxLines = lines, overflow = TextOverflow.Ellipsis,
-        modifier = modifier.semantics { heading() }.clip(RoundedCornerShape(10.dp))
-            .then(if (onTitle != null) Modifier.clickable(role = Role.Button, onClick = onTitle) else Modifier),
-    )
 }
 
 /**

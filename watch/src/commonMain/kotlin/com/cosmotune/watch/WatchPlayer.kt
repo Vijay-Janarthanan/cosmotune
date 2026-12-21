@@ -51,7 +51,10 @@ data class WatchPlayerState(
     val sources: SourcesState? = null,
     /** The selected copy uses the provider's own on-screen player and controls. */
     val embedded: Boolean = false,
-)
+) {
+    val externalService: String? get() = if (stream != null || streams.any { it.isPlayable }) null
+        else streams.firstOrNull { it.url.startsWith("https://") }?.source?.pluginName
+}
 
 /**
  * Plays Watch items on the platform's [VideoPlayerEngine] (Media3 on Android, libmpv on the desktop): resolves the target
@@ -70,6 +73,11 @@ interface WatchPlayer {
     fun open(target: PlayTarget, summary: TitleSummary? = null, stream: Stream? = null, startMs: Long? = null, hint: StreamHint? = null,
         fallback: Stream? = null)
     fun switchStream(stream: Stream)
+    /** May address a movie that is still waiting for a local streaming URL. */
+    fun positionMs(): Long = engine.positionMs()
+    fun seekTo(ms: Long) = engine.seekTo(ms)
+    /** The Plex surface owns transport. Ignore late events from a previous selection. */
+    fun plexPlayback(stream: Stream, status: WatchPlayerStatus) {}
     /** Refresh failed providers without restarting playback or selecting a new copy. */
     fun retrySources(ids: Set<String>) {}
     fun toggleMute() {}
