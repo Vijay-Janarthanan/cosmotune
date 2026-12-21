@@ -85,6 +85,7 @@ class SignedVideoSource internal constructor(
 
     /** The routes sitting out for a video (clients and [ANONYMOUS]), and until when; guarded by [lock]. */
     private val refused = HashMap<String, MutableMap<Any, Long>>()
+    private val challenged = LinkedHashMap<String, Long>()
 
     /** Forgets what the last account's requests learned; called before anything here is read. */
     private fun followIdentity() {
@@ -95,6 +96,7 @@ class SignedVideoSource internal constructor(
             cache.clear()
             lastGiven.clear()
             refused.clear()
+            challenged.clear()
         }
         resolver.ranking.clear()
     }
@@ -108,6 +110,7 @@ class SignedVideoSource internal constructor(
             if (region == cachedRegion) return
             cachedRegion = region
             cache.clear()
+            challenged.clear()
         }
     }
 
@@ -140,7 +143,7 @@ class SignedVideoSource internal constructor(
                     signed = { playback ->
                         SignedPlayerParser.details(videoId, playback, next.await(), clock()).also { details -> synchronized(lock) { cache[videoId] = details } }
                     },
-                    anonymous = { anonymous.details(videoId) },
+                    anonymous = { anonymousOnce(videoId) { anonymous.details(videoId) } },
                     rescued = { rescue -> SignedPlayerParser.details(videoId, rescue, next.await(), clock()) },
                     streamsOf = { it.streams },
                 )
@@ -157,7 +160,7 @@ class SignedVideoSource internal constructor(
         return firstGood(
             videoId,
             signed = { playback -> playback.streams },
-            anonymous = { anonymous.streams(videoId) },
+            anonymous = { anonymousOnce(videoId) { anonymous.streams(videoId) } },
             rescued = { it.streams },
             streamsOf = { it },
         ).also { fresh ->
@@ -314,6 +317,28 @@ class SignedVideoSource internal constructor(
         if (!signedIn()) return anonymous.related(videoId)
         val signed = runCatchingSource { details(videoId) }?.related.orEmpty()
         return if (signed.any { it is ListItem.Video }) signed else anonymous.related(videoId)
+    }
+
+    /** A short burst of startup retries shares a verification response. Signed-out playback
+     * and a newly connected account remain independent of the failed race. */
+    private suspend fun <T> anonymousOnce(videoId: String, request: suspend () -> T): T {
+        val owner = synchronized(lock) {
+            if ((challenged[videoId] ?: Long.MIN_VALUE) > clock()) {
+                throw VideoSourceError.BotCheck("YouTube requested verification")
+            }
+            heldIdentity
+        }
+        return try {
+            request()
+        } catch (error: VideoSourceError.BotCheck) {
+            synchronized(lock) {
+                if (heldIdentity == owner) {
+                    challenged[videoId] = clock() + 10_000L
+                    if (challenged.size > 16) challenged.remove(challenged.keys.first())
+                }
+            }
+            throw error
+        }
     }
 
     private fun noteRefusal(videoId: String) {

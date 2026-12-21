@@ -82,7 +82,7 @@ const discoverVideo = (() => {
     const seen = new Set()
     area.replaceChildren()
     const current = library.state.recent.filter(item => item.kind === 'video').slice(0, 4)
-    section(area, 'Continue watching', unique(current, seen))
+    section(area, 'Continue watching', unique(current, seen), 4, true)
     const later = library.state.saved.filter(item => item.kind === 'video' && !seen.has('video:' + item.id)).slice(0, 4)
     section(area, 'Watch later', unique(later, seen))
     const subscriptions = element('section')

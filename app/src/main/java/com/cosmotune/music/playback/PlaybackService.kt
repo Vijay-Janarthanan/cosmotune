@@ -432,6 +432,7 @@ class PlaybackService : MediaLibraryService() {
      * capturing it.
      */
     private var player: ExoPlayer? = null
+    private val delayedRecovery = PlaybackRecovery()
 
     /**
      * The idle player. Between transitions it holds nothing; to arm one,
@@ -1049,6 +1050,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            delayedRecovery.invalidate()
             partySync?.clearCorrection()
             // The player this fired on, which is by definition the one the
             // session is currently pointed at.
@@ -4030,6 +4032,7 @@ class PlaybackService : MediaLibraryService() {
      * starting over.
      */
     private fun recoverFrom(error: PlaybackException, player: ExoPlayer) {
+        delayedRecovery.invalidate()
         val item = player.currentMediaItem ?: return
         val mediaId = item.mediaId
         val uri = item.localConfiguration?.uri
@@ -4214,6 +4217,7 @@ class PlaybackService : MediaLibraryService() {
             }
         uri?.getQueryParameter("v")?.let(StreamChoice::forget)
         val keepCompleteCache = CachedAudioPolicy.keepComplete(error.errorCode, AudioCache.isOffline())
+        val stillCurrent = delayedRecovery.begin(player, item)
         scope.launch(TrackLog.about(mediaId)) {
             // Long enough for the released source to let go of the cache keys
             // about to be removed, short enough to read as a stutter.
@@ -4235,6 +4239,8 @@ class PlaybackService : MediaLibraryService() {
                 // phone too" means. Moving on is the only honest answer.
                 val reason = skipReason(verdict, error, neverStarted, attempts, networkGaveUp)
                 withContext(Dispatchers.Main) {
+                    val live = this@PlaybackService.player ?: return@withContext
+                    if (!stillCurrent(live, live.currentMediaItem)) return@withContext
                     when {
                         reason != null -> skipPastUnplayable(mediaId, reason)
                         // Two minutes without a network, and a song already given up for it:
@@ -4246,7 +4252,7 @@ class PlaybackService : MediaLibraryService() {
             }
             withContext(Dispatchers.Main) {
                 val player = this@PlaybackService.player ?: return@withContext
-                if (player.currentMediaItem?.mediaId != mediaId) return@withContext
+                if (!stillCurrent(player, player.currentMediaItem)) return@withContext
                 TrackLog.d("Cosmotune", "retrying $mediaId from ${position}ms")
                 // Claimed before the seek, so the transition it may fire is
                 // recognised as this retry rather than read as a fresh start and
@@ -4277,6 +4283,7 @@ class PlaybackService : MediaLibraryService() {
         val substituted = videoId?.let(StreamChoice::isSubstitute) == true
         if (!PlaybackFallback.isAlternative(playbackUri.toString(), substituted)) return false
         val fallback = item.toYouTubeFallbackMediaItem() ?: return false
+        val stillCurrent = delayedRecovery.begin(player ?: return false, item)
         val mediaId = item.mediaId
 
         QualityUpgrade.forget(mediaId)
@@ -4299,7 +4306,7 @@ class PlaybackService : MediaLibraryService() {
             withContext(Dispatchers.IO) { AudioCache.discard(playbackUri, keepComplete = keepCompleteCache) }
             withContext(Dispatchers.Main) {
                 val live = this@PlaybackService.player ?: return@withContext
-                if (live.currentMediaItem?.mediaId != mediaId) return@withContext
+                if (!stillCurrent(live, live.currentMediaItem)) return@withContext
                 swappingMediaId = mediaId
                 live.replaceMediaItem(live.currentMediaItemIndex, fallback)
                 live.seekTo(live.currentMediaItemIndex, position)
@@ -4439,6 +4446,7 @@ class PlaybackService : MediaLibraryService() {
             .setUri(reopenedUri)
             .setMimeType(mime)
             .build()
+        val stillCurrent = delayedRecovery.begin(player, item)
         scope.launch(TrackLog.about(mediaId)) {
             withContext(Dispatchers.IO) { AudioCache.discard(playbackUri) }
             withContext(Dispatchers.Main) {
@@ -4446,7 +4454,7 @@ class PlaybackService : MediaLibraryService() {
                 // The queue can move while the discard runs, and replacing the
                 // current item then would rewrite whatever the listener skipped
                 // to instead.
-                if (live.currentMediaItem?.mediaId != mediaId) return@withContext
+                if (!stillCurrent(live, live.currentMediaItem)) return@withContext
                 live.replaceMediaItem(live.currentMediaItemIndex, declared)
                 live.seekTo(live.currentMediaItemIndex, position)
                 live.prepare()

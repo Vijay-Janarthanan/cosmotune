@@ -61,7 +61,7 @@ kotlin {
     // OkHttp arrives through :shared's ktor-client-okhttp; NewPipe is compile-only there too (the apps ship it).
     jvmSharedMain.dependencies {
         implementation(project(":providers"))
-        compileOnly("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
+        compileOnly("com.github.TeamNewPipe:NewPipeExtractor:v0.27.2")
     }
     sourceSets.jvmMain.dependencies {
         // DPAPI for the sealed user-source credentials on Windows, the version the desktop already ships.
@@ -73,7 +73,7 @@ kotlin {
         implementation("junit:junit:4.13.2")
         implementation("com.squareup.okhttp3:mockwebserver:5.3.2")
         implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
-        implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
+        implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.2")
     }
 }
 

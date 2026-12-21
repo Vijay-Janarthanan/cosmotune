@@ -49,6 +49,9 @@ interface VideoLibrary {
     /** The stored position of [videoId], or null when it was never watched (spec 6.1 resume). */
     fun positionOf(videoId: String): Long?
 
+    /** Edit only the resume point. Keep the original history, watch count and order. */
+    fun editResume(videoId: String, completed: Boolean)
+
     /** Removes [videoId] from the history (spec 5.12). */
     fun removeFromHistory(videoId: String)
 

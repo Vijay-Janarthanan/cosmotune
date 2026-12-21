@@ -52,13 +52,16 @@ function focus(node) {
   if (rect.bottom > root.bottom - margin) content.scrollTop += rect.bottom - root.bottom + margin
 }
 
-function ask(message, action, onAccept) {
+function ask(message, action, onAccept, alternate) {
   const previous = document.activeElement
   const [cancel, confirm] = dialog.querySelectorAll('button')
   $('question').textContent = message
   confirm.textContent = action
   dialog.hidden = false
+  const other = alternate && button(alternate.label, () => { dismiss(); alternate.run() })
+  if (other) confirm.parentNode.append(other)
   dismiss = cancel.onclick = () => {
+    if (other) other.remove()
     dialog.hidden = true
     focus(previous)
   }
@@ -134,13 +137,36 @@ function tile(item, hero = false) {
     progress.hidden = !recent
     if (recent) progress.style.width = (recent.position / recent.total * 100) + '%'
     const at = mark ? Math.floor(mark.position * 100 / mark.total) + '%' : recent ? clock(recent.position) : ''
-    subtitle.textContent = recent ? 'Resume at ' + at + ' · ' + item.subtitle : item.subtitle
+    subtitle.textContent = recent ? 'Resume at ' + at + ' · ' + item.subtitle
+      : (library.completed(item) ? 'Completed · ' : '') + (item.subtitle || '')
   }
   tile.update()
   return tile
 }
 
-function grid(parent, items, limit) {
+function resumeTile(item) {
+  const wrap = element('div', 'resume-tile')
+  const more = button('•••', () => {
+    const index = [...content.querySelectorAll('.resume-tile')].indexOf(wrap)
+    function finish(done) {
+      library.finishWatching(item, done)
+      if (page === 'My list') showList()
+      else if (page === 'Home') refreshRecent()
+      else refreshVideo()
+      for (const card of content.querySelectorAll('[data-item]')) card.update()
+      const remaining = content.querySelectorAll('.resume-tile .tile')
+      focus(remaining[Math.min(index, remaining.length - 1)] || currentTab())
+    }
+    ask(item.title, 'Mark as completed', () => finish(true), {
+      label: 'Remove from Continue watching', run: () => finish(false),
+    })
+  }, 'resume-more')
+  more.setAttribute('aria-label', 'More options for ' + item.title)
+  wrap.append(tile(item), more)
+  return wrap
+}
+
+function grid(parent, items, limit, resume = false) {
   const radio = items.every(item => item.kind === 'radio')
   const portrait = items.every(item => ['book', 'manga', 'podcast', 'episode'].includes(item.kind))
   const columns = radio ? 6 : portrait ? 5 : 4
@@ -150,14 +176,14 @@ function grid(parent, items, limit) {
       row = element('div', 'row grid' + (radio ? ' discs' : portrait ? ' covers' : ''))
       parent.append(row)
     }
-    row.append(tile(item))
+    row.append(resume ? resumeTile(item) : tile(item))
   })
 }
 
-function section(parent, heading, items, limit) {
+function section(parent, heading, items, limit, resume = false) {
   if (!items.length) return
   parent.append(element('h2', '', heading))
-  grid(parent, items, limit)
+  grid(parent, items, limit, resume)
 }
 
 // Discard stale replies without replacing newer navigation or interrupting a
@@ -194,7 +220,7 @@ function refreshRecent() {
   const holder = $('recent')
   if (!holder) return
   holder.replaceChildren()
-  section(holder, 'Continue watching', library.state.recent.filter(item => item.kind !== 'episode'), 4)
+  section(holder, 'Continue watching', library.state.recent.filter(item => item.kind !== 'episode'), 4, true)
   section(holder, 'Continue listening', library.state.recent.filter(item => item.kind === 'episode'), 5)
   section(holder, 'Continue reading', library.state.reading, 5)
 }
@@ -349,7 +375,7 @@ function showList() {
     row.append(button('Browse videos', () => navigate('Video', true), 'accent'))
     content.append(row)
   }
-  section(content, 'Continue watching', recent.filter(item => item.kind !== 'episode'))
+  section(content, 'Continue watching', recent.filter(item => item.kind !== 'episode'), undefined, true)
   section(content, 'Continue listening', recent.filter(item => item.kind === 'episode'))
   section(content, 'Continue reading', library.state.reading)
   section(content, 'Videos', saved.filter(item => item.kind === 'video'))

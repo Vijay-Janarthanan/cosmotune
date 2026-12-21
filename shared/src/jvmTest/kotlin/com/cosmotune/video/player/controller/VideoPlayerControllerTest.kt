@@ -70,6 +70,7 @@ class VideoPlayerControllerTest {
         val calls = mutableListOf<Args>()
         val selections = mutableListOf<Selection>()
         var noPlayableStreams = false
+        var supportMuxed = false
 
         override fun choose(
             streams: StreamSet, caps: EngineCapabilities, settings: VideoSettings, metered: Boolean, manual: QualityOption?,
@@ -77,6 +78,11 @@ class VideoPlayerControllerTest {
         ): Selection {
             calls += Args(streams, caps, settings, metered, manual, audioTrackId, bandwidthKbps, durationMs)
             if (noPlayableStreams) return Selection(null, MediaInput.Progressive(null, null), null, null, emptyList())
+            if (supportMuxed && streams.videoOnly.isEmpty()) {
+                return com.cosmotune.video.select.StreamSelector().choose(
+                    streams, caps, settings, metered, manual, audioTrackId, bandwidthKbps, durationMs,
+                )
+            }
             val ladder = streams.videoOnly.groupBy { it.height }
                 .map { (_, same) -> same.maxBy { it.fps } }
                 .sortedByDescending { it.height }
@@ -1360,6 +1366,22 @@ class VideoPlayerControllerTest {
         assertTrue(r.state.autoplay)
     }
 
+    @Test fun editingResumeWhileMinimizedSurvivesTheNextHistoryTickAndClose() = runTest {
+        for (complete in listOf(true, false)) {
+            val r = rig()
+            open(r)
+            playFor(r, 15_000)
+            r.controller.onResumeEdited("fakevideo01")
+            r.library.editResume("fakevideo01", complete)
+            playFor(r, 12_000)
+            r.controller.togglePlayPause()
+            runCurrent()
+            val entry = r.library.history.value.single()
+            assertEquals(complete, entry.isWatched)
+            if (!complete) assertEquals(0L, entry.positionMs)
+        }
+    }
+
     @Test fun anEmptySelectionNeverReachesTheNativePlayer() = runTest {
         val r = Rig(this, embeddedEnabled = true)
         r.chooser.noPlayableStreams = true
@@ -1367,6 +1389,45 @@ class VideoPlayerControllerTest {
         assertEquals(21_000L, assertNotNull(r.state.embedded).positionMs)
         assertTrue(r.loads.isEmpty())
         assertTrue(r.segments.asked.isEmpty())
+    }
+
+    @Test fun aFailedSplitInputTriesTheSameVideosCombinedStreamOnceBeforeRefetching() = runTest {
+        val r = Rig(this, embeddedEnabled = true)
+        r.chooser.supportMuxed = true
+        r.engine.statusOnLoad = PlayerStatus.LOADING
+        open(r, startMs = 23_000L)
+        r.engine.fail(PlayerErrorKind.SOURCE_EXPIRED)
+        runCurrent()
+        assertEquals(2, r.loads.size)
+        val request = r.loads.last()
+        val input = request.input as MediaInput.Progressive
+        assertTrue(assertNotNull(input.video).hasAudio)
+        assertNull(input.audio)
+        assertEquals(23_000L, request.startMs)
+        assertNull(r.state.embedded)
+        assertEquals(0, r.source.calls.count { it.startsWith("streams(") })
+        r.engine.fail(PlayerErrorKind.SOURCE_EXPIRED)
+        runCurrent()
+        assertEquals(1, r.source.calls.count { it.startsWith("streams(") })
+    }
+
+    @Test fun explicitNativeRetryKeepsTheEmbeddedPositionAndQueueAndDiscardsLateMessages() = runTest {
+        val r = Rig(this, VideoSettings(resume = false), embeddedEnabled = true)
+        val one = item("fakevideo01")
+        val two = item("fakevideo02")
+        r.source.failNext(VideoSourceError.BotCheck("verification"))
+        r.controller.play(one, 0L, listOf(one, two))
+        runCurrent()
+        val host = assertNotNull(r.state.embedded)
+        host.update(PlayerStatus.READY, true, 31_900L, 120_000)
+        r.controller.retryNative()
+        r.controller.retryNative()
+        runCurrent()
+        host.failed()
+        assertNull(r.state.embedded)
+        assertNull(r.state.error)
+        assertEquals(31_900L, r.loads.single().startMs)
+        assertEquals(two.id, r.state.queue.first().id)
     }
 
     @Test fun embeddedPlaybackRetainsPositionQueueAndIgnoresLateEvents() = runTest {

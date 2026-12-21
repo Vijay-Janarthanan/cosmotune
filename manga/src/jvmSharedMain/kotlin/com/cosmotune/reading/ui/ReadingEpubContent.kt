@@ -64,7 +64,9 @@ internal class ReadingEpubContent(val document: ReadingDocument.Epub, val origin
         val dom = if (svg) Jsoup.parse(text, "", org.jsoup.parser.Parser.xmlParser()) else Jsoup.parse(text)
         fun stripDeclarations(node: org.jsoup.nodes.Node) {
             node.childNodes().toList().forEach { child ->
-                if (child is org.jsoup.nodes.XmlDeclaration || child is org.jsoup.nodes.DocumentType) child.remove()
+                // jsoup 1.24 models <?xml-stylesheet ...?> separately from the XML declaration.
+                if (child is org.jsoup.nodes.XmlDeclaration || child is org.jsoup.nodes.ProcessingInstruction ||
+                    child is org.jsoup.nodes.DocumentType) child.remove()
                 else stripDeclarations(child)
             }
         }

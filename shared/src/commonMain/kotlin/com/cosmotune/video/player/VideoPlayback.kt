@@ -124,6 +124,12 @@ interface VideoPlayback {
     /** Plays or pauses. */
     fun togglePlayPause()
 
+    /** An explicit retry from the official embedded player, at its current playhead. */
+    fun retryNative() = Unit
+
+    /** Stop late pause or close callbacks from overwriting a manual progress change for this load. */
+    fun onResumeEdited(videoId: String) = Unit
+
     /** Seeks to [ms] (a seek into a segment marks it as chosen, spec 7.1). */
     fun seekTo(ms: Long)
 

@@ -4,6 +4,20 @@ import kotlinx.coroutines.runBlocking
 import kotlin.test.*
 
 class StreamQualityCacheTest {
+    @Test fun recentLinkIsRetiredBeforeItsDeclaredExpiry() {
+        val request = StreamResolver.PlaybackRequest("expiring-track", 128, false)
+        val now = 1_800_000_000_000L
+        val stream = StreamResolver.Stream("https://example.org/song?expire=1800000061", 128, "audio/webm", null)
+        try {
+            StreamResolver.remember(request, stream)
+            assertEquals(stream, StreamResolver.recentStream(request, now))
+            assertNull(StreamResolver.recentStream(request, now + 1_000))
+            assertNull(StreamResolver.recentStream(request, now), "An expired entry must be evicted")
+        } finally {
+            StreamResolver.forgetResolved(request.videoId)
+        }
+    }
+
     @Test fun movingBetweenNetworksAndPremiumModesRestoresTheMatchingSelection() = runBlocking {
         val id = "cache-test"
         val oldLimit = StreamResolver.maxKbps

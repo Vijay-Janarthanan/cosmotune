@@ -145,6 +145,27 @@ class VideoHomeInteractionTest {
         compose.runOnIdle { assertTrue(dismissed.value && !hiddenPress) }
     }
 
+    @Test fun theResumeCardCanBeClearedOrCompletedWithoutOpeningPlayback() {
+        library.recordWatch(item, 100_000, 600_000)
+        showHome()
+        fun openMenu() {
+            compose.onNode(hasContentDescription("More options") and hasAnyAncestor(hasTestTag("video:lead")),
+                useUnmergedTree = true).performClick()
+        }
+        openMenu()
+        compose.onNodeWithText("Remove from Continue watching").performClick()
+        compose.runOnIdle {
+            assertEquals(0L, library.history.value.single().positionMs)
+            library.recordWatch(item, 110_000, 600_000)
+        }
+        openMenu()
+        compose.onNodeWithText("Mark as completed").performClick()
+        compose.runOnIdle {
+            assertTrue(library.history.value.single().isWatched)
+            assertEquals(0, watchRequests.get())
+        }
+    }
+
     @Test fun aChapterCacheMissKeepsTheTimeAndProgressWithoutResolvingPlayback() {
         showHome(cached = false)
         compose.runOnIdle { library.recordWatch(item, 100_000, 600_000) }

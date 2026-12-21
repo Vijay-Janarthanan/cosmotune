@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cosmotune.ui.components.CosmoIcons
+import com.cosmotune.ui.orbit.OrbitActionPill
 import com.cosmotune.ui.orbit.OrbitFonts
 import com.cosmotune.ui.orbit.OrbitLook
 import com.cosmotune.ui.orbit.OrbitMenu
@@ -53,6 +54,8 @@ import com.cosmotune.video.resources.video_watch_mini
 import com.cosmotune.video.resources.video_watch_mini_detail
 import com.cosmotune.video.resources.video_watch_paused
 import com.cosmotune.video.resources.video_watch_playing
+import com.cosmotune.video.resources.video_watch_embedded
+import com.cosmotune.video.resources.video_watch_retry_native
 import com.cosmotune.video.resources.video_watch_screen
 import com.cosmotune.video.resources.video_watch_theatre_detail
 import com.cosmotune.video.resources.video_watch_whole
@@ -144,7 +147,9 @@ private fun WatchCardLabel(state: PlaybackUiState, fonts: OrbitFonts, ink: Color
         state.playing -> stringResource(Res.string.video_watch_playing)
         else -> stringResource(Res.string.video_watch_paused)
     }
-    val text = listOfNotNull(head, state.quality?.label?.takeIf { state.error == null }).joinToString(", ")
+    val player = if (state.embedded != null) stringResource(Res.string.video_watch_embedded)
+        else state.quality?.label?.takeIf { state.error == null }
+    val text = listOfNotNull(head, player).joinToString(" · ")
     Text(text, style = fonts.label, color = ink.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
@@ -174,6 +179,10 @@ private fun WatchCardButtons(
         OrbitRoundButton(CosmoIcons.Next, stringResource(Res.string.video_next), if (next) ink else ink.copy(alpha = 0.4f), { if (next) playback.playNext() }, onInk = fill)
         if (state.embedded != null) {
             OrbitRoundButton(CosmoIcons.Expand, stringResource(Res.string.video_watch_cinema), ink, screen.onCinema, onInk = fill)
+            OrbitActionPill(
+                stringResource(Res.string.video_watch_retry_native), playback::retryNative, fonts, look,
+                modifier = Modifier.testTag("video:watch:retry-native"),
+            )
             return@Row
         }
         if (wide && onDownload != null) {

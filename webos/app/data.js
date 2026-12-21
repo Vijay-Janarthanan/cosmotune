@@ -107,13 +107,22 @@ const library = (() => {
     const previous = JSON.parse(localStorage.getItem(key))
     if (previous && Array.isArray(previous.saved) && Array.isArray(previous.recent)) state = previous
   } catch (_) { /* Storage is optional on the TV. */ }
-  for (const name of ['queue', 'reading', 'disabled', 'addons', 'novels']) if (!Array.isArray(state[name])) state[name] = []
+  for (const name of ['queue', 'reading', 'disabled', 'addons', 'novels', 'completed']) if (!Array.isArray(state[name])) state[name] = []
   function write() {
     try { localStorage.setItem(key, JSON.stringify(state)) } catch (_) { /* session only */ }
   }
   const same = (a, b) => a.kind === b.kind && a.id === b.id
   const saved = item => state.saved.some(entry => same(item, entry))
   const progress = item => state.recent.find(entry => same(item, entry))
+  const completed = item => state.completed.some(entry => same(item, entry))
+  function finishWatching(item, done) {
+    if (!['video', 'movie'].includes(item.kind)) return
+    state.recent = state.recent.filter(entry => !same(entry, item))
+    state.completed = state.completed.filter(entry => !same(entry, item))
+    if (done) state.completed.unshift({ kind: item.kind, id: item.id })
+    state.completed.length = Math.min(256, state.completed.length)
+    write()
+  }
   const bookmark = item => state.reading.find(entry => same(item, entry))
   const queued = item => state.queue.some(entry => same(item, entry))
   function enqueue(item) {
@@ -143,6 +152,7 @@ const library = (() => {
     if (item.addon) item = { ...item, url: undefined }
     state.recent = state.recent.filter(entry => !same(entry, item))
     if (['video', 'movie', 'episode'].includes(item.kind) && item.duration !== 'LIVE' && position >= 5 && total - position > 5) {
+      state.completed = state.completed.filter(entry => !same(entry, item))
       state.recent.unshift({ ...item, position: Math.floor(position), total: Math.floor(total) })
       state.recent.length = Math.min(32, state.recent.length)
     }
@@ -164,6 +174,7 @@ const library = (() => {
   return {
     state, saved, progress, toggle, remember, setTheme, write, enabled, switchPlugin,
     bookmark, mark, queued, enqueue, dequeue,
-    clear() { state.recent = []; state.reading = []; write() },
+    completed, finishWatching,
+    clear() { state.recent = []; state.reading = []; state.completed = []; write() },
   }
 })()

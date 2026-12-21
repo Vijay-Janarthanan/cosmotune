@@ -47,7 +47,8 @@ const playback = (() => {
       s.total = s.media.duration
     }
     if (s.started && s.canSeek && (s.ended || s.total > 0)) {
-      library.remember(s.item, s.ended ? 0 : s.position, s.total)
+      if (s.ended && ['video', 'movie'].includes(s.item.kind)) library.finishWatching(s.item, true)
+      else library.remember(s.item, s.ended ? 0 : s.position, s.total)
     }
   }
 

@@ -5,6 +5,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.SwingPanel
+import com.cosmotune.ui.components.NativeWindowFrame
 import androidx.compose.ui.graphics.Color
 import ca.weblite.webview.swing.WebViewComponent
 import java.awt.BorderLayout
@@ -22,7 +23,9 @@ internal fun plexDesktopNavigation(url: String): Boolean = url == "about:blank" 
 @Composable
 internal actual fun PlexWebView(surface: PlexSurface, visible: Boolean, modifier: Modifier) {
     val host = remember(surface) { PlexPanel(surface) }
-    SwingPanel(background = Color.Black, modifier = modifier, factory = { host }, update = { it.reveal(visible) })
+    NativeWindowFrame(modifier) { frame ->
+        SwingPanel(background = Color.Black, modifier = frame, factory = { host }, update = { it.reveal(visible) })
+    }
     DisposableEffect(host) {
         host.mount()
         onDispose { host.release() }

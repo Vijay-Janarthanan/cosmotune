@@ -180,6 +180,8 @@ internal fun AndroidCanvasArtworkPlayer(
     val context = LocalContext.current
 
     var url by remember(canvas) { mutableStateOf(canvas.url) }
+    var headers by remember(canvas) { mutableStateOf(canvas.headers) }
+    var retryMusicVideo by remember(canvas) { mutableStateOf(false) }
     // A synced video that is off screen because the song is before its start or past its end.
     var syncHidden by remember(canvas) { mutableStateOf(false) }
     var rendered by remember(canvas) { mutableStateOf(false) }
@@ -218,7 +220,7 @@ internal fun AndroidCanvasArtworkPlayer(
     // The headers a stream URL was minted for (googlevideo compares them with the client that asked),
     // set before the first request goes out and again whenever the canvas changes.
     val sourceFactory = remember { OkHttpDataSource.Factory(Http.client) }
-    sourceFactory.setDefaultRequestProperties(canvas.headers)
+    sourceFactory.setDefaultRequestProperties(headers)
 
     val player = remember {
         ExoPlayer.Builder(context)
@@ -247,7 +249,8 @@ internal fun AndroidCanvasArtworkPlayer(
     }
 
     val videoPts = remember(player) { java.util.concurrent.atomic.AtomicLong(-1) }
-    DisposableEffect(player) {
+    DisposableEffect(player) { onDispose { player.release() } }
+    DisposableEffect(player, canvas) {
         val metadata = androidx.media3.exoplayer.video.VideoFrameMetadataListener { timeUs, _, _, _ -> videoPts.set(timeUs) }
         player.setVideoFrameMetadataListener(metadata)
         val listener = object : Player.Listener {
@@ -263,14 +266,14 @@ internal fun AndroidCanvasArtworkPlayer(
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                // One retry, at the other rendition. If that is the one that
-                // just failed there is nowhere left to go: leave the still
-                // art up rather than looping through a broken URL.
+                // A previous item's errors cannot change the new song's URL.
+                if (player.currentMediaItem?.localConfiguration?.uri?.toString() != url) return
+                rendered = false
                 val alternate = canvas.fallbackUrl
                 if (alternate != null && alternate != url) {
                     url = alternate
-                } else {
-                    rendered = false
+                } else if (canvas.videoId != null && alternate == null) {
+                    retryMusicVideo = true
                 }
             }
         }
@@ -278,11 +281,17 @@ internal fun AndroidCanvasArtworkPlayer(
         onDispose {
             player.clearVideoFrameMetadataListener(metadata)
             player.removeListener(listener)
-            player.release()
         }
     }
 
-    LaunchedEffect(url) {
+    LaunchedEffect(canvas, retryMusicVideo) {
+        if (!retryMusicVideo) return@LaunchedEffect
+        val fresh = com.cosmotune.music.data.canvas.recoverCanvasStream(canvas.videoId, url) ?: return@LaunchedEffect
+        headers = fresh.headers
+        url = fresh.url
+    }
+
+    LaunchedEffect(canvas, url) {
         rendered = false
         clipAspect = 0f
         reportAspect(0f)

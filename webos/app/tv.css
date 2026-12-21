@@ -183,6 +183,13 @@ nav button { font-size: 18rem; padding: 12rem 14rem; white-space: nowrap; }
   background: none;
 }
 .tile:focus { color: var(--peach); }
+.resume-tile { position: relative; min-width: 0; }
+.resume-more {
+  position: absolute; top: 10rem; right: 10rem;
+  background: rgba(10, 10, 12, .86); color: white;
+  min-width: 48rem; height: 42rem; padding: 0 10rem;
+}
+#confirm h2 { max-width: 860rem; overflow-wrap: anywhere; }
 .art {
   display: flex;
   justify-content: center;
@@ -228,6 +235,7 @@ nav button { font-size: 18rem; padding: 12rem 14rem; white-space: nowrap; }
   font: 700 15rem Hanken, sans-serif;
 }
 .saved { right: 14rem; top: 12rem; bottom: auto; color: var(--peach); }
+.resume-tile .saved { right: auto; left: 12rem; }
 .radio .saved { right: 21rem; top: 12rem; }
 .progress { bottom: 0; left: 0; height: 5rem; background: var(--peach); }
 .chips { gap: 14rem; margin: 24rem 0; }

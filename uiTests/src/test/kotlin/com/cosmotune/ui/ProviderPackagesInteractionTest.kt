@@ -162,6 +162,21 @@ class ProviderPackagesInteractionTest {
         }
     }
 
+    @Test fun manualUpdatesAreAvailableForRepositoryPackagesWithAutomaticUpdatesOff() {
+        manager().use { manager ->
+            compose.setContent { PodioTestTheme { ProviderPackagesDialog(onDismiss = {}, manager = manager) } }
+            compose.onNodeWithTag("providers:update-now").assertDoesNotExist()
+            runBlocking {
+                manager.store.update { state ->
+                    state.copy(autoUpdate = false, installed = state.installed.map {
+                        it.copy(repositoryUrl = "https://registry.example/index.json")
+                    })
+                }
+            }
+            compose.onNodeWithTag("providers:update-now").assertIsDisplayed().assertHasClickAction()
+        }
+    }
+
     @Test fun autoUpdateSwitchSavesPerDevice() {
         manager().use { manager ->
             compose.setContent { PodioTestTheme { ProviderPackagesDialog(onDismiss = {}, manager = manager) } }

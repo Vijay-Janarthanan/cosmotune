@@ -43,7 +43,8 @@ class ProviderAutoUpdater(private val log: (String) -> Unit = {}, private val no
         val checkedAt = now()
         manager.store.update { old ->
             // A hold the repository no longer offers (withdrawn, or settled by an install) cannot be approved: it goes.
-            old.copy(held = old.held - out.filterValues { it == UpdateOutcome.Current }.keys,
+            val withdrawn = out.filterValues { it == UpdateOutcome.Current || it == UpdateOutcome.Failed(NO_LISTING) }.keys
+            old.copy(held = old.held - withdrawn,
                 updateStatus = old.updateStatus.filterKeys { name -> old.installed.any { it.manifest.name == name } } +
                 out.mapValues { (name, outcome) ->
                     val before = old.updateStatus[name] ?: ProviderUpdateStatus()
@@ -60,7 +61,11 @@ class ProviderAutoUpdater(private val log: (String) -> Unit = {}, private val no
     private suspend fun checkOne(manager: ProviderManager, repository: String, index: ProviderRepositoryIndex, item: ProviderInstall): UpdateOutcome {
         val name = item.manifest.name
         val entry = index.extensions.firstOrNull { it.identity == name }
-        if (entry == null || entry.statusAgainst(item) != ProviderListingStatus.UPDATE) {
+        if (entry == null) {
+            log("provider update: $name is no longer listed")
+            return UpdateOutcome.Failed(NO_LISTING)
+        }
+        if (entry.statusAgainst(item) != ProviderListingStatus.UPDATE) {
             log("provider update: $name ${item.manifest.version} up to date")
             return UpdateOutcome.Current
         }
@@ -131,6 +136,7 @@ class ProviderAutoUpdater(private val log: (String) -> Unit = {}, private val no
         else manager.repositories.fetch(repository)
 
     companion object {
+        private const val NO_LISTING = "Package no longer listed in its repository. The installed copy was kept."
         const val REPOSITORY_FAILED = "Couldn't reach the repository"
         const val DOWNLOAD_FAILED = "Couldn't download the update"
     }

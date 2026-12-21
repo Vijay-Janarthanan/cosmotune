@@ -182,6 +182,10 @@ class VideoLibraryStore(
 
     override fun positionOf(videoId: String): Long? = historyFlow.value.firstOrNull { it.item.id == videoId }?.positionMs
 
+    override fun editResume(videoId: String, completed: Boolean) {
+        mutate(historyFlow, LibraryFile.HISTORY) { LibraryReducers.editResume(it, videoId, completed) }
+    }
+
     override fun removeFromHistory(videoId: String) {
         mutate(historyFlow, LibraryFile.HISTORY) { LibraryReducers.removeFromHistory(it, videoId) }
     }

@@ -35,6 +35,7 @@ Open **Settings → Phone & account → Pair for auto sync** on the TV. On Andro
 | --- | --- |
 | Arrows and OK | Move between rows and tiles, open a tab or start playback. Select a text field with OK for the [TV keyboard](https://webostv.developer.lge.com/develop/guides/virtual-keyboard). |
 | OK while watching | Play or pause. The pointer can also use the embedded controls. |
+| Right from a Continue watching tile, then OK | Open **More options**. **Remove from Continue watching** clears the resume point. **Mark as completed** also labels the title as completed on this TV. Both keep saved items in My list. |
 | Left and Right | Seek 10 seconds on demand. Live channels and radio have no seek controls. |
 | Down while watching | Focus the action row. Choose Back, Play or Pause, Restart for on-demand video, or My list. Up returns to the picture. |
 | Play, Pause, Stop, Rewind, Fast-forward | Conventional [remote media keys](https://webostv.developer.lge.com/develop/guides/magic-remote) also work. Stop returns to the catalogue. |
@@ -64,7 +65,7 @@ Use Node 22 on the build machine. Run from the repository root in a writable che
 node webos/prepare.cjs
 node --test webos/test/*.test.cjs
 npm exec --yes --package=@webos-tools/cli@3.2.6 -- ares-package --no-minify -o build/webos webos/app webos/service
-npm exec --yes --package=@webos-tools/cli@3.2.6 -- ares-package -i build/webos/com.cosmotune.webos_1.0.55_all.ipk
+npm exec --yes --package=@webos-tools/cli@3.2.6 -- ares-package -i build/webos/com.cosmotune.webos_1.0.56_all.ipk
 ```
 
 The [LG CLI](https://webostv.developer.lge.com/develop/tools/cli-dev-guide) should report application `com.cosmotune.webos` and service `com.cosmotune.webos.service` at the same version. Keep `app/appinfo.json` and `service/package.json` in step at release time. The two launcher PNGs are resampled from `app/src/main/ic_launcher-playstore.png` at [LG's required sizes](https://webostv.developer.lge.com/develop/getting-started/app-resources).
@@ -72,7 +73,7 @@ The [LG CLI](https://webostv.developer.lge.com/develop/tools/cli-dev-guide) shou
 For a TV with [Developer Mode and device pairing](https://webostv.developer.lge.com/develop/getting-started/developer-mode-app) already set up, replace `my-tv` with the LG CLI device name.
 
 ```sh
-npm exec --yes --package=@webos-tools/cli@3.2.6 -- ares-install -d my-tv build/webos/com.cosmotune.webos_1.0.55_all.ipk
+npm exec --yes --package=@webos-tools/cli@3.2.6 -- ares-install -d my-tv build/webos/com.cosmotune.webos_1.0.56_all.ipk
 npm exec --yes --package=@webos-tools/cli@3.2.6 -- ares-launch -d my-tv com.cosmotune.webos
 ```
 

@@ -2,6 +2,8 @@
 
 Cosmotune starts from BitChord (https://github.com/kushagrasinghx/BitChord), GPLv3.
 
+The [upstream and product reference index](docs/UPSTREAM_SOURCES.md) tracks repositories, provider projects and design references for future reviews, including Lumora, OMG+ and HearHear.
+
 Last merged commit: fe95bb60aa9cd205cf4ab8bd25a5bec71a595b4f
 Date: 2026-10-13
 

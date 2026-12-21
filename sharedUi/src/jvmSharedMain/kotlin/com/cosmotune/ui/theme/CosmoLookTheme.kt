@@ -104,6 +104,9 @@ fun CosmoLookTheme(
     }
 }
 
+/** A native host uses the window scale to convert pixels to OS coordinates, even with interface zoom. */
+val LocalWindowDensity = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.ui.unit.Density?> { null }
+
 /** Look and colours, Interface size: [content] drawn larger or smaller than the device's own scale. */
 @Composable
 private fun ScaledToInterfaceSize(settings: com.cosmotune.settings.CosmoLookSettings, content: @Composable () -> Unit) {
@@ -113,7 +116,11 @@ private fun ScaledToInterfaceSize(settings: com.cosmotune.settings.CosmoLookSett
         if (interfaceSize == com.cosmotune.settings.InterfaceSize.DEFAULT) baseDensity
         else androidx.compose.ui.unit.Density(baseDensity.density * interfaceSize.scale, baseDensity.fontScale)
     }
-    CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides density, content = content)
+    CompositionLocalProvider(
+        LocalWindowDensity provides (LocalWindowDensity.current ?: baseDensity),
+        androidx.compose.ui.platform.LocalDensity provides density,
+        content = content,
+    )
 }
 
 /**

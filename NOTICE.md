@@ -177,10 +177,10 @@ finds. It uses the libraries and the data below.
 ### NewPipeExtractor
 
 Video mode finds videos, channels, playlists, comments and streams with NewPipeExtractor
-(https://github.com/TeamNewPipe/NewPipeExtractor), version v0.27.1, by the NewPipe team and its contributors. Music already used
+(https://github.com/TeamNewPipe/NewPipeExtractor), version v0.27.2, by the NewPipe team and its contributors. Music already used
 it to find a song's stream; there is one copy of it in the app, and both modes use it. It is licensed GPL-3.0-or-later: the licence
 file is the GNU General Public License, version 3, and the source headers allow version 3 or any later version. It is combined into
-Cosmotune, which is distributed under the GPLv3. Its source is at the address above, at the tag v0.27.1.
+Cosmotune, which is distributed under the GPLv3. Its source is at the address above, at the tag v0.27.2.
 
 ### libmpv
 
@@ -372,4 +372,4 @@ Removing wrong lyrics (`LyricsBlocks`), the Radio builder (`RadioBuilder`, `Make
 
 ## From the 14 December round
 
-YouTube playback uses the Metrolist team's innertubex library (`com.github.MetrolistGroup.innertubex`, version 0.13.2, https://github.com/MetrolistGroup/innertubex, GPL-3.0), unmodified. The checks on where a Spotify page may lead, on which apps may control playback (`ControllerAccess.kt`) and on where a WebDAV sign-in may be sent, and the way long songs are read for Automix (`PiecewiseResampler.kt`), are adapted from BitChord (GPL-3.0). Remembering what Up next has already offered (`AutoplayMemory.kt`) takes its idea from Metrolist and LastWave Native (both GPL-3.0); it is written for Cosmotune without taking their code.
+YouTube playback uses the Metrolist team's innertubex library (`com.github.MetrolistGroup.innertubex`, version 0.14.0, https://github.com/MetrolistGroup/innertubex, GPL-3.0), unmodified. The checks on where a Spotify page may lead, on which apps may control playback (`ControllerAccess.kt`) and on where a WebDAV sign-in may be sent, and the way long songs are read for Automix (`PiecewiseResampler.kt`), are adapted from BitChord (GPL-3.0). Remembering what Up next has already offered (`AutoplayMemory.kt`) takes its idea from Metrolist and LastWave Native (both GPL-3.0); it is written for Cosmotune without taking their code.

@@ -225,9 +225,15 @@ class ProviderMetadataHost(private val install: ProviderInstall, private val sto
                 JsonNull
             }
             "isRequestCancelled", "isDownloadCancelled" -> JsonPrimitive(network.isCancelled)
-            "appVersion" -> JsonPrimitive("1.0.55")
-            "appUserAgent" -> JsonPrimitive("Cosmotune/1.0.55")
-            "randomUserAgent" -> JsonPrimitive("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36")
+            "appVersion" -> JsonPrimitive("1.0.56")
+            "appUserAgent" -> JsonPrimitive("Cosmotune/1.0.56")
+            // Spotify Web reads appServerConfig from the desktop site. The phone landing page
+            // also returns HTTP 200, but has no client version for the provider to read.
+            "randomUserAgent" -> JsonPrimitive(
+                if (install.manifest.name == "spotify-web")
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
+                else "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36"
+            )
             "getResolutionRemainingMs" -> JsonPrimitive((operationTimeoutMs - (System.nanoTime() - started) / 1_000_000).coerceAtLeast(0))
             "sleep" -> {
                 val duration = text(0).toDoubleOrNull()?.toLong() ?: 0L

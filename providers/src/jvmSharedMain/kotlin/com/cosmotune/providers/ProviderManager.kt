@@ -91,7 +91,10 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
             is ProviderAccessRequiredException -> "Provider sign-in or verification required"
             is ProviderResolutionException -> "This recording could not be resolved" +
                 (error.httpStatus?.let { " (HTTP $it)" } ?: "") + ". The provider remains enabled."
-            else -> "Provider request failed. Its saved connection has been retained. Try again or wait for reconnect."
+            // A package may fail before it can search. Only expose a bounded status, never the raw script error.
+            else -> SESSION_FAILURE.find(error.message.orEmpty())?.groupValues?.get(1)?.let { status ->
+                "The provider could not start a session (HTTP $status). Check for package updates or try again later."
+            } ?: "Provider request failed. Its saved connection has been retained. Try again or wait for reconnect."
         }
         mutableErrors.update { if (name in revokedNames) it - name else it + (name to message) }
     }
@@ -404,8 +407,8 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
      * [onStarted] is told when this request has its runtime slot (at most [MAX_RUNTIMES] run at once), so a caller's own time
      * budget can start then rather than while the request is still queued behind other providers.
      */
-    suspend fun search(name: String, query: String, limit: Int = 25, onStarted: () -> Unit = {}): List<ProviderTrack> {
-        val result = reportingAccess(name) { operation(name, started = onStarted) { runtime ->
+    suspend fun search(name: String, query: String, limit: Int = 25, interactive: Boolean = false, onStarted: () -> Unit = {}): List<ProviderTrack> {
+        val result = reportingAccess(name, interactive) { operation(name, started = onStarted) { runtime ->
             val method = when {
                 "searchTracks" in runtime.session.methods -> "searchTracks"
                 "customSearch" in runtime.session.methods -> "customSearch"
@@ -433,8 +436,8 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
      * Audio (`download_provider`) packages are included as well as metadata ones: automatic matching already searches them, and
      * one that turns out to have no search method reports [com.cosmotune.music.data.search.AddonSearchUnsupported] rather than
      * failing. Lyrics-only packages are left out. A package needing sign-in or verification reports
-     * [com.cosmotune.music.data.search.AddonSearchAccessRequired], which the search UI shows as "Verify to search" (and
-     * [ProviderAutoVerification] may open the provider's page for). Packages share [MAX_RUNTIMES] runtimes, so each one's time
+     * [com.cosmotune.music.data.search.AddonSearchAccessRequired]. The search UI shows "Verify to search" and opens
+     * the provider's page on a tap. Packages share [MAX_RUNTIMES] runtimes, so each one's time
      * budget starts when it gets one.
      */
     fun addonSearchSources(): List<com.cosmotune.music.data.search.AddonSearchSource> =
@@ -458,14 +461,11 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
                 }
             }
 
-    /**
-     * Runs a user-facing search/stream [block] and, when it fails for want of sign-in or verification, tells
-     * [ProviderAutoVerification], which may open the provider's verification page (once per session, only in the foreground).
-     */
-    private suspend fun <T> reportingAccess(name: String, block: suspend () -> T): T = try { block() }
+    /** Matching, fan-out search, queue preparation and automatic upgrades report access without interrupting playback. */
+    private suspend fun <T> reportingAccess(name: String, interactive: Boolean = false, block: suspend () -> T): T = try { block() }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) {
-            if (failure.needsProviderAccess()) ProviderAutoVerification.accessRequired(name)
+            if (failure.needsProviderAccess()) ProviderAutoVerification.accessRequired(name, interactive)
             throw failure
         }
 
@@ -539,17 +539,17 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
     }
     private fun preparedFor(name: String, id: String): JsonObject? = synchronized(preparedContexts) { preparedContexts["$name\u0000$id"] }
 
-    /**
-     * A recording's audio. When the provider first needs verification and the app is in front, its verification page opens by
-     * itself ([ProviderAutoVerification]); after a successful grant the request is made again, exactly once.
-     */
+    /** A stream can be requested speculatively. Never start a verification window or hold the source race waiting for it. */
     suspend fun stream(name: String, trackId: String, maxKbps: Int? = null, lossless: Boolean = false, forDownload: Boolean = false,
         providerQualityId: String? = null): ProviderAudioStream {
         // By its package too: an update may be what makes it work again.
         val key = name + "@" + store.state.value.installed.find { it.manifest.name == name }?.sha256
         val resting = streamRest.remainingMs(key)
         if (resting > 0 && !forDownload) throw ProviderBackoffException(resting)
-        return try { streamVerified(name, trackId, maxKbps, lossless, forDownload, providerQualityId).also { streamRest.worked(key) } }
+        return try {
+            reportingAccess(name) { streamUnreported(name, trackId, maxKbps, lossless, forDownload, providerQualityId) }
+                .also { streamRest.worked(key) }
+        }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: ProviderResolutionException) {
             // A recording the provider does not have says nothing about the next one.
@@ -557,19 +557,6 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
             throw failure
         }
     }
-
-    private suspend fun streamVerified(name: String, trackId: String, maxKbps: Int?, lossless: Boolean, forDownload: Boolean,
-        providerQualityId: String?): ProviderAudioStream =
-        try { streamUnreported(name, trackId, maxKbps, lossless, forDownload, providerQualityId) }
-        catch (cancelled: CancellationException) { throw cancelled }
-        catch (failure: Exception) {
-            if (!failure.needsProviderAccess()) throw failure
-            val verification = ProviderAutoVerification.coordinator
-            val waiting = verification.foregrounded && verification.accessRequired(name)
-            if (!waiting) { if (!verification.foregrounded) verification.accessRequired(name); throw failure }
-            if (!verification.awaitVerification(name)) throw failure
-            streamUnreported(name, trackId, maxKbps, lossless, forDownload, providerQualityId)
-        }
 
     private suspend fun streamUnreported(name: String, trackId: String, maxKbps: Int?, lossless: Boolean, forDownload: Boolean, providerQualityId: String?): ProviderAudioStream = operation(name) { runtime ->
         require(trackId.isNotBlank() && trackId.length <= 8_192)
@@ -932,6 +919,7 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
         // Metadata compatibility here does not enable the package's media/download capabilities.
         // deferredPreview@1: search rows carry a placeholder sample link for the host to resolve; rows are never played from
         // their sample here (the whole recording is streamed), so the placeholder is simply not read.
+        private val SESSION_FAILURE = Regex("""Failed to get (?:access|client) token:\s*HTTP\s+([45]\d{2})\b""", RegexOption.IGNORE_CASE)
         private val METADATA_FEATURES = setOf("deferredPreview@1", "preparedContext@1", "signedSession@1", "signedSession@2", "signedSession@3", "sessionGrant@1", "patternedFileTransform@1", "downloadSegments@1")
         fun compareVersions(left: String, right: String): Int {
             fun core(value: String) = value.substringBefore('+').substringBefore('-').split('.').map { it.toBigIntegerOrNull() ?: java.math.BigInteger.ZERO }

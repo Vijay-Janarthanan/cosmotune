@@ -12,6 +12,19 @@ class ProviderMetadataHostTest {
     private fun manifest(name: String) = ProviderManifest(name, "1.0.0", type = listOf("metadata_provider"),
         permissions = ProviderPermissions(storage = true))
 
+    @Test fun spotifyWebRequestsTheDesktopPageWithoutChangingOtherProviders() {
+        val store = ProviderStore(temporary.newFolder(), UnsealedProviderFiles)
+        fun browser(name: String): String {
+            val host = ProviderMetadataHost(ProviderInstall(manifest(name), "a".repeat(64)), store)
+            val reply = Json.parseToJsonElement(host.bridge("utils.randomUserAgent", "[]")).jsonObject
+            return reply.getValue("value").jsonPrimitive.content
+        }
+        val web = browser("spotify-web")
+        assertFalse(web.contains("Android") || web.contains("Mobile"))
+        assertTrue(web.startsWith("Mozilla/5.0"))
+        assertTrue(browser("other").contains("Android"))
+    }
+
     @Test fun credentialStorageIsScopedToItsProviderAndBadInputsNeverEchoSecrets() = runBlocking<Unit> {
         val store = ProviderStore(temporary.newFolder(), UnsealedProviderFiles)
         val first = ProviderMetadataHost(ProviderInstall(manifest("first"), "a".repeat(64)), store)

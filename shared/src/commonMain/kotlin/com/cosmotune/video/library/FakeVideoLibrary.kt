@@ -66,6 +66,9 @@ class FakeVideoLibrary(private val clock: () -> Long = { FakeVideoSource.NOW_MS 
 
     override fun positionOf(videoId: String): Long? = historyFlow.value.firstOrNull { it.item.id == videoId }?.positionMs
 
+    override fun editResume(videoId: String, completed: Boolean) =
+        historyFlow.update { LibraryReducers.editResume(it, videoId, completed) }
+
     override fun removeFromHistory(videoId: String) = historyFlow.update { list -> list.filterNot { it.item.id == videoId } }
 
     override fun clearHistory() {

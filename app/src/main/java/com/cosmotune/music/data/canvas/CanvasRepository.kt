@@ -126,7 +126,9 @@ object CanvasRepository {
 
         val openCanvasActive = AppSettings.openCanvasEnabled.value
         val openCanvasRes = AppSettings.openCanvasRequestLabel()
-        val key = cacheKey(com.cosmotune.canvas.canvasSongKey(song.videoId, openCanvasActive, openCanvasRes), spotifyFirst)
+        val picked = CanvasVideoPicks.pick(song.title, song.artist).takeIf { openCanvasActive }
+        if (picked == CanvasVideoPicks.NO_VIDEO) return null
+        val key = cacheKey(com.cosmotune.canvas.canvasSongKey(song.videoId, openCanvasActive, openCanvasRes, picked), spotifyFirst)
 
         val seconds = song.durationMillis() / 1_000L
 
@@ -144,7 +146,7 @@ object CanvasRepository {
             // they come up empty, and a lookup queued behind another one must not hold it back.
             // [background] is the queue's next song: its search waits while the playing song's runs.
             val musicVideo = if (openCanvasActive) async(Dispatchers.IO) {
-                OpenCanvasProvider.search(song.title, artist, album, trackVideoId = song.videoId, resolutionLabel = openCanvasRes,
+                OpenCanvasProvider.search(song.title, song.artist, album, trackVideoId = song.videoId, resolutionLabel = openCanvasRes,
                     durationSec = seconds, background = background)
             } else null
             // A music video that lines up with the song beats a label's short loop, so it is asked first; the label
@@ -154,13 +156,13 @@ object CanvasRepository {
                 runCatching { pending.await() }
                     .onFailure { Log.d(TAG, "music video lookup failed: ${it.message}") }
                     .getOrNull()
-                    ?.takeIf { it.matches(title, artist, album) }
+                    ?.takeIf { if (picked != null) it.videoId == picked else it.matches(title, artist, album) }
             }
 
             val answer = resolve(key, withAlbum, missLifetimeMs = if (openCanvasActive) MISS_RETRY_MS else ENTRY_TTL_MS, acceptCached = acceptCached,
                 background = background) {
                 Log.d(TAG, "lookup start '$title' (album=${album != null})")
-                video ?: if (spotifyFirst) {
+                if (picked != null) video else video ?: if (spotifyFirst) {
                     firstHit(
                         { SpotifyCanvas.search(title, artist, album) },
                         { AppleMusicCanvas.search(title, artist, album) },
@@ -210,7 +212,7 @@ object CanvasRepository {
         ) return
         OpenCanvasProvider.prefetch(
             title = song.title,
-            artist = artist,
+            artist = song.artist,
             trackVideoId = song.videoId,
             resolutionLabel = AppSettings.openCanvasRequestLabel(),
             durationSec = song.durationMillis() / 1_000L,
@@ -228,7 +230,7 @@ object CanvasRepository {
     fun cached(song: Song): CanvasArtwork? {
         val key = cacheKey(
             base = com.cosmotune.canvas.canvasSongKey(song.videoId,
-                AppSettings.openCanvasEnabled.value, AppSettings.openCanvasRequestLabel()),
+                AppSettings.openCanvasEnabled.value, AppSettings.openCanvasRequestLabel(), CanvasVideoPicks.pick(song.title, song.artist)),
             spotifyFirst = AppSettings.prioritizeSpotifyCanvas.value,
         )
         return synchronized(cache) { cache[key]?.takeIf { it.fresh }?.artwork?.takeIf { it.matches("", "", song.albumName) } }
@@ -309,6 +311,13 @@ object CanvasRepository {
     fun forgetAll() {
         synchronized(cache) {
             cache.clear()
+            generation++
+        }
+    }
+
+    fun forgetSong(videoId: String) {
+        synchronized(cache) {
+            cache.keys.removeAll { it.startsWith("song|$videoId|opencanvas=") }
             generation++
         }
     }

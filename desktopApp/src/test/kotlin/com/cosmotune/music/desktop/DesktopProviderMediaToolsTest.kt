@@ -7,6 +7,16 @@ import org.junit.rules.TemporaryFolder
 import kotlin.test.*
 
 class DesktopProviderMediaToolsTest {
+    @Test fun flacInAnAudioMp4RetainsTheOriginalRecording() {
+        val input = fixture("clear.flac")
+        val output = temporary.newFile("provider.m4a")
+        DesktopProviderMediaTools.remux(input, output, null, 2_000_000) { false }
+        val info = DesktopProviderMediaTools.probe(output) { false }
+        assertEquals("flac", info.codec)
+        assertEquals(24, info.bitDepth)
+        assertContentEquals(samples(input), samples(output))
+    }
+
     @Test fun nativeFlacEncodingPreservesVerifiedLosslessAudioAndRejectsLossyUpscaling() {
         val input = fixture("clear.flac"); val output = temporary.newFile("encoded.flac")
         DesktopProviderMediaTools.convertFlac(input, output, 2_000_000) { false }

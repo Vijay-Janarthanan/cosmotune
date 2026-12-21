@@ -269,12 +269,12 @@ val newPipeExtractorRaw: Configuration by configurations.creating {
     isCanBeConsumed = false
 }
 dependencies {
-    newPipeExtractorRaw("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
+    newPipeExtractorRaw("com.github.TeamNewPipe:NewPipeExtractor:v0.27.2")
 }
 val newPipeExtractorStripped = tasks.register<org.gradle.api.tasks.bundling.Jar>(
     "stripNewPipeExtractorUtils"
 ) {
-    archiveFileName.set("NewPipeExtractor-v0.27.1-stripped.jar")
+    archiveFileName.set("NewPipeExtractor-v0.27.2-stripped.jar")
     destinationDirectory.set(layout.buildDirectory.dir("stripped-libs"))
     from(provider { newPipeExtractorRaw.map { zipTree(it) } }) {
         // The class itself, plus any nested or synthetic siblings the upstream
@@ -396,10 +396,10 @@ dependencies {
     implementation("io.ktor:ktor-client-websockets:3.5.2")
 
     // ---- YouTube stream extraction: live-benchmarked client catalog + cipher tiers ----
-    implementation("com.github.MetrolistGroup.innertubex:innertubex-android:v0.13.2")
+    implementation("com.github.MetrolistGroup.innertubex:innertubex-android:v0.14.0")
 
     // ---- Stream resolution: NewPipe solves YouTube's signature + `n` throttling ----
-    // v0.27.1 (2026-12-15). v0.26.4 once failed with "Could not parse deobfuscation
+    // v0.27.2 reads both layouts of Shorts counts. v0.26.4 once failed with "Could not parse deobfuscation
     // function" on Music's WEB_REMIX formats, so a bump is checked live before it is kept:
     // Music's ciphers now go through InnerTubeX, and NewPipe is asked only for the player's
     // signature timestamp; v0.27.1 played videos, a live search and NewPipeLiveTest cleanly.
@@ -412,9 +412,9 @@ dependencies {
     //   ./gradlew :app:dependencies --configuration prodReleaseRuntimeClasspath
     implementation(files(newPipeExtractorStripped))
     implementation("com.github.TeamNewPipe:nanojson:e9d656ddb49a412a5a0a5d5ef20ca7ef09549996")
-    implementation("org.jsoup:jsoup:1.22.2")
+    implementation("org.jsoup:jsoup:1.24.1")
     implementation("com.google.code.findbugs:jsr305:3.0.2")
-    implementation("com.google.protobuf:protobuf-javalite:4.35.0")
+    implementation("com.google.protobuf:protobuf-javalite:4.37.0")
 
     // ---- Auth/session storage ----
     implementation("androidx.security:security-crypto:1.1.0-alpha06")

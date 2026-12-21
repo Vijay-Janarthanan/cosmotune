@@ -6,9 +6,12 @@ import com.opencanvas.core.OpenCanvasConfig
 import com.opencanvas.core.models.OpenCanvasMode
 import com.opencanvas.core.models.OpenCanvasResolution
 import com.cosmotune.canvas.resolvedCanvas
+import com.cosmotune.canvas.ManualCanvasPreview
+import com.opencanvas.core.models.OpenCanvasTrack
 import com.opencanvas.core.models.SyncStage
 import com.opencanvas.core.stream.MusicVideoQuery
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,17 +28,18 @@ import kotlinx.coroutines.flow.update
  *
  * Everything happens inside the app: the library reads the headers of the song's and the video's
  * files (a few hundred kilobytes) and aligns them on the device, so no server and no helper is
- * involved. A music video is only worth showing when it lines up with the audio, so a track whose
- * map could not be measured with confidence (a live cut, a cover, a different mix) answers null and
- * the still cover stays.
+ * involved. Automatic matches require a measured map. An explicitly chosen video may follow
+ * the song clock with approximate timing if its exact alignment is unavailable.
  *
  * Attribution: Powered by OpenCanvas (Created by Vijay).
  */
 object OpenCanvasProvider {
     enum class Lookup(val message: String) {
         SEARCHING("Looking for an eligible music video and checking its timing."),
-        NO_PLAYABLE_VIDEO("Search did not return a playable candidate for this recording."),
-        ALIGNMENT_UNCONFIRMED("A candidate was found, but its timing could not be verified against this recording."),
+        NO_PLAYABLE_VIDEO("Couldn’t get a playable music video and the audio needed to check its timing."),
+        SELECTED_UNAVAILABLE("Your choice is saved. Its video stream is unavailable here. Retry or play it in Video mode."),
+        SELECTED_UNSYNCED("Your selected video follows the song clock. Exact timing is unavailable."),
+        ALIGNMENT_UNCONFIRMED("Video timing couldn’t be verified. Choose a video to play it using the song clock."),
         MATCHED("A music video was aligned to this recording."),
     }
 
@@ -48,6 +52,8 @@ object OpenCanvasProvider {
     }
 
     private const val TAG = "OpenCanvas"
+    private val preview = ManualCanvasPreview()
+    fun unconfirmedChoice(trackId: String) = preview.choice(trackId)
 
     /**
      * Upper bound for the whole lookup: the searches' own budget (about 15 s on a slow line), the measuring of the
@@ -61,11 +67,13 @@ object OpenCanvasProvider {
     /**
      * Prepares the engine. [cacheDirectory] is where measured maps are kept so a song starts instantly
      * the next time; null keeps them in memory. Called once at startup; a lookup that comes before it
-     * configures the engine with its defaults. Everything else is the library's own: it resolves the
-     * streams (a quick preview, then the requested resolution) and measures the map without help from the app.
+     * configures the engine with its defaults. Video mode can supply missing stream formats.
      */
     fun configure(cacheDirectory: File?) {
-        OpenCanvas.configure(OpenCanvasConfig(cacheDirectory = cacheDirectory, log = { DebugLog.d(TAG, it) }))
+        preview.offer("", null)
+        OpenCanvas.configure(OpenCanvasConfig(
+            cacheDirectory = cacheDirectory, streamBackend = CanvasStreamBackend(), log = { DebugLog.d(TAG, it) },
+        ))
         CanvasVideoPicks.keepIn(cacheDirectory)
         configured = true
     }
@@ -87,6 +95,7 @@ object OpenCanvasProvider {
         if (!configured) configure(null)
         val picked = CanvasVideoPicks.pick(title, artist)
         if (picked == CanvasVideoPicks.NO_VIDEO) return
+        if (picked != null && preview.choice(trackVideoId)?.videoId == picked) return
         OpenCanvas.prefetch(
             title = title,
             artist = artist,
@@ -126,9 +135,10 @@ object OpenCanvasProvider {
         val resolution = OpenCanvasResolution.fromLabel(resolutionLabel)
         val began = System.currentTimeMillis()
         if (!background) report(title, artist, Lookup.SEARCHING)
-        var candidateSeen = false
+        var candidate: OpenCanvasTrack? = null
+        val approvedPreview = if (picked != null && !background) preview.take(trackVideoId, picked, resolution) else null
 
-        val track = OpenCanvas.resolveFlow(
+        val track = approvedPreview ?: OpenCanvas.resolveFlow(
             title = query.title,
             artist = artist,
             durationSec = durationSec,
@@ -138,15 +148,19 @@ object OpenCanvasProvider {
             videoId = picked,
             album = query.album,
             background = background,
-        ).resolvedCanvas(LOOKUP_TIMEOUT_MS) { candidateSeen = true }
-        if (!background) report(title, artist, when {
-            track != null -> Lookup.MATCHED
-            candidateSeen -> Lookup.ALIGNMENT_UNCONFIRMED
+        ).resolvedCanvas(LOOKUP_TIMEOUT_MS, picked) { candidate = it }
+        if (!background && picked == null && CanvasVideoPicks.pick(title, artist) == null) {
+            preview.offer(trackVideoId, candidate.takeIf { track == null })
+        }
+        if (!background && CanvasVideoPicks.pick(title, artist) == picked) report(title, artist, when {
+            track?.syncStage == SyncStage.MEASURED -> Lookup.MATCHED
+            track != null -> Lookup.SELECTED_UNSYNCED
+            picked != null -> Lookup.SELECTED_UNAVAILABLE
+            candidate != null -> Lookup.ALIGNMENT_UNCONFIRMED
             else -> Lookup.NO_PLAYABLE_VIDEO
         })
         if (track == null) return@withContext null
 
-        if (track.syncStage != SyncStage.MEASURED) return@withContext null
         DebugLog.d(TAG, "search for '$title' done in ${System.currentTimeMillis() - began} ms")
 
         CanvasArtwork(
@@ -163,15 +177,39 @@ object OpenCanvasProvider {
         )
     }
 
+    // Keep only public search metadata here. Stream addresses and headers have their own, shorter lifetimes.
+    private data class ChoiceQuery(val title: String, val artist: String, val album: String?, val durationSec: Long)
+    private val lastChoices = LinkedHashMap<ChoiceQuery, Pair<Long, List<VideoChoice>>>()
+
+    fun cachedChoices(title: String, artist: String, album: String?, durationSec: Long): List<VideoChoice>? =
+        synchronized(lastChoices) {
+            lastChoices[ChoiceQuery(title, artist, album, durationSec)]
+                ?.takeIf { System.nanoTime() - it.first < 300_000_000_000L }?.second
+        }
+
     /**
      * The music videos found for a song, best first, for "Choose the video": the search the automatic lookup makes, without
      * measuring any of them. Empty when nothing is found or the search gets no answer.
      */
     suspend fun videoChoices(title: String, artist: String, album: String?, durationSec: Long = 0L): List<VideoChoice> = withContext(Dispatchers.IO) {
         if (!configured) configure(null)
-        runCatching { OpenCanvas.videoChoices(title, artist, durationSec, album) }.getOrDefault(emptyList()).map {
+        cachedChoices(title, artist, album, durationSec)?.let { return@withContext it }
+        val results = try {
+            OpenCanvas.videoChoices(title, artist, durationSec, album)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return@withContext emptyList()
+        }.map {
             VideoChoice(it.videoId, it.title, it.channelTitle, it.durationSec)
+        }.distinctBy { it.videoId }
+        if (results.isNotEmpty()) synchronized(lastChoices) {
+            val key = ChoiceQuery(title, artist, album, durationSec)
+            lastChoices.remove(key)
+            lastChoices[key] = System.nanoTime() to results
+            while (lastChoices.size > 24) lastChoices.remove(lastChoices.keys.first())
         }
+        results
     }
 }
 
@@ -193,6 +231,7 @@ object CanvasVideoPicks {
 
     private val lock = Any()
     private val picks = java.util.Properties()
+    private val descriptions = LinkedHashMap<String, VideoChoice>()
     @Volatile private var file: File? = null
     private val revisionFlow = kotlinx.coroutines.flow.MutableStateFlow(0)
     val revision: kotlinx.coroutines.flow.StateFlow<Int> = revisionFlow
@@ -215,10 +254,14 @@ object CanvasVideoPicks {
     fun retryLookup() = revisionFlow.update { it + 1 }
 
     /** Keeps [videoId] (a video id, [NO_VIDEO], or null for "look it up as usual") as the song's pick. */
-    fun set(title: String, artist: String, videoId: String?) {
+    fun set(title: String, artist: String, videoId: String?, choice: VideoChoice? = null) {
         val key = key(title, artist) ?: return
         synchronized(lock) {
             if (videoId == null) picks.remove(key) else picks.setProperty(key, videoId)
+            if (choice != null && choice.videoId == videoId) {
+                descriptions[choice.videoId] = choice
+                while (descriptions.size > 48) descriptions.remove(descriptions.keys.first())
+            }
             file?.let { target ->
                 runCatching {
                     target.parentFile?.mkdirs()
@@ -226,7 +269,16 @@ object CanvasVideoPicks {
                 }.onFailure { DebugLog.d("OpenCanvas", "could not keep the video pick: ${it.message}") }
             }
         }
-        revisionFlow.value = revisionFlow.value + 1
+        retryLookup()
+    }
+
+    /** The saved choice takes precedence over a frame left from the previous selection and over fresh search order. */
+    fun rows(picked: String?, current: String?, results: List<VideoChoice>?): List<VideoChoice> {
+        val rows = results.orEmpty().distinctBy { it.videoId }
+        val id = (picked ?: current)?.takeUnless { it == NO_VIDEO } ?: return rows
+        val first = rows.find { it.videoId == id } ?: synchronized(lock) { descriptions[id] }
+            ?: VideoChoice(id, if (picked == null) "The video playing now" else "Your selected video", "", 0L)
+        return listOf(first) + rows.filterNot { it.videoId == id }
     }
 
     /** The song's name and artists, cleaned as the lookup cleans them; its length is left out (services round it differently). */

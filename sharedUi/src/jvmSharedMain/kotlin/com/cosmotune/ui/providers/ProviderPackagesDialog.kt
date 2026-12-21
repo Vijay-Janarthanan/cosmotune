@@ -161,11 +161,13 @@ private fun ColumnScope.ProviderPackageContent(manager: ProviderManager,
     var repository by remember { mutableStateOf<ProviderRepositoryIndex?>(null) }
     var repositoryAddress by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
+    var updateSummary by remember { mutableStateOf<String?>(null) }
     val busy = work != null
     fun run(action: suspend () -> Unit) {
         if (work != null) return
         work = scope.launch(start = CoroutineStart.LAZY) {
             error = null
+            updateSummary = null
             try { action() }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { error = "The provider action could not be completed. Check the package, connection and available storage." }
@@ -187,7 +189,7 @@ private fun ColumnScope.ProviderPackageContent(manager: ProviderManager,
         Text("Packages and connections are saved on this device. A request failure does not disable a provider.", color = look.dim)
         val autoVerify by ProviderAutoVerification.autoOpen.collectAsState()
         OrbitSwitchRow("Open verification automatically", autoVerify, { ProviderAutoVerification.setAutoOpen(it) }, Modifier.padding(top = 14.dp),
-            detail = "When a search or song needs a provider's human check, its page opens once, in front, and closes by itself when done.",
+            detail = "Offer verification when you browse a specific provider. Playback and background checks stay quiet.",
             switchModifier = Modifier.testTag("providers:auto-verify"))
         OrbitSwitchRow("Update automatically", state.autoUpdate, { on -> scope.launch { runCatching { manager.store.update { it.copy(autoUpdate = on) } } } },
             Modifier.padding(top = 8.dp),
@@ -229,6 +231,20 @@ private fun ColumnScope.ProviderPackageContent(manager: ProviderManager,
                             repositoryAddress = state.installed.find { it.manifest.name == name }?.repositoryUrl
                             review = ProviderAutoUpdates.updater.downloadHeld(manager, name)
                         } })
+                    }
+                }
+                if (state.installed.any { it.repositoryUrl != null }) item {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ProviderButton("Update providers now", enabled = !busy, modifier = Modifier.testTag("providers:update-now"), onClick = { run {
+                            val results = ProviderAutoUpdates.updater.check(manager, force = true).values
+                            updateSummary = listOf(
+                                "Updated" to results.count { it is UpdateOutcome.Updated },
+                                "Awaiting approval" to results.count { it is UpdateOutcome.Held },
+                                "Up to date" to results.count { it == UpdateOutcome.Current },
+                                "Failed" to results.count { it is UpdateOutcome.Failed },
+                            ).filter { it.second > 0 }.joinToString(" · ") { (label, count) -> "$label $count" }
+                        } })
+                        ProviderNote(updateSummary ?: "Checks installed repository packages. New permissions always need your approval.")
                     }
                 }
                 items(state.installed, key = { it.manifest.name }) { installed ->

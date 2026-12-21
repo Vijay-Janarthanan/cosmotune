@@ -15,6 +15,19 @@ class LibraryReducersTest {
     private val r = LibraryReducers
     private val minute = 60_000L
 
+    @Test fun editingResumeKeepsTheHistoryOrderDateAndCount() {
+        val first = HistoryEntry(video("a"), 20L, 180_000L, 0L, 3)
+        val second = HistoryEntry(video("b"), 10L, 60_000L, 350_000L, 2)
+        val items = listOf(first, second)
+        val cleared = r.editResume(items, "a", completed = false)
+        assertEquals(listOf(first.copy(positionMs = 0L), second), cleared)
+        val done = r.editResume(items, "b", completed = true)
+        assertEquals(listOf(first, second.copy(positionMs = 350_000L)), done)
+        assertTrue(done.last().isWatched)
+        assertTrue(r.editResume(items, "a", completed = true).first().isWatched)
+        assertSame(items, r.editResume(items, "missing", completed = true))
+    }
+
     private fun video(id: String, title: String = "Title $id", thumb: String? = "https://example.com/$id.jpg") = VideoItem(
         id = id, title = title, channelId = "UCchannel", channelName = "Channel", channelAvatarUrl = null, thumbnailUrl = thumb,
         durationSec = 600, viewCount = 1_000, uploadedAtMs = 1_000, uploadedText = null,

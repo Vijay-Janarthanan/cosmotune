@@ -159,6 +159,17 @@ merge that touches these files.
 
 ## Video mode
 
+The desktop player tries native playback first. If a split input fails at startup and the same response
+has a compatible combined stream, the controller can try it once. When only the embedded player works,
+the card offers **Try Cosmotune player** at the current position. For a real desktop bounds check set
+`COSMOTUNE_WINDOW_TEST=true` and run `:desktopApp:test --tests "*NativeWindowFrameTest"` on a display.
+The optional live startup probe reports each video's first frame separately. A completed probe can
+still report `DID NOT START` for an individual video.
+
+The Video item menu edits a title's resume point without deleting History or Watch later. The Watch
+movie and series menus use the exact film or episode key. The LG app keeps these actions on its local
+Continue watching cards.
+
 Video mode is the second mode of the profile drawer: its own screens, a Media3 player on Android and a libmpv player on the
 desktop, reading a video site's public pages with no account. It sits in its own module and packages, and Music never depends
 on it. Comments in the code cite sections of its design document ("spec 6.1"); that document is not in this repository.
@@ -185,7 +196,7 @@ Find a site by its quoted text: line numbers drift.
 | `app/build.gradle.kts` | the first `implementation(project(":sharedUi"))`, the one after `newPipeExtractorStripped` | adds `implementation(project(":video"))` after it | add the line |
 | `desktopApp/build.gradle.kts` | `implementation(project(":sharedUi"))` | adds `implementation(project(":video"))` after it | add the line |
 | `desktopApp/build.gradle.kts` | the packaged runtime's `modules(...)` list, after `jdk.dynalink` | adds `"jdk.httpserver"`: the desktop player reads the video through a loopback range proxy built on `com.sun.net.httpserver` | add the entry again if the list is rewritten |
-| `shared/build.gradle.kts` | `jvmTest.dependencies {` | adds `implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")`, `implementation("org.xerial:sqlite-jdbc:3.47.1.0")` and `implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")` (test classpath only; the main code keeps NewPipe `compileOnly`) | add the three lines; keep the NewPipe tag equal to the one in `app` and `desktopApp` |
+| `shared/build.gradle.kts` | `jvmTest.dependencies {` | adds `implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.2")`, `implementation("org.xerial:sqlite-jdbc:3.47.1.0")` and `implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")` (test classpath only; the main code keeps NewPipe `compileOnly`) | add the three lines; keep the NewPipe tag equal to the one in `app` and `desktopApp` |
 | `shared/build.gradle.kts` | `commonMain.dependencies`, the first line | `api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")`: the Video contracts in common code expose `StateFlow` | add the line first |
 | `shared/src/jvmSharedMain/kotlin/com/cosmotune/music/data/innertube/StreamResolver.kt` | `private val init by lazy { NewPipe.init(OkHttpDownloader()) }` | `private val init by lazy { com.cosmotune.video.source.newpipe.NewPipeHost.install(OkHttpDownloader()) }`: NewPipe has one downloader per process, and the router installed here sends Music's calls to Music's downloader and Video's to Video's | put the line back; `NewPipeRoutingTest` proves Music keeps its empty answer for `next` |
 | `app/src/main/java/com/cosmotune/music/MainActivity.kt` | `BoxWithConstraints(Modifier.fillMaxSize()) {` followed by `CosmotuneApp(` | the call is wrapped in `com.cosmotune.video.host.PhoneModeHost(windowWidth = maxWidth, windowHeight = maxHeight) {` ... `}`: one added line before `CosmotuneApp(` and one `}` after its closing `)` | wrap the call again |
@@ -202,6 +213,10 @@ Video's own wiring. Our own files that know about the stored mode and the drawer
 `CosmoBottomChrome.kt`, `CosmoPaletteState.kt`) carry no `FORK.md` row and do not mention Video's package.
 
 ### Removing Video mode
+
+Music uses `CanvasStreamBackend.kt` to ask the anonymous Video source for missing MP4 formats.
+When removing Video mode, remove this adapter and `CanvasStreamBackendTest.kt`, then omit
+`streamBackend` in `OpenCanvasProvider.kt` to restore OpenCanvas’s default resolver.
 
 1. **Make it unreachable, in one line.** In `shared/src/commonMain/kotlin/com/cosmotune/design/AppModes.kt` make
    `AppModes.available` answer false for `AppMode.VIDEO` again (`mode == AppMode.MUSIC`). The drawer shows Video as "Later", the
@@ -274,12 +289,14 @@ Video's own wiring. Our own files that know about the stored mode and the drawer
 ### Bumping NewPipeExtractor
 
 NewPipe's state is one per process: Music's fallback resolver and Video share one copy, so there is one version for both
-(today v0.27.1; v0.26.4's player-script parser failed on Music's WEB_REMIX formats, see the comment in `app/build.gradle.kts`).
+(today v0.27.2; v0.26.4's player-script parser failed on Music's WEB_REMIX formats, see the comment in `app/build.gradle.kts`).
 
-1. **Change the tag in all three modules together.** `app/build.gradle.kts` (the `newPipeExtractorRaw` dependency, and the jar
-   name `NewPipeExtractor-v0.27.1-stripped.jar` in the task `stripNewPipeExtractorUtils`), `desktopApp/build.gradle.kts`, and
-   `shared/build.gradle.kts` (`compileOnly` for the main code and `implementation` for `jvmTest`). `VideoModuleStructureTest` pins
-   the version in `shared/build.gradle.kts`: change the pin in the same commit.
+1. **Change the tag in all six modules together.** Update `app/build.gradle.kts` and `tv/build.gradle.kts` (the
+   `newPipeExtractorRaw` dependency and `NewPipeExtractor-v0.27.2-stripped.jar` in `stripNewPipeExtractorUtils`),
+   `desktopApp/build.gradle.kts` (including the QuickJS jar name), `shared/build.gradle.kts`, `video/build.gradle.kts`
+   and `watch/build.gradle.kts`. Run `VideoModuleStructureTest` and check the main and test classpaths agree.
+   Both NewPipeExtractor 0.27.2 and InnerTubeX 0.14.0 publish Kotlin 2.5
+   metadata, which this project's Kotlin 2.4.21 compiler can read. Verify the Android and JVM builds together.
 2. **Re-derive `app`'s dependency list.** The app consumes a stripped jar, so what the extractor itself needs (nanojson, jsoup, jsr305,
    protobuf-javalite) is listed by hand after `implementation(files(newPipeExtractorStripped))`. Run
    `./gradlew :app:dependencies --configuration prodReleaseRuntimeClasspath` with the extractor declared as an ordinary

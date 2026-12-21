@@ -1,6 +1,9 @@
 package com.cosmotune.music.desktop
 
 import com.opencanvas.core.stream.ProgressiveRangeSource
+import com.opencanvas.core.stream.StreamInfo
+import com.cosmotune.music.data.canvas.recoverCanvasStream
+import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -215,6 +218,38 @@ class DesktopCanvasDecoderFailureTest {
         workers.forEach { it.join(TimeUnit.MINUTES.toMillis(2)) }
         assertTrue(workers.none { it.isAlive }, "a worker hung")
         assertTrue(problems.isEmpty(), problems.take(5).joinToString("\n"))
+    }
+
+    @Test fun aRefusedVideoCanOpenAndSeekWithTheReplacementHeaders() = runBlocking<Unit> {
+        val old = "https://canvas.test/expired.mp4"
+        val fresh = "https://canvas.test/fresh.mp4"
+        val server = serving(clip).newBuilder().apply {
+            interceptors().add(0) { chain ->
+                val request = chain.request()
+                if (request.url.toString() == fresh && request.header("User-Agent") == "fresh") chain.proceed(request)
+                else Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(403)
+                    .message("Forbidden").body(ByteArray(0).toResponseBody()).build()
+            }
+        }.build()
+        val decoder = DesktopCanvasDecoder()
+        var source = ProgressiveRangeSource(old, server)
+        try {
+            assertTrue(decoder.open(source).isFailure)
+            source.close()
+            val retry = checkNotNull(recoverCanvasStream("test-clip", old) { id, _ ->
+                assertEquals("test-clip", id)
+                StreamInfo(fresh, headers = mapOf("User-Agent" to "fresh"))
+            })
+            source = ProgressiveRangeSource(retry.url, server, retry.headers)
+            decoder.open(source).getOrThrow()
+            val pixels = ByteArray(decoder.width * decoder.height * 4)
+            assertTrue(decoder.nextFrame(pixels, loop = false))
+            assertTrue(decoder.seekToMs(0L))
+            assertTrue(decoder.nextFrame(pixels, loop = false))
+        } finally {
+            decoder.close()
+            source.close()
+        }
     }
 
     /** Opens [bytes] through the real progressive reader over a fake server (null: it answers 500). */

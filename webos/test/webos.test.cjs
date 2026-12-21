@@ -173,6 +173,27 @@ function openLibrary(localStorage) {
   })
 }
 
+test('resume actions affect one title, survive restart and leave saved and podcast items alone', () => {
+  let value
+  const storage = { getItem: () => value, setItem: (_, next) => { value = next } }
+  const lib = openLibrary(storage)
+  const movie = { ...video, kind: 'movie' }
+  const podcast = { ...video, kind: 'episode' }
+  lib.toggle(video)
+  for (const item of [video, movie, podcast]) lib.remember(item, 45, 120)
+  lib.finishWatching(video, true)
+  lib.finishWatching(movie, false)
+  const next = openLibrary(storage)
+  assert.equal(next.state.recent.length, 1)
+  assert.equal(next.progress(podcast).position, 45)
+  assert.ok(next.completed(video))
+  assert.ok(!next.completed(movie))
+  assert.ok(next.saved(video))
+  next.remember(video, 30, 120)
+  assert.ok(!next.completed(video))
+  assert.equal(next.progress(video).position, 30)
+})
+
 test('resume is local, excludes live and completed content, and survives app restarts', () => {
   let value
   const storage = { getItem: () => value, setItem: (_, next) => { value = next } }

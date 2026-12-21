@@ -63,7 +63,7 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
     // A video picked by hand ("Choose the video") moves the picks' revision: the song is looked up again, its old clip dropped.
     val picks by com.cosmotune.music.data.canvas.CanvasVideoPicks.revision.collectAsStateWithLifecycle()
     var canvas by remember(song.title, song.artist, openCanvasEnabled, openCanvasResolution, picks) { mutableStateOf<CanvasArtwork?>(null) }
-    LaunchedEffect(song.videoId, song.albumName, canvasAllowedNow, prioritizeSpotifyCanvas, openCanvasEnabled, openCanvasResolution, picks) {
+    LaunchedEffect(song.videoId, song.title, song.artist, song.albumName, canvasAllowedNow, prioritizeSpotifyCanvas, openCanvasEnabled, openCanvasResolution, picks) {
         if (!canvasAllowedNow) {
             canvas = null
             return@LaunchedEffect

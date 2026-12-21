@@ -83,6 +83,25 @@ class ProviderAutoUpdaterTest {
         }
     }
 
+    @Test fun aWithdrawnPackageIsNotReportedCurrentOrOfferedForApproval() = withFixture { f ->
+        val first = f.publish(version = "1.0.0")
+        val registry = f.list(entries = arrayOf(first))
+        f.manager().use { manager ->
+            f.install(manager, registry, first)
+            val updater = ProviderAutoUpdater()
+            f.list(entries = arrayOf(f.publish(version = "2.0.0", http = true)))
+            updater.check(manager)
+            assertTrue("fixture" in manager.store.state.value.held)
+            f.list(entries = arrayOf(f.publish(name = "another", version = "1.0.0")))
+            val outcome = updater.check(manager, force = true).getValue("fixture")
+            assertTrue(outcome is UpdateOutcome.Failed)
+            val state = manager.store.state.value
+            assertTrue("fixture" !in state.held)
+            assertTrue(state.updateStatus["fixture"]?.failure?.contains("listed") == true)
+            assertEquals("1.0.0", state.installed.single().manifest.version)
+        }
+    }
+
     @Test fun removingAPackageClearsItsHeldUpdate() = withFixture { f ->
         val v1 = f.publish(version = "1.0.0"); val registry = f.list(entries = arrayOf(v1))
         f.manager().use { manager ->

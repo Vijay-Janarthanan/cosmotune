@@ -54,8 +54,8 @@ sealed interface ProviderVerificationPreparation {
 enum class ProviderVerificationOutcome { VERIFIED, CLOSED, FAILED }
 
 /**
- * Opens a provider's verification page by itself when a search (or a stream) against it reports that verification is required,
- * the way Lokal does, and re-runs the search when it succeeds.
+ * Coordinates verification for a provider the listener explicitly opened and retries its search on success.
+ * Background matching and playback can report the need for access without opening a window.
  *
  * Rules, which `ProviderVerificationCoordinatorTest` pins:
  * - Automatic opening happens at most once per provider per app session, only while a host says the app is in the foreground,
@@ -119,7 +119,14 @@ class ProviderVerificationCoordinator(
         if (value) advance()
     }
 
-    /** A search or stream for [provider] needs verification: open it if the automatic rules allow. */
+    /** A background comparison never opens or queues UI, even if a window is already open for another package. */
+    fun noteAccessRequired(provider: String) = synchronized(lock) {
+        if (provider != preparing && provider != _request.value?.provider && provider !in queue) {
+            mark(provider, ProviderVerificationStatus.NEEDS_USER)
+        }
+    }
+
+    /** Only an explicit visit to the provider's browser can request automatic verification. */
     fun accessRequired(provider: String) = request(provider, automatic = true)
 
     /** The listener asked for [provider]'s verification ("Verify to search"). */
@@ -284,14 +291,17 @@ object ProviderAutoVerification {
 
     fun setAutoOpen(value: Boolean) = coordinator.setAutoOpen(value)
     fun setForeground(value: Boolean) = coordinator.setForeground(value)
-    fun accessRequired(provider: String) { coordinator.accessRequired(provider) }
+    fun accessRequired(provider: String, interactive: Boolean = false) {
+        if (interactive && coordinator.foregrounded) coordinator.accessRequired(provider)
+        else coordinator.noteAccessRequired(provider)
+    }
     fun retry(provider: String) { coordinator.retry(provider) }
     fun finish(id: Long, outcome: ProviderVerificationOutcome) = coordinator.finish(id, outcome)
 
     /** Reads (and from then on writes) the setting from a plain file beside the provider store; it holds no secret. */
     internal fun configure(file: File) {
         val saved = runCatching { file.takeIf { it.isFile }?.readText()?.trim() }.getOrNull()
-        coordinator.restoreAutoOpen(saved != "false") { value ->
+        coordinator.restoreAutoOpen(saved == "true") { value ->
             runCatching { file.parentFile?.mkdirs(); file.writeText(value.toString()) }
         }
     }

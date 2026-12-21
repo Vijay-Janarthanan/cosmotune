@@ -167,7 +167,9 @@ object DesktopCanvasClient {
         val openCanvasActive = DesktopAppearanceSettings.openCanvasEnabled.value
         val openCanvasRes = DesktopAppearanceSettings.openCanvasResolution.value
         val seconds = song.durationMillis() / 1_000L
-        val key = com.cosmotune.canvas.canvasSongKey(song.videoId, openCanvasActive, openCanvasRes)
+        val picked = com.cosmotune.music.data.canvas.CanvasVideoPicks.pick(song.title, song.artist).takeIf { openCanvasActive }
+        if (picked == com.cosmotune.music.data.canvas.CanvasVideoPicks.NO_VIDEO) return null
+        val key = com.cosmotune.canvas.canvasSongKey(song.videoId, openCanvasActive, openCanvasRes, picked)
         // An answer that already stands needs neither the lock nor any lookup.
         // A miss from the early look (the song was next in the queue) is not the answer once the song plays: it is asked again,
         // once; the playing song's own miss then stands for MISS_RETRY_MS.
@@ -185,19 +187,21 @@ object DesktopCanvasClient {
             // they come up empty, and a lookup queued behind another one must not hold it back.
             // [background] is the queue's next song: its search waits while the playing song's runs.
             val musicVideo = if (openCanvasActive) async(Dispatchers.IO) {
-                DesktopOpenCanvasProvider.search(song.title, artist, album, trackVideoId = song.videoId, resolutionLabel = openCanvasRes,
+                DesktopOpenCanvasProvider.search(song.title, song.artist, album, trackVideoId = song.videoId, resolutionLabel = openCanvasRes,
                     durationSec = seconds, background = background)
             } else null
             // A music video that lines up with the song beats a label's short loop, so it is asked first; the label
             // sources are only the fallback for songs without one. It is awaited before taking the lock, not under it:
             // a queued song's search that is waiting for the playing song's must not hold the playing song's lookup back.
             val video = musicVideo?.let { pending ->
-                runCatching { pending.await() }.getOrNull()?.takeIf { it.matches(title, artist, album) }
+                runCatching { pending.await() }.getOrNull()?.takeIf {
+                    if (picked != null) it.videoId == picked else it.matches(title, artist, album)
+                }
             }
 
             val answer = resolve(key, withAlbum, missLifetimeMs = if (openCanvasActive) MISS_RETRY_MS else ENTRY_TTL_MS, acceptCached = acceptCached,
                 background = background) {
-                video ?: firstHit(
+                if (picked != null) video else video ?: firstHit(
                     { DesktopAppleMusicCanvas.search(title, artist, album) },
                     { DesktopTidalCanvas.search(title, artist, album) },
                     { DesktopCommunityCanvas.search(title, artist, album) },
@@ -214,7 +218,8 @@ object DesktopCanvasClient {
         synchronized(cache) {
             cache[com.cosmotune.canvas.canvasSongKey(song.videoId,
                 DesktopAppearanceSettings.openCanvasEnabled.value,
-                DesktopAppearanceSettings.openCanvasResolution.value)]?.takeIf { it.fresh }?.artwork
+                DesktopAppearanceSettings.openCanvasResolution.value,
+                com.cosmotune.music.data.canvas.CanvasVideoPicks.pick(song.title, song.artist))]?.takeIf { it.fresh }?.artwork
                 ?.takeIf { it.matches("", "", song.albumName) }
         }
 
@@ -268,6 +273,13 @@ object DesktopCanvasClient {
     fun forgetAll() {
         synchronized(cache) {
             cache.clear()
+            generation++
+        }
+    }
+
+    fun forgetSong(videoId: String) {
+        synchronized(cache) {
+            cache.keys.removeAll { it.startsWith("song|$videoId|opencanvas=") }
             generation++
         }
     }

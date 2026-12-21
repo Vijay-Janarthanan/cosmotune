@@ -269,8 +269,8 @@ object StreamResolver {
         val request = PlaybackRequest(videoId, maxKbps(), premiumAudio())
         synchronized(sessionLock) {
             checkSession(epoch)
-            recent[request]?.takeIf { MonotonicClock.nowMs() - it.at < URL_TTL_MS }?.let {
-                reportSelection(videoId, it.stream)
+            recentStream(request)?.let {
+                reportSelection(videoId, it)
                 return it.url
             }
         }
@@ -1136,6 +1136,14 @@ object StreamResolver {
     private val recent = ConcurrentHashMap<PlaybackRequest, Resolved>()
 
     private const val URL_TTL_MS = 20 * 60 * 1000L
+
+    internal fun recentStream(request: PlaybackRequest, wallTimeMs: Long = System.currentTimeMillis()): Stream? {
+        val hit = recent[request] ?: return null
+        if (MonotonicClock.nowMs() - hit.at in 0 until URL_TTL_MS &&
+            !com.opencanvas.core.stream.isMediaStreamExpired(hit.url, wallTimeMs)) return hit.stream
+        recent.remove(request, hit)
+        return null
+    }
 
     /** Enough for the queue in hand; this is a latency cache, not a store. */
     private const val MAX_REMEMBERED = 32

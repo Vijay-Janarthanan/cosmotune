@@ -79,6 +79,14 @@ object LibraryReducers {
         }
     }
 
+    fun editResume(list: List<HistoryEntry>, videoId: String, completed: Boolean): List<HistoryEntry> {
+        val index = list.indexOfFirst { it.item.id == videoId }
+        if (index < 0) return list
+        val entry = list[index]
+        val position = if (completed) entry.item.effectiveDurationMs(entry.durationMs) ?: return list else 0L
+        return list.toMutableList().apply { this[index] = entry.copy(positionMs = position) }
+    }
+
     /** Removes [videoId] from the history. */
     fun removeFromHistory(list: List<HistoryEntry>, videoId: String): List<HistoryEntry> =
         if (list.none { it.item.id == videoId }) list else list.filterNot { it.item.id == videoId }

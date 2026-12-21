@@ -46,6 +46,8 @@ import com.cosmotune.design.TypeScale
 import com.cosmotune.design.VideoView
 import com.cosmotune.lyrics.styles.LyricSurface
 import com.cosmotune.music.data.canvas.CanvasArtwork
+import com.cosmotune.music.data.canvas.CanvasVideoPicks
+import com.cosmotune.music.data.canvas.OpenCanvasProvider
 import com.cosmotune.music.data.lyrics.LyricLine
 import com.cosmotune.music.data.lyrics.LyricsBlocks
 import com.cosmotune.music.data.lyrics.LyricsSource
@@ -377,18 +379,25 @@ fun CosmoNowPlaying(
         )
     }
     val openCanvasOn by PlayerSettings.openCanvasEnabled.collectAsStateWithLifecycle()
-    var chooseVideoOpen by remember { mutableStateOf(false) }
+    var chooseVideoOpen by remember(song.videoId) { mutableStateOf(false) }
     var videoHelp by remember(song.videoId) { mutableStateOf(false) }
     PlayerBackHandler(enabled = chooseVideoOpen) { chooseVideoOpen = false }
-    val picks by com.cosmotune.music.data.canvas.CanvasVideoPicks.revision.collectAsStateWithLifecycle()
-    val chosenVideoLine = remember(song.title, song.artist, picks, musicVideo) {
-        val pick = com.cosmotune.music.data.canvas.CanvasVideoPicks.pick(song.title, song.artist)
-        when {
-            pick == com.cosmotune.music.data.canvas.CanvasVideoPicks.NO_VIDEO -> "No video"
-            pick != null -> "Your pick"
-            musicVideo -> "Found for this song"
-            else -> "None found yet"
-        }
+    val picks by CanvasVideoPicks.revision.collectAsStateWithLifecycle()
+    val pick = remember(song.title, song.artist, picks) { CanvasVideoPicks.pick(song.title, song.artist) }
+    val selectedId = pick?.takeUnless { it == CanvasVideoPicks.NO_VIDEO }
+    val lookups by OpenCanvasProvider.status.collectAsStateWithLifecycle()
+    val lookup = lookups[OpenCanvasProvider.lookupKey(song.title, song.artist)]
+    val modeLinks = LocalModeLinks.current
+    val openSelected: (() -> Unit)? = if (selectedId != null && modeLinks != null && !blockedByMobileData) ({
+        modeLinks.watchMusicVideo(selectedId, song.title, song.artist, position.positionMs)
+    }) else null
+    val chosenVideoLine = when {
+        pick == CanvasVideoPicks.NO_VIDEO -> "No video"
+        selectedId != null && musicVideo && lookup == OpenCanvasProvider.Lookup.SELECTED_UNSYNCED -> "Your pick · approximate timing"
+        selectedId != null && musicVideo -> "Your pick"
+        selectedId != null -> "Saved · tap for options"
+        musicVideo -> "Found for this song"
+        else -> "None found yet"
     }
     val sleepTimer = rememberSleepTimer()
     var sleepMenuOpen by remember { mutableStateOf(false) }
@@ -434,7 +443,8 @@ fun CosmoNowPlaying(
             }
             add(OrbitMenuItem("Play on", "Speakers, headphones and other devices", CosmoIcons.Devices, onClick = openAudioOutput))
             add(OrbitMenuItem("Listen together", if (inParty) "Who is in the room" else "Start or join a room", CosmoIcons.Together, onClick = together))
-            watchMusicVideo?.let { add(OrbitMenuItem("Watch the music video", "In Video mode, from this moment", CosmoIcons.Video, onClick = it)) }
+            if (watchMusicVideo != null) add(OrbitMenuItem("Watch the music video", "In Video mode, from this moment", CosmoIcons.Video, onClick = watchMusicVideo))
+            else if (openSelected != null) add(OrbitMenuItem("Play selected video", "Open your pick in Video mode", CosmoIcons.Video, onClick = openSelected))
             if (coverLoop) add(OrbitMenuItem(if (videoHidden) "Animated cover" else "Still cover", if (videoHidden) "Play the cover's loop in the record" else "Show the cover without its loop", CosmoIcons.Canvas) { videoHidden = !videoHidden })
             add(OrbitMenuItem("Visuals", "Artwork, pulse or waveform, full screen", CosmoIcons.Waveform) { visualsOpen = true })
             add(OrbitMenuItem("Audio details", "The signal path, from source to output", CosmoIcons.Equaliser) { sheets.details = true })
@@ -647,28 +657,44 @@ fun CosmoNowPlaying(
                     pictureInPicture = enterPip?.let { enter -> { leaveCinema(); enter() } },
                 )
             }
-            if (chooseVideoOpen) ChooseVideoSheet(song, canvas?.takeIf { musicVideo }?.videoId, playerHaze) { chooseVideoOpen = false }
+            if (chooseVideoOpen) ChooseVideoSheet(song, canvas?.takeIf { musicVideo }?.videoId, playerHaze, onPick = { id, choice ->
+                PlayerPlatform.host.forgetCanvas(song)
+                CanvasVideoPicks.set(song.title, song.artist, id, choice)
+                if (id != CanvasVideoPicks.NO_VIDEO) {
+                    leavePip()
+                    videoHidden = false
+                }
+                chooseVideoOpen = false
+            }, onWatch = if (modeLinks == null || blockedByMobileData) null else { choice ->
+                chooseVideoOpen = false
+                modeLinks.watchMusicVideo(choice.videoId, choice.title, choice.channel.ifBlank { song.artist }, position.positionMs)
+            }) { chooseVideoOpen = false }
             if (videoHelp) {
-                val provider = com.cosmotune.music.data.canvas.OpenCanvasProvider
-                val lookups by provider.status.collectAsStateWithLifecycle()
-                val manualPick = com.cosmotune.music.data.canvas.CanvasVideoPicks.pick(song.title, song.artist)
+                val manualPick = pick
                 val reason = when {
                     !openCanvasOn -> "OpenCanvas is off."
+                    !prefetchCanvasEnabled -> "Animated canvas is off. Enable it in Playback settings to show music videos."
                     blockedByMobileData -> "Music video playback is disabled on this metered connection."
-                    manualPick == com.cosmotune.music.data.canvas.CanvasVideoPicks.NO_VIDEO -> "You chose to keep this song on its cover."
-                    else -> lookups[provider.lookupKey(song.title, song.artist)]?.message ?: "Video lookup has not provided a result for this version."
+                    manualPick == CanvasVideoPicks.NO_VIDEO -> "You chose to keep this song on its cover."
+                    else -> lookup?.message ?: "Video lookup has not provided a result for this version."
                 }
                 com.cosmotune.ui.sheets.CosmoAlertDialog(onDismissRequest = { videoHelp = false },
                     title = "Music video", message = reason,
                     confirmLabel = "Choose video".takeIf { openCanvasOn }, onConfirm = { videoHelp = false; chooseVideoOpen = true },
                     dismissLabel = "Close",
                     content = {
-                        if (openCanvasOn && !blockedByMobileData && manualPick != com.cosmotune.music.data.canvas.CanvasVideoPicks.NO_VIDEO) {
+                        if (openSelected != null) {
+                            androidx.compose.material3.TextButton(onClick = {
+                                videoHelp = false
+                                openSelected()
+                            }) { androidx.compose.material3.Text("Play in Video mode", color = orbitInk.ink) }
+                        }
+                        if (openCanvasOn && prefetchCanvasEnabled && !blockedByMobileData && manualPick != CanvasVideoPicks.NO_VIDEO) {
                             androidx.compose.material3.TextButton(onClick = {
                                 PlayerPlatform.host.forgetCanvas(song)
-                                com.cosmotune.music.data.canvas.CanvasVideoPicks.retryLookup()
+                                CanvasVideoPicks.retryLookup()
                                 videoHelp = false
-                            }) { androidx.compose.material3.Text("Retry lookup") }
+                            }) { androidx.compose.material3.Text("Retry lookup", color = orbitInk.ink) }
                         }
                     },
                 )

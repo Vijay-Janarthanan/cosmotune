@@ -20,6 +20,42 @@ class ProviderAccessRequiredTest {
         output.toByteArray()
     }
 
+    @Test fun backgroundSearchAndPlaybackNeverQueueVerificationEvenWithAutoOpenEnabled() = runBlocking<Unit> {
+        val coordinator = ProviderAutoVerification.coordinator
+        val wasEnabled = coordinator.autoOpen.value
+        val wasForeground = coordinator.foregrounded
+        try {
+            coordinator.setForeground(false)
+            coordinator.setAutoOpen(true)
+            ProviderManager(ProviderStore(temporary.newFolder(), UnsealedProviderFiles)).use { manager ->
+                manager.trust(manager.inspect { packageBytes("{success:false,error_type:'verification_required'}").inputStream() })
+                repeat(2) {
+                    assertFailsWith<ProviderAccessRequiredException> { manager.search("fixture", "Song") }
+                    assertEquals(ProviderVerificationStatus.NEEDS_USER, coordinator.status("fixture"))
+                    assertFailsWith<ProviderAccessRequiredException> { manager.stream("fixture", "song-$it") }
+                    assertEquals(ProviderVerificationStatus.NEEDS_USER, coordinator.status("fixture"))
+                    assertNull(coordinator.request.value)
+                }
+            }
+        } finally {
+            coordinator.setAutoOpen(wasEnabled)
+            coordinator.setForeground(wasForeground)
+        }
+    }
+
+    @Test fun aRejectedSessionIsDistinctFromAnEmptyCatalogueAndDoesNotLeakTheResponse() = runBlocking<Unit> {
+        val failure = "(function(){throw Error('Failed to get access token: HTTP 400 private-payload')})()"
+        ProviderManager(ProviderStore(temporary.newFolder(), UnsealedProviderFiles)).use { manager ->
+            manager.trust(manager.inspect { packageBytes(failure).inputStream() })
+            val error = assertFailsWith<IllegalStateException> { manager.search("fixture", "Song") }
+            assertFalse(error.needsProviderAccess())
+            val message = assertNotNull(manager.errors.value["fixture"])
+            assertTrue("session" in message && "HTTP 400" in message)
+            assertFalse("private-payload" in message)
+            assertTrue(manager.store.state.value.installed.single().enabled)
+        }
+    }
+
     @Test fun verificationFlagsAndProtocolCodesStayActionableAcrossSearchTrackAndStream() = runBlocking<Unit> {
         for (answer in listOf(
             "{ok:false,needsVerification:true,error:'VERIFY_REQUIRED',auth_url:''}",

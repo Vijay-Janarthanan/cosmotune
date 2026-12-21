@@ -7,7 +7,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 val appVersion: String = providers.gradleProperty("cosmotune.version").orNull
     ?.removePrefix("v")
     ?.takeIf { it.isNotBlank() }
-    ?: "1.0.55"
+    ?: "1.0.56"
 
 /** Which platform this build is *for*, which is the host unless told otherwise. */
 val hostIsWindows = System.getProperty("os.name").contains("Windows", ignoreCase = true)
@@ -167,9 +167,9 @@ listOf("runtimeClasspath", "testRuntimeClasspath").forEach { name ->
 // the extractor too, so the module is excluded from the desktop's runtime and this jar stands in for it, and Rhino
 // (which nothing else uses) goes with it.
 val newPipeExtractorRaw by configurations.creating { isTransitive = false }
-dependencies { newPipeExtractorRaw("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1") }
+dependencies { newPipeExtractorRaw("com.github.TeamNewPipe:NewPipeExtractor:v0.27.2") }
 val targetNewPipeExtractor by tasks.registering(Jar::class) {
-    archiveFileName.set("NewPipeExtractor-v0.27.1-quickjs.jar")
+    archiveFileName.set("NewPipeExtractor-v0.27.2-quickjs.jar")
     destinationDirectory.set(layout.buildDirectory.dir("target-runtime"))
     from(provider { zipTree(newPipeExtractorRaw.singleFile) })
     exclude("org/schabi/newpipe/extractor/utils/JavaScript.class", "org/schabi/newpipe/extractor/utils/JavaScript\$*.class")
@@ -183,7 +183,7 @@ listOf("runtimeClasspath", "testRuntimeClasspath").forEach { name ->
 
 dependencies {
     // Already on the classpath through the NewPipe extractor.
-    implementation("org.jsoup:jsoup:1.22.2")
+    implementation("org.jsoup:jsoup:1.24.1")
     implementation("com.google.zxing:core:3.5.3")
     // The SMB client behind an SMB share in Local music (DesktopNetworkShares), as on the phone.
     implementation("com.hierynomus:smbj:0.15.0")
@@ -271,7 +271,7 @@ dependencies {
     implementation(files(targetNewPipeExtractor.flatMap { it.archiveFile }))
     implementation("com.github.TeamNewPipe:nanojson:e9d656ddb49a412a5a0a5d5ef20ca7ef09549996")
     implementation("com.google.code.findbugs:jsr305:3.0.2")
-    implementation("com.google.protobuf:protobuf-javalite:4.35.0")
+    implementation("com.google.protobuf:protobuf-javalite:4.37.0")
 
     // Source modules run in QuickJS, as on Android (see DesktopModules).
     implementation("io.github.dokar3:quickjs-kt:1.0.14")
@@ -281,7 +281,8 @@ dependencies {
 
 tasks.withType<Test> {
     // The one live check that hooks a real window (DesktopWindowsTaskbarLiveTest) needs a display.
-    systemProperty("java.awt.headless", if (System.getenv("COSMOTUNE_TASKBAR_LIVE") == "1") "false" else "true")
+    val windowTest = System.getenv("COSMOTUNE_TASKBAR_LIVE") == "1" || System.getenv("COSMOTUNE_WINDOW_TEST") == "true"
+    systemProperty("java.awt.headless", (!windowTest).toString())
     // The log and state folder (desktop.log, update results) of the tests, not of the Cosmotune installed on this computer: test
     // fixtures such as "quitting: native library refused" used to land in the real desktop.log.
     environment("XDG_STATE_HOME", layout.buildDirectory.dir("test-state").get().asFile.absolutePath)

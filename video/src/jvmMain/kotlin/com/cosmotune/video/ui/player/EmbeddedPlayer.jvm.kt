@@ -7,6 +7,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.SwingPanel
+import com.cosmotune.ui.components.NativeWindowFrame
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -29,14 +30,12 @@ internal actual fun EmbeddedYoutubeView(session: EmbeddedYoutubeSession, modifie
     val window = LocalVideoHostWindow.current
     key(session, window) {
         val player = remember { DesktopEmbeddedPlayer(session, window) }
-        SwingPanel(
-            background = Color.Black,
-            factory = { player.panel },
-            modifier = modifier.onGloballyPositioned { layout ->
-                val visible = layout.boundsInWindow()
-                player.visibility(visible.width * visible.height > layout.size.width * layout.size.height * 0.5f)
-            },
-        )
+        NativeWindowFrame(modifier.onGloballyPositioned { layout ->
+            val visible = layout.boundsInWindow()
+            player.visibility(visible.width * visible.height > layout.size.width * layout.size.height * 0.5f)
+        }) { frame ->
+            SwingPanel(background = Color.Black, factory = { player.panel }, modifier = frame)
+        }
         DisposableEffect(player) {
             player.attach()
             onDispose { player.close() }

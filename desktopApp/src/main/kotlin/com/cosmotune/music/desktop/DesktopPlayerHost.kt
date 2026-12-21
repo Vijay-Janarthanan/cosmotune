@@ -87,7 +87,7 @@ internal object DesktopPlayerHost : PlayerHost {
     }
 
     // A pick is rare; the remembered answers of the other songs are found again in OpenCanvas's own store at once.
-    override fun forgetCanvas(song: Song) = DesktopCanvasClient.forgetAll()
+    override fun forgetCanvas(song: Song) = DesktopCanvasClient.forgetSong(song.videoId)
 
     @Composable
     override fun CanvasVideo(spec: CanvasVideoSpec, modifier: Modifier) = DesktopCanvasVideo(spec, modifier)

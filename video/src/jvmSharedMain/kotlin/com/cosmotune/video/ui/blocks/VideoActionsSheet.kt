@@ -13,6 +13,11 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import com.cosmotune.video.graph.LocalVideoGraph
+import com.cosmotune.video.resources.video_remove_continue
+import com.cosmotune.video.resources.video_mark_completed
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -178,8 +183,28 @@ fun VideoActionsSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
-        VideoActionsSheetBody(item, context, downloaded, onAction, onDismiss, extraActions)
+        VideoActionsSheetBody(item, context, downloaded, onAction, onDismiss) {
+            ResumeActions(item, onDismiss)
+            extraActions?.invoke()
+        }
     }
+}
+
+@Composable
+private fun ResumeActions(item: VideoItem, onDismiss: () -> Unit) {
+    val graph = LocalVideoGraph.current
+    val history by graph.library.history.collectAsState()
+    val entry = history.firstOrNull { it.item.id == item.id } ?: return
+    if (item.isLive || item.isUpcoming || item.isShort || entry.positionMs <= 0 || entry.isWatched) return
+    fun edit(completed: Boolean) {
+        graph.playback.onResumeEdited(item.id)
+        graph.library.editResume(item.id, completed)
+        onDismiss()
+    }
+    if (entry.durationMs > 0L || (entry.item.durationSec ?: 0L) > 0L) {
+        CosmoActionRow(icon = CosmoIcons.Check, label = stringResource(Res.string.video_mark_completed), onClick = { edit(true) })
+    }
+    CosmoActionRow(icon = CosmoIcons.Close, label = stringResource(Res.string.video_remove_continue), onClick = { edit(false) })
 }
 
 /** What the sheet holds, without its host: the head and the rows. The host lays it on the sheet's surface; a render lays it on one directly. */

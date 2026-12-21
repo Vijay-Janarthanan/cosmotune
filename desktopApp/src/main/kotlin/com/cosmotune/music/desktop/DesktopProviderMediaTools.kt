@@ -183,8 +183,13 @@ internal object DesktopProviderMediaTools : ProviderMediaTools {
             val packet = av_packet_alloc()
             var opened = false
             try {
-                check(avformat_alloc_output_context2(target, null, null, output.absolutePath) >= 0 && !target.isNull) { "Unsupported output container" }
                 val from = source.streams(index)
+                // FFmpeg guesses the iPod muxer for .m4a. It rejects FLAC even though the
+                // general MP4 muxer can carry it unchanged in an audio-only MP4.
+                val flacMp4 = from.codecpar().codec_id() == AV_CODEC_ID_FLAC && output.extension.lowercase() in setOf("m4a", "mp4")
+                val format = if (flacMp4) "mp4" else null
+                check(avformat_alloc_output_context2(target, null, format, output.absolutePath) >= 0 && !target.isNull) { "Unsupported output container" }
+                if (flacMp4) target.strict_std_compliance(FF_COMPLIANCE_EXPERIMENTAL)
                 val to = avformat_new_stream(target, null)
                 check(to != null && !to.isNull && avcodec_parameters_copy(to.codecpar(), from.codecpar()) >= 0)
                 to.codecpar().codec_tag(0); to.time_base(from.time_base())

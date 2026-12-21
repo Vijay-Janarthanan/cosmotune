@@ -3,6 +3,7 @@ package com.cosmotune.video.player.controller
 import com.cosmotune.video.library.VideoLibrary
 import com.cosmotune.video.local.LocalVideo
 import com.cosmotune.video.model.AudioStream
+import com.cosmotune.video.model.AudioTrackKind
 import com.cosmotune.video.model.Description
 import com.cosmotune.video.model.ListItem
 import com.cosmotune.video.model.StreamKind
@@ -127,6 +128,8 @@ class VideoPlayerController(
     ) {
         /** Whether the engine got this video ready once: a failure after that is an expiry, before it a route that does not play. */
         var started = false
+        var triedCombined = false
+        var resumeEdited = false
         var requestedStartMs: Long? = null
 
         /** What the UI can show before the details arrive: a queue item, a cached item, or the downloaded item. */
@@ -800,20 +803,22 @@ class VideoPlayerController(
      * lasts: the error shows only when they all failed.
      */
     private fun onEngineError(l: Load, kind: PlayerErrorKind) {
+        val startupFailure = kind == PlayerErrorKind.SOURCE_EXPIRED || kind == PlayerErrorKind.OTHER
+        if (!l.started && startupFailure && tryCombinedStream(l)) return
         val refetch = l.local == null && when {
             l.started -> kind == PlayerErrorKind.SOURCE_EXPIRED && l.budget.tryUse()
-            else -> (kind == PlayerErrorKind.SOURCE_EXPIRED || kind == PlayerErrorKind.OTHER) && l.startBudget.tryUse()
+            else -> startupFailure && l.startBudget.tryUse()
         }
         if (refetch) {
             if (!l.started) StartupTrace.mark(l.videoId, "start failed", "${kind.name.lowercase()}: asking for another set")
-            val position = engine.positionMs()
+            val position = recoveryPosition(l)
             if (position > 0) l.requestedStartMs = position
             engineLoaded = false
             tickerJob?.cancel()
             tickerJob = null
             l.error = null
             l.errorFromEngine = false
-            refetchAndReload(l, position, play = true, pinned = l.selection?.option)
+            refetchAndReload(l, position, play = true, pinned = l.selection?.takeUnless { it.video?.hasAudio == true }?.option)
             return
         }
         l.error = ErrorMapping.map(kind)
@@ -937,9 +942,15 @@ class VideoPlayerController(
         if (load === l) resolveNextAhead(l, position)
     }
 
+    @Synchronized
+    override fun onResumeEdited(videoId: String) {
+        load?.takeIf { it.videoId == videoId }?.resumeEdited = true
+    }
+
     /** Writes the position to history, unless history is paused, the stream is live, or the engine has no valid position yet (spec 6.1). */
     private fun recordNow() {
         val l = load ?: return
+        if (l.resumeEdited) return
         val item = l.item ?: return
         if (l.live || (!engineLoaded && l.embedded == null) || library.historyPaused.value) return
         // A file on the device is not in the watch history (the local player keeps its own recent list and positions).
@@ -1167,7 +1178,34 @@ class VideoPlayerController(
         doLoad(l, buildRequest(l, item, selection.input, startMs), play)
     }
 
+    /** One self-contained rendition from the same response can work when a split input fails.
+     * Keep the original ladder available and never replace a chosen language or an accessibility track. */
+    private fun tryCombinedStream(l: Load): Boolean {
+        if (l.triedCombined || l.local != null || l.live || l.manual != null || l.audioTrackId != null) return false
+        val item = l.item ?: return false
+        val streams = l.streams ?: return false
+        val split = l.selection ?: return false
+        if (split.video?.hasAudio != false || split.audio?.trackKind !in setOf(AudioTrackKind.ORIGINAL, AudioTrackKind.UNKNOWN)) return false
+        if (streams.isExpired(clock())) return false
+        val available = streams.muxed.filter { it.hasAudio && it.url.isNotBlank() && it.url != split.video.url }
+        if (available.isEmpty()) return false
+        val combined = select(l, streams.copy(videoOnly = emptyList(), audio = emptyList(), muxed = available), null, settings.settings.value)
+        if (combined.video?.hasAudio != true) return false
+        val position = recoveryPosition(l)
+        l.triedCombined = true
+        l.selection = combined.copy(ladder = (split.ladder + combined.ladder).distinct())
+        StartupTrace.mark(l.videoId, "trying combined stream", describe(combined))
+        doLoad(l, buildRequest(l, item, combined.input, position), play = true)
+        return true
+    }
+
     // ------------------------------------------------------------------ transport
+
+    @Synchronized
+    override fun retryNative() {
+        val current = load?.takeIf { it.embedded != null } ?: return
+        retry(current)
+    }
 
     @Synchronized
     override fun togglePlayPause() {
@@ -1209,7 +1247,8 @@ class VideoPlayerController(
             begin(l.videoId, position, short = false, local = files, known = item)
         } else {
             cache.remove(l.videoId)
-            begin(l.videoId, position, l.short, local = null, known = item, freshStreams = l.errorFromEngine, single = l.single)
+            val refresh = l.errorFromEngine || (l.embedded != null && l.streams != null)
+            begin(l.videoId, position, l.short, local = null, known = item, freshStreams = refresh, single = l.single)
         }
     }
 

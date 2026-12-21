@@ -95,6 +95,17 @@ class SignedVideoSourceTest {
         assertEquals(listOf("details($video)"), h.anonymous.calls)
     }
 
+    @Test fun consecutiveStartupFailuresDoNotRepeatAnAnonymousChallenge() = runTest {
+        val h = Harness()
+        h.anonymous.failNext(VideoSourceError.BotCheck("verification"))
+        assertFailsWith<VideoSourceError.BotCheck> { h.source.details(video) }
+        assertFailsWith<VideoSourceError.BotCheck> { h.source.streams(video) }
+        assertEquals(listOf("details($video)"), h.anonymous.calls)
+        h.now += 15_000L
+        h.source.streams(video)
+        assertEquals(2, h.anonymous.calls.size)
+    }
+
     @Test fun signingInAfterVerificationUsesTheNewSessionAndKeepsChaptersPrivate() = runTest {
         val h = Harness(signedIn = false)
         h.source.setRegion("IN", "en")

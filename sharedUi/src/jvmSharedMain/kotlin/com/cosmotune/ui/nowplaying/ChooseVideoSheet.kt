@@ -3,12 +3,13 @@ package com.cosmotune.ui.nowplaying
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -17,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,7 +35,6 @@ import com.cosmotune.music.data.canvas.VideoChoice
 import com.cosmotune.music.data.model.Song
 import com.cosmotune.music.data.model.durationMillis
 import com.cosmotune.music.ui.player.PlayerDrawer
-import com.cosmotune.music.ui.player.PlayerPlatform
 import com.cosmotune.ui.components.CosmoIcons
 import com.cosmotune.ui.orbit.OrbitFonts
 import com.cosmotune.ui.orbit.OrbitLabel
@@ -50,43 +51,56 @@ import dev.chrisbanes.haze.HazeState
  * alone, with `videoId`), kept for the song; the host's remembered answer is dropped first, so the song is looked up again.
  */
 @Composable
-internal fun ChooseVideoSheet(song: Song, current: String?, hazeState: HazeState, onDismiss: () -> Unit) {
+internal fun ChooseVideoSheet(
+    song: Song, current: String?, hazeState: HazeState, onPick: (String?, VideoChoice?) -> Unit,
+    onWatch: ((VideoChoice) -> Unit)?, onDismiss: () -> Unit,
+) {
     val fonts = orbitFonts()
     val look = orbitLook()
-    val choices by produceState<List<VideoChoice>?>(null, song.title, song.artist) {
-        value = OpenCanvasProvider.videoChoices(song.title, song.artist, song.albumName, song.durationMillis() / 1_000L)
+    val seconds = song.durationMillis() / 1_000L
+    val choices by key(song.videoId, song.title, song.artist, song.albumName, seconds) {
+        produceState(OpenCanvasProvider.cachedChoices(song.title, song.artist, song.albumName, seconds)) {
+            if (value == null) value = OpenCanvasProvider.videoChoices(song.title, song.artist, song.albumName, seconds)
+        }
     }
     val picked = CanvasVideoPicks.pick(song.title, song.artist)
-    val choose: (String?) -> Unit = { videoId ->
-        PlayerPlatform.host.forgetCanvas(song)
-        CanvasVideoPicks.set(song.title, song.artist, videoId)
-        onDismiss()
-    }
     PlayerDrawer(hazeState, "Choose the video", onDismiss, titleGap = 4.dp) {
-        // The video on screen can come from a map measured before today's search (or a search that no longer returns it):
-        // it is always listed first, so the sheet never says there is no video while one plays.
-        val found = choices?.let { searched ->
-            val playing = current?.takeIf { id -> picked != CanvasVideoPicks.NO_VIDEO && searched.none { it.videoId == id } }
-            listOfNotNull(playing?.let { VideoChoice(it, "The video playing now", "", 0L) }) + searched
+        val preview = OpenCanvasProvider.unconfirmedChoice(song.videoId)
+        val results = if (preview == null) choices else {
+            val described = choices.orEmpty().find { it.videoId == preview.videoId } ?: preview
+            listOf(described) + choices.orEmpty()
         }
+        val found = CanvasVideoPicks.rows(picked, current, results)
         Text(
             when {
-                found == null -> "Looking for this song's videos"
-                found.isEmpty() -> "No videos found for this song"
+                choices == null && found.isNotEmpty() -> "Looking for more videos…"
+                choices == null -> "Looking for this song's videos…"
+                found.isEmpty() -> "No videos available right now"
                 found.size == 1 -> "1 video found for this song"
                 else -> "${found.size} videos found for this song"
             },
             style = fonts.body, color = look.dim, modifier = Modifier.padding(bottom = 8.dp),
         )
         Column(Modifier.fillMaxWidth().testTag("nowplaying:choose-video")) {
-            found.orEmpty().forEach { choice ->
-                val on = picked != CanvasVideoPicks.NO_VIDEO && choice.videoId == (current ?: picked)
+            found.forEach { choice ->
+                val on = choice.videoId == (picked ?: current)
                 VideoChoiceRow(
-                    title = choice.title, line = listOfNotNull(choice.channel.takeIf { it.isNotBlank() }, choice.durationSec.takeIf { it > 0 }?.let { clock(it * 1000) }).joinToString(", "),
-                    on = on, fonts = fonts, look = look, onClick = { choose(choice.videoId) },
+                    title = choice.title, line = listOfNotNull(
+                        "Timing unverified".takeIf { choice.videoId == preview?.videoId },
+                        choice.channel.takeIf { it.isNotBlank() },
+                    ).joinToString(" · "),
+                    on = on, fonts = fonts, look = look, onClick = { onPick(choice.videoId, choice) },
+                    onWatch = onWatch?.let { watch -> { watch(choice) } },
                     still = { m ->
                         Box(m) {
                             AsyncImage(choice.thumbnailUrl, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                            if (onWatch != null) Icon(
+                                CosmoIcons.Play, "Play ${choice.title} in Video mode",
+                                tint = androidx.compose.ui.graphics.Color.White,
+                                modifier = Modifier.align(Alignment.CenterStart).padding(start = 6.dp)
+                                    .size(26.dp).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.7f), CircleShape)
+                                    .padding(3.dp),
+                            )
                             if (choice.durationSec > 0) Text(
                                 clock(choice.durationSec * 1000), style = fonts.label, color = androidx.compose.ui.graphics.Color.White,
                                 modifier = Modifier.align(Alignment.BottomEnd).padding(3.dp)
@@ -97,9 +111,14 @@ internal fun ChooseVideoSheet(song: Song, current: String?, hazeState: HazeState
                 )
             }
             Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(look.ink.copy(alpha = 0.12f)))
+            if (picked != null) VideoChoiceRow(
+                title = "Use automatic matching", line = "Clear your choice for this song", on = false,
+                fonts = fonts, look = look, onClick = { onPick(null, null) },
+                still = { m -> Box(m.background(look.chip), contentAlignment = Alignment.Center) { Icon(CosmoIcons.Video, null, tint = look.dim, modifier = Modifier.size(22.dp)) } },
+            )
             VideoChoiceRow(
                 title = "No video", line = "Play the song with its cover", on = picked == CanvasVideoPicks.NO_VIDEO,
-                fonts = fonts, look = look, onClick = { choose(CanvasVideoPicks.NO_VIDEO) },
+                fonts = fonts, look = look, onClick = { onPick(CanvasVideoPicks.NO_VIDEO, null) },
                 still = { m -> Box(m.background(look.chip), contentAlignment = Alignment.Center) { Icon(CosmoIcons.VideoOff, null, tint = look.dim, modifier = Modifier.size(22.dp)) } },
             )
             OrbitLabel(
@@ -110,25 +129,34 @@ internal fun ChooseVideoSheet(song: Song, current: String?, hazeState: HazeState
     }
 }
 
-/** One 60 dp flat row: the still, the title and its line, and the pick mark at the end (a peach check when [on]). */
+/** Watching the original video is independent of changing the song's saved visual. */
 @Composable
 private fun VideoChoiceRow(
     title: String, line: String, on: Boolean, fonts: OrbitFonts, look: OrbitLook, onClick: () -> Unit,
+    onWatch: (() -> Unit)? = null,
     still: @Composable (Modifier) -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.RadioButton, onClick = onClick).padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        still(Modifier.size(85.dp, 48.dp).clip(RoundedCornerShape(10.dp)))
-        Column(Modifier.weight(1f)) {
-            Text(title, style = fonts.title, color = if (on) look.accent else look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (line.isNotBlank()) Text(line, style = fonts.body, color = look.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-            if (on) Box(Modifier.size(24.dp).background(look.accent, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(CosmoIcons.Check, "Chosen", tint = look.ground, modifier = Modifier.size(16.dp))
-            } else Box(Modifier.size(22.dp).border(2.dp, look.dim.copy(alpha = 0.6f), CircleShape))
+        val thumbnail = Modifier.size(85.dp, 48.dp).clip(RoundedCornerShape(10.dp))
+        if (onWatch != null) still(thumbnail.clickable(role = Role.Button, onClick = onWatch))
+        Row(
+            Modifier.weight(1f).heightIn(min = 60.dp).clip(RoundedCornerShape(12.dp))
+                .selectable(selected = on, role = Role.RadioButton, onClick = onClick),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (onWatch == null) still(thumbnail)
+            Column(Modifier.weight(1f).padding(start = 12.dp, top = 4.dp, bottom = 4.dp)) {
+                Text(title, style = fonts.title, color = if (on) look.accent else look.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (line.isNotBlank()) Text(line, style = fonts.body, color = look.dim, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                if (on) Box(Modifier.size(24.dp).background(look.accent, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(CosmoIcons.Check, "Chosen", tint = look.ground, modifier = Modifier.size(16.dp))
+                } else Box(Modifier.size(22.dp).border(2.dp, look.dim.copy(alpha = 0.6f), CircleShape))
+            }
         }
     }
 }

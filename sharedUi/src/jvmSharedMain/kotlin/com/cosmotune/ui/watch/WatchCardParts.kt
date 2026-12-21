@@ -253,8 +253,8 @@ internal fun ContinueCard(item: ContinueItem, fonts: OrbitFonts, look: OrbitLook
                         OrbitMenuItem(if (kept) "Remove from My list" else "Add to My list", icon = Icons.Rounded.Bookmark) {
                             actions.setInMyList(summary, !kept)
                         },
-                        OrbitMenuItem(if (item.episode != null) "Mark ${item.episodeLabel} as watched" else "Mark as watched",
-                            "It leaves Continue watching", CosmoIcons.Check) {
+                        OrbitMenuItem("Mark as completed",
+                            item.episodeLabel?.let { "Finish $it" } ?: "It leaves Continue watching", CosmoIcons.Check) {
                             actions.launch { actions.repository.setWatched(item.key, summary, watched = true, atMs = System.currentTimeMillis(), episodeName = item.episode?.name) }
                         },
                         OrbitMenuItem("Remove from Continue watching", "Forgets where you were", CosmoIcons.Close) {

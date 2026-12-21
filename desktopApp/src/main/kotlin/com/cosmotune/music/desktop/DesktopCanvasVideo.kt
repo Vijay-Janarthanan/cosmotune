@@ -54,6 +54,11 @@ import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 import kotlin.math.roundToInt
 
+/** After a seek, the decoder clock is only the requested position until it presents a frame.
+ * Another automatic seek at that point would keep resetting the stall timeout forever. */
+internal fun canvasNeedsDriftSeek(shownPts: Long, decoderMs: Long, targetMs: Long): Boolean =
+    shownPts != Long.MIN_VALUE && kotlin.math.abs(decoderMs - targetMs) > CanvasSyncDefaults.HARD_SEEK_MS
+
 /**
  * The desktop's decoder behind the shared player's Canvas clip.
  *
@@ -220,7 +225,13 @@ internal fun DesktopCanvasVideo(spec: CanvasVideoSpec, modifier: Modifier) {
         }
         try {
             playback.decoder.showAt(decodeSize.width, decodeSize.height)
-            val attempt = playback.open(listOfNotNull(canvas.url, canvas.fallbackUrl), canvas.headers)
+            var attempt = playback.open(listOfNotNull(canvas.url, canvas.fallbackUrl), canvas.headers)
+            if (attempt.result.isFailure) {
+                val replacement = com.cosmotune.music.data.canvas.recoverCanvasStream(canvas.videoId, canvas.url)
+                if (replacement != null) {
+                    attempt = playback.open(listOf(replacement.url), replacement.headers)
+                }
+            }
             if (attempt.result.isFailure) {
                 DesktopTrackLog.log("canvas: ${attempt.result.exceptionOrNull()?.message}")
                 return@LaunchedEffect
@@ -290,6 +301,7 @@ internal fun DesktopCanvasVideo(spec: CanvasVideoSpec, modifier: Modifier) {
             var shownPts = Long.MIN_VALUE
             var firstFrameLogged = false
             var stalledAtMs = 0L
+            var waitingForReopenedFrame = false
             var upgradeAskedFor = IntSize.Zero
             watch.repositioned(System.currentTimeMillis())
             while (isActive) {
@@ -312,12 +324,18 @@ internal fun DesktopCanvasVideo(spec: CanvasVideoSpec, modifier: Modifier) {
                 if (reopenWanted) {
                     val now = System.currentTimeMillis()
                     if (stalledAtMs == 0L) stalledAtMs = now
+                    if (waitingForReopenedFrame) {
+                        // Opening the container succeeded, but its first range after seeking failed.
+                        watch.reopenFailed(now)
+                        waitingForReopenedFrame = false
+                    }
                     if (!watch.mayReopen(now)) {
                         delay(CanvasSyncDefaults.CHECK_INTERVAL_MS)
                         continue
                     }
                     if (reopen()) {
                         reopenWanted = false
+                        waitingForReopenedFrame = true
                         positioned = true
                         shownPts = Long.MIN_VALUE
                         watch.repositioned(System.currentTimeMillis())
@@ -354,7 +372,7 @@ internal fun DesktopCanvasVideo(spec: CanvasVideoSpec, modifier: Modifier) {
                 var target = policy.targetVideoMs(songMs)
                 val jumped = sync.epoch() != epoch
                 epoch = sync.epoch()
-                if (!positioned || jumped || kotlin.math.abs(playback.decoder.lastPtsMs - target) > CanvasSyncDefaults.HARD_SEEK_MS) {
+                if (!positioned || jumped || canvasNeedsDriftSeek(shownPts, playback.decoder.lastPtsMs, target)) {
                     // The seek is what makes a progressive reader fetch the bytes at the target first.
                     withContext(Dispatchers.IO) { playback.decoder.seekToMs(target) }
                     positioned = true
@@ -368,6 +386,7 @@ internal fun DesktopCanvasVideo(spec: CanvasVideoSpec, modifier: Modifier) {
                     if (shownPts == Long.MIN_VALUE || kotlin.math.abs(shownPts - target) > policy.toleranceMs) {
                         if (decodeNext()) {
                             shownPts = playback.decoder.lastPtsMs
+                            waitingForReopenedFrame = false
                             showDecoded()
                         }
                     }
@@ -394,6 +413,7 @@ internal fun DesktopCanvasVideo(spec: CanvasVideoSpec, modifier: Modifier) {
                     }
                 }
                 shownPts = pts
+                waitingForReopenedFrame = false
                 showDecoded()
                 watch.framePresented(System.currentTimeMillis())
                 if (upgrade == null && decodeSize != upgradeAskedFor && canvas.videoId != null && playback.isStreaming) {

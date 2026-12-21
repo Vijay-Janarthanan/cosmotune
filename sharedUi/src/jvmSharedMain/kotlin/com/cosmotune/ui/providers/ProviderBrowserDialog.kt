@@ -49,7 +49,7 @@ internal fun ProviderBrowserDialog(manager: ProviderManager, installed: Provider
         override val regionKey = (current.manifest.capabilities["homeFeedRegionSetting"] as? JsonPrimitive)?.contentOrNull
         override val languageKey = current.manifest.settings.firstOrNull { it.key in setOf("lang", "language", "locale") }?.key
         override val hasHome = current.manifest.homeFeed
-        override suspend fun search(query: String, force: Boolean) = CatalogueSearchPage(manager.search(identity, query, 100))
+        override suspend fun search(query: String, force: Boolean) = CatalogueSearchPage(manager.search(identity, query, 100, interactive = true))
         override suspend fun catalogue(key: ProviderBrowseKey, force: Boolean) = manager.catalogue(key)
         override suspend fun home(region: String, language: String, force: Boolean) = manager.home(identity, region, language, force)
         override fun song(track: ProviderTrack) = track.song()

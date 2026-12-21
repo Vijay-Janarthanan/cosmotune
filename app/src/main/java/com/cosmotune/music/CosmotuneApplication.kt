@@ -38,9 +38,33 @@ import com.cosmotune.music.download.Downloads
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.concurrent.thread
 
-class CosmotuneApplication : Application(), SingletonImageLoader.Factory {
+class CosmotuneApplication : Application(), SingletonImageLoader.Factory, androidx.work.Configuration.Provider {
+    override val workManagerConfiguration: androidx.work.Configuration
+        get() = androidx.work.Configuration.Builder().build()
+
+    // Android can bind the media service while the device is still booting. Finish binding
+    // the application before opening the jobs database or contacting the launcher.
+    private fun scheduleMaintenance() {
+        CoroutineScope(Dispatchers.Main).launch {
+            val app = this@CosmotuneApplication
+            withContext(Dispatchers.IO) {
+                com.cosmotune.video.background.VideoBackgroundWorker.schedule(app)
+                runCatching { com.cosmotune.music.providers.ProviderUpdateWorker.schedule(app) }
+                    .onFailure { android.util.Log.w("Cosmotune", "Provider update scheduling failed", it) }
+            }
+            startMaintenanceObservers()
+            withContext(Dispatchers.IO) { publishPhoneShortcuts() }
+        }
+    }
+
+    private fun startMaintenanceObservers() {
+        com.cosmotune.music.download.PlaylistDownloadScheduler.init(this)
+        com.cosmotune.music.download.KeepDownloadedScheduler.init(this)
+        com.cosmotune.music.data.stats.AutoBackupScheduler.init(this)
+    }
 
     private fun publishPhoneShortcuts() {
         // TV shares this application but has its own launcher and no phone shortcuts.
@@ -78,8 +102,6 @@ class CosmotuneApplication : Application(), SingletonImageLoader.Factory {
             uncaught?.uncaughtException(thread, failure)
         }
         if (android.os.Build.VERSION.SDK_INT >= 28 && Application.getProcessName().let { it.endsWith(":provider_auth") || it.endsWith(":mangaverification") }) return
-        // The launcher service may still be starting when Android restores a media session.
-        CoroutineScope(Dispatchers.IO).launch { publishPhoneShortcuts() }
         com.cosmotune.providers.ProviderMediaTools.installed = com.cosmotune.providers.AndroidProviderMediaTools
         // Watch's Play on a TV lists Google Cast devices next to DLNA ones.
         com.cosmotune.watch.WatchReceiverFinders.googleCast = com.cosmotune.music.playback.cast.GoogleCastWatchFinder(this)
@@ -101,8 +123,6 @@ class CosmotuneApplication : Application(), SingletonImageLoader.Factory {
         // Phone and TV look for a newer release when the app comes back to the front, not only at launch (main process only,
         // after the proxy and offline mode are in place).
         com.cosmotune.music.data.AppUpdateChecker.watchForeground(this)
-        // Video mode's new-video alerts and automatic backups (the job itself does nothing while neither is on).
-        com.cosmotune.video.background.VideoBackgroundWorker.schedule(this)
         // The player is drawn by the shared UI module; this is what it reads
         // underneath — settings, the Canvas decoder, outputs, the party.
         AndroidStreamHooks.installEarly()
@@ -158,7 +178,6 @@ class CosmotuneApplication : Application(), SingletonImageLoader.Factory {
         com.cosmotune.providers.ProviderHub.configure(java.io.File(filesDir, "providers"), cache = java.io.File(cacheDir, "provider-artwork"))
         // Provider packages and Watch scripts keep themselves current: soon after start, then every 12 hours while online.
         com.cosmotune.providers.ProviderAutoUpdates.configureLog { android.util.Log.i("Cosmotune", it) }
-        runCatching { com.cosmotune.music.providers.ProviderUpdateWorker.schedule(this) }
         // PlaybackService shares this process, so seeding the cookie here means
         // stream resolution is authenticated from the first play onwards.
         authStore = AuthStore(this)
@@ -247,10 +266,6 @@ class CosmotuneApplication : Application(), SingletonImageLoader.Factory {
         // What's already saved to Downloads, so the song menu can say so
         // without a media-store query per row.
         Downloads.init(this)
-        com.cosmotune.music.download.PlaylistDownloadScheduler.init(this)
-        // "Keep downloaded" playlists come down with their page closed: daily on Wi-Fi, and as soon as a switch is turned on.
-        com.cosmotune.music.download.KeepDownloadedScheduler.init(this)
-        com.cosmotune.music.data.stats.AutoBackupScheduler.init(this)
         // The device's own listening record. Opened here rather than in
         // PlaybackService because the Replay page reads it from the UI side and
         // both live in this process — one owner, one directory.
@@ -299,6 +314,7 @@ class CosmotuneApplication : Application(), SingletonImageLoader.Factory {
         // The public "apps open right now" count; see Presence.
         com.cosmotune.music.data.presence.AndroidPresence.install(this)
         backgroundInit.join()
+        scheduleMaintenance()
     }
 
     /**

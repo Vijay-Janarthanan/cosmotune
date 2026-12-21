@@ -28,6 +28,8 @@
     <string name="video_kiosk_podcasts">Podcasts</string>
     <string name="video_kiosk_live">Live</string>
     <string name="video_shelf_continue">Continue watching</string>
+    <string name="video_remove_continue">Remove from Continue watching</string>
+    <string name="video_mark_completed">Mark as completed</string>
     <string name="video_shelf_subscriptions">From your subscriptions</string>
     <string name="video_shelf_for_you">Up next for you</string>
     <string name="video_list_error">Could not load this list</string>
@@ -693,6 +695,8 @@
     <string name="video_home_subscription_error">Some channels could not refresh. Saved uploads are still available.</string>
     <string name="video_home_more_for_you">More for you</string>
     <string name="video_watch_playing">Playing</string>
+    <string name="video_watch_embedded">Embedded player</string>
+    <string name="video_watch_retry_native">Try Cosmotune player</string>
     <string name="video_watch_paused">Paused</string>
     <string name="video_watch_screen">Screen</string>
     <string name="video_watch_whole">Whole</string>

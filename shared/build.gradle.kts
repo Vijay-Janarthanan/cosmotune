@@ -41,12 +41,12 @@ kotlin {
                 api("io.ktor:ktor-serialization-kotlinx-json:3.5.2")
                 api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
                 api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
-                api("org.jsoup:jsoup:1.22.2")
+                api("org.jsoup:jsoup:1.24.1")
                 // YouTube stream resolution, as the phone does it: InnerTubeX's
                 // client catalog and cipher tiers, NewPipe as the fallback. NewPipe
                 // is compile-only because the phone ships a trimmed jar of it.
-                api("com.github.MetrolistGroup.innertubex:innertubex:v0.13.2")
-                compileOnly("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
+                api("com.github.MetrolistGroup.innertubex:innertubex:v0.14.0")
+                compileOnly("com.github.TeamNewPipe:NewPipeExtractor:v0.27.2")
                 // NewPipe's JavaScript helper runs on it (org.schabi.newpipe.extractor.utils.JavaScript in this module).
                 implementation("io.github.dokar3:quickjs-kt:1.0.14")
             }
@@ -78,7 +78,9 @@ kotlin {
             implementation("com.squareup.okhttp3:mockwebserver:5.3.2")
             // Video mode's tests (com.cosmotune.video): NewPipe's own objects built in memory, the database import, coroutines.
             // Test classpath only: the main code keeps NewPipe compileOnly.
-            implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
+            implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.2")
+            // The Shorts contract test builds a real extractor input. NewPipe exposes nanojson at runtime only.
+            implementation("com.github.TeamNewPipe:nanojson:e9d656ddb49a412a5a0a5d5ef20ca7ef09549996")
             implementation("org.xerial:sqlite-jdbc:3.47.1.0")
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
         }

@@ -16,6 +16,24 @@ import kotlin.test.assertTrue
  */
 class DesktopCanvasTest {
 
+    @Test fun missingFramesCannotKeepExtendingTheStallTimerAfterASeek() {
+        val watch = com.opencanvas.core.sync.CanvasStallWatch()
+        var decoderMs = 0L
+        var shown = 0L
+        watch.framePresented(0)
+        for (time in 100L..6_000L step 100L) {
+            if (canvasNeedsDriftSeek(shown, decoderMs, time)) {
+                decoderMs = time
+                shown = Long.MIN_VALUE
+                watch.repositioned(time)
+            }
+        }
+        assertEquals(600L, decoderMs)
+        assertTrue(watch.stalled(6_000L))
+        assertTrue(canvasNeedsDriftSeek(8_000L, 8_000L, 700L))
+        assertFalse(canvasNeedsDriftSeek(8_000L, 8_000L, 8_100L))
+    }
+
     private fun artwork(title: String?, artist: String?, album: String? = null) =
         DesktopCanvasArtwork(url = "https://example.invalid/clip.mp4", title = title, artist = artist, album = album)
 

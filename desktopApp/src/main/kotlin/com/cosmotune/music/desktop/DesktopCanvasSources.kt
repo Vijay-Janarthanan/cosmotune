@@ -610,8 +610,7 @@ internal object DesktopCommunityCanvas {
 internal object DesktopOpenCanvasProvider {
     /**
      * The artist's music video for the track, aligned to the song. [trackVideoId] is the YouTube
-     * (Music) id of the audio being played; without it, or when the map cannot be measured, there
-     * is nothing to show and the still cover stays.
+     * (Music) id of the audio being played. Automatic matches require a measured map.
      */
     suspend fun search(
         title: String,

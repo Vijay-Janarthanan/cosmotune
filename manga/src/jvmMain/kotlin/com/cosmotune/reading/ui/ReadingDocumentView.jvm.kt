@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.SwingPanel
+import com.cosmotune.ui.components.NativeWindowFrame
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.dp
@@ -135,7 +136,9 @@ internal actual val readingCenterTap: Boolean = false
             ReadTextButton("Previous screen", { scope.launch { controller.fx { engine.executeScript(ReadingEpubScripts.page(false, preferences.slideTurn && !preferences.eInk, preferences.curlTurn && !preferences.eInk)) } } })
             ReadTextButton("Next screen", { scope.launch { controller.fx { engine.executeScript(ReadingEpubScripts.page(true, preferences.slideTurn && !preferences.eInk, preferences.curlTurn && !preferences.eInk)) } } })
         }
-        SwingPanel(factory = { controller.panel }, modifier = Modifier.fillMaxSize())
+        NativeWindowFrame(Modifier.fillMaxSize()) { frame ->
+            SwingPanel(factory = { controller.panel }, modifier = frame)
+        }
     }
 }
 
