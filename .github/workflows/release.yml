@@ -393,7 +393,10 @@ jobs:
           target: android
 
       - name: Build the signed phone and watch APKs
-        run: ./gradlew --max-workers=1 :app:assembleProdRelease :wearos:assembleProdRelease
+        run: >-
+          ./gradlew --no-daemon --max-workers=1
+          "-Dorg.gradle.jvmargs=-Xmx6144m -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true -XX:ActiveProcessorCount=4"
+          :app:assembleProdRelease :wearos:assembleProdRelease
 
       - uses: actions/upload-artifact@v4
         with:
@@ -456,7 +459,10 @@ jobs:
       - name: Build the signed TV APKs
         run: |
           df -h "$GITHUB_WORKSPACE"
-          ./gradlew --stacktrace --max-workers=1 :tv:testProdDebugUnitTest :tv:assembleProdRelease
+          # The universal APK can exhaust a 4 GB heap after shrinking all three architectures.
+          ./gradlew --stacktrace --no-daemon --max-workers=1 \
+            "-Dorg.gradle.jvmargs=-Xmx6144m -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true -XX:ActiveProcessorCount=4" \
+            :tv:testProdDebugUnitTest :tv:assembleProdRelease
 
       - uses: actions/upload-artifact@v4
         with:
