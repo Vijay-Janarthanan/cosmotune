@@ -4,12 +4,13 @@ const nav = document.querySelector('nav')
 const tabs = [...nav.querySelectorAll('button')]
 const content = $('content')
 const dialog = $('confirm')
-const tabName = tab => tab.getAttribute('aria-label') || tab.textContent
+const tabName = tab => tab.textContent.trim()
 const currentTab = () => nav.querySelector('[aria-current]')
 let page = 'Home'
 const trail = []
 let dismiss
 let column = 0
+let lastControl
 
 const topics = {
   Music: {
@@ -41,10 +42,8 @@ function focus(node) {
   if (!node) return
   node.focus({ preventScroll: true })
   const row = node.closest('.row')
-  if (!row || row === nav) {
-    content.scrollTop = 0
-    return
-  }
+  if (!row || row === nav || !content.contains(node)) return
+  if (row.classList.contains('feature-actions')) content.scrollTop = 0
   const rect = row.getBoundingClientRect()
   const root = content.getBoundingClientRect()
   const margin = window.innerWidth * 0.018
@@ -81,6 +80,7 @@ function play(item, node, file) {
       for (const refresh of content.querySelectorAll('[data-item], [data-refresh], [data-queued]')) refresh.update()
       if (!trail.length && page === 'Home') refreshRecent()
       if (!trail.length && page === 'Video') refreshVideo()
+      if (!trail.length) refreshContinue()
       if ($('queue')) return drawQueue(0)
       const replacement = [...content.querySelectorAll('[data-item]')].find(tile => tile.dataset.item === item.id)
       focus(node.isConnected ? node : replacement || currentTab())
@@ -90,45 +90,17 @@ function play(item, node, file) {
   else playback.open(item, after, file)
 }
 
-// Sample only a tiny copy of the public, CORS-enabled YouTube cover.
-// Keep enough contrast for the cream title over the darkest third.
-function colorFromCover(image) {
-  if (!image.isConnected) return
-  const canvas = element('canvas')
-  canvas.width = canvas.height = 8
-  const context = canvas.getContext('2d')
-  context.drawImage(image, 0, 0, 8, 8)
-  const data = context.getImageData(0, 0, 8, 8).data
-  const rgb = [0, 0, 0]
-  for (let i = 0; i < data.length; i += 4) {
-    for (let c = 0; c < 3; c++) rgb[c] += data[i + c] / 64
-  }
-  const peak = Math.max(...rgb, 1)
-  const color = amount => 'rgb(' + rgb.map(value => Math.round(12 + amount * Math.pow(value / peak, 3))).join(',') + ')'
-  document.documentElement.style.setProperty('--tint', color(94))
-  document.documentElement.style.setProperty('--wash', color(60))
-}
-
-function tile(item, hero = false) {
-  const tile = button('', () => openItem(item, tile), hero ? 'feature' : 'tile')
+function tile(item) {
+  const tile = button('', () => openItem(item, tile), 'tile')
   tile.dataset.item = item.id
-  const cover = artwork(item, hero ? colorFromCover : null)
+  const cover = artwork(item)
   const title = element('strong', '', item.title)
   const subtitle = element('span', 'subtitle', item.subtitle)
   const progress = element('span', 'progress')
   const saved = element('span', 'saved', '✓')
   saved.setAttribute('aria-label', 'In My list')
-  if (hero) {
-    const info = element('span', 'headline')
-    const label = element('span', 'label', ['Featured', 'YouTube', item.duration].filter(Boolean).join(' · '))
-    info.append(label, title, subtitle)
-    const play = element('span', 'play')
-    play.setAttribute('aria-label', 'Play')
-    tile.append(cover, info, play)
-  } else {
-    if (item.duration) cover.append(element('span', 'duration', item.duration))
-    tile.append(cover, title, subtitle)
-  }
+  if (item.duration) cover.append(element('span', 'duration', item.duration))
+  tile.append(cover, title, subtitle)
   cover.append(progress, saved)
   tile.update = () => {
     const mark = library.bookmark(item)
@@ -136,7 +108,8 @@ function tile(item, hero = false) {
     saved.hidden = !library.saved(item)
     progress.hidden = !recent
     if (recent) progress.style.width = (recent.position / recent.total * 100) + '%'
-    const at = mark ? Math.floor(mark.position * 100 / mark.total) + '%' : recent ? clock(recent.position) : ''
+    const at = mark ? item.kind === 'manga' ? 'page ' + (mark.position + 1) : Math.floor(mark.position * 100 / mark.total) + '%'
+      : recent ? clock(recent.position) : ''
     subtitle.textContent = recent ? 'Resume at ' + at + ' · ' + item.subtitle
       : (library.completed(item) ? 'Completed · ' : '') + (item.subtitle || '')
   }
@@ -152,7 +125,8 @@ function resumeTile(item) {
       library.finishWatching(item, done)
       if (page === 'My list') showList()
       else if (page === 'Home') refreshRecent()
-      else refreshVideo()
+      else if (page === 'Video') refreshVideo()
+      else refreshContinue()
       for (const card of content.querySelectorAll('[data-item]')) card.update()
       const remaining = content.querySelectorAll('.resume-tile .tile')
       focus(remaining[Math.min(index, remaining.length - 1)] || currentTab())
@@ -186,13 +160,39 @@ function section(parent, heading, items, limit, resume = false) {
   grid(parent, items, limit, resume)
 }
 
+// Place unfinished items in their own mode even when the online catalogue is
+// slow or unavailable. Older YouTube history remains visible in Video.
+function continueShelf() {
+  const section = element('section')
+  section.id = 'continue'
+  content.append(section)
+  return section
+}
+
+function refreshContinue(area = content.querySelector('#continue')) {
+  if (!area) return
+  const { recent, reading } = library.state
+  const others = item => item.id !== area.promoted
+  area.replaceChildren()
+  if (area.hidden) return
+  if (page === 'Music' || page === 'Watch') {
+    const matches = recent.filter(item => page === 'Music' ? item.kind === 'video' && item.mode === 'Music' : item.kind === 'movie')
+    section(area, 'Continue watching', matches, 4, true)
+  } else if (page === 'Podio') {
+    section(area, 'Continue listening', recent.filter(item => item.kind === 'episode' && others(item)), 5)
+  } else {
+    section(area, 'Continue reading', reading.filter(item => item.kind === (page === 'Manga' ? 'manga' : 'book') && others(item)), 5)
+  }
+}
+
 // Discard stale replies without replacing newer navigation or interrupting a
 // playing item. A failed source still leaves the navigation and retry reachable.
 async function load(area, params, draw, move) {
   const owner = document.activeElement
   const plugin = provider(params.kind)
   if (!library.enabled(plugin)) return unavailable(area, plugin)
-  const busy = element('p', 'loading', 'Loading…')
+  const busy = element('p', 'loading', 'Loading ' + plugins[plugin].name + '…')
+  busy.setAttribute('role', 'status')
   area.replaceChildren(busy)
   let items
   try {
@@ -210,9 +210,10 @@ async function load(area, params, draw, move) {
     if (items.length) draw(items)
     else area.append(element('p', '', emptyMessage(params.kind)))
   }
-  if (move && !playback.active() && !reader.active() && dialog.hidden &&
+  if (move && content.contains(area) && !playback.active() && !reader.active() && dialog.hidden &&
       (document.activeElement === owner || (!owner.isConnected && document.activeElement === document.body))) {
-    focus(area.querySelector('button') || content.querySelector('input,button') || currentTab())
+    const target = typeof move === 'function' && move()
+    focus(target || area.querySelector('button') || content.querySelector('input,button') || currentTab())
   }
 }
 
@@ -236,12 +237,10 @@ function home(move) {
   if (!library.enabled('video')) return unavailable(featured, 'video')
   const seen = new Set(library.state.recent.filter(item => item.kind === 'video').slice(0, 4).map(item => 'video:' + item.id))
   load(featured, { kind: 'video', query: discoverVideo.musicQuery('Live sessions') }, results => {
-    const [first, ...items] = discoverVideo.unique(results, seen)
-    if (!first) return
-    const row = element('div', 'row')
-    row.append(tile(first, true))
-    featured.append(row)
-    section(concerts, 'Live sessions', items, 4)
+    const items = discoverVideo.unique(results, seen).map(item => ({ ...item, mode: 'Music' }))
+    if (!items.length) return
+    featured.append(spotlight(items.slice(0, 5), 'Featured · YouTube', 'Home'))
+    section(concerts, 'Live sessions', items.slice(1), 4)
   }, move)
   load(videos, { kind: 'video', query: topics.Video.Nature }, items => {
     section(videos, 'Explore nature', discoverVideo.unique(items.slice(0, 4), seen))
@@ -252,7 +251,7 @@ function chips(labels, chosen, select) {
   const row = element('div', 'row chips')
   for (const label of labels) {
     const choice = button(label, () => {
-      for (const node of row.children) node.setAttribute('aria-pressed', String(node === choice))
+      for (const node of row.querySelectorAll('[aria-pressed]')) node.setAttribute('aria-pressed', String(node === choice))
       select(label)
     })
     choice.setAttribute('aria-pressed', String(label === chosen))
@@ -266,30 +265,36 @@ function collection() {
   const area = element('section')
   const labels = Object.keys(choices)
   const video = page === 'Video'
+  const feature = element('section')
   let current = labels[0]
   function select(label, move) {
     current = label
+    feature.replaceChildren()
     const query = video ? choices[label] : discoverVideo.musicQuery(label)
     load(area, { kind: 'video', query }, items => {
+      const unique = discoverVideo.unique(items)
+      const titles = video ? unique : unique.map(item => ({ ...item, mode: 'Music' }))
+      feature.append(spotlight(titles.slice(0, 5), label + ' · YouTube', video ? 'Video' : 'Music'))
       if (video) {
         const shelf = $('video-history')
         if (!shelf) return
         shelf.topic = label
-        discoverVideo.videoShelf(items)
-        if (move && !trail.length && !playback.active() && dialog.hidden && document.activeElement.closest('.chips')) {
-          focus(shelf.querySelector('.topics .tile') || document.activeElement)
-        }
-      } else section(area, label, discoverVideo.unique(items))
-    }, move && !video)
+        discoverVideo.videoShelf(titles)
+      } else section(area, label, titles.slice(1))
+    }, move && (() => feature.querySelector('.feature')))
   }
-  content.append(element('span', 'label', 'YouTube'), element('h1', '', page),
-    chips(labels, labels[0], label => select(label, true)), area)
+  const filters = chips(labels, labels[0], label => select(label, true))
+  content.append(filters, feature)
   if (page === 'Video') {
     const history = element('section')
     history.id = 'video-history'
-    area.before(history)
+    content.append(history)
     if (library.enabled('video')) refreshVideo()
-  } else if (library.enabled('video')) discoverVideo.music(area, () => select(current, false))
+  } else {
+    refreshContinue(continueShelf())
+    if (library.enabled('video')) discoverVideo.music(filters, () => select(current, false))
+  }
+  content.append(area)
   select(labels[0])
 }
 
@@ -392,6 +397,8 @@ function settings() {
   const themes = { 'Dynamic artwork': 'dynamic', 'Pure black': 'oled', 'Midnight': 'midnight' }
   const selected = Object.keys(themes).find(label => themes[label] === library.state.theme)
   const actions = element('div', 'row')
+  const tools = management()
+  tools.append(button('Check for updates', () => detail(document.activeElement, updates)))
   const clear = button('Clear watch history', () => {
     ask('Clear watch, listening and reading progress on this TV?', 'Clear', () => {
       library.clear()
@@ -401,7 +408,7 @@ function settings() {
   actions.append(clear)
   content.append(element('span', 'label', 'Cosmotune · webOS TV'), element('h1', '', 'Settings'),
     element('h2', '', 'Theme'), chips(Object.keys(themes), selected, label => library.setTheme(themes[label])),
-    element('h2', '', 'Library and sources'), management(),
+    element('h2', '', 'Library, sources and updates'), tools,
     element('h2', '', 'History'), element('p', '', 'Manage playback and reading progress on this TV.'), actions,
     element('h2', '', 'Playback'),
     element('p', '', 'Use OK to play or pause. Press ← or → to seek, ↓ for controls and Back to return.'),
@@ -409,10 +416,53 @@ function settings() {
   if (typeof renderLink === 'function') renderLink(content)
 }
 
+function updates() {
+  const result = element('section', 'release')
+  const status = element('span')
+  status.setAttribute('role', 'status')
+  const row = element('div', 'row')
+  const refresh = button('Check again', check)
+  row.append(refresh, status)
+  content.append(element('h1', '', 'Cosmotune updates'), row, result)
+  async function check() {
+    if (refresh.getAttribute('aria-busy') === 'true') return
+    refresh.setAttribute('aria-busy', 'true')
+    result.replaceChildren()
+    status.textContent = 'Checking GitHub for the latest release…'
+    try {
+      const info = await request('release', {})
+      if (!content.contains(result)) return
+      status.textContent = !info.newer ? info.latest === info.installed ? 'Up to date' : 'This build is ahead of the published release.'
+        : info.packaged ? 'Update available' : 'New release · The LG package is not available yet.'
+      result.append(element('h2', '', 'Installed ' + info.installed + '  ·  Latest ' + info.latest))
+      if (info.newer && info.packaged) {
+        const help = element('div', 'row')
+        const code = element('canvas')
+        code.setAttribute('aria-label', 'Official Cosmotune release on GitHub')
+        drawCode(code, info.page)
+        help.append(code, description('Scan for the official release on GitHub',
+          'On a computer, download Cosmotune-webOS.ipk from this release and install it with LG Developer Mode and the webOS CLI.'))
+        result.append(help)
+      }
+      if (info.highlights.length) {
+        const list = element('ul')
+        for (const note of info.highlights) list.append(element('li', '', note))
+        result.append(element('h2', '', 'Release highlights'), list)
+      } else result.append(element('p', '', 'No highlights were published for this release.'))
+    } catch (_) {
+      status.textContent = 'Could not check for updates. Check your connection and try again.'
+    } finally { refresh.removeAttribute('aria-busy') }
+  }
+  check()
+}
+
 function navigate(name, move) {
   for (const prior of trail) prior.previous.remove()
   trail.length = 0
   page = name
+  document.documentElement.style.removeProperty('--tint')
+  document.documentElement.style.removeProperty('--wash')
+  lastControl = null
   column = 0
   for (const tab of tabs) {
     if (tabName(tab) === name) tab.setAttribute('aria-current', 'page')
@@ -425,9 +475,9 @@ function navigate(name, move) {
   if (page === 'My list') showList()
   else if (page === 'Settings') settings()
   else if (page === 'Watch') watch()
-  else if (page === 'Podcasts' || page === 'Read' || page === 'Manga') discover()
+  else if (page === 'Podio' || page === 'Read' || page === 'Manga') discover()
   else if (topics[page]) collection()
-  else search({ Search: 'video', Radio: 'radio', 'Live TV': 'live' }[page])
+  else search('video')
   if (move) focus(content.querySelector('input,button'))
 }
 
@@ -440,30 +490,45 @@ function back() {
   }
   if (trail.length) return returnFromDetail()
   if (page !== 'Home') return navigate('Home', false)
-  if (content.contains(document.activeElement)) return focus(currentTab())
+  if (content.contains(document.activeElement)) {
+    content.scrollTop = 0
+    lastControl = null
+    return focus(currentTab())
+  }
   ask('Exit Cosmotune?', 'Exit', () => window.close())
 }
 
 function move(code) {
   const cells = row => [...row.querySelectorAll('button,input')].filter(node => !node.disabled && node.offsetWidth)
-  const rows = [...(dialog.hidden ? $('browse') : dialog).querySelectorAll('.row')].filter(row => cells(row).length)
   const active = document.activeElement
   const row = active.closest('.row')
   if (!row) return focus(dialog.hidden ? currentTab() : dialog.querySelector('button'))
+  if (row === nav) {
+    if (code === 38 || code === 40) return focus(tabs[tabs.indexOf(active) + (code === 38 ? -1 : 1)])
+    if (code !== 39) return
+    if (active !== currentTab()) return active.click()
+    if (lastControl && content.contains(lastControl) && lastControl.offsetWidth) return focus(lastControl)
+    return focus(content.querySelector('.feature') || cells(content)[0])
+  }
   if (code === 37 || code === 39) {
     const list = cells(row)
     const next = list.indexOf(active) + (code === 37 ? -1 : 1)
-    if (list[next]) {
-      column = row.classList.contains('grid') ? next : 0
+    if (next < 0 && dialog.hidden) {
+      lastControl = active
+      focus(currentTab())
+    } else if (list[next]) {
+      column = row.classList.contains('grid') ? [...row.children].indexOf(list[next].closest('.resume-tile') || list[next]) : 0
       focus(list[next])
     }
   } else {
+    const rows = [...(dialog.hidden ? content : dialog).querySelectorAll('.row')].filter(row => cells(row).length)
+    if (dialog.hidden) rows.unshift(nav)
     const next = rows[rows.indexOf(row) + (code === 38 ? -1 : 1)]
     if (!next) return
-    const list = cells(next)
+    const list = next.classList.contains('grid') ? next.querySelectorAll('.tile') : cells(next)
     if (next === nav) focus(currentTab())
     else if (next.classList.contains('chips')) focus(next.querySelector('[aria-pressed=true]') || list[0])
-    else focus(list[Math.min(column, list.length - 1)])
+    else focus(list[next.classList.contains('grid') ? Math.min(column, list.length - 1) : 0])
   }
 }
 
@@ -487,9 +552,11 @@ document.addEventListener('keydown', event => {
 })
 
 for (const tab of tabs) tab.onclick = () => navigate(tabName(tab), true)
-document.addEventListener('mouseover', event => {
+// Replacing a detail view under a stationary pointer fires mouseover again.
+// Only real movement should take focus away from the remote's restored row.
+document.addEventListener('mousemove', event => {
   const button = event.target.closest('button')
-  if (button && (dialog.hidden || dialog.contains(button))) button.focus({ preventScroll: true })
+  if (button && button !== document.activeElement && (dialog.hidden || dialog.contains(button))) button.focus({ preventScroll: true })
 })
 navigate('Home', false)
 setInterval(() => {

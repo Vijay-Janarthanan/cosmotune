@@ -1991,6 +1991,21 @@ fun SettingsScreen(
                     },
                 )
             }
+            row("Check for updates", "update", "latest", "release", "download", summary = "Check for a newer version") {
+                com.cosmotune.ui.settings.ManualUpdateCheck({
+                    val checker = com.cosmotune.music.data.AppUpdateChecker
+                    check(checker.checkManually())
+                    checker.requestOffer()
+                    checker.available.value?.version
+                }) { status, checkNow ->
+                    SettingsRow(icon = com.cosmotune.ui.components.CosmoIcons.Replay,
+                        title = "Check for updates", subtitle = status, onClick = checkNow)
+                }
+            }
+            row("What's new", "changelog", "notes", "version", summary = "Release notes for this version") {
+                SettingsRow(icon = Icons.Rounded.Info, title = "What's new", subtitle = "Release notes for $version",
+                    onClick = { uriHandler.openUri("${com.cosmotune.CosmoConfig.PROJECT_URL}/releases/tag/v${com.cosmotune.music.BuildConfig.VERSION_NAME}") })
+            }
             val sourceCodeTitle = SettingsText.SOURCE_CODE.text()
             row("Last crash note", "diagnostics", "crash", "export", summary = "View, copy or delete the last local crash note") {
                 var open by remember { mutableStateOf(false) }
@@ -2006,12 +2021,12 @@ fun SettingsScreen(
                 )
             }
             val websiteTitle = SettingsText.WEBSITE.text()
-            row(websiteTitle, "site", "homepage", summary = com.cosmotune.CosmoConfig.SITE_URL) {
+            row(websiteTitle, "site", "homepage", summary = com.cosmotune.CosmoConfig.HOMEPAGE_URL) {
                 SettingsRow(
                     icon = Icons.Rounded.Public,
                     title = websiteTitle,
-                    subtitle = com.cosmotune.CosmoConfig.SITE_URL,
-                    onClick = { uriHandler.openUri(com.cosmotune.CosmoConfig.SITE_URL) },
+                    subtitle = com.cosmotune.CosmoConfig.HOMEPAGE_URL,
+                    onClick = { uriHandler.openUri(com.cosmotune.CosmoConfig.HOMEPAGE_URL) },
                 )
             }
         }
@@ -2057,7 +2072,7 @@ fun SettingsScreen(
                     append("Source")
                 }
                 append("  ")
-                withLink(LinkAnnotation.Url(com.cosmotune.CosmoConfig.SITE_URL, linkStyles)) {
+                withLink(LinkAnnotation.Url(com.cosmotune.CosmoConfig.HOMEPAGE_URL, linkStyles)) {
                     append("Website")
                 }
             },

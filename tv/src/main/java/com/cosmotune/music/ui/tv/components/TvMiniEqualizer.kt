@@ -10,18 +10,14 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -71,25 +67,21 @@ fun TvMiniEqualizer(
         label = "bar3",
     )
 
-    val heights = if (isPlaying) {
-        listOf(bar1Height, bar2Height, bar3Height)
-    } else {
-        listOf(0.40f, 0.70f, 0.40f)
-    }
-
-    Row(
-        modifier = modifier.height(maxHeight),
-        horizontalArrangement = Arrangement.spacedBy(barSpacing),
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        heights.forEach { fraction ->
-            Box(
-                modifier = Modifier
-                    .width(barWidth)
-                    .height(maxHeight * fraction)
-                    .clip(RoundedCornerShape(1.5.dp))
-                    .background(barColor),
+    // Fractional bar heights go straight to the canvas without remeasuring a row every frame.
+    Canvas(modifier.size(barWidth * 3 + barSpacing * 2, maxHeight)) {
+        val width = barWidth.toPx()
+        val step = width + barSpacing.toPx()
+        fun bar(index: Int, fraction: Float) {
+            val height = size.height * fraction
+            drawRoundRect(
+                color = barColor,
+                topLeft = Offset(index * step, size.height - height),
+                size = Size(width, height),
+                cornerRadius = CornerRadius(width / 2f),
             )
         }
+        bar(0, if (isPlaying) bar1Height else 0.4f)
+        bar(1, if (isPlaying) bar2Height else 0.7f)
+        bar(2, if (isPlaying) bar3Height else 0.4f)
     }
 }

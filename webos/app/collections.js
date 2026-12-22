@@ -49,9 +49,12 @@ function returnFromDetail() {
     prior.node = content.querySelectorAll('button')[Math.max(0, index)]
   }
   for (const action of content.querySelectorAll('[data-item], [data-refresh], [data-queued]')) action.update()
+  if (!trail.length) refreshContinue()
   column = prior.column
   content.scrollTop = prior.scroll
-  focus(prior.node?.isConnected ? prior.node : currentTab())
+  const replacement = prior.node?.dataset.item && [...content.querySelectorAll('[data-item]')]
+    .find(tile => tile.dataset.item === prior.node.dataset.item)
+  focus(prior.node?.isConnected ? prior.node : replacement || currentTab())
 }
 
 function management() {
@@ -191,13 +194,19 @@ function emptyMessage(kind) {
   return {
     guide: 'No matching live channels with listings. Try another region or return to the full channel list.',
     schedule: 'No upcoming programmes published. You can still listen live.',
-    files: 'This title has no public MP4 that can play on this TV.',
+    files: '0 compatible sources. This title has no public MP4 that can play on this TV.',
     episode: 'No public HTTPS audio episodes for this show.',
   }[kind] || 'No matches. Try another search or category.'
 }
 
 function saveButton(item) {
-  const save = button('', () => { library.toggle(item); update() })
+  const save = button('', () => {
+    library.toggle(item)
+    update()
+    for (const tile of content.querySelectorAll('[data-item]')) {
+      if (tile.dataset.item === item.id) tile.update()
+    }
+  })
   save.dataset.refresh = ''
   save.update = update
   function update() {
@@ -230,12 +239,19 @@ function watch() {
   let chosen = 'Films'
   const shows = ['Sherlock Holmes', 'Bonanza', 'One Step Beyond', 'Dragnet', 'The Lucy Show']
   const area = element('section')
+  const feature = element('section')
   const series = element('section')
   const { row, field } = searchBox('Search films in this collection', run)
   function run(move) {
     const query = field.value.trim()
     const title = query || (chosen === 'Series' ? 'Classic TV' : chosen)
-    load(area, { kind: 'watch', category: categories[chosen], query }, items => section(area, title, items), move)
+    feature.replaceChildren()
+    recent.hidden = !!query
+    refreshContinue()
+    load(area, { kind: 'watch', category: categories[chosen], query }, items => {
+      if (!query) feature.append(spotlight(items.slice(0, 5), chosen, 'Watch'))
+      section(area, title, query ? items : items.slice(1))
+    }, move && (() => feature.querySelector('.feature')))
   }
   function change(label) {
     chosen = label
@@ -248,9 +264,11 @@ function watch() {
     run(!tv)
   }
   const sources = chips(Object.keys(categories), chosen, change)
-  sources.append(button('More sources', () => detail(document.activeElement, addons.sources)))
-  content.append(element('span', 'label', 'Internet Archive'), element('h1', '', 'Watch'),
-    sources, series, row, area)
+  sources.append(button('Live TV', () => detail(document.activeElement, () => search('live'))))
+  row.append(button('More sources', () => detail(document.activeElement, addons.sources)))
+  content.append(sources, series, row, feature)
+  const recent = continueShelf()
+  content.append(area)
   run(false)
 }
 
@@ -258,48 +276,103 @@ function movie(item) {
   const actions = element('div', 'row')
   actions.append(saveButton(item))
   const area = element('section')
-  content.append(element('h1', '', item.title), element('p', '', item.subtitle), actions, area)
-  load(area, { kind: 'files', id: item.id }, sources => {
+  content.append(titleHeader(item), actions, area)
+  focus(actions.firstChild)
+  load(area, { kind: 'files', id: item.id }, sources => sourceList(area, item, sources), () => area.querySelector('.listing button'))
+}
+
+function sourceList(area, item, sources) {
+  const list = element('section')
+  const group = source => item.addon ? source.format : source.height ? source.height + 'p' : 'Unlisted'
+  const groups = [...new Set(sources.map(group))]
+  area.append(element('h2', '', 'Choose source · ' + sources.length))
+  if (groups.length > 1) {
+    const labels = ['All · ' + sources.length, ...groups.map(name => name + ' · ' + sources.filter(s => group(s) === name).length)]
+    for (let i = 0; i < labels.length; i += 5) {
+      const filters = chips(labels.slice(i, i + 5), labels[0], label => {
+        for (const node of area.querySelectorAll('.chips button')) node.setAttribute('aria-pressed', String(node.textContent === label))
+        draw(groups[labels.indexOf(label) - 1])
+      })
+      area.append(filters)
+    }
+  }
+  area.append(list)
+  function draw(filter) {
+    list.replaceChildren()
     for (const source of sources) {
+      if (filter && filter !== group(source)) continue
       const row = element('div', 'row listing')
-      const target = sources.length === 1 ? { ...item, url: source.url }
+      const target = item.addon || sources.length === 1 ? { ...item, url: source.url }
         : { ...item, id: item.id + '/' + source.name, title: source.name, url: source.url }
       const action = button('', () => play(target, action), 'accent')
-      const info = description(sources.length === 1 ? item.title : source.name)
+      const info = description(source.name || item.title)
       action.dataset.refresh = ''
       action.update = () => {
         const recent = library.progress(target)
         action.textContent = recent ? 'Resume' : 'Play'
-        info.lastChild.textContent = ['MP4', source.height ? source.height + 'p' : '', recent ? clock(recent.position) : ''].filter(Boolean).join(' · ')
+        info.lastChild.textContent = [source.format || 'MP4', source.height && source.height + 'p', source.codec,
+          source.size > 0 && (source.size / 1048576).toFixed(1) + ' MiB', source.note, recent && clock(recent.position) + ' played']
+          .filter(Boolean).join(' · ')
       }
       action.update()
       row.append(info, action)
-      area.append(row)
+      list.append(row)
     }
-  }, true)
+  }
+  draw()
 }
 
 function discover() {
-  const kind = { Read: 'book', Manga: 'manga', Podcasts: 'podcast' }[page]
+  const mode = page
+  const kind = { Read: 'book', Manga: 'manga', Podio: 'podcast' }[mode]
   const area = element('section')
+  const feature = element('section')
   const hint = { book: 'Search by author or book title', manga: 'Search historical manga', podcast: 'Search podcasts' }
   const { row, field } = searchBox(hint[kind], run)
   const heading = { book: 'Popular books', manga: 'Japanese woodblock prints', podcast: 'Science podcasts' }
   function run(move) {
     const query = field.value.trim()
-    load(area, { kind, query }, items => section(area, query ? 'Search results' : heading[kind], items), move)
+    recent.hidden = !!query
+    recent.promoted = null
+    refreshContinue()
+    feature.replaceChildren()
+    load(area, { kind, query }, items => {
+      if (query) return section(area, 'Search results', items)
+      const unfinished = kind === 'podcast'
+        ? library.state.recent.find(item => item.kind === 'episode')
+        : library.state.reading.find(item => item.kind === kind && library.enabled(item.provider || kind))
+      const titles = unfinished ? discoverVideo.unique([unfinished, ...items]) : items
+      if (unfinished) {
+        recent.promoted = unfinished.id
+        refreshContinue(recent)
+      }
+      feature.append(spotlight(titles.slice(0, 5), plugins[kind].name, mode))
+      section(area, heading[kind], titles.slice(1))
+    }, move && (() => feature.querySelector('.feature')))
   }
-  content.append(element('span', 'label', plugins[kind].name), element('h1', '', page), row)
-  if (kind === 'book' || kind === 'podcast') {
-    const actions = element('div', 'row')
-    if (kind === 'podcast') actions.append(button('Podcast queue', () => detail(document.activeElement, queuePage)))
-    if (kind === 'book') actions.append(button('Web novels', () => detail(document.activeElement, () => {
-      content.append(element('h1', '', 'Web novels'))
-      novelManagement()
-    })))
-    actions.append(button('Downloads', () => detail(document.activeElement, showDownloads)))
-    content.append(actions)
+  const first = kind === 'podcast' ? 'Podcasts' : 'Discover'
+  const actions = chips([first, 'Saved'], first, label => {
+    row.hidden = label === 'Saved'
+    if (!row.hidden) return run(false)
+    recent.hidden = true
+    refreshContinue()
+    feature.replaceChildren()
+    area.replaceChildren()
+    const saved = library.state.saved.filter(item => item.kind === kind || (kind === 'podcast' && item.kind === 'episode'))
+    if (saved.length) section(area, 'Saved', saved)
+    else area.append(element('p', '', 'Choose + My list on a title to save it here.'))
+  })
+  if (kind === 'podcast') {
+    actions.append(button('Live radio', () => detail(document.activeElement, () => search('radio'))),
+      button('Podcast queue', () => detail(document.activeElement, queuePage)))
   }
+  if (kind === 'book') actions.append(button('Web novels', () => detail(document.activeElement, () => {
+    content.append(element('h1', '', 'Web novels'))
+    novelManagement()
+  })))
+  if (kind !== 'manga') actions.append(button('Downloads', () => detail(document.activeElement, showDownloads)))
+  content.append(actions, row, feature)
+  const recent = continueShelf()
   content.append(area)
   run(false)
 }
@@ -308,8 +381,10 @@ function podcast(show) {
   const actions = element('div', 'row')
   actions.append(saveButton(show), button('Podcast queue', () => detail(document.activeElement, queuePage)))
   const area = element('section')
-  content.append(element('h1', '', show.title), element('p', '', show.subtitle), actions, area)
+  content.append(titleHeader(show), actions, area)
+  focus(actions.firstChild)
   load(area, { kind: 'episode', id: show.id }, items => {
+    area.append(element('h2', '', 'Episodes · ' + items.length))
     for (const item of items) area.append(episodeRow(item))
   }, true)
 }
@@ -335,24 +410,26 @@ function episodeRow(item, index) {
       drawQueue(0)
     }))
     row.append(button('Remove', () => { library.dequeue(item); drawQueue(index) }))
-  } else {
-    const add = button('', () => {
-      if (library.queued(item)) library.dequeue(item)
-      else if (!library.enqueue(item)) {
-        add.textContent = 'Queue full'
-        return
-      }
-      add.update()
-    })
-    add.dataset.queued = item.id
-    add.update = () => {
-      add.textContent = library.queued(item) ? '✓ Queued' : '+ Queue'
-      add.setAttribute('aria-pressed', String(library.queued(item)))
+  } else row.append(queueButton(item), downloads.control(item))
+  return row
+}
+
+function queueButton(item) {
+  const add = button('', () => {
+    if (library.queued(item)) library.dequeue(item)
+    else if (!library.enqueue(item)) {
+      add.textContent = 'Queue full'
+      return
     }
     add.update()
-    row.append(add, downloads.control(item))
+  })
+  add.dataset.queued = item.id
+  add.update = () => {
+    add.textContent = library.queued(item) ? '✓ Queued' : '+ Queue'
+    add.setAttribute('aria-pressed', String(library.queued(item)))
   }
-  return row
+  add.update()
+  return add
 }
 
 function queuePage() {

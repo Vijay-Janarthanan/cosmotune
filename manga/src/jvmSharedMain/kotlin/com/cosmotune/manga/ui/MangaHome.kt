@@ -48,6 +48,9 @@ import com.cosmotune.ui.components.CosmoIcons
 import com.cosmotune.ui.components.cosmoFocusRing
 import com.cosmotune.ui.components.directionalFocus
 import com.cosmotune.ui.kit.KitSheet
+import com.cosmotune.ui.orbit.OrbitCoverTitleCard
+import com.cosmotune.ui.orbit.OrbitPlayButton
+import com.cosmotune.ui.orbit.OrbitCardChip
 import com.cosmotune.ui.orbit.OrbitMoon
 import com.cosmotune.ui.orbit.OrbitRoundButton
 import com.cosmotune.ui.orbit.OrbitShelfRow
@@ -77,15 +80,18 @@ internal fun MangaHome(scope: MangaScope) {
                 else -> "${state.books.size} " + mangaText("series")
             })
         }
+        if (state.showMangaPreview()) item(key = "preview") { MangaPreview(scope) }
         if (state.books.isEmpty()) item(key = "empty") {
             ReadWelcome("Your library is empty", "Import a comic from your device or find a series in Sources.",
                 "Browse sources", { scope.navigation.select(MangaTabs.SOURCES) }, "Import comic", scope.importComic, CosmoIcons.Plus)
         } else if (series.isEmpty()) item(key = "caught-up") {
             ReadEmpty("All caught up", "Open your library to revisit a series.", actionLabel = "Open library",
                 onAction = { scope.navigation.select(MangaTabs.LIBRARY) }, label = "Your series")
-        } else item(key = "reading") {
-            Box(Modifier.padding(top = 8.dp)) {
-                OrbitShelfRow(ReadMargin, 12.dp) { items(series, key = { "home:${it.id}" }) { MangaPoster(scope, it) } }
+        } else {
+            item(key = "reading") { MangaPoster(scope, series.first(), featured = true) }
+            if (series.size > 1) item(key = "shelf") {
+                ReadSection("Your series", onSeeAll = { scope.navigation.select(MangaTabs.LIBRARY) })
+                OrbitShelfRow(ReadMargin, 12.dp) { items(series.drop(1), key = { "home:${it.id}" }) { MangaPoster(scope, it) } }
             }
         }
         if (fresh.isNotEmpty()) {
@@ -100,7 +106,6 @@ internal fun MangaHome(scope: MangaScope) {
             }
         }
         if (discovery != null) item(key = "discover") { MangaDiscoverShelf(scope, discovery, firstVisit = state.books.isEmpty()) }
-        else if (state.showMangaPreview()) item(key = "preview") { MangaPreview(scope) }
     }
 }
 
@@ -124,10 +129,17 @@ private fun MangaPreview(scope: MangaScope) {
     Column(Modifier.fillMaxWidth().testTag("manga:preview")) {
         ReadSection("Explore series", subtitle = "AniList")
         when {
-            !listings.isNullOrEmpty() -> OrbitShelfRow(ReadMargin, ReadGutter) {
-                items(listings, key = { it.remoteId }) { listing ->
-                    ReadCoverCard(listing.title, listing.detail, listing.cover, onClick = { selected = listing },
-                        key = listing.remoteId, width = 112.dp, modifier = Modifier.testTag("manga:listing:${listing.remoteId}"))
+            !listings.isNullOrEmpty() -> {
+                val first = listings.first()
+                OrbitCoverTitleCard(first.cover, first.cover, first.remoteId, "AniList", first.title, first.detail, null,
+                    modifier = Modifier.padding(horizontal = ReadMargin).padding(bottom = 16.dp),
+                    cardModifier = Modifier.testTag("manga:listing:${first.remoteId}"), onClick = { selected = first },
+                    chips = { OrbitCardChip(mangaText("View series"), it, { selected = first }, solid = true) })
+                if (listings.size > 1) OrbitShelfRow(ReadMargin, ReadGutter) {
+                    items(listings.drop(1), key = { it.remoteId }) { listing ->
+                        ReadCoverCard(listing.title, listing.detail, listing.cover, onClick = { selected = listing },
+                            key = listing.remoteId, width = 112.dp, modifier = Modifier.testTag("manga:listing:${listing.remoteId}"))
+                    }
                 }
             }
             result.refreshing || (listings == null && result.error == null) -> ReadLoadingShelf()
@@ -157,7 +169,7 @@ private fun MangaPreview(scope: MangaScope) {
 
 /** A series on Home: its tall cover, Continue, progress moon and the saved edition's place and count. */
 @Composable
-private fun MangaPoster(scope: MangaScope, book: MangaBook) {
+private fun MangaPoster(scope: MangaScope, book: MangaBook, featured: Boolean = false) {
     val state by scope.repository.store.state.collectAsState()
     val cover = rememberMangaCover(scope.repository, book)
     val look = orbitLook()
@@ -169,6 +181,40 @@ private fun MangaPoster(scope: MangaScope, book: MangaBook) {
     val poster = remember { FocusRequester() }
     val play = remember { FocusRequester() }
     val canContinue = next.chapter != null && book.unlinkedSourceName() == null
+    if (featured) {
+        val progress = if (next.resumes) mangaChapterFraction(book, state) else 0f
+        val remaining = next.chapter?.takeIf { next.resumes && !it.text }
+            ?.let { mangaSavedPage(book, it, state) }?.let(::mangaPagesLeft)
+        OrbitCoverTitleCard(
+            cover, book.colourUrl(), book.id, mangaText(if (next.resumes) "Continue reading" else "Your series"),
+            book.title, chapter, onContinue = null,
+            modifier = Modifier.padding(horizontal = ReadMargin, vertical = 6.dp),
+            cardModifier = scope.navigation.returnFocus.card("poster:${book.id}", poster)
+                .focusProperties { if (canContinue) down = play }.testTag("manga:home:${book.id}"),
+            onClick = {
+                scope.navigation.returnFocus.pending = "poster:${book.id}"
+                scope.openBook(book)
+            },
+            corner = if (!canContinue) null else (@Composable {
+                OrbitPlayButton(false, { scope.continueReading(book, state) }, look,
+                    Modifier.focusRequester(play).focusProperties { up = poster }, actionLabel = "Continue ${book.title}")
+            }),
+            below = { colors ->
+                if (edition.isNotBlank()) Text(edition, style = fonts.body, color = colors.ink.copy(alpha = .82f),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+            },
+            scrollChips = false,
+            chips = { colors ->
+                if (progress > 0f) OrbitMoon(progress, look, size = 22.dp, color = colors.ink)
+                Text(remaining ?: mangaText(when {
+                    !canContinue -> "Open series"
+                    next.resumes -> "Continue"
+                    else -> "Read chapter"
+                }), style = fonts.chip, color = colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            },
+        )
+        return
+    }
     Column(scope.navigation.returnFocus.card("poster:${book.id}", poster).width(152.dp).focusProperties { if (canContinue) down = play }
         .cosmoFocusRing(press, 20.dp).clip(RoundedCornerShape(20.dp))
         .clickable(press, androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClickLabel = "Open series") {

@@ -112,7 +112,7 @@ fun TvWatchScreen(modifier: Modifier = Modifier) {
                                 else if (gainedWith != null && gainedWith != WatchNav.stack.value) reclaim = true
                                 if (!it.hasFocus) gainedWith = null
                             }
-                            .tvRingHost(cornerCap = 20.dp, lift = lift, ringColor = Color(0xFFFFE3CE), gapColor = Color(0xFF141012))
+                            .tvRingHost(cornerCap = 20.dp, lift = lift)
                             .focusGroup(),
                     ) {
                         ProvideTvComfortScrolling(top = 48.dp, bottom = 36.dp) {

@@ -5,6 +5,8 @@
 package com.cosmotune.music.ui.tv.player
 
 import com.cosmotune.music.playback.rememberLivePlayhead
+import com.cosmotune.music.playback.PlayheadMath
+import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import android.view.KeyEvent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -48,7 +50,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -605,9 +606,10 @@ private fun TvScrubber(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val frame = remember { mutableLongStateOf(0L) }
-    LaunchedEffect(isPlaying) {
-        if (isPlaying) while (true) withInfiniteAnimationFrameNanos { frame.longValue = it }
+    val frame = remember(position) { mutableLongStateOf(0L) }
+    val advancing = isPlaying && position.advancing && scrubTarget == null
+    LaunchedEffect(position, advancing) {
+        if (advancing) while (true) withInfiniteAnimationFrameNanos { frame.longValue = it }
     }
     val thickness by animateDpAsState(if (focused) 6.dp else 4.dp, tween(160), label = "scrubThickness")
     val moon by animateDpAsState(if (focused) 9.dp else 6.dp, tween(160), label = "scrubMoon")
@@ -637,9 +639,11 @@ private fun TvScrubber(
                 }
                 .focusable(interactionSource = interaction)
                 .drawBehind {
-                    val now = frame.longValue
-                    val shown = scrubTarget ?: livePosition(position, isPlaying, now, durationMs)
-                    val fraction = if (durationMs > 0) (shown.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+                    val shown = scrubTarget ?: PlayheadMath.at(
+                        position.positionMs, position.sampledAtNanos, frame.longValue,
+                        advancing, durationMs, rate = position.rate,
+                    )
+                    val fraction = if (durationMs > 0L) (shown.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
                     val y = size.height / 2f
                     val w = thickness.toPx()
                     val x = size.width * fraction
@@ -658,13 +662,6 @@ private fun TvScrubber(
             ink = ink,
         )
     }
-}
-
-private fun livePosition(position: PlaybackPosition, isPlaying: Boolean, frameNanos: Long, durationMs: Long): Long {
-    val read = position.positionMs
-    if (!isPlaying || !position.advancing || position.sampledAtNanos == 0L || frameNanos == 0L) return read
-    val carried = (frameNanos - position.sampledAtNanos) / 1_000_000L
-    return (read + carried.coerceIn(0L, 1_500L)).coerceAtMost(durationMs.coerceAtLeast(read))
 }
 
 /** Elapsed on the left, remaining on the right, in the mono label — recomposed once a second, not once a frame. */

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -235,6 +236,11 @@ internal fun WatchPageWide(
             fonts = fonts, look = look, modifier = m,
             onTitle = if (description != null) ({ showDescription = !showDescription }) else null,
             descriptionPreview = preview,
+            chapter = view.chapters.getOrNull(view.chapterIndex)?.title,
+            onChapters = if (view.chapters.isEmpty()) null else ({
+                showDescription = false
+                chosen = WideSegment.CHAPTERS
+            }),
             onDownload = if (streamable) ({ callbacks.onChip(WatchChip.DOWNLOAD) }) else null,
             downloaded = info?.downloadedLabel != null,
         )
@@ -319,7 +325,7 @@ internal fun WatchPageWide(
                     DescriptionSheet(
                         title = view.title, originalTitle = view.originalTitle,
                         meta = MetaLine(info.item, rememberNowMs(), showChannel = true),
-                        description = description, chapters = view.chapters, onSeek = callbacks.onSeek,
+                        description = description, chapters = view.chapters, onSeek = callbacks.onSeek, chapterIndex = view.chapterIndex,
                         onDismiss = { showDescription = false }, modifier = pane.testTag("video:watch:descriptionPanel"),
                     )
                 } else {
@@ -384,9 +390,10 @@ private fun WideSideColumn(view: WatchView, segment: WideSegment, callbacks: Wat
                     upNextSection(view, watched, downloaded, desktop = true, callbacks = callbacks)
                 }
             }
-            WideSegment.CHAPTERS -> LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
-                itemsIndexed(view.chapters, key = { index, chapter -> "chapter:$index:${chapter.startMs}" }) { _, chapter ->
-                    ChapterRow(chapter, callbacks.onSeek)
+            WideSegment.CHAPTERS -> LazyColumn(Modifier.fillMaxWidth().weight(1f),
+                state = rememberLazyListState(initialFirstVisibleItemIndex = view.chapterIndex.coerceAtLeast(0))) {
+                itemsIndexed(view.chapters, key = { index, chapter -> "chapter:$index:${chapter.startMs}" }) { index, chapter ->
+                    ChapterRow(chapter, callbacks.onSeek, current = view.chapterIndex == index)
                 }
             }
             WideSegment.TRANSCRIPT -> TranscriptPanel(

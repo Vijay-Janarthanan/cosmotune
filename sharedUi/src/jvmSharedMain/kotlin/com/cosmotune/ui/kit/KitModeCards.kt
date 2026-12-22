@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -84,6 +88,9 @@ class ModeGlance(val line: String, val art: String? = null, val shape: ModeArt =
 /** What each mode was left on, read while the sheet is open; null where no host gives it (the cards then say what the mode is for). */
 val LocalModeGlances = staticCompositionLocalOf<(@Composable () -> Map<AppMode, ModeGlance>)?> { null }
 
+/** A host such as Android TV may own the active mode through its own navigation bar. */
+val LocalHostSwitchesModes = staticCompositionLocalOf { false }
+
 /** A mode's colour on its card. */
 internal fun modeColor(mode: AppMode): Color = when (mode) {
     AppMode.MUSIC, AppMode.LIBRARY -> Color(0xFF2C5C96)
@@ -121,6 +128,7 @@ val CosmoCrescent: ImageVector by lazy {
  */
 @Composable
 fun KitModeButton(size: Dp, fill: Color, modifier: Modifier = Modifier) {
+    if (LocalHostSwitchesModes.current) return
     val settings = LocalCosmoShell.current?.settings ?: return
     val mode by settings.mode.collectAsState()
     var open by remember { mutableStateOf(false) }
@@ -160,12 +168,24 @@ fun KitModeSheet(current: AppMode, onSelect: (AppMode) -> Unit, onDismiss: () ->
 fun KitModeSheetContent(current: AppMode, onSelect: (AppMode) -> Unit, onDismiss: () -> Unit, glances: Map<AppMode, ModeGlance>? = null) {
     val found = glances ?: LocalModeGlances.current?.invoke().orEmpty()
     val look = orbitLook()
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 4.dp, bottom = 12.dp).selectableGroup().testTag("mode:sheet"),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        for (line in AppModes.shown().chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            for (mode in line) ModeCard(mode, mode == current, found[mode], look, Modifier.weight(1f)) { onSelect(mode); onDismiss() }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val available = maxWidth / LocalDensity.current.fontScale
+        val columns = when {
+            available >= 576.dp -> 3
+            available >= 314.dp -> 2
+            else -> 1
+        }
+        // Android's sheet already scrolls and measures its children with unbounded height.
+        // Standalone and constrained hosts still need a scroller for large text.
+        val scrolling = if (constraints.hasBoundedHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier
+        Column(
+            Modifier.fillMaxWidth().then(scrolling).padding(horizontal = 12.dp)
+                .padding(top = 4.dp, bottom = 12.dp).selectableGroup().testTag("mode:sheet"),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            for (line in AppModes.shown().chunked(columns)) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (mode in line) ModeCard(mode, mode == current, found[mode], look, Modifier.weight(1f)) { onSelect(mode); onDismiss() }
+            }
         }
     }
 }
@@ -189,8 +209,10 @@ private fun ModeCard(mode: AppMode, chosen: Boolean, glance: ModeGlance?, look: 
     ) {
         // The picture peeks out of the top corner, cut by the card.
         Box(Modifier.align(Alignment.TopEnd)) { ModePicture(mode, glance) }
+        if (glance?.art != null) Box(Modifier.matchParentSize().background(
+            Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .46f)))))
         Row(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(if (chosen) 12.dp else 15.dp),
+            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(top = 34.dp).padding(if (chosen) 12.dp else 15.dp),
             verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(9.dp),
         ) {
             val fraction = glance?.fraction

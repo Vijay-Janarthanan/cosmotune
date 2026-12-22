@@ -56,6 +56,26 @@ class DesktopUpdaterTest {
 
     private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    @Test fun deliberateCheckReopensPostponedOfferWithoutDownloading() = runBlocking<Unit> {
+        val fake = Fake()
+        var queries = 0
+        val u = updater(fake, check = { queries++; info })
+        u.refresh(UpdateTrigger.LAUNCH)
+        u.postpone()
+        assertEquals(info.version, u.checkManually())
+        assertFalse(u.postponed.value)
+        assertEquals(2, queries)
+        assertEquals(0, fake.fetches)
+    }
+
+    @Test fun offlineCheckDoesNotClaimThatTheInstalledVersionIsCurrent() = runBlocking<Unit> {
+        assertNull(updater(Fake(), check = { null }).checkManually())
+        val offline = updater(Fake(), check = { error("offline") })
+        kotlin.test.assertFailsWith<IllegalStateException> { offline.checkManually() }
+        offline.refresh(UpdateTrigger.LAUNCH)
+        assertNull(offline.offer.value)
+    }
+
     @Test fun secondDownloadJoinsTheFirst() = runBlocking<Unit> {
         val fake = Fake()
         val u = updater(fake)

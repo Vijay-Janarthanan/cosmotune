@@ -67,14 +67,14 @@ function element(tag, className, value) {
   return node
 }
 
-function artwork(item, sample) {
+function artwork(item, sample, eager = false) {
   const cover = element('span', 'art ' + item.kind, item.title.slice(0, 2).toUpperCase())
   const available = item.addon ? library.state.addons.some(plugin => plugin.base === item.addon && !plugin.off)
     : library.enabled(item.provider || provider(item.kind))
   if (item.image && available) {
     const image = element('img')
     image.alt = ''
-    image.loading = sample ? 'eager' : 'lazy'
+    image.loading = sample || eager ? 'eager' : 'lazy'
     if (sample) {
       image.crossOrigin = 'anonymous'
       image.onload = () => sample(image)

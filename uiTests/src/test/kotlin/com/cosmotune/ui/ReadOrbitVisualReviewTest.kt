@@ -23,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.unit.dp
 import com.cosmotune.manga.data.*
@@ -160,12 +161,15 @@ class ReadOrbitVisualReviewTest {
             val repository = manga()
             ModeNav.mangaTab.value = "Home"
             page(dark, size) { MangaApp(repository = repository, showNavigation = size === phone) }
-            waitFor("16 pages left"); waitFor("Moon Harbour")
+            waitFor("16 pages left")
             capture("manga-home-$tag")
             compose.onNodeWithTag("manga:home:star").performClick()
             waitFor("Salt and starlight")
             capture("manga-series-$tag")
             compose.onAllNodesWithContentDescription("Back").onFirst().performClick()
+            // The catalogue now sits below the featured series, the shelf and updates on compact screens.
+            compose.onNodeWithTag("manga:home").performScrollToKey("discover")
+            waitFor("Moon Harbour")
             tab("Updates"); waitFor("Two moons"); capture("manga-updates-$tag")
             tab("Library"); waitFor("Star Courier"); capture("manga-library-$tag")
             compose.onNodeWithTag("manga:layout").performTouchInput { click(centerRight) }; compose.waitUntil(15_000) { compose.onAllNodesWithTag("manga:row:star").fetchSemanticsNodes().isNotEmpty() }; capture("manga-library-rows-$tag")

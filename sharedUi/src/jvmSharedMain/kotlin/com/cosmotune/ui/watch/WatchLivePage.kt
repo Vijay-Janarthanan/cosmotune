@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -87,6 +88,7 @@ import com.cosmotune.ui.orbit.channelMark
 import com.cosmotune.watch.ChannelFacets
 import com.cosmotune.watch.ChannelFilter
 import com.cosmotune.watch.GuideWindow
+import com.cosmotune.watch.LiveNowItem
 import com.cosmotune.watch.model.Channel
 import com.cosmotune.watch.model.EpgProgramme
 import kotlinx.coroutines.delay
@@ -345,11 +347,17 @@ internal fun WatchLivePage(actions: WatchActions, fonts: OrbitFonts, look: Orbit
                     }
                     fun group(rows: List<IndexedValue<Channel>>) {
                         items(rows, key = { rowKey(it.value) }) { (index, channel) ->
-                            val row = guide[index / GUIDE_BATCH]?.get(channel.key)
+                            val batch = guide[index / GUIDE_BATCH]
+                            val row = batch?.get(channel.key)
                             val focus = if (directory.played == channel.key.value) Modifier.focusRequester(playedFocus) else Modifier
-                            if (row == null || row.programmes.none { it.stopMs > now && it.startMs < to }) {
+                            if (row == null || row.programmes.none { it.stopMs > it.startMs && it.stopMs > now && it.startMs < to }) {
                                 ChannelCell(channel, channel.key in favourites, Dp.Unspecified, true, fonts, look,
                                     onPlay = { playChannel(channel) }, onStar = { actions.favourite(channel, it) },
+                                    schedule = when {
+                                        webcams -> null
+                                        batch == null -> "Checking guide…"
+                                        else -> "No listings"
+                                    },
                                     modifier = Modifier.padding(horizontal = side).fillMaxWidth().height(channelRowHeight()).then(focus))
                             } else if (compact) {
                                 Box(Modifier.padding(horizontal = side, vertical = 3.dp)) {
@@ -488,7 +496,7 @@ internal fun channelRowHeight() = (64 + (LocalDensity.current.fontScale - 1f).co
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun ChannelCell(channel: Channel, favourite: Boolean, width: Dp, wide: Boolean, fonts: OrbitFonts, look: OrbitLook, onPlay: () -> Unit, onStar: (Boolean) -> Unit,
-    modifier: Modifier = Modifier) {
+    modifier: Modifier = Modifier, schedule: String? = null) {
     val interaction = remember { MutableInteractionSource() }
     Row(
         modifier.then(if (width == Dp.Unspecified) Modifier else Modifier.width(width)).fillMaxHeight(),
@@ -501,7 +509,9 @@ private fun ChannelCell(channel: Channel, favourite: Boolean, width: Dp, wide: B
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             WatchLogoTile(channelMark(channel.name), channelFill(channel), fonts, logoUrl = channel.logoUrl, size = if (wide) 46.dp else 50.dp)
-            val live = remember(channel, width) { if (width == Dp.Unspecified) channel.detail() else liveTag(channel) }
+            val live = remember(channel, width, schedule) {
+                if (width == Dp.Unspecified) listOfNotNull(schedule, channel.detail()).joinToString(" · ").ifBlank { null } else liveTag(channel)
+            }
             if (wide) Column(Modifier.weight(1f)) {
                 Text(channel.name, style = fonts.title.copy(fontSize = 13.5.sp, lineHeight = 17.sp), color = look.ink, maxLines = if (live != null) 1 else 2, overflow = TextOverflow.Ellipsis)
                 if (live != null) Text(live, style = fonts.label, color = look.dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
@@ -586,53 +596,68 @@ private fun GuideList(row: GuideRow, now: Long, fonts: OrbitFonts, look: OrbitLo
     var archive by remember { mutableStateOf(false) }
     val channel = row.channel
     if (archive) WatchCatchupDialog(channel, now, actions, fonts, look, onLive = { archive = false; playChannel(channel) }) { archive = false }
-    val on = row.programmes.firstOrNull { it.isOnAt(now) }
-    val next = row.programmes.filter { it.startMs >= (on?.stopMs ?: now) }.minByOrNull { it.startMs }
+    val (_, on, next) = remember(row, now) { row.nowAndNext(now) }
     val separate = wide && LocalDensity.current.fontScale < 1.35f
     val press = remember(channel.key) { MutableInteractionSource() }
     val event = if (next != null && host != null) programmeReminder(channel, next) else null
     val reminder = event != null && reminders.any { it.id == event.id }
-    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().drawBehind {
+        drawLine(look.chip, androidx.compose.ui.geometry.Offset(0f, size.height), androidx.compose.ui.geometry.Offset(size.width, size.height))
+    }.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).then(focus).cosmoFocusRing(press, 14.dp).clip(RoundedCornerShape(14.dp))
             .clickable(press, androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClickLabel = "Play ${channel.name}") {
                 if (channel.keepsArchive && on != null) archive = true else playChannel(channel)
-            }.semantics { contentDescription = channel.name }.padding(vertical = 10.dp),
+            }.semantics { contentDescription = channel.name }.heightIn(min = 54.dp).padding(vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            WatchLogoTile(channelMark(channel.name), channelFill(channel), fonts, logoUrl = channel.logoUrl, size = 42.dp)
+            if (separate) WatchLogoTile(channelMark(channel.name), channelFill(channel), fonts, logoUrl = channel.logoUrl, size = 42.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(channel.name, style = fonts.title, color = look.ink)
-                channel.languages.firstOrNull()?.let { Text(languageName(it), style = fonts.body, color = look.dim) }
-                if (!separate) {
-                    on?.let { ProgrammeSummary("Now", it, fonts, look, current = true) }
-                    next?.let { ProgrammeSummary("Next", it, fonts, look) }
+                Text(channel.name, style = fonts.title, color = look.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val info = listOfNotNull(channel.languages.firstOrNull()?.let { languageName(it) }, channel.categories.firstOrNull())
+                if (info.isNotEmpty()) Text(info.joinToString(" · "), style = fonts.body, color = look.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!separate && LocalDensity.current.fontScale <= 1.2f) {
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        ProgrammeSummary("On now", on, fonts, look, Modifier.weight(1f), current = true)
+                        ProgrammeSummary("Up next", next, fonts, look, Modifier.weight(1f))
+                    }
+                } else if (!separate) {
+                    ProgrammeSummary("On now", on, fonts, look, Modifier.padding(top = 5.dp), current = true)
+                    ProgrammeSummary("Up next", next, fonts, look, Modifier.padding(top = 5.dp))
                 }
             }
             if (separate) {
-                Column(Modifier.weight(1.25f)) { on?.let { ProgrammeSummary("Now", it, fonts, look, current = true) } }
-                Column(Modifier.weight(1.25f)) { next?.let { ProgrammeSummary("Next", it, fonts, look) } }
+                ProgrammeSummary("On now", on, fonts, look, Modifier.weight(1.25f), current = true)
+                ProgrammeSummary("Up next", next, fonts, look, Modifier.weight(1.25f))
             }
         }
         if (event != null && next != null) {
             OrbitRoundButton(CosmoIcons.Clock, if (reminder) "Reminder set" else "Remind me at ${hm(next.startMs)}",
                 look.ink, onClick = { remind = event }, size = 44.dp, on = reminder, toggled = reminder, onInk = look.ground)
-        }
+        } else if (separate) Spacer(Modifier.width(44.dp))
         ChannelStar(channel, favourite, fonts, look) { actions.favourite(channel, it) }
     }
 }
 
 @Composable
-private fun ProgrammeSummary(label: String, programme: EpgProgramme, fonts: OrbitFonts, look: OrbitLook, current: Boolean = false) {
-    Text(androidx.compose.ui.text.buildAnnotatedString {
-        pushStyle(androidx.compose.ui.text.SpanStyle(color = if (current) look.accent else look.dim,
-            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold))
-        append(label)
-        pop()
-        append("  ")
-        append(programme.title)
-        pushStyle(androidx.compose.ui.text.SpanStyle(color = look.dim))
-        append("  ${hm(programme.startMs)}–${hm(programme.stopMs)}")
-        pop()
-    }, style = fonts.body, color = if (current) look.ink else look.dim)
+private fun ProgrammeSummary(
+    label: String, programme: EpgProgramme?, fonts: OrbitFonts, look: OrbitLook, modifier: Modifier, current: Boolean = false,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label, style = fonts.label.copy(fontSize = 12.sp, lineHeight = 16.sp),
+            color = if (current && programme != null) look.accent else look.dim)
+        if (programme == null) Text("No listing", style = fonts.body, color = look.dim)
+        else {
+            Text(programme.title.ifBlank { "Title unavailable" }, style = fonts.title.copy(fontSize = 14.sp, lineHeight = 19.sp),
+                color = look.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text("${hm(programme.startMs)}–${hm(programme.stopMs)}", style = fonts.body.copy(fontSize = 13.sp, lineHeight = 18.sp), color = look.dim)
+        }
+    }
+}
+
+/** Feeds may be out of order or missing the current slot. Never report a future listing as live. */
+internal fun GuideRow.nowAndNext(timeMs: Long): LiveNowItem {
+    val on = programmes.filter { it.isOnAt(timeMs) }.maxByOrNull { it.startMs }
+    val next = programmes.filter { it.stopMs > it.startMs && it.startMs >= (on?.stopMs ?: timeMs) }.minByOrNull { it.startMs }
+    return LiveNowItem(channel, on, next)
 }
 
 private fun programmeReminder(channel: Channel, programme: EpgProgramme) = com.cosmotune.watch.model.LiveEvent(

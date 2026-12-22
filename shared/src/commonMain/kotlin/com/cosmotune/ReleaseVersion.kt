@@ -9,6 +9,14 @@ package com.cosmotune
  */
 object ReleaseVersion {
 
+    /** An unsuccessful response must never be presented as a successful check. */
+    fun publishedVersion(tag: String, releaseUrl: String): String {
+        val version = tag.removePrefix("v")
+        require(version.matches(Regex("""[0-9]+\.[0-9]+\.[0-9]+""")))
+        require(releaseUrl == "${CosmoConfig.PROJECT_URL}/releases/tag/$tag")
+        return version
+    }
+
     private class Parsed(val parts: List<Int>, val preRelease: Boolean)
 
     private fun parse(raw: String): Parsed {

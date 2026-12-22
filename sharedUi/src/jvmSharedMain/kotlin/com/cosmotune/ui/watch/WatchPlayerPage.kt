@@ -259,12 +259,21 @@ internal fun WatchPlayerPage(route: WatchRoute.Play, actions: WatchActions, font
     val aspect = if (snapshot.videoWidth > 0 && snapshot.videoHeight > 0) snapshot.videoWidth.toFloat() / snapshot.videoHeight else VideoView.DEFAULT_ASPECT
     // A channel: what is on it now (from the guide, when the guide has it, checked again each minute) and, on the phone, the other
     // channels on now under the card, so the half of the screen under the player is not empty.
-    val onNow by androidx.compose.runtime.produceState<com.cosmotune.watch.LiveNowItem?>(null, channel) {
+    val clock = LocalWatchClock.current
+    val programme by androidx.compose.runtime.produceState<String?>(null, channel, clock) {
         value = null
         if (channel == null || channel.pluginId == com.cosmotune.watch.plugin.BuiltInPlugins.WEBCAMS) return@produceState
+        var last: com.cosmotune.watch.LiveNowItem? = null
         while (true) {
-            value = runCatching { actions.repository.nowNext(channel) }.getOrNull() ?: value
-            delay(60_000)
+            last = runCatching { actions.repository.nowNext(channel) }.getOrNull() ?: last
+            val now = clock()
+            val schedule = com.cosmotune.watch.GuideRow(channel, listOfNotNull(last?.now, last?.next)).nowAndNext(now)
+            value = listOfNotNull(
+                schedule.now?.let { "On now · ${hm(it.startMs)}–${hm(it.stopMs)} · ${it.title}" } ?: "No current listing",
+                schedule.next?.let { "Up next · ${hm(it.startMs)}–${hm(it.stopMs)} · ${it.title}" },
+            ).joinToString("\n")
+            val boundary = schedule.now?.stopMs ?: schedule.next?.startMs
+            delay(boundary?.let { (it - now).coerceIn(1_000L, 60_000L) } ?: 60_000L)
         }
     }
     val otherChannels by androidx.compose.runtime.produceState(emptyList<com.cosmotune.watch.LiveNowItem>(), channel) {
@@ -315,10 +324,7 @@ internal fun WatchPlayerPage(route: WatchRoute.Play, actions: WatchActions, font
         look = look,
         wide = frame.wide,
         padding = frame.padding,
-        programme = onNow?.let { schedule -> listOfNotNull(
-            schedule.now?.let { "Now, ${it.title}, ${hm(it.startMs)}–${hm(it.stopMs)}" },
-            schedule.next?.let { "Next, ${hm(it.startMs)}, ${it.title}" },
-        ).joinToString("\n").ifBlank { null } },
+        programme = programme,
         channels = otherChannels,
         onChannel = { actions.playChannel(it) },
         details = details,
@@ -526,7 +532,7 @@ private fun WatchPlayerLayout(
             }
             if (details == null && !wide && state.isLive && channels.isNotEmpty()) {
                 // The phone's lower half: the other channels on now, a tap switches to one.
-                val clock = remember { { System.currentTimeMillis() } }
+                val clock = LocalWatchClock.current
                 Column(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OrbitLabel("Also on now", fonts, look.dim, Modifier.padding(start = 6.dp, bottom = 2.dp))
                     channels.forEach { item ->

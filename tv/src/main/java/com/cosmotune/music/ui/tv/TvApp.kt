@@ -19,6 +19,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.horizontalScroll
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -65,10 +67,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.media3.session.MediaController
 import com.cosmotune.music.R
+import com.cosmotune.music.data.AppUpdateChecker
 import com.cosmotune.music.data.model.BrowseType
 import com.cosmotune.music.data.model.Song
 import com.cosmotune.music.data.settings.TvSettings
@@ -79,8 +85,14 @@ import com.cosmotune.music.ui.MainViewModel
 import com.cosmotune.music.ui.tv.components.LocalTvChrome
 import com.cosmotune.music.ui.tv.components.TvArtwork
 import com.cosmotune.music.ui.tv.components.TvChrome
+import com.cosmotune.music.ui.tv.components.TvFocusIndication
+import com.cosmotune.music.ui.tv.components.tvRingHost
 import com.cosmotune.music.ui.tv.components.TvTabIcon
 import com.cosmotune.music.ui.tv.components.TvTabPill
+import com.cosmotune.ui.components.FocusModality
+import com.cosmotune.ui.components.LocalFocusModality
+import com.cosmotune.ui.orbit.LocalOrbitCardLift
+import com.cosmotune.ui.orbit.OrbitCardLift
 import com.cosmotune.ui.orbit.OrbitRing
 import com.cosmotune.ui.orbit.coverFill
 import com.cosmotune.music.ui.icons.CosmotuneIcons
@@ -98,6 +110,7 @@ import com.cosmotune.music.ui.tv.screens.TvSearchScreen
 import com.cosmotune.music.ui.tv.screens.TvSettingsScreen
 import com.cosmotune.music.ui.tv.theme.TvGlass
 import com.cosmotune.music.ui.tv.theme.TvThemeColors
+import com.cosmotune.music.ui.tv.theme.TvType
 import com.cosmotune.music.data.room.PhoneRooms
 import com.cosmotune.music.watch.RoomWatch
 import com.cosmotune.video.host.RoomVideo
@@ -215,10 +228,16 @@ fun TvApp(
         }
     }
 
-    // Offered once per launch, and not over first-time setup. Settings'
-    // "Software update" row reopens it after it is dismissed.
+    // Automatic checks and manual requests share one dialog, including any download in progress.
     val update by viewModel.updateAvailable.collectAsState()
-    var updateDismissed by remember { mutableStateOf(false) }
+    val requested by AppUpdateChecker.manualOffer.collectAsState()
+    var updateDismissed by remember(update?.version) { mutableStateOf(false) }
+    LaunchedEffect(requested, update) {
+        if (requested && update != null) {
+            updateDismissed = false
+            AppUpdateChecker.offerShown()
+        }
+    }
 
     Box(
         modifier = modifier
@@ -294,11 +313,11 @@ fun TvApp(
             TvUpdateDialog(update = pendingUpdate, onDismiss = { updateDismissed = true })
         }
         // The first launch after an update says what is new in it; an offered update comes first.
-        val whatsNewWelcome by com.cosmotune.music.data.AppUpdateChecker.welcome.collectAsState()
+        val whatsNewWelcome by AppUpdateChecker.welcome.collectAsState()
         val welcomeContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
         if (pendingUpdate == null && !isRunningSetup && !accountShowing) {
             whatsNewWelcome?.let { welcome ->
-                com.cosmotune.music.ui.tv.dialogs.TvWhatsNewDialog(welcome) { com.cosmotune.music.data.AppUpdateChecker.welcomeSeen(welcomeContext) }
+                com.cosmotune.music.ui.tv.dialogs.TvWhatsNewDialog(welcome) { AppUpdateChecker.welcomeSeen(welcomeContext) }
             }
         }
     }
@@ -547,6 +566,7 @@ private fun TvMainShell(
 
     CompositionLocalProvider(
         LocalTvChrome provides chrome,
+        com.cosmotune.ui.kit.LocalHostSwitchesModes provides true,
         com.cosmotune.ui.live.LocalLiveNow provides live,
         LocalOpenCommonSettings provides { category -> settingsCategory = category },
     ) {
@@ -579,12 +599,12 @@ private fun TvMainShell(
                             TvDestination.PODIO -> com.cosmotune.music.ui.tv.screens.TvPodioScreen(
                                 mediaController, playerState, openNowPlaying, onTools = { select(TvDestination.PODIO_TOOLS) },
                             )
-                            TvDestination.PODIO_TOOLS -> com.cosmotune.ui.theme.CosmoLookTheme(dark = true, legacy = { it() }) {
+                            TvDestination.PODIO_TOOLS -> TvSharedMode {
                                 Box(Modifier.padding(top = TvDimensions.ContentTop)) {
                                     com.cosmotune.podio.PhonePodioPage(remoteGlobeControls = true, onMusic = { select(TvDestination.PODIO) })
                                 }
                             }
-                            TvDestination.VIDEO -> com.cosmotune.ui.theme.CosmoLookTheme(dark = true, legacy = { it() }) {
+                            TvDestination.VIDEO -> TvSharedMode {
                                 BoxWithConstraints(Modifier.fillMaxSize().padding(top = TvDimensions.ContentTop)) {
                                     val links = remember(mediaController) {
                                         com.cosmotune.video.ui.VideoHostLinks(
@@ -611,13 +631,13 @@ private fun TvMainShell(
                                     }
                                 }
                             }
-                            TvDestination.READ -> com.cosmotune.ui.theme.CosmoLookTheme(dark = true, legacy = { it() }) {
+                            TvDestination.READ -> TvSharedMode(reading) {
                                 com.cosmotune.reading.ui.ReadApp(contentPadding = PaddingValues(top = TvDimensions.ContentTop),
                                     showAccount = false, onReaderVisibility = { reading = it })
                             }
-                            TvDestination.MANGA -> com.cosmotune.ui.theme.CosmoLookTheme(dark = true, legacy = { it() }) {
+                            TvDestination.MANGA -> TvSharedMode(reading) {
                                 com.cosmotune.manga.ui.MangaApp(contentPadding = PaddingValues(top = TvDimensions.ContentTop),
-                                    onReaderVisibility = { reading = it })
+                                    showHeader = false, onReaderVisibility = { reading = it })
                             }
                             TvDestination.WATCH -> if (!RoomVideo.covered) com.cosmotune.music.ui.tv.screens.TvWatchScreen() else Unit
                             TvDestination.LIVE -> com.cosmotune.music.ui.tv.screens.TvLiveScreen()
@@ -733,9 +753,26 @@ private fun TvMainShell(
     }
 }
 
+/** Draw focus outside clipped shared controls, as Watch does. A native reader owns its full-screen surface. */
+@Composable
+private fun TvSharedMode(reading: Boolean = false, content: @Composable () -> Unit) {
+    val lift = remember { OrbitCardLift() }
+    com.cosmotune.ui.theme.CosmoLookTheme(dark = true, legacy = { it() }) {
+        CompositionLocalProvider(
+            LocalIndication provides TvFocusIndication,
+            LocalFocusModality provides remember { FocusModality() },
+            LocalOrbitCardLift provides lift,
+        ) {
+            Box(Modifier.fillMaxSize().tvRingHost(cornerCap = 20.dp, lift = lift, enabled = !reading).focusGroup()) {
+                content()
+            }
+        }
+    }
+}
+
 /**
  * The pill at the top: the mark, Search, Home, Music, Watch, Live TV, Video,
- * Podio, Read and Manga, the chosen one white; at the far end the live chip, Now
+ * Podio, Read and Manga, the chosen one peach; at the far end the live chip, Now
  * Playing (the playing cover as a small disc with its orbit), Settings and the
  * account. Search, Watch, Live TV, Video, Read and Manga open on Select.
  * In Watch, [TvWatchBar] replaces the app tabs until the viewer returns home.
@@ -818,18 +855,22 @@ private fun TvTopBar(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+        BoxWithConstraints(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            val showName = maxWidth >= 800.dp
             Row(
                 Modifier
                     .height(NavPillHeight)
                     .clip(CircleShape)
-                    .background(ground.copy(alpha = 0.55f))
-                    .background(TvGlass.Fill)
+                    .background(ground.copy(alpha = 0.88f))
+                    .background(TvGlass.Row)
                     .border(1.dp, TvGlass.Hairline, CircleShape)
                     .padding(start = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(painterResource(R.drawable.ic_logo), contentDescription = null, tint = TvGlass.Peach, modifier = Modifier.size(22.dp))
+                Icon(painterResource(R.drawable.ic_logo), contentDescription = if (showName) null else "Cosmotune",
+                    tint = TvGlass.Peach, modifier = Modifier.size(22.dp))
+                if (showName) Text("Cosmotune", style = TvType.Section.copy(fontSize = 15.sp), color = TvGlass.Ink,
+                    maxLines = 1, modifier = Modifier.padding(horizontal = 8.dp))
                 val chipScroll = rememberScrollState()
                 Row(
                     modifier = Modifier
@@ -917,7 +958,7 @@ private fun Modifier.chipEdgeFade(scroll: androidx.compose.foundation.ScrollStat
     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
-        val fade = 56.dp.toPx() / size.width
+        val fade = (10.dp.toPx() / size.width).coerceAtMost(0.45f)
         val start = if (scroll.value > 0) 0f else 1f
         val end = if (scroll.value < scroll.maxValue) 0f else 1f
         drawRect(
@@ -958,6 +999,7 @@ private fun TvNowPlayingChip(playerState: PlayerState, onClick: () -> Unit, modi
             modifier = modifier
                 .size(30.dp)
                 .tvLift(interaction, CircleShape, focusedScale = 1f, ringGap = 8.dp)
+                .semantics { contentDescription = "Now playing, ${song.title}, ${song.artist}" }
                 .tvClick(interaction, onClick = onClick),
         ) {
             TvArtwork(url = song.thumbnailUrl, px = 120, shape = CircleShape, modifier = Modifier.fillMaxSize())

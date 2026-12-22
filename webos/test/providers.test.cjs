@@ -58,7 +58,7 @@ test('Archive restricts resolutions to public collection MP4s and encodes each p
   const metadata = { identifier: 'show', title: 'Mystery', mediatype: 'movies', collection: ['classic_tv'] }
   const files = [
     { name: 'Episode 1/Small.mp4', original: 'ep1', format: '512Kb MPEG4', height: 240 },
-    { name: 'Episode 1/Film?#.mp4', original: 'ep1', format: 'h.264', height: 432 },
+    { name: 'Episode 1/Film?#.mp4', original: 'ep1', format: 'h.264', height: 432, size: '6543210' },
     { name: 'Episode 2/movie.mp4', original: 'ep2', format: 'h.264', height: 480 },
     { name: 'private.mp4', private: 'true' }, { name: 'Trailer.avi' }, { name: '../not-allowed.mp4' },
     { name: 'cover.mp4', source: 'metadata' }, { name: 'preview.mp4', format: 'Thumbnail' },
@@ -67,6 +67,8 @@ test('Archive restricts resolutions to public collection MP4s and encodes each p
   assert.equal(result.length, 2)
   assert.equal(result[0].url, 'https://archive.org/download/show/Episode%201/Film%3F%23.mp4')
   assert.equal(result[0].height, 432)
+  assert.equal(result[0].size, 6543210)
+  assert.equal(result[0].codec, 'H.264')
   assert.deepEqual(sources({ metadata, files }, 'other'), [])
   for (const change of [{ collection: 'unknown' }, { 'access-restricted-item': 'true' }, { subject: ['adult'] }]) {
     assert.deepEqual(sources({ metadata: { ...metadata, ...change }, files }, 'show'), [])
@@ -141,6 +143,36 @@ test('OPDS entries use only Gutenberg numeric identifiers, plain names and fixed
 function script(file, name, context = {}) {
   return vm.runInNewContext(fs.readFileSync(require.resolve('../app/' + file), 'utf8') + '\n' + name, context)
 }
+
+test('mode artwork uses the correct action and local resume point for each provider', () => {
+  const { library, clock } = script('data', ';({ library, clock })', { document: { body: { dataset: {} } } })
+  const describe = script('feature', 'featureInfo', { library, clock })
+  const item = kind => ({ kind, id: '7', title: 'Title', subtitle: 'Author' })
+  const movie = item('movie')
+  const episode = item('episode')
+  const music = { ...item('video'), mode: 'Music' }
+  const book = item('book')
+  const manga = item('manga')
+  assert.equal(describe(music).label, 'Play video')
+  assert.equal(describe(item('podcast')).label, 'View episodes')
+  assert.equal(describe(book).label, 'Read')
+  assert.equal(describe(manga).label, 'Read volume')
+  library.remember(movie, 15, 60)
+  library.remember(episode, 30, 120)
+  library.remember(music, 60, 120)
+  library.mark(manga, 9, 24)
+  library.mark(book, 345, 1000)
+  assert.equal(describe(movie).label, 'Choose source')
+  assert.equal(describe(episode).label, 'Resume')
+  assert.equal(describe(episode).metadata, 'Author · 1:30 left')
+  assert.equal(describe(music).percent, 50)
+  assert.equal(describe(book).label, 'Resume reading')
+  assert.equal(describe(book).metadata, 'Author · 34% read')
+  assert.equal(describe(manga).metadata, 'Author · Page 10 of 24')
+  library.finishWatching(music, true)
+  assert.equal(describe(music).label, 'Play video')
+  assert.match(describe(music).metadata, /Completed/)
+})
 
 test('an unavailable Archive search can still find titles from the same loaded shelf', async () => {
   const catalogue = script('data', 'catalogue', {

@@ -204,7 +204,7 @@ const addons = (() => {
         items => section(results, 'Internet Archive', items), true)
     }
     actions.append(saveButton(item), button('Find on Internet Archive', () => archive(item.show || item.title)))
-    content.append(element('h1', '', item.title), element('p', '', item.subtitle), actions, results, area)
+    content.append(titleHeader(item), actions, results, area)
     if (!plugin || !id(item.external) || !['movie', 'series'].includes(item.type)) return
     const key = item.type + '/' + item.external + '.json'
     try {
@@ -225,16 +225,16 @@ const addons = (() => {
       }
       if (plugin.stream) {
         const data = await json(plugin.base, '/stream/' + key)
+        const sources = []
         for (const stream of data.streams.slice(0, 24)) {
           const url = media(stream.url)
           if (!/\.(mp4|m3u8)$/i.test(url) || stream.behaviorHints?.proxyHeaders) continue
-          const row = element('div', 'row listing')
-          const start = button('Play', () => play({ ...item, url }, start))
-          row.append(description(text(stream.name) || plugin.name, text(stream.title)), start)
-          area.append(row)
+          sources.push({ url, name: text(stream.name) || plugin.name, note: text(stream.title),
+            format: /\.m3u8$/i.test(url) ? 'HLS' : 'MP4' })
         }
+        if (sources.length) sourceList(area, item, sources)
       }
-      if (!area.children.length) area.append(element('p', '', 'No direct MP4 or HLS stream. Check the archive for this title.'))
+      if (!area.children.length) area.append(element('p', '', '0 compatible sources. No direct MP4 or HLS stream. Check the archive for this title.'))
     } catch (_) { area.append(element('p', '', 'Source unavailable. You can still search the archive.')) }
   }
 

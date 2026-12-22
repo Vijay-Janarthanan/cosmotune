@@ -2,8 +2,11 @@ package com.cosmotune.music.ui.tv.screens
 
 import com.cosmotune.music.playback.rememberLivePlayhead
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -29,11 +33,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.media3.session.MediaController
 import com.cosmotune.music.data.model.Song
@@ -48,19 +49,25 @@ import com.cosmotune.music.ui.tv.components.TvChromeScrollEffect
 import com.cosmotune.music.ui.tv.components.TvColourCard
 import com.cosmotune.music.ui.tv.components.TvLockup
 import com.cosmotune.music.ui.tv.components.TvSegmented
+import com.cosmotune.music.ui.tv.components.TvShelf
 import com.cosmotune.music.ui.tv.components.TvShelfTitle
 import com.cosmotune.music.ui.tv.components.TvSongRow
+import com.cosmotune.music.ui.tv.components.TvTabIcon
 import com.cosmotune.music.ui.tv.components.TvTextField
 import com.cosmotune.music.ui.tv.components.tvInitialFocus
 import com.cosmotune.music.ui.tv.theme.TvDimensions
 import com.cosmotune.music.ui.tv.theme.TvGlass
 import com.cosmotune.music.ui.tv.theme.TvType
+import com.cosmotune.music.ui.tv.player.formatClock
+import com.cosmotune.ui.components.CosmoIcons
 import com.cosmotune.podio.PodcastFeed
 import com.cosmotune.podio.PodcastShow
 import com.cosmotune.podio.PodioCatalogue
 import com.cosmotune.podio.PodioItem
 import com.cosmotune.podio.PodioLibrary
 import com.cosmotune.podio.PodioHistory
+import com.cosmotune.podio.PodioSaved
+import com.cosmotune.podio.PodioPlaybackPolicy
 import com.cosmotune.podio.PodioLiveTitle
 import com.cosmotune.podio.PodioQueueEntry
 import com.cosmotune.podio.PodioQueueOrder
@@ -85,18 +92,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val PodioTabs = listOf("Radio", "Podcasts", "Saved")
+private val PodioTabs = listOf("Live radio", "Podcasts", "Saved")
 
-/** How many station discs sit in one row of the grid. */
-private const val StationsPerRow = 6
-
-/**
- * Podio on the TV (board batch-be section C, made for the sofa): public radio and podcasts, with playback in the TV's own player.
- * The page is "Radio." with Radio, Podcasts and Saved as chips; what Podio is playing is the colour card at the top ("● LIVE" for a
- * station) with play in the bite. Stations are discs with their logo inside, the one on air wearing the orbit; select plays one,
- * holding select saves or unsaves it. Podcasts and their episodes are Orbit rows; a show's page is the album page — the show's
- * colour card, then its episodes with length, date and how much is heard.
- */
+/** Live radio and podcasts share the TV player. Each tab puts its own listening action first. */
 @Composable
 fun TvPodioScreen(controller: MediaController?, playerState: PlayerState, onNowPlaying: () -> Unit, onTools: () -> Unit) {
     val context = LocalContext.current
@@ -108,7 +106,11 @@ fun TvPodioScreen(controller: MediaController?, playerState: PlayerState, onNowP
     val episodeQueue = remember(store) { store.queue() }
     val queue by episodeQueue.state.collectAsState()
     val scope = rememberCoroutineScope()
-    var tab by remember { mutableStateOf("Radio") }
+    var tab by remember {
+        mutableStateOf(if (playerState.song?.videoId?.startsWith("podio:episode:") == true ||
+            (queue.resumable(saved, null) != null && playerState.song?.videoId?.startsWith("podio:radio:") != true)
+        ) "Podcasts" else "Live radio")
+    }
     var query by remember { mutableStateOf("") }
     var radioFilter by remember { mutableStateOf(TvRadioFilter()) }
     var lastRadioKey by remember { mutableStateOf<String?>(null) }
@@ -147,7 +149,7 @@ fun TvPodioScreen(controller: MediaController?, playerState: PlayerState, onNowP
         feed = null
         val typed = query.trim()
         // Stations near the listener first (their country in their language, then their country, then their language).
-        if (tab == "Radio") {
+        if (tab == "Live radio") {
             val filter = radioFilter
             val key = "podio:tv:stations:v2:$typed|$filter"
             if (lastRadioKey != key) { lastRadioKey = key; stations = emptyList() }
@@ -208,6 +210,14 @@ fun TvPodioScreen(controller: MediaController?, playerState: PlayerState, onNowP
     LaunchedEffect(tab, radioFilter) { if (tab != "Saved") search() }
     var openedShow by remember { mutableStateOf<String?>(null) }
     var returningShow by remember { mutableStateOf<String?>(null) }
+    fun openShow(show: PodcastShow, featured: Boolean = false) = run {
+        val loaded = catalogue.feed(show.feed)
+        openedShow = if (featured) "featured:${show.id}" else show.id
+        feed = loaded
+    }
+    @Composable
+    fun featuredFocus(show: PodcastShow) = Modifier.tvInitialFocus(returningShow == "featured:${show.id}")
+        .onFocusChanged { if (it.hasFocus) returningShow = null }
     fun back() {
         work?.cancel()
         ++serial
@@ -247,40 +257,58 @@ fun TvPodioScreen(controller: MediaController?, playerState: PlayerState, onNowP
     TvChromeScrollEffect(listState)
     val side = TvDimensions.SafeMarginHorizontal
 
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val available = (maxWidth - side * 2).coerceAtLeast(1.dp)
+    val perRow = ((available + TvDimensions.CardSpacing) / (112.dp + TvDimensions.CardSpacing)).toInt().coerceIn(1, 8)
+    val stationWidth = ((available - TvDimensions.CardSpacing * (perRow - 1)) / perRow).coerceAtMost(156.dp)
     ProvideTvComfortScrolling(top = TvDimensions.ContentTop, bottom = 48.dp) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(top = TvDimensions.ContentTop, bottom = 64.dp),
+            contentPadding = PaddingValues(top = if (feed == null) TvDimensions.ContentTop else 0.dp, bottom = 64.dp),
         ) {
             val opened = feed
             if (opened != null) {
                 item(key = "show") {
-                    val first = opened.episodes.firstOrNull()?.item()?.copy(skipSilence = saved.skipSilenceByShow[opened.show.id])
+                    val entry = remember(opened, saved, playing?.videoId, queue.current?.id) {
+                        tvPodcastPick(opened, saved, playing?.videoId, queue.current?.id)
+                    }
+                    val status = entry?.let { tvEpisodeStatus(saved, it) }
+                    val active = entry != null && entry.id == playing?.videoId
                     val following = saved.shows.any { it.feed == opened.show.feed }
+                    val count = opened.episodes.size
                     TvColourCard(
-                        cover = opened.show.artwork.takeIf { it.isNotBlank() },
+                        cover = opened.show.artwork.ifBlank { entry?.episode?.artwork.orEmpty() },
                         key = opened.show.feed,
-                        label = "Podcast, " + (if (opened.episodes.size == 1) "1 episode" else "${opened.episodes.size} episodes"),
+                        label = if (count == 1) "Podcast  ·  1 episode" else "Podcast  ·  $count episodes",
                         title = opened.show.title,
                         subtitle = opened.show.author,
-                        playing = first != null && playing?.videoId == first.id && playerState.isPlaying,
-                        onPlay = { opened.episodes.firstOrNull()?.let { playEpisode(PodioQueueEntry(it, opened.show)) } },
-                        playEnabled = first != null && controller != null,
-                        ring = false,
-                        height = 232.dp,
-                        modifier = Modifier.padding(horizontal = side).padding(bottom = 12.dp),
-                        below = {
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 14.dp)) {
-                                TvButton("Back", ::back, Modifier.tvInitialFocus())
-                                TvButton(if (following) "Unfollow" else "Follow", { follow(opened.show) })
-                                if (following) TvButton(when (saved.skipSilenceByShow[opened.show.id]) {
-                                    true -> "Skip silence"; false -> "Keep silence"; null -> "Silence, App default"
-                                }, { changeSkipSilence(opened.show) })
-                            }
+                        description = listOfNotNull(entry?.episode?.title, status?.label).joinToString("  ·  "),
+                        action = when {
+                            active && playerState.isPlaying -> "Pause"
+                            active || status?.resumable == true -> "Resume"
+                            else -> "Play episode"
                         },
-                    )
+                        glyph = CosmoIcons.Mic,
+                        actionIcon = if (active && playerState.isPlaying) CosmoIcons.Pause else CosmoIcons.Play,
+                        onAction = { if (active) togglePlay() else entry?.let(::playEpisode) },
+                        actionEnabled = entry != null && controller != null,
+                        actionModifier = Modifier.tvInitialFocus(entry != null && controller != null),
+                        progress = status?.fraction?.let { value -> { value } },
+                        underTabs = true,
+                    ) {
+                        if (entry != null && entry.id != queue.current?.id && !queue.gesturesLocked) {
+                            val queued = queue.entries.any { it.id == entry.id }
+                            TvTabIcon(CosmoIcons.Queue, if (queued) "Remove from Up next" else "Add to Up next",
+                                selected = queued, onClick = { toggleQueue(entry) })
+                        }
+                        TvButton(if (following) "Unfollow" else "Follow", { follow(opened.show) })
+                        if (following) TvButton(when (saved.skipSilenceByShow[opened.show.id]) {
+                            true -> "Skip silence"; false -> "Keep silence"; null -> "Silence, App default"
+                        }, { changeSkipSilence(opened.show) })
+                        TvButton("Back", ::back, Modifier.tvInitialFocus(entry == null || controller == null))
+                    }
                 }
                 if (loading) item(key = "loading") { PodioLoading() }
                 error?.let { message -> item(key = "error") { PodioNote(message) } }
@@ -290,20 +318,14 @@ fun TvPodioScreen(controller: MediaController?, playerState: PlayerState, onNowP
                 items(opened.episodes, key = { it.id }) { episode ->
                     val entry = PodioQueueEntry(episode, opened.show)
                     val item = episodeItem(entry)
-                    val heard = saved.progress[item.id] ?: 0L
-                    val length = episode.durationSeconds.takeIf { it > 0 }?.let { "${(it + 30) / 60} min" }
-                    val state = when {
-                        item.id in saved.completedEpisodes -> "heard"
-                        heard > 0 && episode.durationSeconds > 0 -> "${(episode.durationSeconds * 1000 - heard).coerceAtLeast(0) / 60_000 + 1} min left"
-                        heard > 0 -> "resume"
-                        else -> "new"
-                    }
+                    val status = tvEpisodeStatus(saved, entry)
+                    val length = episode.durationSeconds.takeIf { it > 0 }?.let { formatClock(it * 1000) }
                     TvSongRow(
                         song = Song(
                             videoId = item.id,
                             title = episode.title,
                             artist = listOfNotNull("Queued".takeIf { queue.entries.any { it.id == entry.id } },
-                                episode.published.takeIf { it.isNotBlank() }, length, state).joinToString(", "),
+                                episode.published.takeIf { it.isNotBlank() }, length, status.label).joinToString("  ·  "),
                             thumbnailUrl = item.artwork.takeIf { it.isNotBlank() },
                         ),
                         onClick = { playEpisode(entry) },
@@ -319,89 +341,152 @@ fun TvPodioScreen(controller: MediaController?, playerState: PlayerState, onNowP
                     }
                 }
             } else {
-                item(key = "head") {
-                    Column(Modifier.padding(horizontal = side).padding(bottom = 8.dp)) {
-                        Text(
-                            text = when (tab) {
-                                "Radio" -> if (stations.isEmpty()) "Public radio" else "${stations.size} stations"
-                                "Podcasts" -> "PODCASTS"
-                                else -> "${saved.stations.size} stations, ${saved.shows.size} shows"
-                            },
-                            style = TvType.Label,
-                            color = TvGlass.TextSecondary,
-                        )
-                        Text(
-                            buildAnnotatedString {
-                                append(tab)
-                                withStyle(SpanStyle(color = TvGlass.Peach)) { append(".") }
-                            },
-                            style = TvType.LargeTitle,
-                            color = TvGlass.TextPrimary,
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
-                    }
-                }
                 item(key = "tabs") {
-                    TvSegmented(
-                        options = PodioTabs,
-                        selectedIndex = PodioTabs.indexOf(tab),
-                        onSelect = { i -> work?.cancel(); feed = null; query = ""; tab = PodioTabs[i] },
-                        modifier = Modifier.padding(horizontal = side).padding(bottom = 10.dp),
-                    )
-                }
-                item(key = "podio-tools") {
-                    Row(Modifier.padding(horizontal = side, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = side, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TvSegmented(
+                            options = PodioTabs,
+                            selectedIndex = PodioTabs.indexOf(tab),
+                            onSelect = { i ->
+                                if (PodioTabs[i] != tab) {
+                                    work?.cancel()
+                                    feed = null
+                                    query = ""
+                                    tab = PodioTabs[i]
+                                }
+                            },
+                        )
                         TvButton("Globe, downloads and subscriptions", onTools)
                         if (guide != null) TvButton("Station guide", { guideOpen = true })
                     }
                 }
+                val radio = when (tab) {
+                    "Saved" -> saved.stations
+                    "Live radio" -> stations
+                    else -> emptyList()
+                }
+                val podcasts = when (tab) {
+                    "Saved" -> saved.shows
+                    "Podcasts" -> shows
+                    else -> emptyList()
+                }
                 val resume = queue.resumable(saved, playing?.videoId)
-                if (playing != null && !(tab == "Podcasts" && liveId != null)) item(key = "playing") {
-                    val live = playing.videoId.startsWith("podio:radio:")
+                val here = playing?.takeIf {
+                    tab == "Saved" || (tab == "Live radio") == (liveId != null)
+                }
+                val discover = query.isBlank() && here == null
+                if (here != null) item(key = "playing") {
+                    val live = liveId != null
                     val duration = playerState.durationMs
-                    val head = rememberLivePlayhead(playerState.position, playerState.isPlaying)
+                    val position = playerState.position
+                    val head = rememberLivePlayhead(position, playerState.isPlaying)
+                    val second by remember(position) { derivedStateOf { position.positionMs / 1000L } }
+                    val line = if (live) guide?.now?.let { "${it.title}  ·  ${it.until()}" }
+                        ?: liveTitle?.takeUnless { it.equals(here.title, ignoreCase = true) }
+                    else if (duration > 0L) "${formatClock((duration - second * 1000L).coerceAtLeast(0L))} left" else null
                     TvColourCard(
-                        cover = playing.thumbnailUrl,
-                        key = playing.videoId,
-                        label = if (live) listOf("● Live", playing.artist).filter(String::isNotBlank).joinToString(", ") else "Podcast, " + playing.artist,
-                        title = playing.title,
-                        subtitle = if (live) guide?.now?.let { "${it.title} · ${it.until()}" }
-                            ?: liveTitle?.takeUnless { it.equals(playing.title, ignoreCase = true) } ?: "Live radio"
-                            else remainingEpisode(saved.progress[playing.videoId], duration),
-                        playing = playerState.isPlaying,
-                        onPlay = togglePlay,
-                        onClick = onNowPlaying,
-                        spinning = playerState.isPlaying,
-                        progress = if (live) null else ({ if (duration > 0) head.fraction(duration) else null }),
-                        discContent = if (playing.thumbnailUrl == null) ({ StationMark(playing.title) }) else null,
-                        modifier = Modifier.padding(horizontal = side).padding(top = 4.dp, bottom = 14.dp),
-                    )
+                        cover = here.thumbnailUrl,
+                        key = here.videoId,
+                        label = if (live) "Live radio" else if (playerState.isPlaying) "Now playing" else "Continue listening",
+                        title = here.title,
+                        subtitle = listOfNotNull(here.artist.takeIf(String::isNotBlank), line).joinToString("  ·  "),
+                        glyph = if (live) CosmoIcons.Radio else CosmoIcons.Mic,
+                        action = if (playerState.isPlaying) "Pause" else if (live) "Listen live" else "Resume",
+                        actionIcon = if (playerState.isPlaying) CosmoIcons.Pause else CosmoIcons.Play,
+                        actionEnabled = controller != null,
+                        onAction = togglePlay,
+                        progress = if (!live && duration > 0L) ({ head.fraction(duration) }) else null,
+                        fallback = if (live) ({ StationMark(here.title) }) else null,
+                    ) {
+                        TvButton("Now playing", onNowPlaying, icon = CosmoIcons.Expand)
+                    }
+                }
+                if (discover && tab == "Live radio" && radioFilter == TvRadioFilter()) {
+                    val recent = saved.recentStations.firstOrNull { PodioStationCheck.status(it) == null }
+                    val station = recent ?: radio.firstOrNull { PodioStationCheck.status(it) == null }
+                    if (station != null) item(key = "station") {
+                        val isSaved = saved.stations.any { it.id == station.id }
+                        TvColourCard(
+                            cover = station.artwork,
+                            key = station.id,
+                            label = if (recent != null) "Listen again" else "Live radio",
+                            title = station.name,
+                            subtitle = station.localInfo(),
+                            description = listOfNotNull(station.codec.takeIf(String::isNotBlank),
+                                station.bitrate.takeIf { it > 0 }?.let { "$it kbps" }).joinToString("  ·  "),
+                            glyph = CosmoIcons.Radio,
+                            action = "Listen live",
+                            actionEnabled = controller != null,
+                            onAction = { play(station.item(), station) },
+                            fallback = { StationMark(station.name) },
+                        ) {
+                            TvTabIcon(if (isSaved) CosmoIcons.HeartFill else CosmoIcons.Heart,
+                                if (isSaved) "Remove station from Saved" else "Save station", selected = isSaved,
+                                onClick = { favorite(station) })
+                        }
+                    }
                 }
                 if (tab == "Podcasts" && query.isBlank()) {
-                    if (resume != null && resume.id != playing?.videoId) item(key = "resume") {
+                    if (discover && resume != null) item(key = "resume") {
                         val current = episodeItem(resume)
-                        TvColourCard(current.artwork.takeIf { it.isNotBlank() }, current.id, "Continue · ${resume.show.title}", current.title,
-                            remainingEpisode(saved.progress[current.id], current.durationSeconds * 1000L),
-                            playing = false, onPlay = { playEpisode(resume) }, playEnabled = controller != null,
-                            modifier = Modifier.padding(horizontal = side, vertical = 8.dp))
+                        val status = tvEpisodeStatus(saved, resume)
+                        TvColourCard(
+                            cover = current.artwork,
+                            key = current.id,
+                            label = "Continue listening",
+                            title = current.title,
+                            subtitle = listOf(resume.show.title, status.label).joinToString("  ·  "),
+                            glyph = CosmoIcons.Mic,
+                            action = "Resume",
+                            onAction = { playEpisode(resume) },
+                            actionEnabled = controller != null,
+                            progress = status.fraction?.let { value -> { value } },
+                        ) {
+                            TvButton("View episodes", { openShow(resume.show, featured = true) }, featuredFocus(resume.show), icon = CosmoIcons.List)
+                        }
+                    } else if (discover && podcasts.isNotEmpty()) item(key = "podcast") {
+                        val show = podcasts.first()
+                        TvColourCard(
+                            cover = show.artwork, key = show.id, label = "Podcast",
+                            title = show.title, subtitle = show.author, glyph = CosmoIcons.Mic,
+                            action = "View episodes", actionIcon = CosmoIcons.List, onAction = { openShow(show, featured = true) },
+                            actionModifier = featuredFocus(show),
+                        )
                     }
-                    if (queue.entries.isNotEmpty()) {
-                        item(key = "upNext") { TvShelfTitle(title = "Up next (${queue.entries.size})",
+                    if (queue.entries.isNotEmpty()) item(key = "upNext") {
+                        TvShelf(
+                            title = "Up next (${queue.entries.size})",
                             subtitle = if (queue.gesturesLocked) "Select to play" else "Select to play, hold select to remove",
-                            modifier = Modifier.padding(top = 8.dp)) }
-                        items(queue.entries, key = { "queue:" + it.id }) { entry ->
-                            TvSongRow(episodeItem(entry).song(), { playEpisode(entry) }, Modifier.padding(horizontal = side),
-                                onLongClick = if (queue.gesturesLocked) null else ({ toggleQueue(entry) }))
+                            items = queue.entries,
+                            key = { it.id },
+                        ) { entry ->
+                            val item = episodeItem(entry)
+                            val status = tvEpisodeStatus(saved, entry)
+                            TvLockup(
+                                title = item.title,
+                                subtitle = listOfNotNull(
+                                    if (status.resumable) status.label else item.durationSeconds.takeIf { it > 0 }?.let { formatClock(it * 1000) },
+                                    item.author.takeIf(String::isNotBlank),
+                                ).joinToString("  ·  "),
+                                artworkUrl = item.artwork,
+                                width = 146.dp,
+                                progress = status.fraction,
+                                onClick = { playEpisode(entry) },
+                                onLongClick = if (queue.gesturesLocked) null else ({ toggleQueue(entry) }),
+                            )
                         }
                     }
                 }
                 if (tab != "Saved") item(key = "search") {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(horizontal = side).padding(bottom = 6.dp)) {
-                        TvTextField(query, { query = it }, if (tab == "Radio") "Station name" else "Podcast name or public feed/show link", Modifier.weight(1f), onImeAction = ::search)
+                        TvTextField(query, { query = it }, if (tab == "Live radio") "Station name" else "Podcast name or public feed/show link", Modifier.weight(1f), onImeAction = ::search)
                         TvButton("Search", ::search, enabled = !loading)
                     }
                 }
-                if (tab == "Radio") item(key = "radioFilters") {
+                if (tab == "Live radio") item(key = "radioFilters") {
                     Row(Modifier.fillMaxWidth().padding(horizontal = side, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         TvRadioChoice("Region", radioRegions, radioFilter.country, Modifier.weight(1f)) { radioFilter = radioFilter.copy(country = it) }
                         TvRadioChoice("Language", radioLanguages, radioFilter.language, Modifier.weight(1f)) { radioFilter = radioFilter.copy(language = it) }
@@ -412,13 +497,12 @@ fun TvPodioScreen(controller: MediaController?, playerState: PlayerState, onNowP
                 if (loading) item(key = "loading") { PodioLoading() }
                 error?.let { message -> item(key = "error") { PodioNote(message) } }
 
-                val radio = if (tab == "Saved") saved.stations else if (tab == "Radio") stations else emptyList()
                 if (radio.isNotEmpty()) {
                     item(key = "stationsTitle") {
-                        TvShelfTitle(title = "Stations", subtitle = "Select to play, hold select to save or unsave", modifier = Modifier.padding(top = 10.dp))
+                        TvShelfTitle(title = "Stations (${radio.size})", subtitle = "Select to play, hold select to save or unsave", modifier = Modifier.padding(top = 10.dp))
                     }
-                    items((radio.size + StationsPerRow - 1) / StationsPerRow, key = { "stations:" + radio[it * StationsPerRow].id }) { index ->
-                        val row = radio.subList(index * StationsPerRow, minOf((index + 1) * StationsPerRow, radio.size))
+                    items((radio.size + perRow - 1) / perRow, key = { "stations:" + radio[it * perRow].id }) { index ->
+                        val row = radio.subList(index * perRow, minOf((index + 1) * perRow, radio.size))
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(TvDimensions.CardSpacing),
                             modifier = Modifier.padding(horizontal = side).padding(top = 10.dp, bottom = 6.dp),
@@ -431,7 +515,7 @@ fun TvPodioScreen(controller: MediaController?, playerState: PlayerState, onNowP
                                     subtitle = PodioStationCheck.status(station) ?: listOfNotNull("Saved".takeIf { isSaved },
                                         station.localInfo().takeIf { it.isNotBlank() }, "Famelack".takeIf { station.fromFamelack }).joinToString(" · ").ifBlank { "Live" },
                                     artworkUrl = station.artwork.takeIf { it.isNotBlank() },
-                                    width = 112.dp,
+                                    width = stationWidth,
                                     now = playing?.videoId == item.id,
                                     onClick = { if (controller != null) play(item, station) },
                                     onLongClick = { favorite(station) },
@@ -441,17 +525,12 @@ fun TvPodioScreen(controller: MediaController?, playerState: PlayerState, onNowP
                         }
                     }
                 }
-                val podcasts = if (tab == "Saved") saved.shows else if (tab == "Podcasts") shows else emptyList()
                 if (podcasts.isNotEmpty()) {
-                    item(key = "showsTitle") { TvShelfTitle(title = if (tab == "Saved") "Following" else "Shows", modifier = Modifier.padding(top = 14.dp, bottom = 6.dp)) }
+                    item(key = "showsTitle") { TvShelfTitle(title = if (tab == "Saved") "Following (${podcasts.size})" else "Shows (${podcasts.size})", modifier = Modifier.padding(top = 14.dp, bottom = 6.dp)) }
                     items(podcasts, key = { "show:${it.id}" }) { show ->
                         TvSongRow(
                             song = Song(videoId = "show:" + show.id, title = show.title, artist = show.author, thumbnailUrl = show.artwork.takeIf { it.isNotBlank() }, durationText = "EPISODES"),
-                            onClick = { run {
-                                val loaded = catalogue.feed(show.feed)
-                                openedShow = show.id
-                                feed = loaded
-                            } },
+                            onClick = { openShow(show) },
                             modifier = Modifier.padding(horizontal = side)
                                 .tvInitialFocus(returningShow == show.id)
                                 .onFocusChanged { if (it.hasFocus) returningShow = null },
@@ -464,10 +543,41 @@ fun TvPodioScreen(controller: MediaController?, playerState: PlayerState, onNowP
             }
         }
     }
+    }
 }
 
-private fun remainingEpisode(position: Long?, durationMs: Long): String? =
-    position?.takeIf { it > 0 && it < durationMs }?.let { "${(durationMs - it + 59_999) / 60_000} min left" }
+internal data class TvEpisodeStatus(val elapsedMs: Long, val durationMs: Long, val finished: Boolean) {
+    val resumable: Boolean get() = !finished && elapsedMs > 0L
+    val fraction: Float? get() = if (resumable && durationMs > 0L) elapsedMs.toFloat() / durationMs else null
+    val label: String get() = when {
+        finished -> "Heard"
+        !resumable -> "New"
+        durationMs <= 0L -> "In progress"
+        else -> "${formatClock(durationMs - elapsedMs)} left"
+    }
+}
+
+/** The same completion threshold as the player. A publisher may omit the episode length. */
+internal fun tvEpisodeStatus(saved: PodioSaved, entry: PodioQueueEntry): TvEpisodeStatus {
+    val id = entry.id
+    val elapsed = saved.progress[id] ?: 0L
+    val duration = entry.episode.durationSeconds * 1000L
+    return TvEpisodeStatus(elapsed, duration, id in saved.completedEpisodes || PodioPlaybackPolicy.isFinished(elapsed, duration))
+}
+
+/** Continue the playing episode, then an unfinished episode of this show, then the next unheard one. */
+internal fun tvPodcastPick(feed: PodcastFeed, saved: PodioSaved, playingId: String?, currentId: String?): PodioQueueEntry? {
+    var started: PodioQueueEntry? = null
+    var unheard: PodioQueueEntry? = null
+    for (episode in feed.episodes) {
+        val entry = PodioQueueEntry(episode, feed.show)
+        if (entry.id == playingId) return entry
+        val status = tvEpisodeStatus(saved, entry)
+        if (status.resumable && (started == null || entry.id == currentId)) started = entry
+        if (unheard == null && !status.finished && !status.resumable) unheard = entry
+    }
+    return started ?: unheard ?: feed.episodes.firstOrNull()?.let { PodioQueueEntry(it, feed.show) }
+}
 
 private data class TvRadioFilter(val country: String = "", val language: String = "", val genre: String = "", val source: String = "")
 

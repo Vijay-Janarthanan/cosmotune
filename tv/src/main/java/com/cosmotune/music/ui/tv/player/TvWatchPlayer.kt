@@ -109,9 +109,11 @@ import com.cosmotune.watch.WatchPlayer
 import com.cosmotune.watch.WatchPlayerState
 import com.cosmotune.watch.WatchPlayerStatus
 import com.cosmotune.watch.model.PlayTarget
+import com.cosmotune.watch.model.AudioTrack
 import com.cosmotune.watch.model.Stream
 import com.cosmotune.watch.plugin.BuiltInPlugins
 import com.cosmotune.watch.watchAudio
+import com.cosmotune.watch.watchLanguageLabel
 import com.cosmotune.watch.watchQuality
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -176,6 +178,8 @@ internal fun TvWatchPlayer(route: WatchRoute.Play, playback: WatchPlayback?, mod
     var seekTick by remember { mutableIntStateOf(0) }
     val stage = remember { FocusRequester() }
     val playFocus = remember { FocusRequester() }
+    val sourceFocus = remember { FocusRequester() }
+    var returnToSource by remember(state.target?.key) { mutableStateOf(false) }
     val failed = state.status == WatchPlayerStatus.NOT_FOUND || state.status == WatchPlayerStatus.ERROR
     val countingDown = state.nextEpisode != null && (state.nextEpisodeInMs != null || state.stillWatching)
     BackHandler(enabled = cardUp && menu == null && !failed) { cardUp = false }
@@ -222,9 +226,17 @@ internal fun TvWatchPlayer(route: WatchRoute.Play, playback: WatchPlayback?, mod
     }
     LaunchedEffect(countingDown) { if (countingDown) cardUp = true }
     // Focus follows the card: its play button while it is up, the picture (which takes the remote's keys) while it is down.
-    LaunchedEffect(cardUp, failed, pip.active, countingDown) {
+    LaunchedEffect(cardUp, failed, pip.active, countingDown, menu == TvWatchMenu.SOURCES) {
+        if (menu == TvWatchMenu.SOURCES) {
+            returnToSource = true
+            return@LaunchedEffect
+        }
         delay(16)
-        if (failed || pip.active || countingDown && cardUp) return@LaunchedEffect
+        val restore = returnToSource
+        returnToSource = false
+        if (pip.active || countingDown && cardUp) return@LaunchedEffect
+        if (restore && (cardUp || failed) && runCatching { sourceFocus.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+        if (failed) return@LaunchedEffect
         runCatching { if (cardUp) playFocus.requestFocus() else stage.requestFocus() }
     }
 
@@ -297,6 +309,7 @@ internal fun TvWatchPlayer(route: WatchRoute.Play, playback: WatchPlayback?, mod
                 action = "Retry".takeIf { retry != null && state.externalService == null },
                 onAction = retry,
                 onSources = if (state.sources != null || state.streams.isNotEmpty()) ({ menu = TvWatchMenu.SOURCES }) else null,
+                sourceModifier = Modifier.focusRequester(sourceFocus),
                 onGuide = if (liveChannel != null) ({ menu = TvWatchMenu.CHANNELS }) else null,
                 showPlugins = true,
             )
@@ -341,6 +354,7 @@ internal fun TvWatchPlayer(route: WatchRoute.Play, playback: WatchPlayback?, mod
                     durationMs = durationMs,
                     seekTick = seekTick,
                     playFocus = playFocus,
+                    sourceFocus = sourceFocus,
                     onPlayPause = playPause,
                     onSeek = seekBy,
                     onMenu = { menu = it },
@@ -365,8 +379,9 @@ internal fun TvWatchPlayer(route: WatchRoute.Play, playback: WatchPlayback?, mod
                 val selectedAudio = state.audioTracks.firstOrNull { it.selected } ?: state.audioTracks.firstOrNull()
                 state.audioTracks.forEach { t ->
                     TvListRow(
-                        title = t.label,
-                        subtitle = listOfNotNull(t.codec, t.channels?.let { "$it ch" }).joinToString(", ").ifBlank { null },
+                        title = t.tvAudioName(),
+                        subtitle = listOfNotNull(t.codec?.takeIf(String::isNotBlank), t.channels?.takeIf { it > 0 }?.let { "$it ch" })
+                            .joinToString(" · ").ifBlank { null },
                         value = if (t.selected) "On" else null,
                         onClick = { menu = null; player.selectAudio(t.trackId) },
                         modifier = Modifier.tvInitialFocus(t == selectedAudio),
@@ -498,7 +513,8 @@ private fun TvChannelGuide(channel: Channel?, dismiss: () -> Unit) {
                 else -> rows.forEach { row ->
                     val details = if (cameras) row.channel.countries.joinToString(", ") { it.uppercase() }
                     else listOfNotNull(
-                        row.now?.let { "${hourMinute(it.startMs)}  ${it.title}" },
+                        row.now?.let { "${hourMinute(it.startMs)} – ${hourMinute(it.stopMs)}  ${it.title}" }
+                            ?: "No current programme listed",
                         row.next?.let { "Next  ${hourMinute(it.startMs)}  ${it.title}" },
                     ).joinToString("\n").ifBlank { "No guide information" }
                     TvListRow(
@@ -562,14 +578,28 @@ internal fun tvWatchStageKey(key: Key, live: Boolean, onPlayPause: () -> Unit, o
     else -> false
 }
 
+/** Keep provider track names, adding the language when it isn't already part of the name. */
+internal fun AudioTrack.tvAudioName(): String {
+    val name = label.trim()
+    val spoken = language?.let(::watchLanguageLabel) ?: return name.ifBlank { "Audio unknown" }
+    return when {
+        name.isBlank() || name.equals(language, ignoreCase = true) -> spoken
+        name.contains(spoken, ignoreCase = true) -> name
+        else -> "$spoken · $name"
+    }
+}
+
 /** Playback details reflect the selected tracks when known. A source's offered captions are shown in Sources. */
 internal fun WatchPlayerState.tvSourceLine(): String? {
     val source = stream ?: return null
-    val audio = audioTracks.firstOrNull { it.selected }?.label?.takeIf { it.isNotBlank() } ?: source.watchAudio
+    val selected = audioTracks.firstOrNull { it.selected }
+    val audio = selected?.tvAudioName() ?: source.watchAudio
+    val audioCodec = selected?.codec?.trim()?.takeIf { it.isNotEmpty() && !audio.contains(it, ignoreCase = true) }
     val captions = subtitles.firstOrNull { it.id == selectedSubtitleId }?.label?.takeIf { it.isNotBlank() }
     return listOfNotNull(
         source.source.pluginName.ifBlank { "Provider unknown" }, source.watchQuality,
-        source.hdr?.takeIf { it.isNotBlank() }, audio, captions?.let { "CC $it" },
+        source.videoCodec?.trim()?.takeIf { it.isNotEmpty() }?.uppercase(),
+        source.hdr?.takeIf { it.isNotBlank() }, audio, audioCodec, captions?.let { "CC $it" },
     ).joinToString(" · ")
 }
 
@@ -583,6 +613,7 @@ private fun TvFilmCard(
     durationMs: Long,
     seekTick: Int,
     playFocus: FocusRequester,
+    sourceFocus: FocusRequester,
     onPlayPause: () -> Unit,
     onSeek: (Long) -> Unit,
     onMenu: (TvWatchMenu) -> Unit,
@@ -609,7 +640,8 @@ private fun TvFilmCard(
     val liveLine = if (state.isLive) {
         listOfNotNull(
             channel?.name?.takeIf { programme != null },
-            programme?.let { hourMinute(it.startMs) + " – " + hourMinute(it.stopMs) },
+            programme?.let { hourMinute(it.startMs) + " – " + hourMinute(it.stopMs) }
+                ?: "No current programme listed".takeIf { onAir != null && channel?.pluginId != BuiltInPlugins.WEBCAMS },
             onAir?.next?.let { "Next  " + hourMinute(it.startMs) + "  " + it.title.substringAfter(": ") },
         ).joinToString(" · ").ifBlank { null }
     } else null
@@ -628,7 +660,7 @@ private fun TvFilmCard(
     }
     val note = listOfNotNull(state.failover, state.lengthNote, source).joinToString(" · ")
     if (note.isNotBlank()) {
-        Text(note, style = TvType.Body, color = ink.copy(alpha = 0.82f), maxLines = 1,
+        Text(note, style = TvType.Body, color = ink.copy(alpha = 0.88f), maxLines = 2,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
     }
     val seekable = !state.isLive || LiveShift.canShift(durationMs)
@@ -648,7 +680,8 @@ private fun TvFilmCard(
         else if (state.isLive) TvButton("Live guide", onClick = { WatchNav.go(WatchTab.LIVE) })
         if (state.sources != null || state.streams.isNotEmpty()) {
             val count = state.streams.count { it.isPlayable }
-            TvButton(if (count > 0) "Sources  $count" else "Sources", onClick = { onMenu(TvWatchMenu.SOURCES) })
+            TvButton(if (count > 0) "Sources  $count" else "Sources", onClick = { onMenu(TvWatchMenu.SOURCES) },
+                modifier = Modifier.focusRequester(sourceFocus))
         }
         TvButton("Audio", onClick = { onMenu(TvWatchMenu.AUDIO) })
         TvButton("Subtitles", onClick = { onMenu(TvWatchMenu.SUBTITLES) })
@@ -783,6 +816,7 @@ private fun TvSeekNote(note: String?, tick: Int, modifier: Modifier = Modifier) 
 /** A message in the middle of the player (no copy, the player missing), with one button and Back to leave. */
 @Composable
 private fun TvWatchPlayerMessage(title: String, body: String, modifier: Modifier = Modifier, action: String? = null,
+    sourceModifier: Modifier = Modifier,
     onAction: (() -> Unit)? = null, onSources: (() -> Unit)? = null, onGuide: (() -> Unit)? = null, showPlugins: Boolean = false) {
     Box(modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.72f)), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 560.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -790,7 +824,7 @@ private fun TvWatchPlayerMessage(title: String, body: String, modifier: Modifier
             Text(body, style = TvType.Callout, color = TvGlass.TextSecondary, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
             Row(Modifier.padding(top = 16.dp).horizontalScroll(rememberScrollState()).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (action != null && onAction != null) TvButton(action, onClick = onAction, isPrimary = true, modifier = Modifier.tvInitialFocus())
-                if (onSources != null) TvButton("Sources", onClick = onSources, modifier = Modifier.tvInitialFocus(action == null))
+                if (onSources != null) TvButton("Sources", onClick = onSources, modifier = sourceModifier.tvInitialFocus(action == null))
                 if (onGuide != null) TvButton("Channels", onClick = onGuide, modifier = Modifier.tvInitialFocus(action == null && onSources == null))
                 if (showPlugins) TvButton("Open Plugins", onClick = { WatchNav.go(WatchTab.PLUGINS) })
                 TvButton("Back", onClick = { WatchNav.back() }, modifier = Modifier.tvInitialFocus(action == null && onSources == null && onGuide == null))

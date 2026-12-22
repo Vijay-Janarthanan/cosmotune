@@ -9,6 +9,8 @@ import com.cosmotune.video.feed.FeedChannelGroup
 import com.cosmotune.video.ui.home.featuredProgress
 import com.cosmotune.video.ui.home.homeSections
 import com.cosmotune.video.ui.home.returnRow
+import com.cosmotune.video.ui.home.upNextCount
+import com.cosmotune.video.ui.watch.chapterList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -17,6 +19,28 @@ import kotlin.test.assertNull
 class FeaturedVideoTest {
     private val item = FakeVideoSource.videos.first()
     private val entry = HistoryEntry(item, lastWatchedMs = 50, positionMs = 100_100, durationMs = 250_000, watchCount = 1)
+
+    @Test fun theNextShelfKeepsItsOwnFocusRowAndLeavesPlaylistsInTheFeed() {
+        val second = item.copy(id = "second")
+        val playlist = item.copy(id = "mix", playlist = PlaylistRef("list", "Mix"))
+        val last = item.copy(id = "last")
+        val page = homeSections(listOf(item, second, playlist, last))
+        assertEquals(1, page.upNextCount)
+        assertEquals(listOf(second, playlist, last), page.more)
+        assertEquals(1, page.returnRow(second.id, wide = true, groups = false))
+        assertEquals(4, page.returnRow(second.id, wide = false, groups = false))
+        assertEquals(3, page.returnRow(playlist.id, wide = true, groups = false))
+        assertEquals(7, page.returnRow(last.id, wide = false, groups = false))
+    }
+
+    @Test fun chapterRowsAreOrderedAndSeekableForKnownAndUnknownLengths() {
+        val start = Chapter("Opening", 0L, null)
+        val next = Chapter("Track", 50_000L, null)
+        val outside = Chapter("End", 60_000L, null)
+        val incoming = listOf(outside, next, Chapter("Invalid", -1, null), start)
+        assertEquals(listOf(start, next), chapterList(incoming, 60_000))
+        assertEquals(listOf(start, next, outside), chapterList(incoming, 0))
+    }
 
     @Test fun theNewestEligibleWatchLeadsEvenWithNoProviderResponse() {
         val other = item.copy(id = "other")

@@ -62,7 +62,9 @@ import com.cosmotune.ui.components.cosmoFocusRing
 import com.cosmotune.ui.components.directionalFocus
 import com.cosmotune.ui.kit.KitSheet
 import com.cosmotune.ui.orbit.LocalOrbitUndo
+import com.cosmotune.ui.orbit.OrbitCardChip
 import com.cosmotune.ui.orbit.OrbitCoverTitleCard
+import com.cosmotune.ui.orbit.OrbitProgressLine
 import com.cosmotune.ui.orbit.OrbitMoon
 import com.cosmotune.ui.orbit.OrbitPageSection
 import com.cosmotune.ui.orbit.OrbitRoundButton
@@ -121,13 +123,13 @@ internal fun BookHome(scope: ReadScope) {
         LazyColumn(Modifier.fillMaxSize().directionalFocus().testTag("books:home"), contentPadding = PaddingValues(bottom = scope.bottom)) {
             item(key = "heading") { ReadPageHead("Read", readHomeLabel(state, today)) }
             if (state.books.isEmpty() && saved.isEmpty()) {
+                item(key = "classics") { Classics(scope) }
                 item(key = "empty") {
                     ReadWelcome("Find your next read", "Import books and comics from your device or browse free classics.",
                         "Import books", scope.importBooks, "Browse books", { scope.navigation.select(BookTabs.BROWSE) }, CosmoIcons.Explore)
                 }
-                item(key = "classics") { Classics(scope) }
             }
-            if (wide && hero != null) item(key = "top") {
+            if (wide && hero != null && state.readingMs.isNotEmpty()) item(key = "top") {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1.5f)) { ReadingNow(scope, hero, state) }
                     Box(Modifier.weight(1f)) { week() }
@@ -186,6 +188,7 @@ private fun ReadingNow(scope: ReadScope, book: ReadingBook, state: ReadingState)
                 OrbitMoon(fraction, orbitLook(), size = 18.dp, color = colors.ink)
                 Text(percent, style = fonts.body, color = colors.ink.copy(alpha = 0.85f), maxLines = 1)
             }
+            OrbitProgressLine({ fraction }, colors.ink, Modifier.padding(horizontal = 6.dp, vertical = 4.dp), moon = 4.dp)
         },
         chips = { colors ->
             Row(Modifier.focusRequester(shortcut).focusProperties { up = card }.cosmoFocusRing(interaction, 10.dp).clip(RoundedCornerShape(10.dp))
@@ -263,7 +266,19 @@ private fun Classics(scope: ReadScope) {
     Column(Modifier.testTag("books:classics")) {
         ReadSection("Try a classic", subtitle = "Standard Ebooks")
         when {
-            !books.isNullOrEmpty() -> Ledge(scope, books)
+            !books.isNullOrEmpty() -> {
+                val book = books.first()
+                val open = {
+                    scope.navigation.returnFocus.pending = "listing:${book.id}"
+                    scope.navigation.publication = book
+                }
+                OrbitCoverTitleCard(book.coverUrl, book.coverUrl, book.id, book.accessLabel(), book.title,
+                    book.authors.joinToString(", "), onContinue = null, onClick = open,
+                    modifier = Modifier.padding(horizontal = ReadMargin).padding(bottom = 16.dp),
+                    cardModifier = scope.navigation.returnFocus.card("listing:${book.id}").testTag("books:classic"),
+                    chips = { OrbitCardChip("View book", it, open, solid = true) })
+                if (books.size > 1) Ledge(scope, books.drop(1))
+            }
             result.refreshing || (books == null && result.error == null) -> ReadLoadingShelf(106.dp, 160.dp, ReadMargin + 4.dp, 14.dp)
             else -> ReadInlineBanner("Classics are unavailable right now.", actionLabel = "Try again", onAction = { entry.refresh() })
         }

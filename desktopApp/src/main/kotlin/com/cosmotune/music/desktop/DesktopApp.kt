@@ -6564,7 +6564,7 @@ private fun DesktopSettingsScreen(
     }
     val settingsQuery = query
     val searching = settingsQuery.isNotBlank()
-    val settingsVersion = remember { System.getProperty("cosmotune.version") ?: "1.0.56" }
+    val settingsVersion = remember { System.getProperty("cosmotune.version") ?: "1.0.57" }
     val highlight = remember { com.cosmotune.ui.settings.SettingsHighlight() }
     // The pages the desktop has: a category with none of its settings here (backup is the phone's) is left out of the list.
     val pages = remember {
@@ -7729,6 +7729,14 @@ private fun DesktopSettingsScreen(
                         com.cosmotune.ui.settings.SettingsText.VERSION.text(),
                         "Cosmotune $settingsVersion",
                     )
+                    com.cosmotune.ui.settings.ManualUpdateCheck({
+                        com.cosmotune.desktop.update.DesktopUpdates.updater.checkManually()
+                    }) { status, checkNow ->
+                        SettingsRow(com.cosmotune.ui.components.CosmoIcons.Replay, "Check for updates", status, checkNow)
+                    }
+                    SettingsRow(CosmotuneIcons.Library, "What's new", "Release notes for $settingsVersion") {
+                        uriHandler.openUri("${com.cosmotune.CosmoConfig.PROJECT_URL}/releases/tag/v$settingsVersion")
+                    }
                     SettingsRow(
                         CosmotuneIcons.Library,
                         com.cosmotune.ui.settings.SettingsText.SOURCE_CODE.text(),
@@ -7938,7 +7946,7 @@ private fun DesktopSettingsScreen(
 /** The line at the foot of the settings sheet, as Android has it. */
 @Composable
 private fun DesktopSettingsFooter(onLicenses: () -> Unit) {
-    val version = remember { System.getProperty("cosmotune.version") ?: "1.0.56" }
+    val version = remember { System.getProperty("cosmotune.version") ?: "1.0.57" }
     val linkStyles = TextLinkStyles(
         style = SpanStyle(color = DesktopAccent, textDecoration = TextDecoration.Underline),
     )

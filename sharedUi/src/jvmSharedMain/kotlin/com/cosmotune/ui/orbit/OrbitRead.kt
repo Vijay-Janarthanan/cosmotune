@@ -32,6 +32,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -117,7 +121,7 @@ fun OrbitFrameWash(spec: OrbitWashSpec?, modifier: Modifier = Modifier, above: D
  * A book's or a series' colour card (board D): flat in the cover's colour ([colourUrl] when it is an address; [key] picks the
  * stand-in), the tall [cover] at the start, the mono [label] ("MANGA · 142 CHAPTERS · ONGOING"), the [title], [line] under it
  * ("Next: Chapter 87 · The comet road"), [below] (a progress line, a note), and the card's [chips] (Library, Download). Continue
- * ([onContinue]) stands in the bite; a tap on the card is [onClick]. From 600 dp the cover is 136 dp wide; narrower it is 96 dp and the chips run under both.
+ * ([onContinue]) stands in the bite. A tap on the card is [onClick]. At compact widths the chips run under both.
  */
 @Composable
 fun OrbitCoverTitleCard(
@@ -132,6 +136,8 @@ fun OrbitCoverTitleCard(
     onClick: (() -> Unit)? = null,
     cardModifier: Modifier = Modifier,
     scrollChips: Boolean = true,
+    square: Boolean = false,
+    corner: (@Composable () -> Unit)? = null,
     below: @Composable ColumnScope.(OrbitCardColors) -> Unit = {},
     chips: @Composable RowScope.(OrbitCardColors) -> Unit = {},
 ) {
@@ -140,9 +146,22 @@ fun OrbitCoverTitleCard(
     val (fill, ink) = coverFill(colourUrl, key)
     val colors = OrbitCardColors(fill, ink)
     BoxWithConstraints(modifier) {
-        val wide = maxWidth >= 600.dp
-        OrbitBiteCard(fill, Modifier.fillMaxWidth(), onClick = onClick, cardModifier = cardModifier, bite = {
-            if (onContinue != null) OrbitPlayButton(false, onContinue, look, Modifier.testTag("orbit:card:continue"))
+        val scale = LocalDensity.current.fontScale
+        val wide = maxWidth >= 560.dp && maxWidth / scale >= 385.dp
+        val coverWidth = if (wide) (maxWidth * .22f).coerceIn(140.dp, 174.dp)
+            else (maxWidth * (if (scale > 1.25f) .24f else .29f)).coerceIn(68.dp, 116.dp)
+        val coverHeight = if (square) coverWidth else coverWidth * 1.5f
+        // Continue the sleeve colour onto the page, keeping the type on a quiet part of the card.
+        val backdrop = Modifier.fillMaxWidth().drawBehind {
+            val centre = Offset(coverWidth.toPx() * .5f, size.height * .55f)
+            val radius = coverWidth.toPx()
+            drawCircle(Brush.radialGradient(listOf(ink.copy(.14f), ink.copy(0f)), centre, radius * 1.55f), radius * 1.55f, centre)
+            for (ring in listOf(.89f, 1.17f)) drawCircle(ink.copy(.075f), radius * ring, centre, style = Stroke(1.dp.toPx()))
+        }
+        val hasCorner = corner != null || onContinue != null
+        OrbitBiteCard(fill, Modifier.fillMaxWidth(), shape = if (hasCorner) HeroBite else RoundedCornerShape(34.dp),
+            onClick = onClick, cardModifier = cardModifier, bite = {
+            if (corner != null) corner() else if (onContinue != null) OrbitPlayButton(false, onContinue, look, Modifier.testTag("orbit:card:continue"))
         }) {
             val words: @Composable ColumnScope.() -> Unit = {
                 Text(label.asLabel(), style = fonts.label, color = ink.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -159,20 +178,22 @@ fun OrbitCoverTitleCard(
                     verticalAlignment = Alignment.CenterVertically) { chips(colors) }
             }
             if (wide) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 250.dp).padding(22.dp), verticalAlignment = Alignment.Top) {
-                    WatchPicture(cover, key, Modifier.width(136.dp).height(204.dp), radius = 18.dp)
-                    Column(Modifier.weight(1f).padding(start = 24.dp, top = 8.dp, end = 90.dp)) {
+                Row(backdrop.heightIn(min = coverHeight + 44.dp).padding(22.dp), verticalAlignment = Alignment.CenterVertically) {
+                    WatchPicture(cover, key, Modifier.width(coverWidth).height(coverHeight), radius = 18.dp)
+                    Column(Modifier.weight(1f).padding(start = 24.dp, top = 8.dp, end = if (hasCorner) 90.dp else 0.dp)) {
                         words()
                         chipRow(Modifier.padding(top = 22.dp))
                     }
                 }
             } else {
-                Column(Modifier.fillMaxWidth().padding(18.dp)) {
-                    Row(verticalAlignment = Alignment.Top) {
-                        WatchPicture(cover, key, Modifier.width(96.dp).height(144.dp), radius = 14.dp)
+                Column(backdrop.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        WatchPicture(cover, key, Modifier.width(coverWidth).height(coverHeight), radius = 14.dp)
                         Column(Modifier.weight(1f).padding(start = 16.dp, top = 4.dp), content = words)
                     }
-                    chipRow(Modifier.padding(top = if (scrollChips) 16.dp else 4.dp, end = 76.dp))
+                    // The bite starts 87 dp above the bottom edge. Reserve that corner before laying out progress.
+                    chipRow(Modifier.padding(top = if (hasCorner) 16.dp else 12.dp, end = if (hasCorner) 76.dp else 0.dp)
+                        .heightIn(min = if (hasCorner) 58.dp else 48.dp))
                 }
             }
         }

@@ -136,7 +136,7 @@ internal fun newEpisodes(m: PodioModel, env: PodioEnv): List<InboxEpisode> = m.i
                     OrbitPageButton(CosmoIcons.Plus, "Add by RSS address", { m.addFeed = true })
                 }
             }
-            if (pickup != null && hasShelves) item(key = "pickup") {
+            if (pickup != null) item(key = "pickup") {
                 EpisodePickup(m, env, pickup, Modifier.padding(horizontal = side).padding(top = 16.dp))
             }
             if (others.isNotEmpty()) item(key = "continue") {
@@ -202,9 +202,6 @@ internal fun newEpisodes(m: PodioModel, env: PodioEnv): List<InboxEpisode> = m.i
                     OrbitChipRow(side, Modifier.padding(top = 8.dp, bottom = 6.dp)) { FilterChips(m, fonts, look) }
                 }
             }
-            if (pickup != null && !hasShelves) item(key = "pickup") {
-                EpisodePickup(m, env, pickup, Modifier.padding(horizontal = side, vertical = 6.dp))
-            }
             when {
                 m.directoryLoading && m.shows.isEmpty() -> item(key = "loading") { PodioSkeletonRows(6, look, side, Modifier.testTag("podio:loading")) }
                 m.error != null && m.shows.isEmpty() -> item(key = "error") {
@@ -217,7 +214,24 @@ internal fun newEpisodes(m: PodioModel, env: PodioEnv): List<InboxEpisode> = m.i
                 else -> {
                     val columns = if (wide) 2 else 1
                     val shown = if (allChart) m.shows else m.shows.take(10)
-                    val rows = shown.withIndex().chunked(columns)
+                    val feature = pickup == null && m.query.isBlank()
+                    if (feature) item(key = "chart-feature") {
+                        val show = shown.first()
+                        val open = { m.open(show) }
+                        val following = env.saved.shows.any { it.id == show.id }
+                        OrbitCoverTitleCard(
+                            show.artwork, show.artwork.takeIf(String::isNotBlank), show.id,
+                            m.showsTitle.ifBlank { if (ranked) "Top shows" else "Discover" },
+                            show.title.ifBlank { "Podcast" }, show.author, onContinue = null, onClick = open,
+                            modifier = Modifier.padding(horizontal = side, vertical = 8.dp),
+                            cardModifier = Modifier.testTag("podio:featured-show"), square = true,
+                            chips = { colors ->
+                                OrbitCardChip("Episodes", colors, open, solid = true)
+                                OrbitCardChip(if (following) "Following" else "Follow", colors, { m.toggleFollow(show) })
+                            },
+                        )
+                    }
+                    val rows = shown.withIndex().drop(if (feature) 1 else 0).chunked(columns)
                     items(rows.size, key = { "chart-" + rows[it].first().value.id }) { index ->
                         Row(Modifier.fillMaxWidth().padding(horizontal = side).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             rows[index].forEach { (rank, show) ->

@@ -50,7 +50,7 @@ data class TvColorPalette(
 )
 
 /** "Dynamic artwork", the default: Orbit's warm near-black ground, washed at the top by the playing cover. */
-val TvDarkPalette = TvColorPalette(ground = Color(0xFF0F0B0D), canvasTop = Color(0xFF1C1418), canvasBottom = Color(0xFF0F0B0D))
+val TvDarkPalette = TvColorPalette(ground = Color(0xFF121213), canvasTop = Color(0xFF241B19), canvasBottom = Color(0xFF121213))
 
 /** Pure black for OLED panels: no wash, every pixel off. */
 val TvOledPalette = TvColorPalette(ground = Color.Black, canvasTop = Color.Black, canvasBottom = Color.Black, tintsCanvas = false)
@@ -83,8 +83,10 @@ object TvDimensions {
  * ground-coloured text, as a selected Orbit chip does.
  */
 object TvGlass {
-    val Ink = Color(0xFFF7ECE4)
-    val Dim = Color(0xFFB49C90)
+    val Ink = Color(0xFFF8F6F3)
+    val Dim = Color(0xFFBCB8B7)
+    val Focus = Color(0xFFFFE2C5)
+    val FocusGap = Color(0xFF141012)
 
     /** A chip's fill (ink 8 %). */
     val Fill = Ink.copy(alpha = 0.08f)
@@ -95,7 +97,7 @@ object TvGlass {
     /** A row's fill (ink 5 %). */
     val Row = Ink.copy(alpha = 0.05f)
     /** Behind artwork that has not loaded. */
-    val Placeholder = Color(0xFF2A2124)
+    val Placeholder = Color(0xFF282526)
     val Hairline = Ink.copy(alpha = 0.10f)
 
     /** A focused control: solid ink, ground-coloured text on it. */
@@ -121,8 +123,8 @@ class TvTypeSet(fonts: OrbitFonts) {
     val Headline = TextStyle(fontFamily = fonts.text, fontWeight = FontWeight(700), fontSize = 16.sp, lineHeight = 20.sp)
     val Body = TextStyle(fontFamily = fonts.text, fontWeight = FontWeight(600), fontSize = 14.sp, lineHeight = 18.sp)
     val Callout = TextStyle(fontFamily = fonts.text, fontWeight = FontWeight(500), fontSize = 13.sp, lineHeight = 18.sp)
-    val CardTitle = TextStyle(fontFamily = fonts.text, fontWeight = FontWeight(700), fontSize = 13.sp, lineHeight = 16.sp)
-    val Caption = TextStyle(fontFamily = fonts.text, fontWeight = FontWeight(500), fontSize = 11.5.sp, lineHeight = 14.sp)
+    val CardTitle = TextStyle(fontFamily = fonts.text, fontWeight = FontWeight(700), fontSize = 14.sp, lineHeight = 18.sp)
+    val Caption = TextStyle(fontFamily = fonts.text, fontWeight = FontWeight(500), fontSize = 12.5.sp, lineHeight = 16.sp)
     val Tab = TextStyle(fontFamily = fonts.text, fontWeight = FontWeight(700), fontSize = 15.sp, lineHeight = 18.sp)
     val Label = fonts.label
 }

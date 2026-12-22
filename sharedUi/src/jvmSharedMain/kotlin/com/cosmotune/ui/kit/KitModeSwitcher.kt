@@ -122,6 +122,7 @@ fun KitModePill(mode: AppMode, onClick: () -> Unit, modifier: Modifier = Modifie
  */
 @Composable
 fun KitModeSwitcher(modifier: Modifier = Modifier, collapsed: Boolean = false) {
+    if (LocalHostSwitchesModes.current) return
     val settings = LocalCosmoShell.current?.settings ?: return
     val mode by settings.mode.collectAsState()
     var open by remember { mutableStateOf(false) }

@@ -113,19 +113,26 @@ object AppUpdateChecker {
     @Volatile
     private var downloadCancelled = false
 
-    suspend fun check() = withContext(Dispatchers.IO) {
+    private val _manualOffer = MutableStateFlow(false)
+    val manualOffer = _manualOffer.asStateFlow()
+    fun requestOffer() { if (_available.value != null) _manualOffer.value = true }
+    fun offerShown() { _manualOffer.value = false }
+
+    suspend fun checkManually(): Boolean = check().isSuccess
+
+    suspend fun check(): Result<Unit> = withContext(Dispatchers.IO) {
         lastAttemptMs = System.currentTimeMillis()
         runCatching {
             val request = Request.Builder().url(LATEST_RELEASE_URL).build()
             val body = Http.client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) null else response.body?.string()
-            } ?: return@runCatching
-            val release = json.parseToJsonElement(body) as? JsonObject ?: return@runCatching
-            val tag = release["tag_name"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
-            val url = release["html_url"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
+            } ?: error("Release service unavailable")
+            val release = json.parseToJsonElement(body) as? JsonObject ?: error("Invalid release")
+            val tag = requireNotNull(release["tag_name"]?.jsonPrimitive?.contentOrNull)
+            val url = requireNotNull(release["html_url"]?.jsonPrimitive?.contentOrNull)
             val apkUrl = apkAssetUrl(release)
             val notes = release["body"]?.jsonPrimitive?.contentOrNull
-            val latest = tag.removePrefix("v")
+            val latest = com.cosmotune.ReleaseVersion.publishedVersion(tag, url)
             if (isNewer(latest, BuildConfig.VERSION_NAME)) {
                 _available.value = UpdateInfo(latest, url, apkUrl, notes, apkSize = apkUrl?.let { assetSize(release, it) }, apkDigest = apkUrl?.let { assetDigest(release, it) })
             }

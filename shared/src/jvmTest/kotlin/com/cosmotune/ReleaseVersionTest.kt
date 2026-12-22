@@ -7,6 +7,15 @@ import kotlin.test.assertTrue
 /** The comparison both update checkers use; 1.0.0 is the first release after the alpha and beta builds. */
 class ReleaseVersionTest {
 
+    @Test fun aCheckRequiresAPublishedNumericTagOnOurRepository() {
+        val url = "${CosmoConfig.PROJECT_URL}/releases/tag/"
+        kotlin.test.assertEquals("1.0.57", ReleaseVersion.publishedVersion("v1.0.57", url + "v1.0.57"))
+        for (tag in listOf("", "latest", "v1.2", "v1.0.b", "v1.0.1-beta")) {
+            kotlin.test.assertFailsWith<IllegalArgumentException> { ReleaseVersion.publishedVersion(tag, url + tag) }
+        }
+        kotlin.test.assertFailsWith<IllegalArgumentException> { ReleaseVersion.publishedVersion("v1.0.57", url + "v1.0.56") }
+    }
+
     @Test
     fun theReleaseIsNewerThanTheBuildsThatLedToIt() {
         assertTrue(ReleaseVersion.isNewer("1.0.0", "1.0.0-beta2"))

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -33,9 +34,11 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -67,6 +70,7 @@ import com.cosmotune.video.player.PictureInPictureState
 import com.cosmotune.video.player.PlaybackUiState
 import com.cosmotune.video.player.PlayerStatus
 import com.cosmotune.video.player.RelatedState
+import com.cosmotune.video.player.ScrubberGeometry
 import com.cosmotune.video.player.VideoPlayback
 import com.cosmotune.video.player.VideoSurfaceProvider
 import com.cosmotune.video.player.VideoUiError
@@ -94,6 +98,8 @@ import com.cosmotune.video.ui.shell.VideoBackHandler
 import com.cosmotune.video.ui.shell.VideoNavigator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
@@ -227,7 +233,12 @@ internal data class WatchView(
     val subtitles: List<com.cosmotune.video.model.SubtitleTrack> = emptyList(),
     val loading: Boolean,
     val upNext: UpNextShow = UpNextShow.NONE,
+    val chapterIndex: Int = -1,
 )
+
+/** Chapters can arrive out of order. A provider timestamp outside a known timeline cannot be sought. */
+internal fun chapterList(chapters: List<Chapter>, durationMs: Long): List<Chapter> =
+    chapters.filter { it.startMs >= 0 && (durationMs <= 0 || it.startMs < durationMs) }.sortedBy { it.startMs }
 
 @Composable
 private fun rememberWatchView(videoId: String, state: PlaybackUiState, settings: VideoSettings): WatchView {
@@ -254,7 +265,19 @@ private fun rememberWatchView(videoId: String, state: PlaybackUiState, settings:
     val related = remember(details?.related, settings.hideShorts, contentFilter) {
         contentFilter.filter(WatchRules.relatedVideos(details, settings.hideShorts)) { it }
     }
-    val chapters = details?.chapters.orEmpty()
+    val chapters = remember(details?.chapters, state.durationMs) {
+        chapterList(details?.chapters.orEmpty(), state.durationMs)
+    }
+    // Read the playhead on a ticker. Compose sees a change only when the active chapter changes.
+    val chapterIndex by androidx.compose.runtime.key(videoId, chapters) {
+        produceState(-1, graph.playback) {
+            if (chapters.isEmpty()) return@produceState
+            while (true) {
+                value = ScrubberGeometry.chapterIndexAt(chapters, graph.playback.positionMs())
+                delay(500L)
+            }
+        }
+    }
     val info = item?.let {
         WatchInfo(
             item = it,
@@ -274,6 +297,7 @@ private fun rememberWatchView(videoId: String, state: PlaybackUiState, settings:
         originalTitle = item?.title?.takeIf { it.isNotBlank() && it != title },
         description = details?.description?.takeIf { it.text.isNotBlank() },
         chapters = chapters,
+        chapterIndex = chapterIndex,
         related = if (offline || settings.hideUpNext) emptyList() else related,
         offline = offline,
         autoplay = settings.autoplay,
@@ -425,11 +449,22 @@ private fun WatchPagePhone(
         wideSegments(view.chapters.isNotEmpty(), view.commentsShown, view.chatShown, view.subtitles.isNotEmpty())
     }
     var chosen by rememberSaveable(view.videoId) { mutableStateOf(WideSegment.UP_NEXT) }
+    val list = rememberLazyListState()
+    val scrolled by remember(list) { derivedStateOf { list.firstVisibleItemIndex > 0 } }
+    val scope = rememberCoroutineScope()
     val transcript = rememberTranscriptIf(chosen == WideSegment.TRANSCRIPT, view)
     val onChoose: (WideSegment) -> Unit = { segment ->
         when (segment) {
             WideSegment.COMMENTS -> commentsOpen = true
             WideSegment.CHAT -> chatOpen = true
+            WideSegment.CHAPTERS -> {
+                chosen = segment
+                // The card, metadata and sticky tabs precede the first chapter.
+                scope.launch {
+                    androidx.compose.runtime.withFrameNanos { }
+                    list.scrollToItem(2 + view.chapterIndex.coerceAtLeast(0))
+                }
+            }
             else -> chosen = segment
         }
     }
@@ -442,6 +477,7 @@ private fun WatchPagePhone(
         Column(Modifier.fillMaxSize()) {
             WatchTopRow(
                 label = watchLabel(info), fonts = fonts, look = look, onCollapse = onCollapse,
+                title = view.title.takeIf { scrolled && it.isNotBlank() },
                 onMore = info?.let { { callbacks.onMore(it.item) } },
                 modifier = Modifier.padding(top = statusTop).padding(horizontal = FRAME_SIDE),
             )
@@ -451,13 +487,15 @@ private fun WatchPagePhone(
                 onCinema = onEnterFullscreen, onBounds = onBounds, onCollapse = onCollapse, poster = info?.item?.thumbnailUrl, onEnterPip = onEnterPip,
             )
             LazyColumn(
-                Modifier.fillMaxWidth().weight(1f),
+                modifier = Modifier.fillMaxWidth().weight(1f), state = list,
                 contentPadding = PaddingValues(top = 12.dp, bottom = contentPadding.calculateBottomPadding()),
             ) {
                 item(key = "card") {
                     WatchTransportCard(
                         playback = playback, title = view.title, thumbnail = info?.item?.thumbnailUrl, key = view.videoId, screen = screen, wide = false,
                         fonts = fonts, look = look, modifier = Modifier.padding(horizontal = FRAME_SIDE),
+                        chapter = view.chapters.getOrNull(view.chapterIndex)?.title,
+                        onChapters = if (view.chapters.isEmpty()) null else ({ onChoose(WideSegment.CHAPTERS) }),
                         onTitle = if (info != null) ({ descriptionOpen = true }) else null,
                     )
                 }
@@ -470,8 +508,8 @@ private fun WatchPagePhone(
                     }
                 }
                 when (chosen) {
-                    WideSegment.CHAPTERS -> itemsIndexed(view.chapters, key = { index, chapter -> "chapter:$index:${chapter.startMs}" }) { _, chapter ->
-                        ChapterRow(chapter, callbacks.onSeek)
+                    WideSegment.CHAPTERS -> itemsIndexed(view.chapters, key = { index, chapter -> "chapter:$index:${chapter.startMs}" }) { index, chapter ->
+                        ChapterRow(chapter, callbacks.onSeek, current = view.chapterIndex == index)
                     }
                     WideSegment.TRANSCRIPT -> transcriptItems(transcript, callbacks.onSeek)
                     else -> upNextSection(view, watched, downloaded, desktop = false, callbacks = callbacks, header = false)
@@ -502,6 +540,7 @@ private fun WatchPagePhone(
                 meta = MetaLine(info.item, rememberNowMs(), showChannel = false),
                 description = view.description ?: Description("", emptyList()),
                 chapters = view.chapters,
+                chapterIndex = view.chapterIndex,
                 onSeek = callbacks.onSeek,
                 onDismiss = { descriptionOpen = false },
                 modifier = panel,

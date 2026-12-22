@@ -72,31 +72,26 @@ internal fun EpisodePickup(m: PodioModel, env: PodioEnv, entry: InboxEpisode, mo
     val meta = listOf(remaining.ifBlank { if (position > 0) PodioFormat.clock(position) + " played" else "" },
         PodioFormat.duration(duration / 1000)).filter(String::isNotBlank).joinToString(" · ")
     val fonts = orbitFonts()
-    val (fill, ink) = coverFill(item.artwork.takeIf(String::isNotBlank), entry.episode.title)
     val action = if (playing) "Playing" else if (position > 0) "Continue" else "Up next"
     val count = env.queue.entries.size
-    Row(modifier.widthIn(max = 610.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(fill)
-        .testTag("podio:continue").padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button,
-            onClickLabel = if (playing) "Pause episode" else "Play episode") {
-            if (loaded && env.playback.error == null) env.onToggle() else m.playEpisode(entry)
-        }.padding(6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OrbitLogoDisc(item.artwork, item.title, 44.dp, fonts)
-            Column(Modifier.weight(1f)) {
-                Text(listOf(action, entry.show.title.ifBlank { item.author }).filter(String::isNotBlank).joinToString(" · "),
-                    style = fonts.label, color = ink.copy(alpha = .82f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(item.title, style = fonts.title, color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (meta.isNotEmpty()) Text(meta, style = fonts.body, color = ink.copy(alpha = .88f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        Row(Modifier.clip(RoundedCornerShape(14.dp)).testTag("podio:home:queue")
-            .clickable(role = Role.Button, onClickLabel = "Open Up next, " + episodeCount(count).ifBlank { "empty" }) { m.queueOpen = true }
-            .heightIn(min = 48.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(CosmoIcons.Queue, "Up next", Modifier.size(21.dp), tint = ink)
-            Text(count.toString(), style = fonts.chip, color = ink)
-        }
-    }
+    val toggle = { if (loaded && env.playback.error == null) env.onToggle() else m.playEpisode(entry) }
+    val head = com.cosmotune.music.playback.rememberLivePlayheadOf(position, playing && !env.playback.loading, resetKey = item.id)
+    OrbitCoverTitleCard(
+        cover = item.artwork, colourUrl = item.artwork.takeIf(String::isNotBlank), key = item.id,
+        label = action, title = item.title, line = entry.show.title.ifBlank { item.author }, square = true,
+        onContinue = null, onClick = toggle, modifier = modifier, cardModifier = Modifier.testTag("podio:continue"),
+        corner = { OrbitPlayButton(playing, toggle, orbitLook(), actionLabel = if (playing) "Pause episode" else "Play episode") },
+        below = { colors ->
+            if (meta.isNotEmpty()) Text(meta, style = fonts.body, color = colors.ink.copy(alpha = .88f), maxLines = 2,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+            if (duration > 0L) OrbitProgressLine({ head.fraction(duration) }, colors.ink,
+                Modifier.padding(horizontal = 6.dp, vertical = 4.dp), moon = 4.dp)
+        },
+        chips = { colors ->
+            OrbitCardChip(if (count > 0) "Up next · $count" else "Up next", colors, { m.queueOpen = true },
+                modifier = Modifier.testTag("podio:home:queue"), icon = CosmoIcons.Queue)
+        },
+    )
 }
 
 @Composable
@@ -127,7 +122,7 @@ internal fun StationPickup(m: PodioModel, env: PodioEnv, station: RadioStation, 
     }
     val meta = listOfNotNull(guide?.now?.until(), station.localInfo().takeIf(String::isNotBlank)).joinToString(" · ")
     Column(modifier.widthIn(max = 760.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.widthIn(max = 610.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(colors.fill)
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(colors.fill)
             .padding(horizontal = 10.dp, vertical = 8.dp).testTag("podio:on-air"), verticalAlignment = Alignment.CenterVertically) {
             OrbitPlayButton(env.playback.playing, { if (env.playback.error == null) env.onToggle() else m.playStation(station) },
                 orbitLook(), Modifier.testTag("podio:on-air:toggle"), size = 44.dp)
@@ -139,6 +134,10 @@ internal fun StationPickup(m: PodioModel, env: PodioEnv, station: RadioStation, 
                     color = colors.ink.copy(alpha = .82f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(title, style = fonts.title, color = colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (meta.isNotBlank()) Text(meta, style = fonts.body, color = colors.ink.copy(alpha = .88f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                guide?.next?.let { next ->
+                    Text("Next · ${next.timeRange()} · ${next.title}", style = fonts.body, color = colors.ink.copy(alpha = .88f),
+                        modifier = Modifier.padding(top = 4.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
             }
             if (guide != null) Text("Guide", style = fonts.chip, color = colors.ink, modifier = Modifier
                 .clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = "Show station guide") { showGuide = true }

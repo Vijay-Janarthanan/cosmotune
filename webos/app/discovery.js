@@ -93,7 +93,7 @@ const discoverVideo = (() => {
       const remaining = new Set(seen)
       if (groupsItems.length) section(subscriptions, 'Latest uploads', unique(groupsItems, remaining), 8)
       topicsArea.replaceChildren()
-      section(topicsArea, area.topic, unique(area.items || [], remaining))
+      section(topicsArea, area.topic, unique((area.items || []).slice(1), remaining))
     }
     function refresh() {
       const active = groups.filter(group => follows().some(c => c.group === group))
@@ -117,9 +117,7 @@ const discoverVideo = (() => {
     refresh()
   }
 
-  function music(area, onChange) {
-    const row = element('div', 'row')
-    row.style.marginTop = '15rem'
+  function music(row, onChange) {
     let previous
     const undo = button('Undo', () => {
       if (!previous) return
@@ -152,7 +150,6 @@ const discoverVideo = (() => {
     change.textContent = 'Language · ' + language()
     undo.hidden = true
     row.append(change, undo)
-    area.before(row)
   }
   return { unique, musicQuery, music, videoShelf, channelAction }
 })()

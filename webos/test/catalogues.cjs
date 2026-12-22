@@ -7,6 +7,7 @@ const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { browse } = require('../service/catalogue')
 const { text } = require('../service/books')
+const { checkRelease } = require('../service/releases')
 const { pairing, seal, open } = require('../service/link')
 
 const output = process.argv[2] || path.join(__dirname, '../../build/webos-catalogues')
@@ -23,7 +24,7 @@ async function run() {
   const tiles = page.locator('main .tile')
   const wait = callback => page.waitForFunction(callback, null, { timeout: 40000 })
   const screenshot = async name => {
-    await page.waitForFunction(() => [...document.querySelectorAll('main .tile img')].slice(0, 4)
+    await page.waitForFunction(() => [...document.querySelectorAll('main .spotlight .art img, main .tile img')].slice(0, 5)
       .every(image => image.complete), null, { timeout: 9000 }).catch(() => {})
     await page.screenshot({ path: path.join(output, name + '.png') })
     assert.ok(await page.evaluate(() => ['nav', 'main'].every(name => {
@@ -37,6 +38,7 @@ async function run() {
     await key('Enter')
   }
   let offline = false
+  let releaseChecks = 0
   let pairingSession
   const pair = pairing(() => '127.0.0.1', 15000)
   async function link(payload) {
@@ -51,8 +53,9 @@ async function run() {
   page.on('popup', () => errors.push('External popup'))
   await page.exposeBinding('luna', async ({ frame }, url, payload) => {
     assert.equal(frame, page.mainFrame())
-    const handler = { browse, text, link }[url.split('/').pop()]
+    const handler = { browse, text, link, release: checkRelease }[url.split('/').pop()]
     if (!handler) throw new Error('Unexpected request')
+    if (handler === checkRelease) releaseChecks++
     if (offline) throw new Error('Offline')
     const result = await handler(payload)
     if (Array.isArray(result)) log.push(payload.kind + ' · ' + result.length + ' results')
@@ -89,6 +92,65 @@ async function run() {
   }
 
   try {
+    await check('modes', async () => {
+      const modes = {
+        Music: 'Play video', Video: 'Play video', Watch: 'Choose source',
+        Podio: 'View episodes', Read: 'Read', Manga: 'Read volume',
+      }
+      const hero = page.locator('main .spotlight')
+      const focused = () => page.evaluate(() => document.activeElement.textContent.trim())
+      await key('ArrowDown') // Home to Search
+      for (const [mode, primary] of Object.entries(modes)) {
+        await key('ArrowDown')
+        assert.equal(await focused(), mode)
+        await key('Enter')
+        await hero.waitFor()
+        const title = await hero.locator('h1').innerText()
+        assert.ok(title)
+        assert.equal(await hero.locator('.feature').innerText(), primary)
+        await key('ArrowDown')
+        if (!['Music', 'Video'].includes(mode)) await key('ArrowDown')
+        assert.equal(await focused(), primary)
+        for (const width of [1280, 1920]) {
+          await page.setViewportSize({ width, height: width * 9 / 16 })
+          await screenshot(mode.toLowerCase() + '-' + width)
+          assert.ok(await page.evaluate(() => [...document.querySelectorAll('nav button, main .feature-actions button')]
+            .every(button => {
+              const { top, bottom, left, right } = button.getBoundingClientRect()
+              return top >= 0 && bottom <= innerHeight && left >= 0 && right <= innerWidth
+            })), 'Offscreen control in ' + mode)
+        }
+        await page.setViewportSize({ width: 1280, height: 720 })
+        await key('ArrowRight')
+        assert.equal(await focused(), '+ My list')
+        await key('Enter')
+        assert.equal(await focused(), '✓ My list')
+        await key('Enter')
+        await key('ArrowRight')
+        await key('ArrowRight')
+        await key('Enter')
+        assert.notEqual(await hero.locator('h1').innerText(), title)
+        await key('ArrowLeft')
+        await key('Enter')
+        assert.equal(await hero.locator('h1').innerText(), title)
+        await key('ArrowLeft')
+        await key('ArrowLeft')
+        if (mode === 'Watch' || mode === 'Podio') {
+          await key('Enter')
+          await page.locator('main .listing').first().waitFor()
+          const count = await page.locator('main .listing').count()
+          const expected = mode === 'Watch' ? 'Choose source' : 'Episodes'
+          assert.equal(await page.locator('main h2').innerText(), expected + ' · ' + count)
+          if (mode === 'Watch') assert.match(await page.locator('main .listing').first().innerText(), /MP4/)
+          await screenshot(mode.toLowerCase() + '-detail')
+          await back()
+          assert.equal(await focused(), primary)
+        }
+        await key('ArrowLeft')
+        assert.equal(await focused(), mode)
+      }
+    })
+
     await check('discovery', async () => {
       await tab('Music')
       await action('Language · Global').click()
@@ -149,7 +211,7 @@ async function run() {
     })
 
     await check('podcasts', async () => {
-      await tab('Podcasts')
+      await tab('Podio')
       await search('NPR News Now')
       await page.locator('main .tile').filter({ hasText: 'NPR News Now' }).first().click()
       await action('+ Queue').click()
@@ -259,7 +321,8 @@ async function run() {
     })
 
     await check('guide', async () => {
-      await tab('Live TV')
+      await tab('Watch')
+      await action('Live TV').click()
       await action('Programme guide').click()
       await page.locator('main .guide').first().waitFor()
       await screenshot('tv-guide')
@@ -283,7 +346,8 @@ async function run() {
     })
 
     await check('radio', async () => {
-      await tab('Radio')
+      await tab('Podio')
+      await action('Live radio').click()
       await action('Radio schedules').click()
       await page.locator('main .guide').first().waitFor()
       await screenshot('schedules')
@@ -393,6 +457,30 @@ async function run() {
       await action('Browse').click()
       await tiles.first().click()
       await action('Find on Internet Archive').waitFor()
+    })
+
+    await check('updates', async () => {
+      await tab('Settings')
+      assert.equal(releaseChecks, 0, 'Opening Settings must not contact GitHub')
+      await action('Check for updates').click()
+      await page.locator('main .release h2').first().waitFor()
+      assert.equal(releaseChecks, 1)
+      const version = require('../app/appinfo.json').version
+      const summary = await page.locator('main .release h2').first().innerText()
+      assert.ok(summary.includes('Installed ' + version))
+      assert.match(summary, /Latest \d+\.\d+\.\d+/)
+      assert.ok(await page.locator('.release li, .release p').count())
+      await screenshot('updates')
+      offline = true
+      await action('Check again').click()
+      await page.getByText(/Could not check for updates/).waitFor()
+      assert.equal(await page.locator('main .release h2').count(), 0)
+      offline = false
+      await key('Enter')
+      await page.locator('main .release h2').first().waitFor()
+      assert.equal(releaseChecks, 3)
+      await back()
+      await page.locator('main button:focus:text-is("Check for updates")').waitFor()
     })
 
     await check('plugins', async () => {

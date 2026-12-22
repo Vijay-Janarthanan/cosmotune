@@ -82,6 +82,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected as isSelected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -102,7 +106,6 @@ import com.cosmotune.ui.orbit.OrbitRing
 import com.cosmotune.ui.orbit.coverFill
 import com.cosmotune.ui.orbit.drawCardLight
 import androidx.compose.ui.graphics.Brush
-import kotlin.math.floor
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Focus
@@ -456,6 +459,7 @@ fun TvLockup(
     circle: Boolean = false,
     aspectRatio: Float = 1f,
     now: Boolean = false,
+    progress: Float? = null,
     onLongClick: (() -> Unit)? = null,
     overlay: (@Composable BoxScope.() -> Unit)? = null,
 ) {
@@ -474,6 +478,10 @@ fun TvLockup(
                 modifier = Modifier
                     .fillMaxSize()
                     .tvLift(interaction, shape, focusedScale = 1.08f, ringGap = 0.dp, light = if (focused) coverFill(artworkUrl, title).first else Color.Transparent)
+                    .semantics {
+                        contentDescription = listOfNotNull(title, subtitle?.takeIf(String::isNotBlank)).joinToString(", ")
+                        if (now) isSelected = true
+                    }
                     .tvClick(interaction, onLongClick = onLongClick, onClick = onClick),
             ) {
                 TvArtwork(
@@ -485,6 +493,7 @@ fun TvLockup(
                     TvMiniEqualizer(isPlaying = true, barColor = TvGlass.Peach)
                 }
                 overlay?.invoke(this)
+                if (progress != null) TvPlaybackLine({ progress }, Modifier.align(Alignment.BottomCenter).fillMaxWidth())
             }
         }
         Column(
@@ -535,6 +544,7 @@ fun TvShelfTitle(
                 text = title,
                 style = TvType.Section,
                 color = TvGlass.TextPrimary,
+                modifier = Modifier.semantics { heading() },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -573,7 +583,7 @@ fun <T> TvShelf(
 ) {
     val chrome = LocalTvChrome.current
     var focused by remember { mutableStateOf(false) }
-    val alpha by animateFloatAsState(if (focused || !chrome.pageFocused) 1f else 0.55f, tween(220), label = "shelfFocus")
+    val alpha by animateFloatAsState(if (focused || !chrome.pageFocused) 1f else 0.85f, tween(220), label = "shelfFocus")
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -597,9 +607,8 @@ fun <T> TvShelf(
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * An Orbit chip, for the chips at the top and for filters: 40 dp, ink at 8 %;
- * the selected one is solid ink with ground-coloured text. Focus is the white
- * ring round it.
+ * Peach marks the active mode in the navigation bar. The selected filter is ivory.
+ * Either can be selected while the remote's focus ring is elsewhere.
  */
 @Composable
 fun TvTabPill(
@@ -613,17 +622,19 @@ fun TvTabPill(
     bare: Boolean = false,
 ) {
     val focused by interactionSource.collectIsFocusedAsState()
+    val active = if (bare) TvGlass.Peach.copy(alpha = 0.16f) else TvGlass.Ink
     Row(
         modifier = modifier
             .height(if (bare) 36.dp else 40.dp)
             .tvLift(interactionSource, CircleShape, focusedScale = 1f, ringGap = if (bare) 1.dp else 3.dp)
             .tvPlatter(
                 interactionSource,
-                resting = if (selected) TvGlass.Ink else if (bare) Color.Transparent else TvGlass.Fill,
-                focused = if (selected) TvGlass.Ink else TvGlass.FillSelected,
+                resting = if (selected) active else if (bare) Color.Transparent else TvGlass.Fill,
+                focused = if (selected) active else TvGlass.FillSelected,
             )
+            .semantics { isSelected = selected }
             .tvClick(interactionSource, onClick = onClick)
-            .padding(start = if (leading != null) 12.dp else if (bare) 15.dp else 18.dp, end = if (bare) 15.dp else 18.dp),
+            .padding(start = if (leading != null || bare) 12.dp else 18.dp, end = if (bare) 12.dp else 18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -632,6 +643,7 @@ fun TvTabPill(
             text = label,
             style = TvType.Tab,
             color = when {
+                selected && bare -> TvGlass.Peach
                 selected -> TvGlass.OnPlatter
                 focused -> TvGlass.TextPrimary
                 else -> TvGlass.TextPrimary.copy(alpha = 0.86f)
@@ -660,6 +672,7 @@ fun TvTabIcon(
                 resting = if (selected) TvGlass.Ink else TvGlass.Fill,
                 focused = if (selected) TvGlass.Ink else TvGlass.FillSelected,
             )
+            .semantics { isSelected = selected }
             .tvClick(interactionSource, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -930,14 +943,15 @@ fun TvActivityIndicator(
         label = "tvSpinnerStep",
     )
     Canvas(modifier = modifier.size(size)) {
-        val head = floor(step.value).toInt() % 8
+        val head = step.value
         val radius = this.size.minDimension / 2f
         val stroke = radius * 0.2f
         for (i in 0 until 8) {
-            val distance = (head - i + 8) % 8
+            val distance = (head - i + 8f) % 8f
+            val fade = minOf(distance * 0.1f, (8f - distance) * 0.7f)
             rotate(degrees = i * 45f) {
                 drawLine(
-                    color = color.copy(alpha = 1f - distance * 0.1f),
+                    color = color.copy(alpha = 1f - fade),
                     start = Offset(center.x, center.y - radius * 0.46f),
                     end = Offset(center.x, center.y - radius * 0.94f),
                     strokeWidth = stroke,

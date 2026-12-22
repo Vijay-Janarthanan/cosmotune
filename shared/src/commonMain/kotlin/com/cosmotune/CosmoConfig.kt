@@ -8,6 +8,8 @@ object CosmoConfig {
     const val APP_NAME = "Cosmotune"
     const val PROJECT_REPO = "Vijay-Janarthanan/cosmotune"
     const val PROJECT_URL = "https://github.com/$PROJECT_REPO"
+    const val HOMEPAGE_URL = "https://cosmotune.shutterisland.in"
+    /** The original site remains the link identity for existing Listen Together invites. */
     const val SITE_URL = "https://cosmotune.github.io"
     const val LATEST_RELEASE_API = "https://api.github.com/repos/$PROJECT_REPO/releases/latest"
 

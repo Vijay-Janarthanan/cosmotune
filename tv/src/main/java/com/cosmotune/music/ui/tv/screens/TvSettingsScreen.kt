@@ -30,12 +30,16 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -59,7 +63,6 @@ import com.cosmotune.music.ui.tv.dialogs.TvLyricsSourcesDialog
 import com.cosmotune.music.ui.tv.dialogs.TvRefreshRateDialog
 import com.cosmotune.music.ui.tv.dialogs.TvScrobbleDialog
 import com.cosmotune.music.ui.tv.dialogs.TvThemeDialog
-import com.cosmotune.music.ui.tv.dialogs.TvUpdateDialog
 import com.cosmotune.music.ui.tv.display.TvRefreshRateController
 import com.cosmotune.music.ui.tv.personalization.AppThemeOption
 import com.cosmotune.music.ui.tv.theme.TvDimensions
@@ -68,9 +71,13 @@ import com.cosmotune.music.ui.tv.theme.TvType
 import com.cosmotune.ui.settings.SETTINGS_MODE_PAGES
 import com.cosmotune.ui.settings.SettingsCategory
 import com.cosmotune.ui.settings.title
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 // Discord Rich Presence is hidden on TV for now; TvDiscordDialog is kept for when it returns.
-private enum class SettingsSheet { Theme, RefreshRate, Equalizer, Scrobbling, LyricsSources, Update, About }
+private enum class SettingsSheet { Theme, RefreshRate, Equalizer, Scrobbling, LyricsSources, About }
+
+private enum class UpdateCheck { Idle, Checking, Checked, Failed }
 
 private const val DefaultBlurb = "Playback, sound and display preferences for Cosmotune on this TV."
 
@@ -175,6 +182,8 @@ fun TvSettingsScreen(
     var blurb by remember { mutableStateOf(DefaultBlurb) }
     var sheet by remember { mutableStateOf<SettingsSheet?>(null) }
     val update by AppUpdateChecker.available.collectAsState()
+    var check by remember { mutableStateOf(UpdateCheck.Idle) }
+    val scope = rememberCoroutineScope()
 
     Row(
         modifier = modifier
@@ -417,13 +426,43 @@ fun TvSettingsScreen(
             }
 
             item { TvListHeader("General") }
+            item(key = "check-for-updates") {
+                TvListRow(
+                    title = "Check for updates",
+                    subtitle = when (check) {
+                        UpdateCheck.Idle -> "Installed version ${BuildConfig.VERSION_NAME}"
+                        UpdateCheck.Checking -> "Checking for updates…"
+                        UpdateCheck.Checked -> update?.let { "Version ${it.version} available" } ?: "Cosmotune TV is up to date"
+                        UpdateCheck.Failed -> "Couldn’t check for updates. Check your connection and try again."
+                    },
+                    modifier = Modifier.testTag("tv:check-for-updates").semantics { liveRegion = LiveRegionMode.Polite },
+                    onFocused = { blurb = "Check for the latest Cosmotune release for this TV." },
+                    onClick = {
+                        // Keep the row focused during the request. A second press must not start a second check.
+                        if (check != UpdateCheck.Checking) {
+                            check = UpdateCheck.Checking
+                            scope.launch {
+                                val success = try {
+                                    AppUpdateChecker.checkManually()
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    false
+                                }
+                                check = if (success) UpdateCheck.Checked else UpdateCheck.Failed
+                                if (success && sheet == null) AppUpdateChecker.requestOffer()
+                            }
+                        }
+                    },
+                )
+            }
             if (update != null) {
-                item {
+                item(key = "software-update") {
                     TvListRow(
                         title = "Software update",
-                        value = "${update?.version.orEmpty()} Available",
+                        value = "${update?.version.orEmpty()} available",
                         onFocused = { blurb = "Download and install the new version of Cosmotune for TV." },
-                        onClick = { sheet = SettingsSheet.Update },
+                        onClick = AppUpdateChecker::requestOffer,
                     )
                 }
             }
@@ -451,7 +490,6 @@ fun TvSettingsScreen(
         SettingsSheet.Equalizer -> TvEqualizerDialog(onDismiss = { sheet = null })
         SettingsSheet.Scrobbling -> TvScrobbleDialog(onDismiss = { sheet = null })
         SettingsSheet.LyricsSources -> TvLyricsSourcesDialog(onDismiss = { sheet = null })
-        SettingsSheet.Update -> update?.let { TvUpdateDialog(update = it, onDismiss = { sheet = null }) }
         SettingsSheet.About -> TvAboutDialog(onDismiss = { sheet = null })
         null -> Unit
     }

@@ -229,20 +229,10 @@ fun OrbitHome(
                     OrbitGreeting(fonts, look, Modifier.padding(start = side + 4.dp, end = side, top = 6.dp), onSurprise = rememberSurprise(shelves, onItemClick))
                 }
 
-                // Wide, the first shelf of covers stands beside the mix, so the page is not one disc in an empty row.
-                val beside = if (wide && pick != null) styles.indexOfFirst { it == ShelfStyle.COVERS } else -1
                 if (pick != null) item(key = "orbit:hero") {
-                    val mix: @Composable (Modifier) -> Unit = { PickUpMix(pick, elsewhere, shelves, isPlaying, currentSong, onPlayPause, onItemClick, onItemLongPress, onPlayShelf, fonts, look, it, disc) }
-                    if (beside < 0) mix(Modifier.fillMaxWidth())
-                    else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        mix(Modifier.width(400.dp))
-                        Column(Modifier.weight(1f)) {
-                            val shelf = shelves[beside]
-                            ShelfHead(shelf, onShowAll, Modifier.padding(horizontal = 4.dp).padding(bottom = OrbitSpace.md))
-                            OrbitRecordRow(shelf.items, fonts, look, 0.dp, { openCard(it, shelf.title) }, onItemLongPress,
-                                size = 176.dp, returning = returnFor(shelf))
-                        }
-                    }
+                    PickUpMix(pick, elsewhere, shelves, isPlaying, currentSong, onPlayPause, onItemClick, onItemLongPress,
+                        onPlayShelf, fonts, look, Modifier.fillMaxWidth().padding(horizontal = if (wide) side else 0.dp)
+                            .padding(top = if (wide) 16.dp else 0.dp), disc)
                 }
 
                 fun LazyListScope.chips() {
@@ -297,7 +287,7 @@ fun OrbitHome(
                 if (room != null && roomAfter < 0) item(key = "orbit:room") { OrbitRoomLine(room, fonts, Modifier.padding(horizontal = side).padding(top = OrbitSpace.section).fillMaxWidth()) }
                 shelves.forEachIndexed { index, shelf ->
                     if (shelf.items.isEmpty()) return@forEachIndexed
-                    if (index != beside) item(key = "orbit:shelf:" + shelf.title + index) {
+                    item(key = "orbit:shelf:" + shelf.title + index) {
                         val open: (ShelfItem) -> Unit = { item ->
                             // Quick Play: one tap plays its nine and the songs queued behind them, from the one tapped.
                             val queue = com.cosmotune.music.data.recommendations.HomeMixes.quickPlayQueue()
@@ -450,7 +440,7 @@ private fun PickUpMix(pick: PickUp, elsewhere: ElsewhereOffer?, shelves: List<Ho
         val next = if (elsewhere.upNext > 0) ", ${elsewhere.upNext} up next" else ""
         val time = if (elsewhere.durationMs > 0) ", ${clock(elsewhere.positionMs)} / ${clock(elsewhere.durationMs)}" else ""
         OrbitMix(song.thumbnailUrl, song.videoId, song.title, "${song.artist}\nOn ${elsewhere.where}$time$next", satellites, turning, elsewhere.onContinue, elsewhere.onContinue,
-            fonts, look, modifier.testTag("music:home:hero"), onLongPress = elsewhere.onPutAside,
+            fonts, look, modifier.testTag("music:home:hero"), onLongPress = elsewhere.onPutAside, eyebrow = "Continue listening", action = "Continue here",
             progress = { if (elsewhere.durationMs > 0) elsewhere.positionMs.toFloat() / elsewhere.durationMs else null })
         return
     }
@@ -458,13 +448,14 @@ private fun PickUpMix(pick: PickUp, elsewhere: ElsewhereOffer?, shelves: List<Ho
     if (own != null && onPlayPause != null) {
         val details = listOf(own.artist, pick.label).filter { it.isNotBlank() }
         OrbitMix(own.thumbnailUrl, own.title, own.title, details.joinToString(if (disc < 204.dp) " · " else "\n"), satellites, turning, onPlayPause, onPlayPause,
-            fonts, look, modifier.testTag("music:home:hero"), onLongPress = onItemLongPress?.let { held -> { held(ShelfItem(own.title, own.artist, own.thumbnailUrl, own.videoId, null, own)) } }, size = disc, playing = turning)
+            fonts, look, modifier.testTag("music:home:hero"), onLongPress = onItemLongPress?.let { held -> { held(ShelfItem(own.title, own.artist, own.thumbnailUrl, own.videoId, null, own)) } }, size = disc, playing = turning, eyebrow = if (turning) "Now playing" else "Continue listening")
         return
     }
     val open = { if (pick.mix.size > 1 && onPlayMix != null) onPlayMix(pick.mix, 0) else onItemClick(item, pick.shelfTitle) }
     val line = listOf(localizeCardSubtitle(item.subtitle), pick.label).filter { it.isNotBlank() }.joinToString("\n")
     OrbitMix(item.thumbnailUrl, item.title, item.title, line, satellites, turning, open, open, fonts, look, modifier.testTag("music:home:hero"),
-        onLongPress = onItemLongPress?.let { held -> { held(item) } })
+        onLongPress = onItemLongPress?.let { held -> { held(item) } }, eyebrow = pick.shelfTitle.ifBlank { "For you" },
+        action = if (pick.mix.size > 1 && onPlayMix != null) "Play mix" else if (item.song != null) "Play" else "Open")
 }
 
 // ---- chips: the quick links, then the moods -------------------------------------------------------------------------------------

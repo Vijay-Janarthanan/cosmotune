@@ -28,6 +28,7 @@ import androidx.compose.ui.node.TraversableNode
 import androidx.compose.ui.node.findNearestAncestor
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.cosmotune.music.ui.tv.theme.TvGlass
 
 /*
  * The TV's focus ring for pages it did not draw (Watch's shared screens). Their pieces clip themselves before they click, so an
@@ -46,8 +47,9 @@ import androidx.compose.ui.unit.dp
 fun Modifier.tvRingHost(
     cornerCap: Dp,
     lift: com.cosmotune.ui.orbit.OrbitCardLift? = null,
-    ringColor: Color = Color.White,
-    gapColor: Color = Color.Transparent,
+    ringColor: Color = TvGlass.Focus,
+    gapColor: Color = TvGlass.FocusGap,
+    enabled: Boolean = true,
 ): Modifier {
     val ring = remember { RingTarget() }
     val alpha by animateFloatAsState(if (ring.shown && lift?.lifted != true) 1f else 0f, tween(120), label = "tvRingHost")
@@ -66,6 +68,7 @@ fun Modifier.tvRingHost(
         }
         .drawWithContent {
             drawContent()
+            if (!enabled) return@drawWithContent
             ring.moves
             val host = ring.host
             val focused = ring.focused

@@ -108,6 +108,7 @@ internal class ShelfMemory {
 
 private data class HomeViewer(val profile: String, val revision: Long, val languages: List<String>)
 private class ViewerTabs(val viewer: HomeViewer) {
+    val selected = mutableStateOf(HomeFilter.ALL)
     val tabs = mutableMapOf<HomeFilter, WatchHomeMemory>()
 }
 private val homes = WeakHashMap<WatchRepository, ViewerTabs>()
@@ -124,6 +125,9 @@ private fun viewerTabs(repository: WatchRepository): ViewerTabs {
         }
     }
 }
+
+@Composable
+internal fun rememberHomeFilter(repository: WatchRepository) = viewerTabs(repository).selected
 
 @Composable
 internal fun rememberHomeMemory(repository: WatchRepository, filter: HomeFilter): WatchHomeMemory {

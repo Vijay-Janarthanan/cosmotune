@@ -63,7 +63,7 @@ function sources(meta, id) {
     if (versions.has(key)) continue
     versions.set(key, {
       name: clean(file.name), url: base + '/download/' + id + '/' + file.name.split('/').map(encodeURIComponent).join('/'),
-      height: Number(file.height) || 0, size: Number(file.size) || 0,
+      height: Number(file.height) || 0, size: Number(file.size) || 0, codec: file.format === 'h.264' ? 'H.264' : '',
     })
     if (versions.size >= 60) break
   }

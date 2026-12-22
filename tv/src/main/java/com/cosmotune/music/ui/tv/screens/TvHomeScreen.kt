@@ -39,6 +39,7 @@ import com.cosmotune.music.data.model.Song
 import com.cosmotune.music.data.model.UiState
 import com.cosmotune.music.data.model.PlaybackSourceType
 import com.cosmotune.music.data.listentogether.ListenTogether
+import com.cosmotune.music.data.canvas.AppleArtistArtRepository
 import com.cosmotune.music.data.recommendations.DiscoveryFeed
 import com.cosmotune.music.data.recommendations.MusicCandidateService
 import com.cosmotune.music.data.recommendations.MusicDiscoveryContext
@@ -51,7 +52,9 @@ import com.cosmotune.ui.home.HomeMusicQueue
 import com.cosmotune.music.playback.playSongs
 import com.cosmotune.music.ui.MainViewModel
 import com.cosmotune.music.ui.tv.components.TvActivityIndicator
+import com.cosmotune.music.ui.tv.components.TvButton
 import com.cosmotune.music.ui.tv.components.TvColourCard
+import com.cosmotune.music.ui.tv.components.TvTabIcon
 import com.cosmotune.music.playback.PlayerState
 import com.cosmotune.music.ui.tv.player.formatClock
 import com.cosmotune.music.ui.tv.components.TvChromeScrollEffect
@@ -64,6 +67,7 @@ import com.cosmotune.music.ui.tv.components.TvShelf
 import com.cosmotune.music.ui.tv.components.TvShelfPlaceholder
 import com.cosmotune.music.ui.tv.dialogs.TvSongMenu
 import com.cosmotune.music.ui.tv.theme.TvDimensions
+import com.cosmotune.ui.components.CosmoIcons
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -129,7 +133,7 @@ fun TvHomeScreen(
             onNavigateToNowPlaying()
         }
     }
-    val first = shelves.firstOrNull()
+    val pick = remember(shelves, party.inParty) { tvHomePick(shelves, allowMix = !party.inParty) }
     TvShelfFeed(
         shelves = shelves,
         loadingMore = loadingMore,
@@ -140,22 +144,23 @@ fun TvHomeScreen(
         picksFirst = true,
         playingId = playerState.song?.videoId,
         modifier = modifier,
+        headerUnderTabs = playerState.song != null || pick != null,
         header = {
             Column {
                 TvHomeCard(
                     playerState = playerState,
-                    first = first?.items?.firstOrNull(),
+                    pick = pick,
+                    canControl = mediaController != null && !party.controlsLocked,
                     onOpenNowPlaying = onNavigateToNowPlaying,
+                    onMenu = { menuSong = it },
                     onTogglePlay = { if (!party.controlsLocked) mediaController?.let { if (it.isPlaying) it.pause() else it.play() } },
-                    onOpenItem = { item ->
-                        val mix = first?.takeIf { it.sourceId?.startsWith("discovery:mix:") == true }
-                            ?.items.orEmpty().mapNotNull { it.song }
-                        if (mix.size > 1 && !party.inParty && !party.controlsLocked) {
-                            val result = QueueCoordinator.buildContextQueue(playerState.queue, playerState.queueIndex, mix, 0,
+                    onOpenItem = { feature ->
+                        if (feature.mix.isNotEmpty() && !party.inParty && !party.controlsLocked) {
+                            val result = QueueCoordinator.buildContextQueue(playerState.queue, playerState.queueIndex, feature.mix, 0,
                                 QueueSource("Your mix", PlaybackSourceType.HOME, HOME_MIX_ID))
                             scope.launch { mediaController?.playSongs(result.timeline, result.startIndex) }
                             onNavigateToNowPlaying()
-                        } else openShelfItem(item, onPlaySong, onNavigateToDetail)
+                        } else openShelfItem(feature.item, onPlaySong, onNavigateToDetail)
                     },
                 )
                 Box(Modifier.padding(horizontal = TvDimensions.SafeMarginHorizontal)) {
@@ -182,53 +187,87 @@ fun TvHomeScreen(
     }
 }
 
-/**
- * Home's colour card (board batch-be section E): the song that is playing — "NOW ORBITING · 1:52 / 4:05", its title and artist,
- * its disc with the orbit, play/pause in the bite — or, with nothing playing, the first pick to start from. Select on the card
- * opens Now Playing (or the pick); select on the bite plays or pauses.
- */
+/** Pair the label with the exact item (or queue) that Select will open. */
+internal data class TvHomePick(val item: ShelfItem, val label: String, val action: String, val mix: List<Song>)
+
+internal fun tvHomePick(shelves: List<HomeShelf>, allowMix: Boolean): TvHomePick? {
+    for (shelf in shelves) {
+        val item = shelf.items.firstOrNull { it.song != null || !it.videoId.isNullOrBlank() || !it.browseId.isNullOrBlank() }
+            ?: continue
+        val mix = if (allowMix && shelf.sourceId?.startsWith("discovery:mix:") == true) {
+            shelf.items.mapNotNull { it.song }.takeIf { it.size > 1 && it.first() == item.song }.orEmpty()
+        } else emptyList()
+        val action = when {
+            mix.isNotEmpty() -> "Play mix"
+            item.toSong() != null -> "Play song"
+            else -> when (browseTypeOf(item.browseId.orEmpty())) {
+                BrowseType.ALBUM -> "View album"
+                BrowseType.PLAYLIST -> "View playlist"
+                BrowseType.ARTIST -> "View artist"
+                else -> "Open"
+            }
+        }
+        return TvHomePick(item, shelf.title.ifBlank { "For you" }, action, mix)
+    }
+    return null
+}
+
 @Composable
 private fun TvHomeCard(
     playerState: PlayerState,
-    first: ShelfItem?,
+    pick: TvHomePick?,
+    canControl: Boolean,
     onOpenNowPlaying: () -> Unit,
     onTogglePlay: () -> Unit,
-    onOpenItem: (ShelfItem) -> Unit,
+    onMenu: (Song) -> Unit,
+    onOpenItem: (TvHomePick) -> Unit,
 ) {
     val song = playerState.song
-    val modifier = Modifier.padding(horizontal = TvDimensions.SafeMarginHorizontal).padding(top = 8.dp, bottom = 26.dp)
     if (song != null) {
         val position = playerState.position
         val duration = playerState.durationMs
         val head = rememberLivePlayhead(position, playerState.isPlaying)
         val second by remember(position) { derivedStateOf { position.positionMs / 1000L } }
-        val state = if (playerState.isPlaying) "Playing" else "Paused"
+        val state = if (playerState.isPlaying) "Now playing" else "Continue listening"
+        val radio = song.videoId.startsWith("podio:radio:")
         TvColourCard(
             cover = song.thumbnailUrl,
+            backdrop = remember(song.artist) { AppleArtistArtRepository.cached(song.artist)?.heroUrl }
+                .takeUnless { song.videoId.startsWith("podio:") },
             key = song.videoId,
-            label = if (duration > 0) state + ", " + formatClock(second * 1000L) + " / " + formatClock(duration) else state,
+            label = if (!radio && duration > 0) "$state  ·  ${formatClock(second * 1000L)} / ${formatClock(duration)}" else state,
             title = song.title,
             subtitle = song.artist,
-            playing = playerState.isPlaying,
-            onPlay = onTogglePlay,
-            onClick = onOpenNowPlaying,
-            progress = { if (duration > 0) head.fraction(duration) else null },
-            spinning = playerState.isPlaying,
-            modifier = modifier,
-        )
-    } else if (first != null) {
+            action = if (playerState.isPlaying) "Pause" else if (radio) "Listen live" else "Resume",
+            actionIcon = if (playerState.isPlaying) CosmoIcons.Pause else CosmoIcons.Play,
+            onAction = onTogglePlay,
+            actionEnabled = canControl,
+            progress = if (!radio && duration > 0) ({ head.fraction(duration) }) else null,
+            underTabs = true,
+        ) {
+            TvButton("Now playing", onOpenNowPlaying, icon = CosmoIcons.Expand)
+            if (!song.videoId.startsWith("podio:")) {
+                TvTabIcon(CosmoIcons.More, "Song actions", selected = false, onClick = { onMenu(song) })
+            }
+        }
+    } else if (pick != null) {
+        val item = pick.item
+        val track = item.toSong()
         TvColourCard(
-            cover = first.thumbnailUrl,
-            key = first.videoId ?: first.browseId ?: first.title,
-            label = "Start here",
-            title = first.title,
-            subtitle = first.subtitle,
-            playing = false,
-            onPlay = { onOpenItem(first) },
-            onClick = { onOpenItem(first) },
-            ring = false,
-            modifier = modifier,
-        )
+            cover = item.thumbnailUrl ?: track?.thumbnailUrl,
+            backdrop = remember(track?.artist) { track?.let { AppleArtistArtRepository.cached(it.artist)?.heroUrl } },
+            key = item.itemKey(),
+            label = pick.label,
+            title = item.title,
+            subtitle = item.subtitle,
+            action = pick.action,
+            actionIcon = if (track == null) CosmoIcons.ChevronRight else CosmoIcons.Play,
+            actionEnabled = track == null || canControl,
+            onAction = { onOpenItem(pick) },
+            underTabs = true,
+        ) {
+            if (track != null) TvTabIcon(CosmoIcons.More, "Song actions", selected = false, onClick = { onMenu(track) })
+        }
     }
 }
 
@@ -264,6 +303,7 @@ internal fun TvShelfFeed(
     onNearEnd: (() -> Unit)? = null,
     playingId: String? = null,
     header: (@Composable () -> Unit)? = null,
+    headerUnderTabs: Boolean = false,
 ) {
     val listState = rememberLazyListState()
     TvChromeScrollEffect(listState)
@@ -287,13 +327,14 @@ internal fun TvShelfFeed(
     var headerHeight by remember { mutableStateOf(0.dp) }
     val gap = TvDimensions.ShelfSpacing - 11.dp
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-    val natural = TvDimensions.ContentTop + (if (headerHeight > 0.dp) headerHeight + gap else 0.dp) + 27.dp + RowTop
+    val top = if (headerUnderTabs) 0.dp else TvDimensions.ContentTop
+    val natural = top + (if (headerHeight > 0.dp) headerHeight + gap else 0.dp) + 27.dp + RowTop
     val anchor = natural.coerceAtMost(maxHeight - 230.dp).coerceAtLeast(TvDimensions.ContentTop + 38.dp)
     ProvideTvFeedScrolling(anchor = anchor) {
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = TvDimensions.ContentTop, bottom = 45.dp),
+        contentPadding = PaddingValues(top = top, bottom = 45.dp),
         verticalArrangement = Arrangement.spacedBy(gap),
     ) {
         if (header != null) {
@@ -386,7 +427,7 @@ private fun ShelfItem.itemKey(): String = videoId ?: browseId ?: title
 private fun HomeShelf.isArtistShelf(): Boolean =
     items.isNotEmpty() && items.count { it.browseId?.startsWith("UC") == true } * 2 > items.size
 
-internal fun ShelfItem.toSong(): Song? = song ?: videoId?.let {
+internal fun ShelfItem.toSong(): Song? = song ?: videoId?.takeIf { it.isNotBlank() }?.let {
     Song(videoId = it, title = title, artist = subtitle, thumbnailUrl = thumbnailUrl)
 }
 

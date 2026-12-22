@@ -17,29 +17,29 @@
   <script defer src="collections.js"></script>
   <script defer src="addons.js"></script>
   <script defer src="guides.js"></script>
+  <script defer src="feature.js"></script>
   <script defer src="browse.js"></script>
 </head>
 <body>
   <div id="browse">
     <nav class="row" aria-label="Cosmotune">
-      <button>Home</button>
-      <button>Search</button>
-      <button>Music</button>
-      <button>Video</button>
-      <button>Watch</button>
-      <button>Live TV</button>
-      <button>Radio</button>
-      <button>Podcasts</button>
-      <button>Read</button>
-      <button>Manga</button>
-      <button>My list</button>
-      <button id="settings" aria-label="Settings">
+      <div class="brand"><img src="largeIcon.png" alt="" id="mark">Cosmotune</div>
+      <button><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 3l9 7v10H15v-7H9v7H3Z"/></svg>Home</button>
+      <button><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>Search</button>
+      <button class="mode"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 17V5l12-2v12M8 9l12-2"/><circle cx="5" cy="17" r="3"/><circle cx="17" cy="15" r="3"/></svg>Music</button>
+      <button><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4.5" width="20" height="15" rx="4"/><path d="m10 9 5 3-5 3Z"/></svg>Video</button>
+      <button><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 12h18M3 7.5h4m10 0h4M3 16.5h4m10 0h4"/></svg>Watch</button>
+      <button><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="11" r="2"/><path d="M12 13v8M8 15a5.6 5.6 0 1 1 8 0M5 18a10 10 0 1 1 14 0"/></svg>Podio</button>
+      <button><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V6a3 3 0 0 1 3-3h11v13H8a2.5 2.5 0 0 0 0 5h11v-5M9 8h6"/></svg>Read</button>
+      <button><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h4v16H3zM7 4h4v16H7zM12 5l4-1 5 15-4 1zM3 9h8m3 2 4-1"/></svg>Manga</button>
+      <button class="library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-5Z"/></svg>My list</button>
+      <button id="settings">
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2">
           <path d="M10 2h4l.7 2.6 2 .9 2.5-1.1 2.2 3.5-1.9 2.1v3.9l1.9 2.2-2.2 3.5-2.5-1.1-2 .9L14 22h-4l-.7-2.6-2-.9-2.5 1.1-2.2-3.5L4.5 14v-4L2.6 7.9l2.2-3.5 2.5 1.1 2-.9Z"/>
           <circle cx="12" cy="12" r="3"/>
         </svg>
+        Settings
       </button>
-      <img src="largeIcon.png" alt="Cosmotune" id="mark">
     </nav>
     <main id="content"></main>
   </div>

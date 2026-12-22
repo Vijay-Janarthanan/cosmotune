@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -91,6 +92,7 @@ internal fun DescriptionSheet(
     onSeek: (Long) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    chapterIndex: Int = -1,
 ) {
     val look = orbitLook()
     val fonts = orbitFonts()
@@ -123,7 +125,7 @@ internal fun DescriptionSheet(
             DescriptionBody(title, originalTitle, meta, description, onSeek)
             if (chapters.isNotEmpty()) {
                 OrbitGroupLabel(stringResource(Res.string.video_chapters))
-                for (chapter in chapters) ChapterRow(chapter, onSeek)
+                chapters.forEachIndexed { index, chapter -> ChapterRow(chapter, onSeek, current = index == chapterIndex) }
             }
         }
     }
@@ -157,7 +159,7 @@ private fun DescriptionBody(title: String, originalTitle: String?, meta: String,
  * and the watch pages' Chapters chip both list these.
  */
 @Composable
-internal fun ChapterRow(chapter: Chapter, onSeek: (Long) -> Unit, modifier: Modifier = Modifier) {
+internal fun ChapterRow(chapter: Chapter, onSeek: (Long) -> Unit, modifier: Modifier = Modifier, current: Boolean = false) {
     val fonts = orbitFonts()
     val look = orbitLook()
     val time = VideoText.duration(chapter.startMs / 1000)
@@ -165,17 +167,21 @@ internal fun ChapterRow(chapter: Chapter, onSeek: (Long) -> Unit, modifier: Modi
         modifier
             .fillMaxWidth()
             .padding(horizontal = CosmoSpacing.margin, vertical = 4.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(look.row)
-            .videoClickable(22.dp, { onSeek(chapter.startMs) }, null)
+            .semantics { selected = current }
+            .videoClickable(14.dp, { onSeek(chapter.startMs) }, null,
+                surface = Modifier.clip(RoundedCornerShape(14.dp)).background(if (current) look.accent.copy(alpha = 0.16f) else look.row))
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ThumbnailFrame(url = chapter.thumbnailUrl, modifier = Modifier.size(CHAPTER_FRAME_W, CHAPTER_FRAME_H), shape = RoundedCornerShape(14.dp))
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(chapter.title, style = fonts.title.copy(fontSize = 14.sp), color = look.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(time, style = fonts.label, color = look.dim, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
+        if (!chapter.thumbnailUrl.isNullOrBlank()) {
+            ThumbnailFrame(url = chapter.thumbnailUrl, modifier = Modifier.size(CHAPTER_FRAME_W, CHAPTER_FRAME_H), shape = RoundedCornerShape(10.dp))
+            Spacer(Modifier.width(12.dp))
         }
+        Column(Modifier.weight(1f)) {
+            if (chapter.title.isNotBlank()) Text(chapter.title, style = fonts.title.copy(fontSize = 14.sp, lineHeight = 19.sp),
+                color = look.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(time, style = fonts.label, color = if (current) look.accent else look.dim, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
+        }
+        if (current) androidx.compose.material3.Icon(CosmoIcons.Play, null, tint = look.accent, modifier = Modifier.size(22.dp))
     }
 }

@@ -2,6 +2,7 @@ package com.cosmotune.music.ui.tv
 
 import androidx.compose.ui.input.key.Key
 import com.cosmotune.music.ui.tv.player.tvRetryStream
+import com.cosmotune.music.ui.tv.player.tvAudioName
 import com.cosmotune.music.ui.tv.player.tvSourceLine
 import com.cosmotune.music.ui.tv.player.tvWatchStageKey
 import com.cosmotune.ui.watch.WatchRoute
@@ -50,6 +51,21 @@ class TvWatchPlayerTest {
         assertEquals("Library · 4K UHD · HDR10 · Tamil 5.1", selected.tvSourceLine())
         assertEquals("Library · 4K UHD · HDR10 · Tamil 5.1 · CC English", selected.copy(selectedSubtitleId = "3").tvSourceLine())
         assertNull(WatchPlayerState().tvSourceLine())
+    }
+
+    @Test
+    fun sourceLineReportsTheSelectedLanguageAndCodecWithoutRepeatingTrackLabels() {
+        val selected = AudioTrack("2", language = "ta", label = "Commentary", codec = "AAC", selected = true)
+        val state = WatchPlayerState(
+            stream = stream.copy(height = 2160, videoCodec = "hevc", audioLanguages = listOf("hi", "ta")),
+            audioTracks = listOf(AudioTrack("1", label = "Hindi", codec = "AC3"), selected),
+        )
+        assertEquals("Library · 4K UHD · HEVC · Tamil · Commentary · AAC", state.tvSourceLine())
+        assertEquals("Tamil 5.1", selected.copy(label = "Tamil 5.1").tvAudioName())
+        assertEquals("Tamil", selected.copy(label = "").tvAudioName())
+        assertEquals("Audio unknown", selected.copy(label = "", language = "und").tvAudioName())
+        assertEquals("Library · 4K UHD · HEVC · Tamil AAC",
+            state.copy(audioTracks = listOf(selected.copy(label = "Tamil AAC"))).tvSourceLine())
     }
 
     @Test

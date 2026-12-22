@@ -2,6 +2,16 @@
 
 Use this index when checking what changed upstream. Start with the [last revision snapshot](UPSTREAM_SNAPSHOT_2026-12-17.json) and the [review of those revisions](UPSTREAM_REVIEW_2026-12-17.md). Preserve earlier snapshots. Record a new baseline when reviewing a repository for the first time. [UPSTREAM.md](../UPSTREAM.md) records the merge point for the original project.
 
+## 1.0.57 design and updates
+
+The [six-mode design survey](UPSTREAM_DESIGN_2026-12-21.md) informed the native screens. Music keeps its orbital artwork. Watch uses the actual stream list for counts. Podio, Read and Manga use saved progress or available catalogue entries. The mockup's sample titles and viewing positions stay outside the app.
+
+The [December 22 post](https://x.com/cyplux_lukas/status/2135079744911904921) covers [K007-K’s BitChord for iOS 1.7.0](https://github.com/K007-K/BitChord/releases/tag/v1.7.0). Its [update service](https://github.com/K007-K/BitChord/blob/v1.7.0/App/BitChord/Services/AppUpdateService.swift) and [updater screen](https://github.com/K007-K/BitChord/blob/v1.7.0/App/BitChord/Features/Settings/UpdaterScreen.swift) use the latest release, show a summary and verify a downloaded IPA. The [Android project](https://github.com/kushagrasinghx/BitChord/releases/tag/v1.11.1) has a separate release sequence.
+
+Cosmotune 1.0.57 adds an explicit check alongside scheduled checks. A network error offers a retry. Existing Android and desktop installers keep their confirmation and verification steps. LG shows IPK guidance.
+
+For later comparison, test the iOS switch that saves effect settings before playing at normal speed, its independent AAC download choice, scheduled Drive backups and playlist downloads, and how transitions reset audio filters. Cosmotune already offers HTTP and SOCKS proxy settings and scheduled folder backups. The iOS appearance options are useful references for contrast. This release retains Orbit.
+
 ## New references for 1.0.56
 
 The [design review and revision table](UPSTREAM_DESIGN_2026-12-21.md) compare 38 repositories and record the six-mode prototype and the separate native trial.

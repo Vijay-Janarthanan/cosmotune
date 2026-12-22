@@ -200,7 +200,7 @@ private fun stationsLine(m: PodioModel): String {
                 RadioTuner(offered, env, m, false, null, if (recentFirst != null) "Last played" else "One of yours",
                     null, null, Modifier.padding(horizontal = side).padding(top = 16.dp).then(if (wide) Modifier.widthIn(max = 760.dp) else Modifier))
             }
-            if (featured != null && (favourites.isNotEmpty() || recentFirst != null)) item(key = "on-air") {
+            if (featured != null) item(key = "on-air") {
                 StationPickup(m, env, featured, onAir, timer, Modifier.padding(horizontal = side).padding(top = 14.dp))
             }
             if (favourites.isNotEmpty()) item(key = "yours") {
@@ -244,9 +244,6 @@ private fun stationsLine(m: PodioModel): String {
                         if (m.filtered) PodioTextAction("Clear", look, fonts, m::clearFilters)
                     }
                 }
-            }
-            if (featured != null && favourites.isEmpty() && recentFirst == null) item(key = "on-air") {
-                StationPickup(m, env, featured, onAir, timer, Modifier.padding(horizontal = side, vertical = 8.dp))
             }
             when {
                 m.directoryLoading && m.radio.isEmpty() -> item(key = "loading") {

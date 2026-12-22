@@ -64,9 +64,7 @@ import com.cosmotune.video.ui.actions.rememberDownloadedIds
 import com.cosmotune.video.ui.actions.rememberVideoActions
 import com.cosmotune.video.ui.blocks.VideoAction
 import com.cosmotune.video.ui.blocks.VideoActionsSheet
-import com.cosmotune.video.ui.blocks.LEAD_ROWS
 import com.cosmotune.video.ui.blocks.VideoLeadCard
-import com.cosmotune.video.ui.blocks.VideoLeadWide
 import com.cosmotune.video.ui.blocks.VideoRow
 import com.cosmotune.video.ui.blocks.VideoChips
 import com.cosmotune.video.ui.blocks.rememberNowMs
@@ -107,8 +105,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 /**
  * Video's Home: the date over "Video.", the chip row ("For you", then the kiosks the source offers, and the region and language
  * button; it stays at the top once the heading has gone on the phone, and stands beside the heading on a wide page), then one large
- * card for the newest unfinished video or first feed item ([VideoLeadCard]). Wide pages show [LEAD_ROWS] videos alongside it.
- * Continue watching, subscriptions, Watch Later and Shorts each get a shelf. More for you shows
+ * picture for the newest unfinished video or first feed item ([VideoLeadCard]).
+ * Continue watching, subscriptions, Watch Later, Up next and Shorts each get a shelf. More for you shows
  * the rest of the feed (rows on the phone, a grid on a wide page). A moon beside a video's line shows how much of it was watched. A
  * kiosk's chip shows that kiosk's videos alone.
  *
@@ -369,8 +367,18 @@ fun VideoHome(contentPadding: PaddingValues, wide: Boolean) {
             cardModifier = { Modifier.homeFocus(it.id) },
         )
     }
+    val nextCount = sections.upNextCount
+    val nextShelf: @Composable (Modifier) -> Unit = { modifier ->
+        HomeShelf(
+            title = stringResource(Res.string.video_up_next), items = rest.take(nextCount),
+            modifier = modifier.testTag("video:home-up-next"),
+            onOpen = { play(it, stream) }, onMore = { sheet = HomeSheet(it, stream) },
+            watched = feedWatched, downloaded = { it in downloaded },
+        )
+    }
     val feed = HomeFeed(
         items = rest,
+        nextCount = nextCount,
         watched = feedWatched,
         hasHero = hero != null,
         hasSubscriptions = hasGroups || subscriptionRow.isNotEmpty(),
@@ -392,7 +400,7 @@ fun VideoHome(contentPadding: PaddingValues, wide: Boolean) {
     val retryHome: () -> Unit = { model.retry(fallback = all) }
     val isDownloaded: (VideoItem) -> Boolean = { it.id in downloaded }
 
-    val blocks = HomeBlocks(heroCard, continueShelf, subscriptionShelf, watchLaterShelf, shortsShelf)
+    val blocks = HomeBlocks(heroCard, continueShelf, subscriptionShelf, watchLaterShelf, nextShelf, shortsShelf)
     CompositionLocalProvider(LocalHomeTarget provides target) {
         BoxWithConstraints(Modifier.fillMaxSize().directionalFocus().trackCardActivation()) {
             if (wide) {
@@ -456,6 +464,7 @@ fun VideoHome(contentPadding: PaddingValues, wide: Boolean) {
 @Immutable
 private class HomeFeed(
     val items: List<VideoItem>,
+    val nextCount: Int,
     /** How far each video of [items] was watched, for the line under its picture. */
     val watched: Map<String, Float>,
     val hasHero: Boolean,
@@ -471,13 +480,14 @@ private class HomeFeed(
     val emptyText: String,
 )
 
-/** The large card and four shelves shared by the phone and wide layouts. */
+/** The featured video and shelves shared by the phone and wide layouts. */
 @Immutable
 private class HomeBlocks(
     val hero: @Composable (Modifier) -> Unit,
     val continueShelf: @Composable (Modifier) -> Unit,
     val subscriptions: @Composable (Modifier) -> Unit,
     val saved: @Composable (Modifier) -> Unit,
+    val next: @Composable (Modifier) -> Unit,
     val shorts: @Composable (Modifier) -> Unit,
 )
 
@@ -529,14 +539,14 @@ private fun HomeFeedPhone(
                 if (feed.empty) item(key = "empty", contentType = "error") {
                     CosmoEmptyState(message = feed.emptyText, actionLabel = retryText, onAction = onRetry)
                 }
-                if (feed.hasHero) item(key = "hero", contentType = "hero") { blocks.hero(Modifier.padding(start = margin, end = margin, top = LEAD_TOP, bottom = LEAD_AFTER)) }
-                val next = if (feed.hasSubscriptions || feed.hasSaved || feed.hasContinue) 0 else minOf(LEAD_ROWS, feed.items.size)
-                items(count = next, key = { "feed:${keys[it]}" }, contentType = { "row" }) { HomeRow(feed, feed.items[it], false, onOpen, onMore, downloaded) }
+                if (feed.hasHero) item(key = "hero", contentType = "hero") { blocks.hero(Modifier) }
+                val next = feed.nextCount
                 if (feed.hasContinue) item(key = "continue", contentType = "shelf") { blocks.continueShelf(Modifier) }
                 if (feed.hasSubscriptions) item(key = "subscriptions", contentType = "shelf") { blocks.subscriptions(Modifier) }
                 if (feed.hasSaved) item(key = "watch-later", contentType = "shelf") { blocks.saved(Modifier) }
+                if (next > 0) item(key = "up-next", contentType = "shelf") { blocks.next(Modifier) }
                 if (feed.hasShorts) item(key = "shorts", contentType = "shelf") { blocks.shorts(Modifier.padding(bottom = SHORTS_FEED_BOTTOM)) }
-                if (feed.items.size > next && (feed.hasContinue || feed.hasSubscriptions || feed.hasSaved || feed.hasShorts)) {
+                if (feed.items.size > next && (next > 0 || feed.hasContinue || feed.hasSubscriptions || feed.hasSaved || feed.hasShorts)) {
                     item(key = "more-heading", contentType = "title") { VideoSectionHeading(stringResource(Res.string.video_home_more_for_you)) }
                 }
                 items(count = feed.items.size - next, key = { "feed:${keys[next + it]}" }, contentType = { "row" }) { HomeRow(feed, feed.items[next + it], false, onOpen, onMore, downloaded) }
@@ -607,9 +617,9 @@ private fun HomeFeedWide(
                     if (feed.empty) item(key = "empty", span = { GridItemSpan(maxLineSpan) }, contentType = "error") {
                         CosmoEmptyState(message = feed.emptyText, actionLabel = retryText, onAction = onRetry)
                     }
-                    val next = if (feed.hasHero) minOf(LEAD_ROWS, feed.items.size) else 0
+                    val next = feed.nextCount
                     if (feed.hasHero) item(key = "hero", span = { GridItemSpan(maxLineSpan) }, contentType = "hero") {
-                        VideoLeadWide(blocks.hero, if (next == 0) null else ({ for (i in 0 until next) HomeRow(feed, feed.items[i], true, onOpen, onMore, downloaded) }))
+                        blocks.hero(Modifier.bleedBy(margin))
                     }
                     if (feed.hasContinue) item(key = "continue", span = { GridItemSpan(maxLineSpan) }, contentType = "shelf") {
                         blocks.continueShelf(Modifier.bleedBy(margin).padding(horizontal = inset))
@@ -620,10 +630,13 @@ private fun HomeFeedWide(
                     if (feed.hasSaved) item(key = "watch-later", span = { GridItemSpan(maxLineSpan) }, contentType = "shelf") {
                         blocks.saved(Modifier.bleedBy(margin).padding(horizontal = inset))
                     }
+                    if (next > 0) item(key = "up-next", span = { GridItemSpan(maxLineSpan) }, contentType = "shelf") {
+                        blocks.next(Modifier.bleedBy(margin).padding(horizontal = inset))
+                    }
                     if (feed.hasShorts) item(key = "shorts", span = { GridItemSpan(maxLineSpan) }, contentType = "shelf") {
                         blocks.shorts(Modifier.bleedBy(margin).padding(horizontal = inset))
                     }
-                    if (feed.items.size > next && (feed.hasContinue || feed.hasSubscriptions || feed.hasSaved || feed.hasShorts)) item(key = "more-heading", span = { GridItemSpan(maxLineSpan) }, contentType = "title") {
+                    if (feed.items.size > next && (next > 0 || feed.hasContinue || feed.hasSubscriptions || feed.hasSaved || feed.hasShorts)) item(key = "more-heading", span = { GridItemSpan(maxLineSpan) }, contentType = "title") {
                         VideoSectionHeading(stringResource(Res.string.video_home_more_for_you), Modifier.bleedBy(margin).padding(horizontal = inset))
                     }
                     items(count = feed.items.size - next, key = { "feed:${keys[next + it]}" }, contentType = { "card" }) { index -> WideCard(feed.items[next + index], feed.watched[feed.items[next + index].id], onOpen, onMore, onChannel, downloaded) }

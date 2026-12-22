@@ -1,23 +1,27 @@
 package com.cosmotune.ui.watch
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Extension
@@ -32,13 +36,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,6 +56,7 @@ import com.cosmotune.ui.orbit.OrbitFonts
 import com.cosmotune.ui.orbit.OrbitLook
 import com.cosmotune.ui.orbit.OrbitMenuItem
 import com.cosmotune.ui.orbit.WatchCardChip
+import com.cosmotune.ui.orbit.WatchPicture
 import com.cosmotune.ui.orbit.WatchSkeleton
 import com.cosmotune.ui.sheets.CosmoAlertDialog
 import com.cosmotune.watch.SourcesState
@@ -242,104 +249,114 @@ private fun WatchSourcePicker(
     }
     LaunchedEffect(filter) { list.scrollToItem(0) }
     Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        BoxWithConstraints(Modifier.fillMaxSize().background(look.ground).trackFocusModality().testTag("watch:play-from")) {
-            val split = maxWidth >= 850.dp || (tv && maxWidth >= 680.dp)
+        BoxWithConstraints(Modifier.fillMaxSize().trackFocusModality().testTag("watch:play-from")) {
+            val scale = LocalDensity.current.fontScale
+            val split = maxWidth >= 820.dp || (tv && maxWidth >= 680.dp)
             val compact = !split && maxWidth < 540.dp
-            val panel = when {
-                !split -> maxWidth
-                tv || maxWidth < 1140.dp -> maxWidth * 0.56f
-                else -> (maxWidth * 0.49f).coerceIn(580.dp, 880.dp)
+            val full = tv || maxHeight < 500.dp
+            val sheetWidth = when {
+                full || compact -> maxWidth
+                split -> minOf(maxWidth - 48.dp, 948.dp)
+                else -> minOf(maxWidth - 32.dp, 640.dp)
             }
-            val gutter = when { compact -> 15.dp; tv || panel < 590.dp -> 22.dp; else -> 36.dp }
-            val sticky = maxHeight >= 460.dp && LocalDensity.current.fontScale <= 1.25f && (split || maxWidth >= 350.dp)
+            val sheetHeight = if (full) maxHeight else minOf(maxHeight * 0.93f, 778.dp)
+            val radius = if (full) 0.dp else 24.dp
+            val bottom = if (compact) 0.dp else radius
+            val gutter = if (compact) 16.dp else 22.dp
+            val sticky = sheetHeight >= (if (split) 390.dp else 520.dp) && scale <= 1.25f
             val top: @Composable () -> Unit = {
-                Column(Modifier.fillMaxWidth().padding(horizontal = gutter).padding(top = if (tv || !split) 14.dp else 29.dp, bottom = 10.dp)) {
-                    if (!split) Row(Modifier.padding(bottom = 11.dp), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        SourcePill(null, CosmoIcons.ArrowLeft, fonts, look, label = "Back", onClick = dismiss)
-                        Column(Modifier.weight(1f)) {
-                            Text(summary?.name ?: target.sourceTitle(), style = fonts.title.copy(fontSize = 16.sp), color = look.ink,
-                                maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            val line = episodeLine ?: summary?.let { titleMetadata(it, null, false, includeRating = false) }
-                            if (!line.isNullOrBlank()) Text(line, style = fonts.body, color = look.dim, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
+                Column(Modifier.fillMaxWidth().padding(horizontal = gutter).padding(bottom = 8.dp)) {
+                    if (!split) SourceSummary(summary, target, episodeLine, progress, fonts, look, split = false)
                     WatchSourceFilters(copies, filter, matches.size, compact, fonts, look) { filter = it; expanded = null }
                 }
             }
-            Row(Modifier.fillMaxSize()) {
-                if (split) SourceAside(summary, target, episodeLine, progress, player != null, fonts, dismiss, Modifier.weight(1f))
-                Column(Modifier.width(panel).fillMaxHeight()) {
-                    if (sticky) top()
-                    LazyColumn(
-                        Modifier.weight(1f).fillMaxWidth().testTag("watch:source:list"), state = list,
-                        contentPadding = PaddingValues(top = 7.dp, bottom = 34.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        if (!sticky) item { top() }
-                        if (loading) item {
-                            Column(Modifier.padding(horizontal = gutter), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                val pending = sources?.let { s -> s.pending.joinToString(" · ", limit = 4) { s.providerName(it) } }
-                                Text(if (pending.isNullOrEmpty()) "Checking sources…" else "Checking $pending…", style = fonts.body, color = look.dim)
-                                if (copies.isEmpty()) repeat(3) { WatchSkeleton(look, Modifier.fillMaxWidth().height(100.dp), radius = 17.dp) }
-                            }
-                        }
-                        if (matches.isEmpty() && !loading) item {
-                            Column(Modifier.padding(horizontal = gutter, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(when {
-                                    copies.isNotEmpty() -> "No matching sources"
-                                    sources != null -> availabilityText(sources)
-                                    else -> "No matching streams"
-                                }, style = fonts.section, color = look.ink)
-                                if (copies.isNotEmpty()) {
-                                    Text("Try another language, quality or provider.", style = fonts.body, color = look.dim)
-                                    WatchCardChip("Clear filters", look.ink, fonts, onClick = { filter = WatchStreamFilter(sort = filter.sort) },
-                                        modifier = emptyControl())
-                                } else if (retry != null && sources != null && failed.isEmpty()) {
-                                    WatchCardChip("Check again", look.ink, fonts, onClick = { retry(emptySet()) }, modifier = emptyControl())
+            if (!full) Box(Modifier.matchParentSize().pointerInput(dismiss) { detectTapGestures { dismiss() } })
+            Column(Modifier.align(if (compact) Alignment.BottomCenter else Alignment.Center)
+                .size(sheetWidth, sheetHeight).clip(RoundedCornerShape(radius, radius, bottom, bottom))
+                .background(look.ground).pointerInput(Unit) { detectTapGestures { } }) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = gutter, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Choose a source", style = fonts.section.copy(fontSize = 21.sp, lineHeight = 27.sp), color = look.ink,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() })
+                    SourcePill(null, CosmoIcons.Close, fonts, look, label = "Close sources", onClick = dismiss)
+                }
+                Row(Modifier.fillMaxSize()) {
+                    if (split) Column(Modifier.fillMaxWidth(0.34f).fillMaxHeight().verticalScroll(rememberScrollState())
+                        .padding(start = gutter, end = 4.dp, bottom = 24.dp)) {
+                        SourceSummary(summary, target, episodeLine, progress, fonts, look, split = true)
+                    }
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        if (sticky) top()
+                        LazyColumn(
+                            Modifier.weight(1f).fillMaxWidth().testTag("watch:source:list"), state = list,
+                            contentPadding = PaddingValues(top = 7.dp, bottom = 34.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (!sticky) item { top() }
+                            if (loading) item {
+                                Column(Modifier.padding(horizontal = gutter), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    val pending = sources?.let { s -> s.pending.joinToString(" · ", limit = 4) { s.providerName(it) } }
+                                    Text(if (pending.isNullOrEmpty()) "Checking sources…" else "Checking $pending…", style = fonts.body, color = look.dim)
+                                    if (copies.isEmpty()) repeat(3) { WatchSkeleton(look, Modifier.fillMaxWidth().height(100.dp), radius = 17.dp) }
                                 }
                             }
-                        }
-                        itemsIndexed(matches, key = { _, stream ->
-                            rowIds.getOrPut(Triple(stream.source.pluginId, stream.url, stream.torrentFileIndex)) { rowIds.size }
-                        }) { i, stream ->
-                            val active = stream.sameCopyAs(player?.stream)
-                            val current = active && player?.status != WatchPlayerStatus.ERROR
-                            val topPick = player == null && filter.sort == WatchStreamSort.RECOMMENDED && stream.sameCopyAs(sources?.best)
-                            val opened = stream.sameCopyAs(expanded)
-                            val select = { choose(stream.copy(requestedAudioLanguage = filter.audioLanguage)) }
-                            Box(Modifier.padding(horizontal = gutter)) {
-                                SourceOffer(
-                                    stream, topPick, current, i == 0, opened, compact, fonts, look, select,
-                                    inspect = { expanded = if (opened) null else stream },
-                                    showFilename = (repeated[Triple(stream.source.pluginId, stream.height, stream.watchSize)] ?: 0) > 1,
-                                    playModifier = Modifier.testTag("watch:source:play:$i").then(if (i == 0) Modifier.focusRequester(first) else Modifier),
-                                ) {
-                                    SourceDetails(stream, current, player?.durationMs?.takeIf { active }, runtime, target, summary,
-                                        downloads, fonts, look, select)
+                            if (matches.isEmpty() && !loading) item {
+                                Column(Modifier.padding(horizontal = gutter, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text(when {
+                                        copies.isNotEmpty() -> "No matching sources"
+                                        sources != null -> availabilityText(sources)
+                                        else -> "No matching streams"
+                                    }, style = fonts.section, color = look.ink)
+                                    if (copies.isNotEmpty()) {
+                                        Text("Try another language, quality or provider.", style = fonts.body, color = look.dim)
+                                        WatchCardChip("Clear filters", look.ink, fonts, onClick = { filter = WatchStreamFilter(sort = filter.sort) },
+                                            modifier = emptyControl())
+                                    } else if (retry != null && sources != null && failed.isEmpty()) {
+                                        WatchCardChip("Check again", look.ink, fonts, onClick = { retry(emptySet()) }, modifier = emptyControl())
+                                    }
                                 }
                             }
-                            if (tv && i == 0 && !focused) LaunchedEffect(first) { first.requestFocus(); focused = true }
-                        }
-                        if (links.isNotEmpty()) {
-                            item { Text("Opens outside Cosmotune", style = fonts.title, color = look.ink,
-                                modifier = Modifier.padding(horizontal = gutter).padding(top = 10.dp)) }
-                            itemsIndexed(links) { _, service ->
+                            itemsIndexed(matches, key = { _, stream ->
+                                rowIds.getOrPut(Triple(stream.source.pluginId, stream.url, stream.torrentFileIndex)) { rowIds.size }
+                            }) { i, stream ->
+                                val active = stream.sameCopyAs(player?.stream)
+                                val current = active && player?.status != WatchPlayerStatus.ERROR
+                                val topPick = player == null && filter.sort == WatchStreamSort.RECOMMENDED && stream.sameCopyAs(sources?.best)
+                                val opened = stream.sameCopyAs(expanded)
+                                val select = { choose(stream.copy(requestedAudioLanguage = filter.audioLanguage)) }
                                 Box(Modifier.padding(horizontal = gutter)) {
-                                    ExternalOffer(service.name, service.detail, fonts, look,
-                                        if (service.link?.startsWith("https://") == true) ({ external = service }) else null)
+                                    SourceOffer(
+                                        stream, topPick, current, i == 0, opened, compact, fonts, look, select,
+                                        inspect = { expanded = if (opened) null else stream },
+                                        showFilename = (repeated[Triple(stream.source.pluginId, stream.height, stream.watchSize)] ?: 0) > 1,
+                                        playModifier = Modifier.testTag("watch:source:play:$i").then(if (i == 0) Modifier.focusRequester(first) else Modifier),
+                                    ) {
+                                        SourceDetails(stream, current, player?.durationMs?.takeIf { active }, runtime, target, summary,
+                                            downloads, fonts, look, select)
+                                    }
+                                }
+                                if (tv && i == 0 && !focused) LaunchedEffect(first) { first.requestFocus(); focused = true }
+                            }
+                            if (links.isNotEmpty()) {
+                                item { Text("Opens outside Cosmotune", style = fonts.title, color = look.ink,
+                                    modifier = Modifier.padding(horizontal = gutter).padding(top = 10.dp)) }
+                                itemsIndexed(links) { _, service ->
+                                    Box(Modifier.padding(horizontal = gutter)) {
+                                        ExternalOffer(service.name, service.detail, fonts, look,
+                                            if (service.link?.startsWith("https://") == true) ({ external = service }) else null)
+                                    }
                                 }
                             }
-                        }
-                        if (sources != null && retry != null) {
-                            itemsIndexed(failed.toList()) { index, id ->
-                                val focus = if (index == 0 && copies.isEmpty()) emptyControl() else Modifier
-                                SourceFailure(sources, id, retry, fonts, look, Modifier.padding(horizontal = gutter).then(focus))
+                            if (sources != null && retry != null) {
+                                itemsIndexed(failed.toList()) { index, id ->
+                                    val focus = if (index == 0 && copies.isEmpty()) emptyControl() else Modifier
+                                    SourceFailure(sources, id, retry, fonts, look, Modifier.padding(horizontal = gutter).then(focus))
+                                }
                             }
-                        }
-                        if (actions != null || tv) item {
-                            WatchCardChip("Manage plugins", look.ink, fonts, icon = Icons.Rounded.Extension,
-                                modifier = Modifier.padding(horizontal = gutter, vertical = 8.dp), onClick = { dismiss(); WatchNav.go(WatchTab.PLUGINS) })
+                            if (actions != null || tv) item {
+                                WatchCardChip("Manage plugins", look.ink, fonts, icon = Icons.Rounded.Extension,
+                                    modifier = Modifier.padding(horizontal = gutter, vertical = 8.dp), onClick = { dismiss(); WatchNav.go(WatchTab.PLUGINS) })
+                            }
                         }
                     }
                 }
@@ -373,38 +390,46 @@ private fun PlayTarget?.sourceTitle(): String = when (this) {
 }
 
 @Composable
-private fun SourceAside(
-    summary: TitleSummary?, target: PlayTarget?, episode: String?, progress: WatchProgress?, player: Boolean,
-    fonts: OrbitFonts, dismiss: () -> Unit, modifier: Modifier,
+private fun SourceSummary(
+    summary: TitleSummary?, target: PlayTarget?, episode: String?, progress: WatchProgress?,
+    fonts: OrbitFonts, look: OrbitLook, split: Boolean,
 ) {
-    val tv = LocalWatchTv.current
-    BoxWithConstraints(modifier.fillMaxHeight().background(ON_ART.ground)) {
-        StageArt(summary?.backdropUrl ?: summary?.posterUrl, summary?.key?.value ?: target.sourceTitle(), false)
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to ON_ART.ground)))
-        val side = (maxWidth * 0.08f).coerceIn(22.dp, 58.dp)
-        val showGenres = maxWidth >= 530.dp
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = maxHeight)
-            .padding(horizontal = side).padding(top = if (tv) 18.dp else 30.dp, bottom = maxHeight * 0.07f),
-            verticalArrangement = Arrangement.SpaceBetween) {
-            val back = when { player -> "Player"; episode != null -> "Episodes"; else -> "Details" }
-            SourcePill(back, CosmoIcons.ArrowLeft, fonts, ON_ART, onClick = dismiss)
-            Column(Modifier.padding(top = 42.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (summary != null) {
-                    StageTitle(summary, fonts, wide = true)
-                    StageMetadata(titleMetadata(summary, null, showGenres), fonts)
-                } else Text(target.sourceTitle(), style = fonts.heroTitle, color = ON_ART.ink)
-                if (episode != null) Text(episode, style = fonts.section, color = ON_ART.ink)
-                val resume = progress?.takeIf { !it.completed && it.positionMs > 0L }
-                val caption = if (resume != null) listOfNotNull(
-                    leftText(resume.remainingMs).takeIf { resume.durationMs > 0L }, "Resume at ${longClock(resume.positionMs)}",
-                ).joinToString(" · ") else summary?.overview
-                if (!caption.isNullOrBlank()) Text(caption, style = fonts.body.copy(fontSize = 16.sp, lineHeight = 23.sp),
-                    color = ON_ART.dim, maxLines = 4, overflow = TextOverflow.Ellipsis)
-                progress?.lastHint?.label?.takeIf { it.isNotBlank() }?.let {
-                    Text("Last used · $it", style = fonts.title, color = ON_ART.dim, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
+    val title = summary?.name ?: target.sourceTitle()
+    val poster = summary?.posterUrl?.takeIf { it.isNotBlank() }
+    val picture = poster ?: summary?.backdropUrl?.takeIf { it.isNotBlank() }
+    val resume = progress?.takeIf { !it.completed && it.positionMs > 0L }
+    val metadata = episode ?: summary?.let { titleMetadata(it, null, wide = false, includeRating = false) }
+    val words: @Composable (Modifier) -> Unit = { modifier ->
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(title, style = fonts.section.copy(fontSize = if (split) 22.sp else 19.sp, lineHeight = 26.sp),
+                color = look.ink, maxLines = if (split) 3 else 2, overflow = TextOverflow.Ellipsis)
+            if (!metadata.isNullOrBlank()) Text(metadata, style = fonts.body, color = look.dim,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (resume != null) {
+                Text(listOfNotNull("Resume at ${longClock(resume.positionMs)}",
+                    leftText(resume.remainingMs).takeIf { split && resume.remainingMs > 0L }).joinToString(" · "),
+                    style = fonts.body, color = look.ink)
+            } else if (split && !summary?.overview.isNullOrBlank()) {
+                Text(summary.overview.orEmpty(), style = fonts.body.copy(lineHeight = 21.sp), color = look.dim,
+                    maxLines = 4, overflow = TextOverflow.Ellipsis)
+            }
+            if (split) progress?.lastHint?.label?.takeIf { it.isNotBlank() }?.let {
+                Text("Last used · $it", style = fonts.body, color = look.dim, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
+    }
+    val aspect = when {
+        target is PlayTarget.Live -> 1f
+        poster == null -> 16f / 9f
+        else -> 2f / 3f
+    }
+    if (split) {
+        if (picture != null) WatchPicture(picture, title, Modifier.fillMaxWidth().aspectRatio(aspect), radius = 13.dp)
+        words(Modifier.padding(top = 12.dp))
+    } else Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        if (picture != null) WatchPicture(picture, title, Modifier.width(if (aspect > 1f) 88.dp else 61.dp).aspectRatio(aspect), radius = 10.dp)
+        words(Modifier.weight(1f))
     }
 }
 

@@ -28,6 +28,13 @@ internal fun PhoneUpdateSheets(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     fun open(url: String) = context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    val requested by AppUpdateChecker.manualOffer.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(requested, update) {
+        if (requested && update != null) {
+            onShowUpdateChange(true)
+            AppUpdateChecker.offerShown()
+        }
+    }
     if (showUpdate && update != null) {
         UpdateAvailableDialog(
             update = update,

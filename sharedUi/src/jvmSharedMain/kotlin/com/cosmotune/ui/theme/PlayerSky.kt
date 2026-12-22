@@ -8,7 +8,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -18,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -139,9 +144,8 @@ internal fun PlayerSky(cover: String?, playing: Boolean, progress: () -> Float, 
     val side = animateColorAsState(mesh.side, fade, label = "sky-side")
     val dusk = animateFloatAsState(if (playing) 0f else 0.5f, tween(if (LocalReducedMotion.current) 0 else 900), label = "sky-dusk")
     val at by rememberUpdatedState(progress)
-    // A moon's place a few times a second is as smooth as the eye needs, and leaves the page undrawn in between.
-    val step by remember { derivedStateOf { (at().coerceIn(0f, 1f) * 720f).toInt() } }
-    Box(modifier.testTag("nowplaying:sky")) {
+    var bounds by remember { mutableStateOf(IntSize.Zero) }
+    Box(modifier.testTag("nowplaying:sky").onSizeChanged { bounds = it }) {
         Box(Modifier.fillMaxSize().drawWithCache {
             val w = size.width
             val h = size.height
@@ -166,13 +170,25 @@ internal fun PlayerSky(cover: String?, playing: Boolean, progress: () -> Float, 
             val unit = if (size.width < size.height) size.width / 390f else size.height / 700f
             val line = Color.White.copy(alpha = 0.15f)
             for (radius in ORBITS) drawCircle(line, radius * unit, centre, style = Stroke(1.dp.toPx()))
-            val turn = step / 720f * 2f * PI.toFloat()
-            fun moon(radius: Float, angle: Float, size: Float) =
-                drawCircle(Color.White.copy(alpha = 0.34f), size, Offset(centre.x + radius * unit * cos(angle), centre.y + radius * unit * sin(angle)))
-            moon(ORBITS[0], turn + 2.25f, 4.dp.toPx())
-            moon(ORBITS[1], turn * -1f + 0.9f, 5.dp.toPx())
+        }
+        // Keep the sky and its rings still. Only the two small layers follow the live playhead.
+        repeat(2) { index ->
+            Box(Modifier.align(Alignment.Center).size(if (index == 0) 8.dp else 10.dp).graphicsLayer {
+                val offset = skyMoonOffset(bounds, index, at())
+                translationX = bounds.width * (centreX - .5f) + offset.x
+                translationY = bounds.height * (centreY - .5f) + offset.y
+            }.background(Color.White.copy(alpha = .34f), CircleShape))
         }
     }
+}
+
+/** Fractional pixels keep a slow orbit moving between playback reports, even on a long track. */
+internal fun skyMoonOffset(bounds: IntSize, index: Int, progress: Float): Offset {
+    val unit = if (bounds.width < bounds.height) bounds.width / 390f else bounds.height / 700f
+    val turn = progress.coerceIn(0f, 1f) * 2f * PI.toFloat()
+    val angle = if (index == 0) turn + 2.25f else .9f - turn
+    val radius = ORBITS[index] * unit
+    return Offset(radius * cos(angle), radius * sin(angle))
 }
 
 private val ORBITS = floatArrayOf(252f, 330f, 420f)

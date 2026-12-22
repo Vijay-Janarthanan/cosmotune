@@ -1,6 +1,7 @@
 package com.cosmotune.ui.watch
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,7 +9,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Text
@@ -21,7 +21,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,45 +47,49 @@ internal fun WatchSourceFilters(
     var menu by remember { mutableStateOf<FilterMenu?>(null) }
     val close = { menu = null }
     val extra = listOfNotNull(filter.providerId, filter.subtitleLanguage).size + if (filter.under4GB) 1 else 0
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 14.dp)) {
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(vertical = 5.dp)) {
-                Text("Sources", style = if (compact) fonts.section.copy(fontSize = 23.sp, lineHeight = 30.sp) else fonts.greeting,
-                    color = look.ink, modifier = Modifier.semantics { heading() })
-                Text(if (count == streams.size) "$count" else "$count of ${streams.size}", style = fonts.title,
-                    color = look.dim, modifier = Modifier.background(look.chip, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 3.dp))
-            }
-            Box {
-                SourcePill(filter.sort.label, if (compact) null else CosmoIcons.Sort, fonts, look, Modifier.testTag("watch:source:sort"),
-                    label = "Sort sources", opens = true, fill = Color.Transparent) { menu = FilterMenu.SORT }
-                if (menu == FilterMenu.SORT) OrbitMenu(true, close, fonts = fonts, look = look, header = "Sort sources",
-                    items = WatchStreamSort.entries.map { sort -> OrbitMenuItem(sort.label, selected = filter.sort == sort) { update(filter.copy(sort = sort)) } })
+    if (streams.isEmpty() && !filter.hasFilters) return
+    val counts = remember(streams, filter) { filter.qualityCounts(streams) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(if (count == streams.size) "$count available" else "$count of ${streams.size}",
+                style = fonts.section.copy(fontSize = if (compact) 17.sp else 20.sp, lineHeight = 24.sp),
+                color = look.ink, modifier = Modifier.padding(vertical = 10.dp).semantics { liveRegion = LiveRegionMode.Polite })
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(Modifier.weight(1f, fill = false)) {
+                    SourcePill(filter.audioLanguage ?: "All audio", null, fonts, look, Modifier.testTag("watch:source:audio"),
+                        opens = true, selected = filter.audioLanguage != null) { menu = FilterMenu.AUDIO }
+                    if (menu == FilterMenu.AUDIO) {
+                        val languages = remember(streams) { WatchStreamFilter.audioLanguages(streams) }
+                        FilterChoices("Audio language", languages, filter.audioLanguage, fonts, look, close) { update(filter.copy(audioLanguage = it)) }
+                    }
+                }
+                Box {
+                    SourcePill(null, CosmoIcons.Sort, fonts, look, Modifier.testTag("watch:source:sort"),
+                        label = "Sort sources, ${filter.sort.label}", selected = filter.sort != WatchStreamSort.RECOMMENDED) { menu = FilterMenu.SORT }
+                    if (menu == FilterMenu.SORT) OrbitMenu(true, close, fonts = fonts, look = look, header = "Sort sources",
+                        items = WatchStreamSort.entries.map { sort -> OrbitMenuItem(sort.label, selected = filter.sort == sort) { update(filter.copy(sort = sort)) } })
+                }
+                SourcePill(null, Icons.Rounded.Tune, fonts, look, Modifier.testTag("watch:source:more"),
+                    label = if (extra == 0) "Filters" else "$extra filters active", selected = extra > 0) { menu = FilterMenu.MORE }
             }
         }
-        if (streams.isNotEmpty() || filter.hasFilters) FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Box {
-                SourcePill(filter.audioLanguage ?: "Audio", CosmoIcons.Volume, fonts, look, Modifier.testTag("watch:source:audio"),
-                    opens = true, selected = filter.audioLanguage != null) { menu = FilterMenu.AUDIO }
-                if (menu == FilterMenu.AUDIO) {
-                    val languages = remember(streams) { WatchStreamFilter.audioLanguages(streams) }
-                    FilterChoices("Audio language", languages, filter.audioLanguage, fonts, look, close) { update(filter.copy(audioLanguage = it)) }
-                }
-            }
-            Box {
-                SourcePill(filter.quality ?: "Quality", null, fonts, look, Modifier.testTag("watch:source:quality"),
-                    opens = true, selected = filter.quality != null) { menu = FilterMenu.QUALITY }
-                if (menu == FilterMenu.QUALITY) {
-                    val counts = remember(streams, filter) { filter.qualityCounts(streams) }
-                    FilterChoices("Video quality", counts.keys, filter.quality, fonts, look, close, counts) {
-                        update(filter.copy(quality = it))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                WatchChoice("All  ${counts.values.sum()}", filter.quality == null, fonts, look) { update(filter.copy(quality = null)) }
+                counts.forEach { (quality, matches) ->
+                    WatchChoice("$quality  $matches", filter.quality == quality, fonts, look,
+                        Modifier.testTag("watch:source:chip:$quality")) {
+                        update(filter.copy(quality = quality))
                     }
                 }
             }
-            SourcePill(if (extra == 0) "Filters" else "Filters $extra", Icons.Rounded.Tune, fonts, look,
-                Modifier.testTag("watch:source:more"), selected = extra > 0) { menu = FilterMenu.MORE }
+            Box {
+                SourcePill(null, CosmoIcons.ChevronDown, fonts, look, Modifier.testTag("watch:source:quality"),
+                    label = "Video quality", fill = Color.Transparent) { menu = FilterMenu.QUALITY }
+                if (menu == FilterMenu.QUALITY) FilterChoices("Video quality", counts.keys, filter.quality, fonts, look, close, counts) {
+                    update(filter.copy(quality = it))
+                }
+            }
             if (filter.hasFilters) SourcePill(null, CosmoIcons.Close, fonts, look, label = "Reset filters") {
                 update(WatchStreamFilter(sort = filter.sort))
             }

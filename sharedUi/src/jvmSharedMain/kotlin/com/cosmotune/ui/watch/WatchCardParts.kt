@@ -103,10 +103,10 @@ internal fun WatchRail(
         val gap = if (frame.wide && !tv) 20.dp else 13.dp
         val width = if (frame.wide) {
             val count = if (landscape) {
-                if (tv || space >= 1040.dp) 4 else 3
+                if (tv || space >= 1340.dp) 4 else 3
             } else if (tv || space >= 1040.dp) 6 else 5
             (space + gap) / count - gap
-        } else if (landscape) minOf(space * 0.65f, 275.dp) else minOf(space * 0.38f, 167.dp)
+        } else if (landscape) minOf(space * 0.71f, 290.dp) else minOf(space * 0.38f, 167.dp)
         LazyRow(
             state = state, contentPadding = PaddingValues(horizontal = frame.side),
             horizontalArrangement = Arrangement.spacedBy(gap),
@@ -198,7 +198,9 @@ private fun BoxScope.PictureLine(fraction: Float) {
 
 /** The still resumes the exact episode. The caption leads to its title page. */
 @Composable
-internal fun ContinueCard(item: ContinueItem, fonts: OrbitFonts, look: OrbitLook, actions: WatchActions, modifier: Modifier = Modifier) {
+internal fun ContinueCard(
+    item: ContinueItem, fonts: OrbitFonts, look: OrbitLook, actions: WatchActions, modifier: Modifier = Modifier, home: Boolean = false,
+) {
     val summary = item.summary
     val image = item.episode?.stillUrl ?: summary.backdropUrl ?: summary.posterUrl
     val press = remember { MutableInteractionSource() }
@@ -215,13 +217,15 @@ internal fun ContinueCard(item: ContinueItem, fonts: OrbitFonts, look: OrbitLook
                 },
         ) {
             WatchPicture(image, item.key.value, Modifier.matchParentSize(), radius = 15.dp)
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.38f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.45f))))
-            Box(Modifier.align(Alignment.BottomStart).padding(start = 11.dp, bottom = 12.dp).size(30.dp)
-                .clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape),
-                contentAlignment = Alignment.Center) {
-                Icon(CosmoIcons.Play, null, tint = Color.White, modifier = Modifier.size(17.dp))
+            if (!home) {
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.38f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.45f))))
+                Box(Modifier.align(Alignment.BottomStart).padding(start = 11.dp, bottom = 12.dp).size(30.dp)
+                    .clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape),
+                    contentAlignment = Alignment.Center) {
+                    Icon(CosmoIcons.Play, null, tint = Color.White, modifier = Modifier.size(17.dp))
+                }
             }
-            if (left != null) Text(
+            if (left != null && !home) Text(
                 left, style = fonts.title.copy(fontSize = 12.5.sp, lineHeight = 17.sp), color = Color.White, maxLines = 1,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(start = 46.dp, end = 10.dp, bottom = 13.dp)
                     .clip(RoundedCornerShape(7.dp)).background(Color.Black.copy(alpha = 0.68f)).padding(horizontal = 8.dp, vertical = 4.dp),
@@ -229,13 +233,14 @@ internal fun ContinueCard(item: ContinueItem, fonts: OrbitFonts, look: OrbitLook
             if (item.progress.durationMs > 0) PictureLine(item.progress.fraction)
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            CardCaption(summary.name, resumeLine(item), fonts, look, Modifier.weight(1f)
+            val line = if (home && left != null) listOfNotNull(item.episodeLabel, left).joinToString(" · ") else resumeLine(item)
+            CardCaption(summary.name, line, fonts, look, Modifier.weight(1f)
                 .cosmoFocusRing(details, 8.dp).clickable(details, null, role = Role.Button, onClickLabel = "View details") { actions.open(summary) })
             Box {
                 var open by remember { mutableStateOf(false) }
                 var choosing by remember { mutableStateOf(false) }
                 val canChoose = summary.type == TitleType.FILM || item.episode != null
-                OrbitRoundButton(CosmoIcons.More, "More for ${summary.name}", look.dim, { open = true }, size = 32.dp, glyph = 20.dp, bare = true)
+                OrbitRoundButton(CosmoIcons.More, "More for ${summary.name}", look.dim, { open = true }, size = 40.dp, touch = 48.dp, glyph = 20.dp, bare = true)
                 if (choosing && canChoose) {
                     val target = remember(actions, summary, item.episode) {
                         item.episode?.let { actions.repository.targetOf(Title(summary), it) } ?: actions.repository.targetOf(summary)

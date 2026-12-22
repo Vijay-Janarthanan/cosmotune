@@ -76,13 +76,13 @@ async function run() {
       }
     })
     await page.goto(app)
-    await listing('.feature img')
-    await wait(() => document.querySelector('.feature img')?.complete &&
-      document.querySelector('.feature img')?.naturalWidth > 0 && document.querySelectorAll('.tile img').length >= 4)
+    await listing('.spotlight img')
+    await wait(() => document.querySelector('.spotlight img')?.complete &&
+      document.querySelector('.spotlight img')?.naturalWidth > 0 && document.querySelectorAll('.tile img').length >= 4)
     if (await focused() !== 'Home') await remote(461)
     assert.equal(await focused(), 'Home')
     await capture('home')
-    await key('ArrowDown')
+    await key('ArrowRight')
     await page.locator('.feature:focus').waitFor()
     await key('ArrowDown')
     await page.locator('.tile:focus').waitFor()
@@ -90,7 +90,7 @@ async function run() {
     await page.locator('.tile:nth-child(2):focus').waitFor()
     await remote(461)
     assert.equal(await focused(), 'Home')
-    await key('ArrowRight')
+    await key('ArrowDown')
     await key('Enter')
     await key('Enter')
     await page.keyboard.type('YouTube Developers Live Embedded Web Player Customization')
@@ -159,7 +159,10 @@ async function run() {
     log('YouTube script failure · retry returned to playing')
     await remote(461)
     for (const name of ['Music', 'Video', 'Live TV', 'Radio']) {
-      await tab(name)
+      if (name === 'Live TV' || name === 'Radio') {
+        await tab(name === 'Live TV' ? 'Watch' : 'Podio')
+        await page.locator('main').getByRole('button', { name: name === 'Live TV' ? name : 'Live radio', exact: true }).click()
+      } else await tab(name)
       await listing('.tile')
       await page.waitForTimeout(1100)
       await capture(name.toLowerCase().replace(' ', '-'))
@@ -198,7 +201,7 @@ async function run() {
     await remote(461)
     assert.equal(await focused(), 'Home')
     await page.setViewportSize({ width: 1920, height: 1080 })
-    await wait(() => document.querySelector('.feature img')?.complete && document.querySelector('.feature img')?.naturalWidth > 0)
+    await wait(() => document.querySelector('.spotlight img')?.complete && document.querySelector('.spotlight img')?.naturalWidth > 0)
     await capture('home-fhd')
     assert.deepEqual(errors, [])
     assert.equal(page.url(), app)

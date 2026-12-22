@@ -56,7 +56,7 @@ internal object DesktopUpdateChecker {
 
     private const val LATEST_RELEASE_URL = com.cosmotune.CosmoConfig.LATEST_RELEASE_API
 
-    val currentVersion: String = System.getProperty("cosmotune.version") ?: "1.0.56"
+    val currentVersion: String = System.getProperty("cosmotune.version") ?: "1.0.57"
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -68,21 +68,21 @@ internal object DesktopUpdateChecker {
         }
     }
 
-    suspend fun check(): UpdateInfo? = runCatching {
+    suspend fun check(): UpdateInfo? {
         val response = http.get(LATEST_RELEASE_URL) {
             header("Accept", "application/vnd.github+json")
         }
-        if (!response.status.isSuccess()) return@runCatching null
+        check(response.status.isSuccess()) { "Release service unavailable" }
         val release = json.parseToJsonElement(response.bodyAsText()) as? JsonObject
-            ?: return@runCatching null
-        val tag = release["tag_name"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
-        val url = release["html_url"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
-        val latest = tag.removePrefix("v")
-        if (!isNewer(latest, currentVersion)) return@runCatching null
+            ?: error("Invalid release")
+        val tag = requireNotNull(release["tag_name"]?.jsonPrimitive?.contentOrNull)
+        val url = requireNotNull(release["html_url"]?.jsonPrimitive?.contentOrNull)
+        val latest = com.cosmotune.ReleaseVersion.publishedVersion(tag, url)
+        if (!isNewer(latest, currentVersion)) return null
         val names = assetsOf(release).map { it.name }
-        if (!releaseHasBuildFor(names, DesktopPlatform.isMac, System.getProperty("os.arch").orEmpty())) return@runCatching null
+        check(releaseHasBuildFor(names, DesktopPlatform.isMac, System.getProperty("os.arch").orEmpty())) { "No compatible build" }
         val installer = installerUrl(release)
-        UpdateInfo(
+        return UpdateInfo(
             version = latest,
             releaseUrl = url,
             downloadUrl = installer,
@@ -90,7 +90,7 @@ internal object DesktopUpdateChecker {
             downloadSize = installer?.let { assetSize(release, it) },
             assets = assetsOf(release),
         )
-    }.getOrNull()
+    }
 
     /** Where the last launched version is kept, so the first launch of a newer one can say what is new. */
     private const val KEY_SEEN_VERSION = "whats_new_seen_version"

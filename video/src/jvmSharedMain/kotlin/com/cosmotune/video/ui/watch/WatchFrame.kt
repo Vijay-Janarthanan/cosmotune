@@ -1,7 +1,10 @@
 package com.cosmotune.video.ui.watch
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -11,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -18,6 +22,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.cosmotune.ui.components.CosmoIcons
@@ -44,7 +51,7 @@ import org.jetbrains.compose.resources.stringResource
  */
 
 /** The video's frame: radius 28 (a 16:9 card of the board), on the colour card's own colour round a fitted picture. */
-private val FRAME_SHAPE = RoundedCornerShape(28.dp)
+private val FRAME_SHAPE = RoundedCornerShape(16.dp)
 
 /**
  * The height of the video's frame [width] wide: the video's own shape ([aspect], 16:9 until known) for Whole, 16:9 for [fill], at
@@ -110,6 +117,7 @@ internal fun WatchTopRow(
     onCollapse: (() -> Unit)?,
     onMore: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    title: String? = null,
     chips: (@Composable RowScope.() -> Unit)? = null,
 ) {
     Row(modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -117,10 +125,14 @@ internal fun WatchTopRow(
             OrbitRoundButton(CosmoIcons.ChevronDown, stringResource(Res.string.video_collapse), look.ink, onCollapse, onInk = look.ground)
             Spacer(Modifier.width(12.dp))
         }
-        OrbitLabel(label, fonts, look.ink.copy(alpha = 0.75f), Modifier.weight(1f))
+        Column(Modifier.weight(1f)) {
+            if (title != null) Text(title, style = fonts.title, color = look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, style = fonts.label, color = look.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         if (chips != null) {
             Spacer(Modifier.width(12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp), content = chips)
+            Row(Modifier.weight(2f, fill = false).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp), content = chips)
         }
         if (onMore != null) {
             Spacer(Modifier.width(8.dp))
@@ -133,7 +145,8 @@ internal fun WatchTopRow(
 @Composable
 internal fun RowScope.WatchSegmentChips(segments: List<WideSegment>, chosen: WideSegment?, onChoose: (WideSegment) -> Unit, fonts: OrbitFonts, look: OrbitLook) {
     for (segment in segments) {
-        OrbitSelectChip(stringResource(segment.label), selected = segment == chosen, fonts = fonts, look = look, onClick = { onChoose(segment) })
+        OrbitSelectChip(stringResource(segment.label), selected = segment == chosen, fonts = fonts, look = look,
+            modifier = Modifier.semantics { selected = segment == chosen }, onClick = { onChoose(segment) })
     }
 }
 

@@ -58,9 +58,9 @@ import com.cosmotune.ui.components.CosmoIcons
  * ([orbitTouchOverhang]), so the look stays as drawn.
  */
 @Composable
-fun OrbitPlayButton(playing: Boolean, onClick: () -> Unit, look: OrbitLook, modifier: Modifier = Modifier, size: Dp = 66.dp, touch: Dp = 0.dp, shortcut: String? = null) {
+fun OrbitPlayButton(playing: Boolean, onClick: () -> Unit, look: OrbitLook, modifier: Modifier = Modifier, size: Dp = 66.dp, touch: Dp = 0.dp, shortcut: String? = null, actionLabel: String? = null) {
     val fill = if (look.dark) PEACH else Color(0xFF1D1416)
-    val label = if (playing) "Pause" else "Play"
+    val label = actionLabel ?: if (playing) "Pause" else "Play"
     val tooltip = rememberOrbitTooltipState()
     val glyph: @Composable () -> Unit = {
         Icon(if (playing) CosmoIcons.Pause else CosmoIcons.Play, contentDescription = label,
@@ -258,7 +258,7 @@ fun BoxScope.DiscPlayMoon(
 fun OrbitBiteCard(
     fill: Color,
     modifier: Modifier = Modifier,
-    shape: BiteShape = HeroBite,
+    shape: androidx.compose.ui.graphics.Shape = HeroBite,
     biteInset: Dp = 13.dp,
     onClick: (() -> Unit)? = null,
     /** On the card's own clickable surface, before its click: a focus requester or properties (the TV's Right to the bite). */

@@ -1,171 +1,195 @@
 package com.cosmotune.music.ui.tv.components
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.cosmotune.music.ui.screens.factsWithCommas
+import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
+import coil3.compose.LocalPlatformContext
+import coil3.compose.rememberAsyncImagePainter
+import coil3.request.ImageRequest
+import com.cosmotune.music.data.model.artworkAt
+import com.cosmotune.music.ui.tv.theme.TvDimensions
+import com.cosmotune.music.ui.tv.theme.TvGlass
+import com.cosmotune.music.ui.tv.theme.TvThemeColors
 import com.cosmotune.music.ui.tv.theme.TvType
-import com.cosmotune.music.ui.tv.theme.tvOrbitLook
-import com.cosmotune.ui.orbit.Disc
-import com.cosmotune.ui.orbit.BiteShape
-import com.cosmotune.ui.orbit.HeroBite
-import com.cosmotune.ui.orbit.OrbitPlayButton
-import com.cosmotune.ui.orbit.OrbitRing
+import com.cosmotune.ui.components.CosmoIcons
 import com.cosmotune.ui.orbit.coverFill
 
 /**
- * The Orbit colour card made for the sofa (board batch-be section E): flat in the cover's own deep colour, the mono label over the
- * title and the artist on the left, the cover as a disc on the right clear of the bite, and play in the bite at the bottom-end
- * corner ([HeroBite], [OrbitPlayButton]). The card and its play button are the two things on it that take focus: select on the
- * card is [onClick] (open what it shows), select on play is [onPlay]. Focus on the card is the white ring round its bitten outline;
- * Right from the card goes to play (it sits inside the card's bounds, so a plain search would never find it) and Left from play
- * comes back.
+ * A release, track, episode or station. The intact cover and the right-hand backdrop share a
+ * single bounded image request when the catalogue has no separate landscape art. The title and
+ * actions sit on the dark part of the wash, even when the artwork itself is white.
  *
- * [progress] (read in draw) and [spinning] drive the orbit round the disc; [discContent] stands in for a cover (a station's call
- * letters); [below] goes under the artist (a blurb, a row of buttons).
+ * Only the actions take focus. Their row scrolls independently on small displays and at large
+ * interface sizes. The header grows with its text so a second title line cannot hide the action.
  */
 @Composable
-fun TvColourCard(
+internal fun TvColourCard(
     cover: String?,
     key: String,
     label: String,
     title: String,
     subtitle: String?,
-    playing: Boolean,
-    onPlay: () -> Unit,
+    action: String,
+    onAction: () -> Unit,
     modifier: Modifier = Modifier,
-    height: Dp = 200.dp,
-    onClick: (() -> Unit)? = null,
-    progress: (() -> Float?)? = null,
-    spinning: Boolean = false,
-    ring: Boolean = true,
-    playFocus: FocusRequester? = null,
-    playEnabled: Boolean = true,
-    discContent: (@Composable BoxScope.() -> Unit)? = null,
-    below: (@Composable ColumnScope.() -> Unit)? = null,
+    backdrop: String? = null,
+    description: String? = null,
+    underTabs: Boolean = false,
+    glyph: ImageVector = CosmoIcons.Waveform,
+    actionIcon: ImageVector = CosmoIcons.Play,
+    actionEnabled: Boolean = true,
+    actionModifier: Modifier = Modifier,
+    progress: (() -> Float)? = null,
+    fallback: (@Composable BoxScope.() -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {},
 ) {
-    val (fill, ink) = coverFill(cover, key)
-    val look = tvOrbitLook()
-    val disc = (height - 40.dp).coerceAtMost(170.dp)
-    val cardFocus = remember { FocusRequester() }
-    val play = playFocus ?: remember { FocusRequester() }
-    Box(modifier.fillMaxWidth().height(height), propagateMinConstraints = true) {
-        Box(
-            Modifier
-                .then(
-                    if (onClick != null) {
-                        Modifier
-                            .focusRequester(cardFocus)
-                            .focusProperties { right = play }
-                            .tvFocusRing(HeroBiteRing)
-                            .clip(HeroBite)
-                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
-                    } else Modifier.clip(HeroBite),
-                )
-                .background(fill),
-        ) {
-            TvColourCardContent(cover, disc, ink, look.accent, ring, progress, spinning, discContent, label, title, subtitle, below)
+    val palette = TvThemeColors.current
+    val ground = palette.ground
+    val (tint, _) = coverFill(cover, key)
+    val wash = if (palette.tintsCanvas) lerp(ground, tint, 0.6f) else ground
+    val context = LocalPlatformContext.current
+    val request = remember(cover, context) {
+        cover?.takeIf { it.isNotBlank() }?.let {
+            ImageRequest.Builder(context).data(it.artworkAt(960)).size(960, 960).build()
         }
-        Box(Modifier.align(Alignment.BottomEnd).wrapContentSize(Alignment.BottomEnd).padding(13.dp)) {
-            OrbitPlayButton(
-                playing = playing,
-                onClick = { if (playEnabled) onPlay() },
-                look = look,
-                modifier = Modifier
-                    .focusRequester(play)
-                    .then(if (onClick != null) Modifier.focusProperties { left = cardFocus } else Modifier)
-                    .tvFocusRing(CircleShape, gap = 2.dp),
+    }
+    val painter = rememberAsyncImagePainter(request)
+    val state by painter.state.collectAsState()
+    val loaded = state is AsyncImagePainter.State.Success
+    BoxWithConstraints(modifier.fillMaxWidth().background(wash)) {
+        val wide = maxWidth >= 800.dp
+        val coverSize = (maxWidth * 0.19f).coerceIn(96.dp, if (underTabs) 206.dp else 166.dp)
+        val shape = RoundedCornerShape(12.dp)
+        Box(Modifier.matchParentSize()) {
+            val art = Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.58f)
+            if (loaded) Image(painter, null, art, contentScale = ContentScale.Crop, alpha = 0.58f)
+            if (!backdrop.isNullOrBlank()) {
+                AsyncImage(backdrop, null, art, contentScale = ContentScale.Crop)
+            }
+            Box(Modifier.matchParentSize()
+                .background(Brush.horizontalGradient(
+                    0f to lerp(ground, wash, 0.6f),
+                    0.43f to wash,
+                    0.66f to ground.copy(alpha = 0.80f),
+                    1f to ground.copy(alpha = 0.06f),
+                ))
+                .background(Brush.verticalGradient(
+                    0f to ground.copy(alpha = if (underTabs) 0.62f else 1f),
+                    0.38f to Color.Transparent,
+                    0.62f to Color.Transparent,
+                    1f to ground,
+                )),
             )
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(
+                start = TvDimensions.SafeMarginHorizontal, end = TvDimensions.SafeMarginHorizontal,
+                top = if (underTabs) TvDimensions.ContentTop + 6.dp else 12.dp,
+                bottom = if (underTabs) 22.dp else 12.dp,
+            ),
+            horizontalArrangement = Arrangement.spacedBy(if (wide) 28.dp else 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(coverSize).shadow(14.dp, shape).clip(shape)
+                    .background(TvGlass.Placeholder).border(1.dp, TvGlass.Hairline, shape),
+                contentAlignment = Alignment.Center,
+            ) {
+                when {
+                    loaded -> Image(painter, null, Modifier.matchParentSize(), contentScale = ContentScale.Fit)
+                    fallback != null -> fallback()
+                    else -> Icon(glyph, null, Modifier.size(coverSize * 0.32f), tint = TvGlass.Peach)
+                }
+            }
+            Column(Modifier.weight(1f)) {
+                val textWidth = Modifier.fillMaxWidth(if (wide) 0.72f else 0.88f)
+                Row(textWidth, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Icon(glyph, null, Modifier.size(16.dp), tint = TvGlass.Peach)
+                    Text(
+                        label.uppercase(), color = TvGlass.Peach,
+                        style = TvType.Label.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                val titleSize = when {
+                    !wide -> 24
+                    title.length > 24 -> 28
+                    else -> 36
+                }
+                Text(
+                    title, textWidth.padding(top = 5.dp).semantics { heading() },
+                    style = TvType.LargeTitle.copy(fontSize = titleSize.sp, lineHeight = (titleSize + 6).sp),
+                    color = TvGlass.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+                if (!subtitle.isNullOrBlank()) Text(
+                    subtitle, textWidth.padding(top = 5.dp), style = TvType.Headline,
+                    color = TvGlass.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                if (!description.isNullOrBlank()) Text(
+                    description, textWidth.padding(top = 5.dp), style = TvType.Callout,
+                    color = TvGlass.Ink.copy(alpha = 0.8f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+                if (progress != null) TvPlaybackLine(progress, Modifier.padding(top = 11.dp).fillMaxWidth(0.62f))
+                Row(
+                    Modifier.padding(top = 9.dp).offset(x = (-8).dp)
+                        .horizontalScroll(rememberScrollState()).padding(8.dp).focusGroup(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    TvButton(action, onAction, actionModifier, icon = actionIcon, enabled = actionEnabled, isPrimary = true)
+                    actions()
+                }
+            }
         }
     }
 }
 
-/**
- * The card's outline as the focus ring draws it: grown by the ring's reach ([RingGap] and half its width) the corners round
- * more and the bite round play shrinks about the same centre, so the ring keeps an even distance from the card and from play.
- */
-private val HeroBiteRing = (RingGap + RingWidth / 2).let { reach -> BiteShape(corner = 34.dp + reach, bite = 41.dp - reach, inset = 46.dp + reach) }
-
+/** Read the live playhead only in draw. Updating progress never recomposes the surrounding shelf. */
 @Composable
-private fun TvColourCardContent(
-    cover: String?,
-    disc: Dp,
-    ink: androidx.compose.ui.graphics.Color,
-    moon: androidx.compose.ui.graphics.Color,
-    ring: Boolean,
-    progress: (() -> Float?)?,
-    spinning: Boolean,
-    discContent: (@Composable BoxScope.() -> Unit)?,
-    label: String,
-    title: String,
-    subtitle: String?,
-    below: (@Composable ColumnScope.() -> Unit)?,
-) {
-    run {
-        Box(Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 118.dp).size(disc + 14.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (discContent != null) {
-                    Box(Modifier.size(disc), contentAlignment = Alignment.Center, content = discContent)
-                } else {
-                    Disc(cover, disc)
-                }
-                if (ring) OrbitRing(disc + 14.dp, ink, progress = progress, spinning = spinning, stroke = 2.dp, moon = 5.dp, moonColor = moon)
-            }
-            Column(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .fillMaxWidth()
-                    .padding(start = 32.dp, end = 118.dp + disc + 40.dp),
-            ) {
-                Text(label, style = TvType.Label, color = ink.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    title,
-                    style = TvType.LargeTitle.copy(fontSize = if (title.length > 26) 28.sp else 36.sp, lineHeight = if (title.length > 26) 30.sp else 38.sp),
-                    color = ink,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 10.dp),
-                )
-                if (!subtitle.isNullOrBlank()) {
-                    Text(
-                        subtitle.factsWithCommas(),
-                        style = TvType.Body.copy(fontSize = 16.sp, fontWeight = FontWeight(600)),
-                        color = ink.copy(alpha = 0.85f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
-                below?.invoke(this)
-            }
-        }
+internal fun TvPlaybackLine(progress: () -> Float, modifier: Modifier = Modifier) {
+    Canvas(modifier.height(4.dp).clip(RoundedCornerShape(2.dp))) {
+        drawRect(TvGlass.Ink.copy(alpha = 0.28f))
+        drawRect(TvGlass.Peach, size = size.copy(width = size.width * progress().coerceIn(0f, 1f)))
     }
 }

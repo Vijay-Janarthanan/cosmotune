@@ -1,11 +1,19 @@
 package com.cosmotune.ui.watch
 
 import com.cosmotune.watch.ContinueItem
+import com.cosmotune.watch.GuideRow
+import com.cosmotune.watch.NextUp
+import com.cosmotune.watch.WatchStreamFilter
 import com.cosmotune.watch.WatchGenre
 import com.cosmotune.watch.WatchKind
 import com.cosmotune.watch.WatchLanguage
 import com.cosmotune.watch.WatchQuery
 import com.cosmotune.watch.model.Episode
+import com.cosmotune.watch.model.Channel
+import com.cosmotune.watch.model.EpgProgramme
+import com.cosmotune.watch.model.Stream
+import com.cosmotune.watch.model.StreamProtocol
+import com.cosmotune.watch.model.StreamSource
 import com.cosmotune.watch.model.TitleSummary
 import com.cosmotune.watch.model.TitleType
 import com.cosmotune.watch.model.WatchKey
@@ -17,6 +25,44 @@ import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 
 class WatchDiscoveryUiTest {
+    @Test fun onlyUnstartedPlayableFeaturesOpenTheSourcePicker() {
+        val episode = Episode(WatchKey.tmdbEpisode(4, 2, 1), WatchKey.tmdbSeries(4), 2, 1, "Harbour")
+        val next = NextUp(episode, null, resume = false)
+        assertEquals(FeatureAction.SOURCES, featuredAction(TitleType.FILM, false, null))
+        assertEquals(FeatureAction.RESUME, featuredAction(TitleType.FILM, true, null))
+        assertEquals(FeatureAction.EPISODES, featuredAction(TitleType.SERIES, false, null))
+        assertEquals(FeatureAction.EPISODES, featuredAction(TitleType.SERIES, false, next.copy(upcoming = true)))
+        assertEquals(FeatureAction.SOURCES, featuredAction(TitleType.SERIES, false, next))
+        assertEquals(FeatureAction.RESUME, featuredAction(TitleType.SERIES, false, next.copy(resume = true)))
+        assertEquals(FeatureAction.REPLAY, featuredAction(TitleType.SERIES, false, next.copy(watchAgain = true)))
+    }
+
+    @Test fun theGuideUsesRealBoundariesAndPreservesGapsAndFutureProgrammes() {
+        val channel = Channel(WatchKey.channel("test", "stream"), "test", "Station")
+        val a = EpgProgramme("stream", 100, 200, "First")
+        val b = EpgProgramme("stream", 300, 400, "Second")
+        val row = GuideRow(channel, listOf(b, a.copy(startMs = 250, stopMs = 250), a))
+        assertEquals(a, row.nowAndNext(100).now)
+        assertEquals(b, row.nowAndNext(125).next)
+        assertEquals(null, row.nowAndNext(200).now)
+        assertEquals(b, row.nowAndNext(200).next)
+        assertEquals(b, row.nowAndNext(300).now)
+        assertEquals(null, row.nowAndNext(400).next)
+    }
+
+    @Test fun matchingCountsAndOfferTextOnlyUseReportedStreamData() {
+        val source = StreamSource("home", "Home media", "Home")
+        val copy = Stream(source, "1080p", url = "file:///video", protocol = StreamProtocol.LOCAL_FILE,
+            height = 1080, sizeBytes = 2L shl 30, audioLanguages = listOf("ta"))
+        val copies = listOf(copy, copy.copy(height = 2160, audioLanguages = listOf("en")))
+        val filter = WatchStreamFilter(audioLanguage = "Tamil", quality = "4K")
+        assertEquals(mapOf("1080p" to 1, "4K" to 0), filter.qualityCounts(copies))
+        assertEquals(emptyList(), filter.applyTo(copies))
+        assertEquals("Tamil · 2.0 GB", sourceHeadline(copy, includeQuality = false))
+        assertEquals("1080p · Tamil · 2.0 GB", sourceHeadline(copy, includeQuality = true))
+        assertEquals("Audio unknown", sourceHeadline(copy.copy(sizeBytes = null, audioLanguages = emptyList()), false))
+    }
+
     @Test fun stageProtectsBlackLetteringWithoutWashingOutColouredLogos() {
         fun ink(vararg pixels: Int) = stageInk(com.cosmotune.music.ui.graphics.imageBitmapOf(pixels, pixels.size, 1))
         assertEquals(StageInk.LIGHT, ink(0, 0xff000000.toInt(), 0xff202020.toInt(), 0))

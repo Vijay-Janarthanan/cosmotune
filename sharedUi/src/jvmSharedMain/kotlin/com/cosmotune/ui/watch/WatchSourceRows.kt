@@ -18,12 +18,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ClosedCaption
-import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -36,11 +36,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -49,7 +51,6 @@ import com.cosmotune.ui.components.CosmoIcons
 import com.cosmotune.ui.components.cosmoFocusRing
 import com.cosmotune.ui.orbit.OrbitFonts
 import com.cosmotune.ui.orbit.OrbitLook
-import com.cosmotune.ui.orbit.PEACH
 import com.cosmotune.ui.orbit.WatchCardChip
 import com.cosmotune.ui.orbit.WatchRoundButton
 import com.cosmotune.watch.SourcesState
@@ -59,6 +60,7 @@ import com.cosmotune.watch.model.PlayTarget
 import com.cosmotune.watch.model.Stream
 import com.cosmotune.watch.model.TitleSummary
 import com.cosmotune.watch.watchAudio
+import com.cosmotune.watch.watchAudioLanguages
 import com.cosmotune.watch.watchDelivery
 import com.cosmotune.watch.watchQuality
 import com.cosmotune.watch.watchRuntime
@@ -106,6 +108,16 @@ internal fun SourceFailure(
 internal fun SourcesState.providerName(id: String): String =
     sourceNames[id]?.takeIf { it.isNotBlank() } ?: if (id == "lookup") "Source lookup" else "Provider"
 
+/** Use a release label when providers have no structured audio data. Never infer a dub from the title's language. */
+internal fun sourceHeadline(stream: Stream, includeQuality: Boolean): String {
+    val languages = stream.watchAudioLanguages.joinToString(" + ").ifBlank {
+        stream.label.takeIf { it.isNotBlank() && it != stream.qualityBadge } ?: "Audio unknown"
+    }
+    return listOfNotNull(
+        stream.qualityBadge?.takeIf { includeQuality }, languages, stream.watchSize.takeIf { (stream.sizeBytes ?: 0L) > 0 },
+    ).joinToString(" · ")
+}
+
 @Composable
 internal fun SourceOffer(
     stream: Stream, recommended: Boolean, current: Boolean, first: Boolean, expanded: Boolean,
@@ -116,74 +128,59 @@ internal fun SourceOffer(
     val focused by press.collectIsFocusedAsState()
     val hovered by press.collectIsHoveredAsState()
     val highlighted = hovered || focused
-    val shape = RoundedCornerShape(17.dp)
+    val shape = RoundedCornerShape(12.dp)
+    val large = LocalDensity.current.fontScale > 1.25f
+    val badge = stream.qualityBadge
     val fill = when {
         current -> look.accent.copy(alpha = 0.12f)
-        highlighted || expanded -> look.ink.copy(alpha = 0.105f)
+        highlighted || expanded || first -> look.ink.copy(alpha = 0.105f)
         else -> look.row
     }
     Column(
         Modifier.fillMaxWidth().background(fill, shape)
             .then(if (current) Modifier.border(1.dp, look.accent.copy(alpha = 0.55f), shape) else Modifier),
     ) {
-        Box(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(
-                Modifier.fillMaxWidth().padding(end = if (compact) 0.dp else 46.dp)
-                    .then(playModifier).cosmoFocusRing(press, 17.dp).clip(shape)
+                Modifier.weight(1f).then(playModifier).cosmoFocusRing(press, 12.dp).clip(shape)
                     .clickable(press, LocalIndication.current, role = Role.Button,
                         onClickLabel = if (current) "Return to player" else "Play this source", onClick = select)
-                    .padding(start = if (compact) 15.dp else 19.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
-                verticalAlignment = if (compact) Alignment.Top else Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 14.dp),
+                    .padding(start = if (compact) 11.dp else 15.dp, top = 11.dp, bottom = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 9.dp else 13.dp),
             ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(stream.qualityBadge?.let { stream.watchQuality } ?: stream.label.ifBlank { "Quality unknown" },
-                                style = fonts.title.copy(fontSize = if (compact) 17.sp else 19.sp, lineHeight = 22.sp), color = look.ink,
-                                maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            stream.hdr?.takeIf(String::isNotBlank)?.let {
-                                Text(it, style = fonts.label.copy(fontSize = 12.sp), color = look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.border(1.dp, look.dim.copy(alpha = 0.55f), RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
-                            }
-                            if (current || recommended) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Icon(if (current) CosmoIcons.Play else CosmoIcons.Check, null, tint = look.accent, modifier = Modifier.size(14.dp))
-                                Text(if (current) "Playing" else "Top pick", style = fonts.label.copy(lineHeight = 21.sp), color = look.accent)
-                            }
-                        }
-                        Text(stream.watchSize, style = fonts.title.copy(fontSize = 14.sp), color = look.ink,
-                            modifier = Modifier.widthIn(max = if (compact) 104.dp else 144.dp))
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(CosmoIcons.Volume, null, tint = look.ink, modifier = Modifier.size(17.dp))
-                        Text(stream.watchAudio, style = fonts.body.copy(fontSize = 14.5.sp, lineHeight = 20.sp), color = look.ink,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                    val cc = stream.watchSubtitleLanguages
-                    val ccLine = cc.firstOrNull()?.let { if (cc.size > 1) "$it +${cc.size - 1}" else it }
-                        ?: if (stream.subtitles.isNotEmpty()) "${stream.subtitles.size} tracks" else "Unknown"
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(13.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        SourceAttribute(Icons.Outlined.Layers, stream.source.pluginName, fonts, look)
-                        SourceAttribute(Icons.Outlined.ClosedCaption, ccLine, fonts, look, "Subtitles")
-                        stream.videoCodec?.takeIf { it.isNotBlank() }?.let { SourceAttribute(null, it.uppercase(), fonts, look) }
-                        if (stream.isTorrent || stream.hasAds) SourceAttribute(null, if (stream.isTorrent) "Peer-to-peer" else "With ads", fonts, look)
+                if (badge != null && !large) Text(badge, color = look.accent, textAlign = TextAlign.Center,
+                    style = fonts.title.copy(fontSize = 12.5.sp, lineHeight = 18.sp),
+                    modifier = Modifier.width(62.dp).border(1.dp, look.accent.copy(alpha = 0.4f), RoundedCornerShape(7.dp))
+                        .padding(horizontal = 3.dp, vertical = 5.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(sourceHeadline(stream, includeQuality = large), color = look.ink,
+                        style = fonts.title.copy(fontSize = 15.sp, lineHeight = 20.sp),
+                        maxLines = if (large) 4 else 2, overflow = TextOverflow.Ellipsis)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        SourceAttribute(null, stream.source.pluginName, fonts, look)
+                        val details = listOfNotNull(stream.videoCodec?.uppercase(), stream.hdr).filter { it.isNotBlank() }
+                        if (details.isNotEmpty()) SourceAttribute(null, details.joinToString(" · "), fonts, look)
+                        val cc = stream.watchSubtitleLanguages
+                        val captions = cc.firstOrNull()?.let { if (cc.size > 1) "$it +${cc.size - 1}" else it }
+                            ?: if (stream.subtitles.isNotEmpty()) "${stream.subtitles.size} tracks" else null
+                        if (captions != null) SourceAttribute(Icons.Outlined.ClosedCaption, captions, fonts, look, "Subtitles")
+                        if (stream.isTorrent) SourceAttribute(null, "Peer-to-peer", fonts, look)
+                        if (stream.hasAds) SourceAttribute(null, "With ads", fonts, look)
+                        if (current || recommended) Text(if (current) "Playing" else "Top pick", style = fonts.label, color = look.accent)
                     }
                     if (showFilename && !expanded) stream.filename?.substringAfterLast('/')?.takeIf(String::isNotBlank)?.let {
                         Text(it, style = fonts.label, color = look.dim, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                Box(Modifier.size(if (compact) 36.dp else 42.dp).clip(CircleShape)
-                    .background(if (first || highlighted) PEACH else look.chip), contentAlignment = Alignment.Center) {
-                    Icon(CosmoIcons.Play, null, tint = if (first || highlighted) Color.Black else look.ink, modifier = Modifier.size(20.dp))
-                }
+                Icon(if (current) CosmoIcons.Check else CosmoIcons.Play, null,
+                    tint = if (current || highlighted) look.accent else look.ink, modifier = Modifier.size(19.dp))
             }
-            Box(Modifier.align(if (compact) Alignment.BottomEnd else Alignment.CenterEnd).padding(end = 4.dp, bottom = if (compact) 4.dp else 0.dp)) {
-                WatchRoundButton(
-                    if (expanded) CosmoIcons.ChevronUp else CosmoIcons.ChevronDown,
-                    "Details for ${stream.source.pluginName} ${stream.watchQuality}", look, inspect, size = 44.dp, ink = look.dim,
-                    modifier = Modifier.semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" },
-                )
-            }
+            WatchRoundButton(
+                if (expanded) CosmoIcons.ChevronUp else CosmoIcons.ChevronDown,
+                "Details for ${stream.source.pluginName} ${stream.watchQuality}", look, inspect, size = 48.dp, ink = look.dim,
+                modifier = Modifier.semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" },
+            )
         }
         if (expanded) details()
     }
@@ -212,6 +209,7 @@ internal fun SourceDetails(
         SourceFact("Audio", (listOf(stream.watchAudio) + tracks).joinToString(" · "), fonts, look)
         SourceFact("Subtitles", cc, fonts, look)
         SourceFact("Video", stream.watchVideo, fonts, look)
+        SourceFact("Size", stream.watchSize, fonts, look)
         SourceFact("Length", stream.watchRuntime(durationMs, runtime), fonts, look)
         SourceFact("Delivery", stream.watchDelivery + if (stream.hasAds) " · With ads" else "", fonts, look)
         val release = listOfNotNull(stream.label, stream.description).filter { it.isNotBlank() && it != stream.filename }.distinct().joinToString("\n")

@@ -8,6 +8,9 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -82,13 +85,14 @@ private fun wash(look: OrbitLook, hovered: Boolean, pressed: Boolean): Color =
 @Composable
 fun OrbitSidebar(head: @Composable () -> Unit, modifier: Modifier = Modifier, width: Dp = ShellMetrics.DESKTOP_SIDEBAR_DP.dp, modes: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     val look = orbitLook()
-    Box(modifier.width(width).fillMaxHeight().padding(start = 10.dp, top = 10.dp, bottom = 10.dp)) {
+    BoxWithConstraints(modifier.width(width).fillMaxHeight().padding(start = 10.dp, top = 10.dp, bottom = 10.dp)) {
+        val labels = maxHeight >= 730.dp && maxWidth / LocalDensity.current.fontScale >= 196.dp
         Column(
             Modifier.fillMaxSize().clip(PANEL).cosmoPanelGround().border(1.dp, orbitFloatEdge(look), PANEL)
                 .padding(start = if (modes) 12.dp else 4.dp, end = if (modes) 12.dp else 4.dp, bottom = 12.dp),
         ) {
             head()
-            if (modes) OrbitNavModes(Modifier.padding(bottom = 10.dp))
+            if (modes) OrbitNavModes(Modifier.padding(bottom = 10.dp), labelled = labels)
             content()
         }
     }
@@ -99,12 +103,42 @@ fun OrbitSidebar(head: @Composable () -> Unit, modifier: Modifier = Modifier, wi
  * picked. Each names itself and its keys in a tooltip. Nothing without a shell, or with one mode only.
  */
 @Composable
-fun OrbitNavModes(modifier: Modifier = Modifier) {
+fun OrbitNavModes(modifier: Modifier = Modifier, labelled: Boolean = false) {
     val settings = LocalCosmoShell.current?.settings ?: return
     val look = orbitLook()
     val mode by settings.mode.collectAsState()
     val modes = AppModes.shown()
     if (modes.size < 2) return
+    if (labelled) {
+        val fonts = orbitFonts()
+        Column(modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            modes.chunked(2).forEachIndexed { row, items ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    items.forEachIndexed { col, item ->
+                        val name = modeName(item)
+                        val press = remember { MutableInteractionSource() }
+                        val hover by press.collectIsHoveredAsState()
+                        val on = item == mode
+                        val ink = if (on) orbitActionInk(look) else look.ink
+                        OrbitTooltip(name, Modifier.weight(1f), shortcut = modeShortcutLabel(row * 2 + col)) {
+                            Row(Modifier.fillMaxWidth().height(40.dp).cosmoFocusRing(press, 13.dp, floating = true)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(if (on) orbitActionFill(look) else if (hover) look.row else look.chip)
+                                .selectable(selected = on, interactionSource = press, indication = null, role = Role.Tab) { settings.setMode(item) }
+                                .semantics { contentDescription = name }.pointerHoverIcon(PointerIcon.Hand)
+                                .padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
+                                Icon(modeIcon(item), null, Modifier.size(16.dp), tint = ink)
+                                Text(name, color = ink, style = fonts.chip.copy(fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                    if (items.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+        return
+    }
     Row(
         modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(look.chip).padding(3.dp)
             .orbitGlide(modes.indexOf(mode), modes.size, if (look.dark) look.ink.copy(alpha = 0.16f) else look.ground.copy(alpha = 1f), corner = 11.dp).selectableGroup(),

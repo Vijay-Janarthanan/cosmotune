@@ -7,6 +7,15 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.cosmotune.ui.components.CosmoIcons
+import com.cosmotune.ui.orbit.OrbitCardChip
+import com.cosmotune.ui.orbit.OrbitCardColors
+import com.cosmotune.ui.orbit.OrbitLabel
+import com.cosmotune.ui.orbit.OrbitRoundButton
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -89,8 +98,10 @@ internal fun OrbitMix(
     progress: (() -> Float?)? = null,
     /** Whether the mix itself is what plays: its button is then Pause. */
     playing: Boolean = false,
+    eyebrow: String = "",
+    action: String = if (playing) "Pause" else "Play",
 ) {
-    val (glow, _) = coverFill(cover, key)
+    val (glow, ink) = coverFill(cover, key)
     val turns = turning && !LocalReducedMotion.current
     val angle = remember { Animatable(0f) }
     // One turn takes two minutes; it goes on from where it stood when the music starts again.
@@ -100,15 +111,15 @@ internal fun OrbitMix(
             angle.snapTo(angle.value % 360f)
         }
     }
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        BoxWithConstraints(Modifier.fillMaxWidth().height(size + 124.dp), contentAlignment = Alignment.Center) {
+    val orbit: @Composable (Modifier, Boolean) -> Unit = { placement, compact ->
+        BoxWithConstraints(placement.height(size + 124.dp), contentAlignment = Alignment.Center) {
             // The satellites keep their whole covers inside the page at any width.
             val near = mixOrbit(size, maxWidth, maxHeight, far = false)
             val far = mixOrbit(size, maxWidth, maxHeight, far = true)
             Canvas(Modifier.fillMaxSize()) {
                 val r = size.toPx() / 2
                 drawCircle(Brush.radialGradient(0f to glow, 0.55f to glow.copy(alpha = if (look.dark) 0.75f else 0.42f), 1f to glow.copy(alpha = 0f), center = center, radius = r * 1.62f), r * 1.62f)
-                val orbit = look.ink.copy(alpha = if (look.dark) 0.17f else 0.12f)
+                val orbit = (if (compact) look.ink else ink).copy(alpha = if (look.dark) 0.17f else 0.12f)
                 for ((path, alpha) in listOf(near to 1f, far to 0.7f)) {
                     val reach = Size(path.width.toPx(), path.height.toPx())
                     drawOval(orbit.copy(alpha = orbit.alpha * alpha), Offset(center.x - reach.width, center.y - reach.height), reach * 2f, style = Stroke(1.dp.toPx()))
@@ -135,20 +146,42 @@ internal fun OrbitMix(
                     contentAlignment = Alignment.Center,
                 ) { Disc(it.cover, SATELLITE - 6.dp) }
             }
-            // Play stands in a bite of the disc's edge, ringed in the page's ground.
-            val edge = size / 2 * 0.74f
-            Box(Modifier.offset(edge, edge).size(76.dp).clip(CircleShape).background(look.ground).padding(6.dp)) {
-                OrbitPlayButton(playing, onPlay, look, size = 64.dp)
+            if (compact) {
+                val edge = size / 2 * .74f
+                Box(Modifier.offset(edge, edge).size(76.dp).clip(CircleShape).background(look.ground).padding(6.dp)) {
+                    OrbitPlayButton(playing, onPlay, look, size = 64.dp)
+                }
             }
         }
-        Text(
-            title, style = fonts.title.copy(fontSize = 19.sp, lineHeight = 24.sp), color = look.ink, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 36.dp).semantics { heading() },
-        )
-        if (line.isNotBlank()) Text(
-            line, style = fonts.body, color = look.dim, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 36.dp, end = 36.dp, top = 4.dp),
-        )
+    }
+    BoxWithConstraints(modifier) {
+        if (maxWidth >= 680.dp) {
+            val width = (maxWidth * .43f).coerceIn(318.dp, 480.dp)
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(34.dp)).background(glow), verticalAlignment = Alignment.CenterVertically) {
+                orbit(Modifier.width(width), false)
+                Column(Modifier.weight(1f).padding(start = 16.dp, end = 28.dp, top = 24.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (eyebrow.isNotBlank()) OrbitLabel(eyebrow, fonts, ink.copy(alpha = .84f))
+                    Text(title, style = fonts.greeting.copy(fontSize = 34.sp, lineHeight = 38.sp), color = ink,
+                        maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+                    if (line.isNotBlank()) Text(line, style = fonts.body.copy(fontSize = 16.sp, lineHeight = 21.sp),
+                        color = ink.copy(alpha = .89f), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        OrbitCardChip(action, OrbitCardColors(glow, ink), onPlay,
+                            icon = if (playing) CosmoIcons.Pause else CosmoIcons.Play, solid = true)
+                        if (onLongPress != null) OrbitRoundButton(CosmoIcons.More, "More options", ink, onLongPress, size = 44.dp)
+                    }
+                }
+            }
+        } else Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            orbit(Modifier.fillMaxWidth(), true)
+            Text(title, style = fonts.heroTitle.copy(fontSize = 22.sp, lineHeight = 26.sp), color = look.ink,
+                textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 24.dp).semantics { heading() })
+            if (line.isNotBlank()) Text(line, style = fonts.body, color = look.dim, textAlign = TextAlign.Center,
+                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 4.dp))
+        }
     }
 }
 

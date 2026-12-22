@@ -41,6 +41,8 @@ class OldNameScanTest {
         Allowed("docs/UPSTREAM_REVIEW_2026-12-17.md", "| BitChord and BitChord PC |", "credits the two source projects for the room and profile updates"),
         Allowed("docs/UPSTREAM_REVIEW_2026-12-17.md", "TeamBitChord/BitChord-PC", "source link to the separate desktop repository"),
         Allowed("docs/UPSTREAM_SNAPSHOT_2026-12-17.json", "TeamBitChord/BitChord-PC", "machine-readable source identity for the desktop revision"),
+        Allowed("docs/UPSTREAM_DESIGN_2026-12-21.md", "| [TeamBitChord/BitChord-PC]", "the design reference table links to the precise reviewed desktop commit"),
+        Allowed("docs/UPSTREAM_SOURCES.md", "https://github.com/K007-K/BitChord", "separate source identity for the iOS fork and its updater"),
         Allowed("docs/UPSTREAM_REVIEW_AETHER_EUTHOPIAR_2026-11-11.md", null, "the pinned AETHER audit, which records that AETHER credits its lyric and alignment ports to upstream"),
         Allowed("tools/upstream-digest.sh", null, "reads the upstream repository by name"),
         Allowed("licenses/", null, "licence texts as their authors wrote them"),

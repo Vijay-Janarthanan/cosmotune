@@ -99,7 +99,7 @@ import com.cosmotune.ui.theme.LocalCosmoColors
 
 /** Words and buttons on a picture: white on a darkened foot, the same in both themes. */
 internal val ON_ART = OrbitLook(
-    dark = true, ink = Color.White, dim = Color.White.copy(alpha = 0.86f), chip = Color(0x8C3C3C40), row = Color(0x333C3C40), accent = PEACH, ground = Color(0xFF141012),
+    dark = true, ink = Color.White, dim = Color.White.copy(alpha = 0.86f), chip = Color(0xB02D292B), row = Color(0x333C3C40), accent = PEACH, ground = Color(0xFF141012),
 )
 
 /** What stands on a stage draws with the dark theme's colours, whatever the app's theme is. */
@@ -121,15 +121,24 @@ internal fun Modifier.bleed(padding: PaddingValues): Modifier = layout { measura
 /** The picture itself: cut to fill, darkened where the clock and the words stand, gone at the foot. */
 @Composable
 internal fun StageArt(url: Any?, key: String, wide: Boolean, modifier: Modifier = Modifier, ground: Brush = pictureStandIn(key)) {
+    val largeText = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.12f
     Box(
         modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
             drawContent()
-            drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.60f), 0.18f to Color.Black.copy(alpha = 0.36f), 0.36f to Color.Transparent, 0.42f to Color.Transparent, 0.74f to Color.Black.copy(alpha = 0.70f), 1f to Color.Black.copy(alpha = 0.78f)))
-            if (wide) drawRect(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.88f), 0.32f to Color.Black.copy(alpha = 0.62f), 0.75f to Color.Transparent))
-            drawRect(Brush.verticalGradient(0.87f to Color.Black, 0.94f to Color.Black.copy(alpha = 0.45f), 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+            val shade = ON_ART.ground
+            drawRect(Brush.verticalGradient(
+                0f to shade.copy(alpha = 0.76f), 0.31f to shade.copy(alpha = if (largeText && !wide) 0.56f else 0.06f),
+                0.52f to shade.copy(alpha = if (wide) 0.17f else 0.60f),
+                0.85f to shade.copy(alpha = 0.93f), 1f to shade,
+            ))
+            if (wide) drawRect(Brush.horizontalGradient(
+                0f to shade, 0.32f to shade.copy(alpha = 0.78f), 0.56f to shade.copy(alpha = 0.56f), 0.86f to Color.Transparent,
+            ))
+            drawRect(Brush.verticalGradient(0.91f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
         }.background(ground),
     ) {
-        if (url != null && (url !is String || url.isNotBlank())) AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+        if (url != null && (url !is String || url.isNotBlank())) AsyncImage(url, null, Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop, alignment = androidx.compose.ui.BiasAlignment(if (wide) 0f else 0.2f, -0.36f))
     }
 }
 
@@ -223,7 +232,7 @@ internal fun stageInk(image: ImageBitmap): StageInk {
 internal fun StageTitle(summary: TitleSummary, fonts: OrbitFonts, wide: Boolean, modifier: Modifier = Modifier, centered: Boolean = false) {
     val url = summary.logoUrl?.takeIf { it.isNotBlank() }
     val tv = LocalWatchTv.current
-    val height = when { tv -> 80.dp; wide -> 116.dp; else -> 88.dp }
+    val height = when { tv -> 66.dp; wide -> 88.dp; else -> 64.dp }
     val size = when { tv -> 31.sp; wide -> 40.sp; summary.name.length <= 20 -> 32.sp; else -> 26.sp }
     var ink by remember(url) { mutableStateOf(StageInk.TEXT) }
     val context = LocalPlatformContext.current
@@ -245,7 +254,7 @@ internal fun StageTitle(summary: TitleSummary, fonts: OrbitFonts, wide: Boolean,
             },
             onError = { ink = StageInk.TEXT },
         )
-        if (!loaded) Text(summary.name, style = fonts.heroTitle.copy(fontSize = size, lineHeight = size * 1.1f),
+        if (!loaded) Text(summary.name, style = fonts.heroTitle.copy(fontSize = size, lineHeight = size * 1.2f),
             color = ON_ART.ink, textAlign = if (centered) TextAlign.Center else TextAlign.Start,
             maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
@@ -306,10 +315,11 @@ internal fun StagePlay(label: String, fonts: OrbitFonts, onClick: () -> Unit, mo
     val press = remember { MutableInteractionSource() }
     Row(
         modifier.cosmoFocusRing(press, 25.dp).heightIn(min = 48.dp).clip(CircleShape).background(PEACH).clickable(press, androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClick = onClick).padding(start = 16.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
         Icon(icon, null, tint = Color.Black, modifier = Modifier.size(20.dp))
-        Text(label, style = fonts.title.copy(fontSize = 15.5.sp, lineHeight = 20.sp), color = Color.Black, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 210.dp))
+        Text(label, style = fonts.title.copy(fontSize = 15.5.sp, lineHeight = 21.sp), color = Color.Black,
+            textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 245.dp))
     }
 }
 

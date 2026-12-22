@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,8 +57,7 @@ import com.cosmotune.music.ui.tv.theme.TvType
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * A button: an Orbit pill at ink 8 % (a touch brighter when [isPrimary]) that
- * turns to solid ink, ground text on it, with the white ring when focused.
+ * The main action stays peach while focus moves. Secondary actions turn ivory under the focus ring.
  */
 @Composable
 fun TvButton(
@@ -73,6 +73,7 @@ fun TvButton(
     val focused by interaction.collectIsFocusedAsState()
     val content = when {
         !enabled -> TvGlass.TextTertiary
+        isPrimary && !destructive -> TvGlass.OnPeach
         focused -> TvGlass.OnPlatter
         destructive -> TvGlass.Destructive
         else -> TvGlass.TextPrimary
@@ -85,9 +86,10 @@ fun TvButton(
                 interaction,
                 resting = when {
                     !enabled -> TvGlass.Row
-                    isPrimary -> TvGlass.FillStrong
+                    isPrimary && !destructive -> TvGlass.Peach
                     else -> TvGlass.Fill
                 },
+                focused = if (isPrimary && !destructive) TvGlass.Peach else TvGlass.Platter,
             )
             .tvClick(interaction, enabled = enabled, onClick = onClick)
             .padding(horizontal = 22.dp, vertical = 10.dp),
@@ -98,7 +100,7 @@ fun TvButton(
             Icon(imageVector = icon, contentDescription = null, tint = content, modifier = Modifier.size(17.dp))
             Spacer(modifier = Modifier.width(8.dp))
         }
-        Text(text = text, style = TvType.Body.copy(fontWeight = FontWeight.W700), color = content, maxLines = 1)
+        Text(text = text, style = TvType.Body.copy(fontWeight = FontWeight.W700), color = content, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

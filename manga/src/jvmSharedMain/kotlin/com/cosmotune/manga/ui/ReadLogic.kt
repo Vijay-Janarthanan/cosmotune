@@ -370,12 +370,13 @@ internal fun mangaEditionCount(book: MangaBook, chapter: MangaChapter, state: Ma
 internal fun mangaProgressDetail(progress: MangaProgress, text: Boolean): String {
     val place = mangaPlace(progress, text)
     if (text) return place
-    val remaining = when (val left = progress.pageCount - progress.page - 1) {
-        0 -> "Last page"
-        1 -> "1 page left"
-        else -> "$left pages left"
-    }
-    return "$place · $remaining"
+    return "$place · ${mangaPagesLeft(progress)}"
+}
+
+internal fun mangaPagesLeft(progress: MangaProgress): String = when (val left = progress.pageCount - progress.page - 1) {
+    0 -> "Last page"
+    1 -> "1 page left"
+    else -> "$left pages left"
 }
 
 /** The same chapter the Continue button opens, with its saved page and edition. */

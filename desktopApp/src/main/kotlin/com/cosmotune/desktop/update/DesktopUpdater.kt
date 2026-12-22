@@ -63,6 +63,15 @@ internal class DesktopUpdater(
         _offer.value = found
     }
 
+    /** A deliberate check bypasses the timer and can reopen a previously deferred installer. */
+    suspend fun checkManually(): String? {
+        lastAttempt = clock()
+        val latest = check()
+        if (latest != null) _offer.value = latest
+        if (_offer.value != null) reopen()
+        return _offer.value?.version
+    }
+
     fun postpone() { _postponed.value = true }
 
     fun reopen() { _postponed.value = false }

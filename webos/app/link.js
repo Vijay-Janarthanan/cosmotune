@@ -85,6 +85,21 @@ const phoneLink = (() => {
   return { connected: () => !!binding, remember, forget }
 })()
 
+function drawCode(qr, text) {
+  const matrix = qrcode(0, 'M')
+  matrix.addData(text)
+  matrix.make()
+  const size = matrix.getModuleCount()
+  qr.width = qr.height = (size + 8) * 6
+  const ctx = qr.getContext('2d')
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, qr.width, qr.height)
+  ctx.fillStyle = '#000'
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    if (matrix.isDark(y, x)) ctx.fillRect((x + 4) * 6, (y + 4) * 6, 6, 6)
+  }
+}
+
 function renderLink(parent) {
   const box = element('section')
   const status = element('p')
@@ -146,18 +161,7 @@ function renderLink(parent) {
       const session = await request('link', { action: 'begin', automatic, library: phoneSnapshot() })
       if (!active()) { request('link', { action: 'cancel', ticket: session.ticket }).catch(() => {}); return }
       pending = session.ticket
-      const matrix = qrcode(0, 'M')
-      matrix.addData(session.uri)
-      matrix.make()
-      const size = matrix.getModuleCount()
-      qr.width = qr.height = (size + 8) * 6
-      const ctx = qr.getContext('2d')
-      ctx.fillStyle = '#fff'
-      ctx.fillRect(0, 0, qr.width, qr.height)
-      ctx.fillStyle = '#000'
-      for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-        if (matrix.isDark(y, x)) ctx.fillRect((x + 4) * 6, (y + 4) * 6, 6, 6)
-      }
+      drawCode(qr, session.uri)
       qr.hidden = false
       status.textContent = 'On the same Wi-Fi, open Cosmotune → Settings → Account → Pair LG TV. Scan and confirm ' +
         session.code + ' within 2 minutes. This shares saved YouTube videos and the last unfinished video with that phone.' +

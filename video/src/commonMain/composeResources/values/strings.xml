@@ -688,6 +688,7 @@
     <string name="video_filter_empty">Nothing here right now</string>
     <string name="video_home_heading">Video</string>
     <string name="video_home_label">For you</string>
+    <string name="video_home_play_video">Play video</string>
     <string name="video_home_from_subscriptions">From your subscriptions</string>
     <string name="video_home_no_more_group">No other videos from these channels right now.</string>
     <string name="video_home_reason_resume">You started this video and have time left to watch.</string>

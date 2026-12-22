@@ -2,14 +2,19 @@ package com.cosmotune.video.ui.watch
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -28,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cosmotune.ui.components.CosmoIcons
+import com.cosmotune.ui.components.cosmoFocusRing
 import com.cosmotune.ui.orbit.OrbitActionPill
 import com.cosmotune.ui.orbit.OrbitFonts
 import com.cosmotune.ui.orbit.OrbitLook
@@ -35,10 +41,12 @@ import com.cosmotune.ui.orbit.OrbitMenu
 import com.cosmotune.ui.orbit.OrbitMenuItem
 import com.cosmotune.ui.orbit.OrbitRoundButton
 import com.cosmotune.ui.orbit.coverFill
+import com.cosmotune.video.design.VideoText
 import com.cosmotune.video.player.PlaybackUiState
 import com.cosmotune.video.player.VideoPlayback
 import com.cosmotune.video.resources.Res
 import com.cosmotune.video.resources.video_description
+import com.cosmotune.video.resources.video_chapters
 import com.cosmotune.video.resources.video_badge_live
 import com.cosmotune.video.resources.video_badge_upcoming
 import com.cosmotune.video.resources.video_download
@@ -104,20 +112,23 @@ internal fun WatchTransportCard(
     onDownload: (() -> Unit)? = null,
     downloaded: Boolean = false,
     descriptionPreview: String? = null,
+    chapter: String? = null,
+    onChapters: (() -> Unit)? = null,
 ) {
     val state by playback.state.collectAsState()
     val (fill, ink) = coverFill(thumbnail, key)
     var screenOpen by remember { mutableStateOf(false) }
     Box(modifier.fillMaxWidth().clip(CARD_SHAPE).background(fill).testTag("video:watch:card")) {
-        Column(Modifier.fillMaxWidth().padding(start = if (wide) 24.dp else 20.dp, top = 20.dp, end = if (wide) 24.dp else 20.dp, bottom = if (wide) 16.dp else 14.dp)) {
-            WatchCardLabel(state, fonts, ink)
-            val openDetails = if (onTitle != null) Modifier.clickable(
+        Column(Modifier.fillMaxWidth().padding(horizontal = if (wide) 20.dp else 16.dp, vertical = 14.dp)) {
+            val tap = remember { MutableInteractionSource() }
+            val openDetails = if (onTitle != null) Modifier.cosmoFocusRing(tap, 8.dp).clickable(
+                interactionSource = tap, indication = androidx.compose.foundation.LocalIndication.current,
                 role = Role.Button, onClickLabel = stringResource(Res.string.video_description), onClick = onTitle,
             ) else Modifier
-            Column(Modifier.padding(top = if (wide) 8.dp else 10.dp).clip(RoundedCornerShape(10.dp)).then(openDetails)) {
+            Column(Modifier.then(openDetails)) {
                 val size = if (wide) 22 else 21
                 Text(
-                    title, style = fonts.heroTitle.copy(fontSize = size.sp, lineHeight = (size + 3).sp), color = ink,
+                    title, style = fonts.heroTitle.copy(fontSize = size.sp, lineHeight = (size + 6).sp), color = ink,
                     maxLines = if (wide) WIDE_TITLE_LINES else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() },
                 )
                 if (wide && !descriptionPreview.isNullOrBlank()) {
@@ -127,15 +138,29 @@ internal fun WatchTransportCard(
                     )
                 }
             }
-            Box(Modifier.padding(top = 12.dp)) {
+            WatchCardLabel(state, fonts, ink)
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 WatchCardButtons(playback, state, ink, fill, screen, wide, onDownload, downloaded, screenOpen = screenOpen, onScreenOpen = { screenOpen = it })
+                if (onChapters != null && state.embedded == null) {
+                    val picker = remember { MutableInteractionSource() }
+                    val label = stringResource(Res.string.video_chapters)
+                    Row(Modifier.weight(1f, fill = false).testTag("video:watch:open-chapters")
+                        .heightIn(min = 44.dp).cosmoFocusRing(picker, 22.dp).clip(CircleShape).background(ink.copy(alpha = 0.12f))
+                        .clickable(picker, androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClickLabel = label, onClick = onChapters)
+                        .padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(CosmoIcons.List, null, tint = ink, modifier = Modifier.size(18.dp))
+                        Text(chapter?.takeIf { it.isNotBlank() } ?: label, style = fonts.chip, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
             }
         }
     }
 }
 
 /** The card's corners: Home's colour card without its bite (play is on the picture now). */
-private val CARD_SHAPE = RoundedCornerShape(34.dp)
+private val CARD_SHAPE = RoundedCornerShape(26.dp)
 
 /** "Playing, 1080p" (Paused; "● Live" for a stream). The time is on the picture. */
 @Composable
@@ -149,8 +174,9 @@ private fun WatchCardLabel(state: PlaybackUiState, fonts: OrbitFonts, ink: Color
     }
     val player = if (state.embedded != null) stringResource(Res.string.video_watch_embedded)
         else state.quality?.label?.takeIf { state.error == null }
-    val text = listOfNotNull(head, player).joinToString(" · ")
-    Text(text, style = fonts.label, color = ink.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val length = state.durationMs.takeIf { it > 0 && !state.live && state.item?.isUpcoming != true }?.let { VideoText.duration(it / 1000L) }
+    val text = listOfNotNull(head, player, length).joinToString(" · ")
+    Text(text, style = fonts.label, color = ink.copy(alpha = 0.88f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
 }
 
 /**
@@ -176,7 +202,7 @@ private fun WatchCardButtons(
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         OrbitRoundButton(CosmoIcons.Previous, stringResource(Res.string.video_previous), ink, { playback.playPrevious() }, onInk = fill)
         val next = state.queue.isNotEmpty() || state.autoplay
-        OrbitRoundButton(CosmoIcons.Next, stringResource(Res.string.video_next), if (next) ink else ink.copy(alpha = 0.4f), { if (next) playback.playNext() }, onInk = fill)
+        OrbitRoundButton(CosmoIcons.Next, stringResource(Res.string.video_next), ink, { playback.playNext() }, enabled = next, onInk = fill)
         if (state.embedded != null) {
             OrbitRoundButton(CosmoIcons.Expand, stringResource(Res.string.video_watch_cinema), ink, screen.onCinema, onInk = fill)
             OrbitActionPill(

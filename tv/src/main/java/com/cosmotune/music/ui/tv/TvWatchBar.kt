@@ -26,14 +26,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -98,7 +94,7 @@ internal fun TvWatchBar(
 
     Row(
         modifier.fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.56f), Color.Transparent)))
+            .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent)))
             .padding(horizontal = TvDimensions.SafeMarginHorizontal, vertical = 8.dp)
             .focusRestorer(tabFocus).focusGroup(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -139,20 +135,18 @@ private fun TvWatchTab(tab: WatchTab, active: Boolean, modifier: Modifier, icon:
             .tvLift(interaction, CircleShape, focusedScale = 1f, ringGap = 2.dp)
             .tvClick(interaction, onClick = onClick)
             .semantics { selected = active }
-            .background(if (focused) TvGlass.FillSelected else Color.Transparent)
-            .drawBehind {
-                if (active) drawRoundRect(
-                    TvGlass.Peach,
-                    Offset(size.width * 0.25f, size.height - 3.dp.toPx()),
-                    Size(size.width * 0.5f, 2.dp.toPx()), CornerRadius(2.dp.toPx()),
-                )
-            }
+            .background(when {
+                active -> TvGlass.Ink
+                focused -> Color(0xFF454143)
+                else -> Color(0xCC232122)
+            })
             .padding(horizontal = if (icon == null) 12.dp else 7.dp),
         contentAlignment = Alignment.Center,
     ) {
+        val ink = if (active) TvGlass.OnPlatter else TvGlass.Ink
         if (icon == null) Text(
             label, style = TvType.Body.copy(fontWeight = FontWeight.Bold),
-            color = Color.White.copy(alpha = if (active || focused) 1f else 0.8f), maxLines = 1,
-        ) else Icon(icon, label, Modifier.size(20.dp), tint = Color.White)
+            color = ink, maxLines = 1,
+        ) else Icon(icon, label, Modifier.size(20.dp), tint = ink)
     }
 }

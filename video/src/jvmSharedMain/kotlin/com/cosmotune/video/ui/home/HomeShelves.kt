@@ -3,6 +3,7 @@ package com.cosmotune.video.ui.home
 import com.cosmotune.ui.orbit.OrbitShelfRow
 import com.cosmotune.video.ui.blocks.VideoSectionHeading
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -130,21 +131,17 @@ private val SHELF_BOTTOM = 12.dp
 internal class HomeFocusTarget(val id: String, val row: Int, val consumed: () -> Unit)
 internal val LocalHomeTarget = compositionLocalOf<HomeFocusTarget?> { null }
 
+/** A playlist has its own row and actions. Leave it and everything after it in the full feed. */
+internal val HomeSections.upNextCount: Int
+    get() = if (hero == null) 0 else more.take(LEAD_ROWS).takeWhile { !it.isPlaylistCard }.size
+
 internal fun HomeSections.returnRow(id: String, wide: Boolean, groups: Boolean): Int? {
     var row = if (wide) 0 else 3 // Phone heading, chips and source status.
     val index = more.indexOfFirst { it.id == id }
-    val shelves = listOf(continuing, subscriptions, saved, shorts)
-    val next = when {
-        wide -> if (hero != null) minOf(LEAD_ROWS, more.size) else 0
-        groups || continuing.isNotEmpty() || subscriptions.isNotEmpty() || saved.isNotEmpty() -> 0
-        else -> minOf(LEAD_ROWS, more.size)
-    }
-    if (hero?.id == id || wide && index in 0 until next) return row
+    val next = upNextCount
+    val shelves = listOf(continuing, subscriptions, saved, more.take(next), shorts)
+    if (hero?.id == id) return row
     if (hero != null) row++
-    if (!wide) {
-        if (index in 0 until next) return row + index
-        row += next
-    }
     for ((i, items) in shelves.withIndex()) {
         if (items.any { it.id == id }) return row
         if (items.isNotEmpty() || i == 1 && groups) row++
@@ -166,11 +163,8 @@ internal fun Modifier.homeFocus(id: String): Modifier {
 }
 
 /**
- * A shelf of cards (spec 5.0, 5.2): what `VideoShelf` draws (the heading, a row that scrolls sideways, 16 dp in from each side, 12 dp
- * apart, the platform's arrows and wheel on the desktop), with each card's title and picture taken through DeArrow
- * ([rememberBranded]) inside the row's own item, which `VideoShelf` has no place for. A tap calls [onOpen] with the original item;
- * a hold, a right click and the screen reader's action call [onMore]. [watched] gives a video's watched fraction by id,
- * [downloaded] says whether a video is downloaded, [cardWidth] is a small card's 200 dp.
+ * Cards size to the available space. Use the branded title and artwork for display and the original
+ * item for playback. A hold, right click or screen reader action opens [onMore].
  */
 @Composable
 internal fun HomeShelf(
@@ -180,7 +174,6 @@ internal fun HomeShelf(
     onMore: (VideoItem) -> Unit,
     modifier: Modifier = Modifier,
     watched: Map<String, Float> = emptyMap(),
-    cardWidth: Dp = VideoMetrics.SHELF_CARD_W_DP.dp,
     downloaded: (String) -> Boolean = { false },
     onSeeAll: (() -> Unit)? = null,
     controls: (@Composable () -> Unit)? = null,
@@ -196,18 +189,27 @@ internal fun HomeShelf(
             val at = items.indexOfFirst { it.id == target.id }
             if (at >= 0 && state.layoutInfo.visibleItemsInfo.none { it.index == at }) state.scrollToItem(at)
         }
-        OrbitShelfRow(CosmoSpacing.margin, 18.dp, state) {
-            items(count = items.size, key = { keys[it] }) { index ->
-                val item = items[index]
-                VideoShelfCard(
-                    item = rememberBranded(item),
-                    modifier = Modifier.homeFocus(item.id),
-                    onClick = { onOpen(item) },
-                    onMore = { onMore(item) },
-                    watchedFraction = watched[item.id],
-                    width = cardWidth,
-                    downloaded = downloaded(item.id),
-                )
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val gap = if (maxWidth < 700.dp) 13.dp else 18.dp
+            val room = (maxWidth - CosmoSpacing.margin * 2).coerceAtLeast(1.dp)
+            val width = when {
+                room >= 1350.dp -> (room - gap * 3) / 4
+                room >= 765.dp -> (room - gap * 2) / 3
+                else -> minOf(room * 0.71f, 285.dp)
+            }
+            OrbitShelfRow(CosmoSpacing.margin, gap, state) {
+                items(count = items.size, key = { keys[it] }) { index ->
+                    val item = items[index]
+                    VideoShelfCard(
+                        item = rememberBranded(item),
+                        modifier = Modifier.homeFocus(item.id),
+                        onClick = { onOpen(item) },
+                        onMore = { onMore(item) },
+                        watchedFraction = watched[item.id],
+                        width = width,
+                        downloaded = downloaded(item.id),
+                    )
+                }
             }
         }
     }

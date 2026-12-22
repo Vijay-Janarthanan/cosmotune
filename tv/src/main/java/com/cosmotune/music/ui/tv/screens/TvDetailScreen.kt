@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,16 +33,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.session.MediaController
+import com.cosmotune.music.data.canvas.AppleArtistArtRepository
 import com.cosmotune.music.data.model.BrowseType
 import com.cosmotune.music.data.model.DetailPage
 import com.cosmotune.music.data.model.Song
 import com.cosmotune.music.data.model.UiState
+import com.cosmotune.music.data.model.durationMillis
 import com.cosmotune.music.playback.PlayerState
 import com.cosmotune.music.playback.playSongs
 import com.cosmotune.music.ui.MainViewModel
@@ -54,8 +55,8 @@ import com.cosmotune.music.ui.tv.components.TvShelf
 import com.cosmotune.music.ui.tv.components.TvShelfTitle
 import com.cosmotune.music.ui.tv.components.TvSongRow
 import com.cosmotune.music.ui.tv.components.TvColourCard
-import com.cosmotune.ui.orbit.coverFill
-import androidx.compose.ui.focus.FocusRequester
+import com.cosmotune.music.ui.tv.components.TvTabIcon
+import com.cosmotune.music.ui.tv.components.tvInitialFocus
 import androidx.compose.ui.focus.onFocusChanged
 import com.cosmotune.music.ui.tv.dialogs.TvSongMenu
 import com.cosmotune.music.ui.tv.theme.TvDimensions
@@ -130,6 +131,7 @@ fun TvDetailScreen(
             onSongMenu = { menuSong = it },
             onRetry = reopen,
             onRequestPermission = { permissionLauncher.launch(permissions) },
+            onToggleLibrary = { viewModel.toggleLibrary(browseId) },
             onNavigateToDetail = onNavigateToDetail,
             modifier = modifier,
         )
@@ -146,13 +148,7 @@ fun TvDetailScreen(
     }
 }
 
-/**
- * An album or a playlist as the Orbit album page: the colour card — what it is
- * and how long it runs, the title, the artist, the blurb, Shuffle, the cover as a
- * disc and Play in the bite — over the tracks as Orbit rows. Albums number their
- * tracks; playlists show each track's own disc. The page is washed from the top
- * in the cover's colour.
- */
+/** A release and its own track list, followed by the provider's suggestions and related shelves. */
 @Composable
 private fun TvReleaseContent(
     page: DetailPage?,
@@ -167,6 +163,7 @@ private fun TvReleaseContent(
     onSongMenu: (Song) -> Unit,
     onRetry: () -> Unit,
     onRequestPermission: () -> Unit,
+    onToggleLibrary: () -> Unit,
     onNavigateToDetail: (browseId: String, title: String, subtitle: String, thumbnailUrl: String?, type: BrowseType) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -178,32 +175,30 @@ private fun TvReleaseContent(
     val scope = rememberCoroutineScope()
     TvChromeScrollEffect(listState)
 
-    // The cover's colour, washed down from the top of the page.
-    val (tint, _) = coverFill(artworkUrl, title)
+    val summary = remember(songs) { songs.tvTrackSummary() }
+    val backdrop = remember(songs, numbered) {
+        val artist = songs.firstOrNull()?.artist
+        if (numbered && !artist.isNullOrBlank() && songs.all { it.artist == artist }) {
+            AppleArtistArtRepository.cached(artist)?.heroUrl
+        } else null
+    }
 
     ProvideTvComfortScrolling(top = TvDimensions.ContentTop, bottom = 58.dp) {
         LazyColumn(
             state = listState,
-            modifier = modifier
-                .fillMaxSize()
-                .drawBehind {
-                    drawRect(
-                        Brush.verticalGradient(
-                            0f to tint.copy(alpha = 0.55f),
-                            0.6f to Color.Transparent,
-                        ),
-                    )
-                },
-            contentPadding = PaddingValues(top = TvDimensions.ContentTop + 5.dp, bottom = 45.dp),
+            modifier = modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 45.dp),
         ) {
             item(key = "header") {
                 TvReleaseHeader(
                     title = title,
                     subtitle = subtitle,
                     artworkUrl = artworkUrl,
+                    backdrop = backdrop,
                     kind = if (numbered) "Album" else "Playlist",
                     playing = isPlaying && songs.any { it.videoId == playingId },
-                    summary = songs.summary(),
+                    saved = page?.library?.saved,
+                    onToggleLibrary = onToggleLibrary,
                     description = page?.description,
                     canPlay = songs.isNotEmpty(),
                     onPlay = { onPlay(songs, 0) },
@@ -242,6 +237,11 @@ private fun TvReleaseContent(
                         )
                     }
                 } else {
+                    item(key = "tracks") {
+                        TvShelfTitle(title = "Tracks", modifier = Modifier.padding(bottom = 12.dp)) {
+                            Text(summary, color = TvGlass.TextSecondary, style = TvType.Body)
+                        }
+                    }
                     itemsIndexed(songs, key = { index, song -> "${song.videoId}#$index" }) { index, song ->
                         TvTrackLine(
                             song = song,
@@ -299,56 +299,46 @@ private fun TvReleaseContent(
     }
 }
 
-/**
- * The release's colour card: what it is and how long it runs, the title, the artist, the blurb and Shuffle, the cover as a disc,
- * and Play in the bite, which takes focus as the page opens. Focus anywhere on it scrolls the page home.
- */
+/** Keep library actions tied to the release's actual save capability. */
 @Composable
 private fun TvReleaseHeader(
     title: String,
     subtitle: String,
     artworkUrl: String?,
+    backdrop: String?,
     kind: String,
     playing: Boolean,
-    summary: String?,
+    saved: Boolean?,
+    onToggleLibrary: () -> Unit,
     description: String?,
     canPlay: Boolean,
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
     onActionsFocused: () -> Unit,
 ) {
-    val playFocus = remember { FocusRequester() }
-    LaunchedEffect(canPlay) { if (canPlay) runCatching { playFocus.requestFocus() } }
     TvColourCard(
         cover = artworkUrl,
+        backdrop = backdrop,
         key = title,
-        label = listOfNotNull(kind, summary).joinToString(", "),
+        label = if (playing) "$kind  ·  Now playing" else kind,
         title = title,
         subtitle = subtitle,
-        playing = playing,
-        onPlay = onPlay,
-        playEnabled = canPlay,
-        playFocus = playFocus,
-        ring = false,
-        height = 236.dp,
-        modifier = Modifier
-            .padding(horizontal = TvDimensions.SafeMarginHorizontal)
-            .padding(top = 6.dp, bottom = 24.dp)
-            .onFocusChanged { if (it.hasFocus) onActionsFocused() },
-        below = {
-            if (!description.isNullOrBlank()) {
-                Text(
-                    text = description,
-                    style = TvType.Callout,
-                    color = TvGlass.Ink.copy(alpha = 0.8f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-            }
-            TvShuffleButton(enabled = canPlay, onClick = onShuffle, modifier = Modifier.padding(top = 14.dp))
-        },
-    )
+        description = description,
+        action = "Play ${kind.lowercase()}",
+        onAction = onPlay,
+        actionEnabled = canPlay,
+        actionModifier = Modifier.tvInitialFocus(canPlay),
+        modifier = Modifier.onFocusChanged { if (it.hasFocus) onActionsFocused() },
+        underTabs = true,
+    ) {
+        if (canPlay) TvShuffleButton(enabled = true, onClick = onShuffle)
+        if (saved != null) TvTabIcon(
+            icon = if (saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+            contentDescription = if (saved) "Remove from library" else "Save to library",
+            selected = saved,
+            onClick = onToggleLibrary,
+        )
+    }
 }
 
 /** A track line: a [TvSongRow] on the safe margin, a small gap under it when another follows. */
@@ -375,21 +365,15 @@ private fun TvTrackLine(
     }
 }
 
-/** "12 songs, 45 minutes" — from the tracks' own durations. */
-private fun List<Song>.summary(): String? {
-    if (isEmpty()) return null
-    val totalSeconds = sumOf { song ->
-        song.durationText
-            ?.split(":")
-            ?.mapNotNull { it.trim().toLongOrNull() }
-            ?.fold(0L) { acc, part -> acc * 60 + part }
-            ?: 0L
-    }
+/** A partial list of durations would understate the run time. Keep the real count in that case. */
+internal fun List<Song>.tvTrackSummary(): String {
     val count = if (size == 1) "1 song" else "$size songs"
-    val minutes = totalSeconds / 60
+    val seconds = sumOf { song -> song.durationMillis().takeIf { it > 0 } ?: return count } / 1000L
+    val minutes = seconds / 60
     return when {
-        totalSeconds <= 0 -> count
-        minutes >= 60 -> "$count, ${minutes / 60} hr ${minutes % 60} min"
-        else -> "$count, $minutes minutes"
+        seconds == 0L -> count
+        minutes >= 60 -> "$count  ·  ${minutes / 60} hr ${minutes % 60} min"
+        minutes > 0 -> "$count  ·  $minutes min ${seconds % 60} sec"
+        else -> "$count  ·  $seconds sec"
     }
 }
