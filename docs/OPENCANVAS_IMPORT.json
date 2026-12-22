@@ -164,8 +164,8 @@
       "source": "packages/opencanvas-core/src/jvmSharedMain/kotlin/com/opencanvas/core/stream/InnerTubeBackend.kt",
       "target": "shared/src/jvmSharedMain/kotlin/com/cosmotune/music/data/canvas/opencanvas/InnerTubeBackend.kt",
       "normalizeLf": true,
-      "localAdaptation": "Keep the storyboard spec of each player answer. Forget a video's kept answer on request.",
-      "sha256": "b60f070d51d44f1b4f1eae8dd89c6a7459a2acef8524b6679cd03928e9e1f594"
+      "localAdaptation": "Keep the storyboard spec of each player answer. Forget a video's kept answer on request. Ask YouTube over HTTP/3. Ask once more, as another visitor, when an answer's addresses stop early.",
+      "sha256": "c88f32ff51b391fafba19d3c59c8069572f3a510e306cd42798049a4272edba1"
     },
     {
       "source": "packages/opencanvas-core/src/jvmSharedMain/kotlin/com/opencanvas/core/stream/MusicVideoSearch.kt",
@@ -205,7 +205,8 @@
       "source": "packages/opencanvas-core/src/jvmSharedMain/kotlin/com/opencanvas/core/stream/YouTubeStreamResolver.kt",
       "target": "shared/src/jvmSharedMain/kotlin/com/cosmotune/music/data/canvas/opencanvas/YouTubeStreamResolver.kt",
       "normalizeLf": true,
-      "sha256": "a367ab5ec09063ae9a67bf87b6f5a274f8565ad56035875722aef5c463ad9534"
+      "localAdaptation": "Ask YouTube over HTTP/3.",
+      "sha256": "9a6cb1c601097a0497c9727040190eda1857cee86863f9ae8d9687c48510e0ed"
     },
     {
       "source": "packages/opencanvas-core/src/jvmSharedMain/kotlin/com/opencanvas/core/sync/SyncMeasurer.kt",
