@@ -4075,7 +4075,7 @@ fun CosmotuneDesktopApp() {
     ) {
         // Opens a provider's verification by itself when a search or stream needs it, and closes it on completion. It, the update
         // offer and the welcome below stand inside the theme: their Orbit cards read its colours and type, and throw without it.
-        com.cosmotune.ui.providers.ProviderVerificationHost()
+        com.cosmotune.ui.providers.ProviderVerificationHost(playerOpen = overlays.nowPlaying)
         // The update in Orbit: the release's Highlights (never its whole notes, which the quiet link opens), the version line with
         // the package's size, and Update now (download, install, open again) beside Later, which leaves the top bar's Update pill.
         updateOffer?.takeIf { !updatePostponed }?.let { update ->

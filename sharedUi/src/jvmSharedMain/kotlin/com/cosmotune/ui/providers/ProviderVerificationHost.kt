@@ -56,7 +56,7 @@ import kotlinx.coroutines.launch
  * callback (checked against the active challenge's address and state) for a browser that cannot return by itself.
  */
 @Composable
-fun ProviderVerificationHost() {
+fun ProviderVerificationHost(playerOpen: Boolean = false) {
     val foreground = rememberIsForeground()
     DisposableEffect(foreground) {
         ProviderAutoVerification.setForeground(foreground)
@@ -70,7 +70,7 @@ fun ProviderVerificationHost() {
     if (request == null && lapsed.isNotEmpty() && foreground) {
         val installed = manager?.store?.state?.collectAsState()?.value?.installed.orEmpty()
         LapsedSourcesNotice(installed.filter { it.enabled && it.manifest.name in lapsed }.map { it.manifest.title },
-            onReconnect = ProviderAutoVerification::reconnectLapsed, onNotNow = ProviderAutoVerification::putOffLapsed)
+            onReconnect = ProviderAutoVerification::reconnectLapsed, onNotNow = ProviderAutoVerification::putOffLapsed, playerOpen = playerOpen)
     }
     val current = request
     var opened by remember { mutableIntStateOf(0) }
@@ -99,9 +99,12 @@ internal fun lapsedSourcesText(titles: List<String>): String {
     return "$names ${if (titles.size == 1) "needs" else "need"} a quick check before better copies can play."
 }
 
-/** One small card over the player bar for every source that needs the listener again. It takes no focus and opens nothing by itself. */
+/**
+ * One small card for every source that needs the listener again: over the player bar, or at the top while the player is open, whose
+ * buttons are down there. It takes no focus and opens nothing by itself.
+ */
 @Composable
-fun LapsedSourcesNotice(titles: List<String>, onReconnect: () -> Unit, onNotNow: () -> Unit) {
+fun LapsedSourcesNotice(titles: List<String>, onReconnect: () -> Unit, onNotNow: () -> Unit, playerOpen: Boolean = false) {
     // The sources answer within a few seconds of each other: named together, not one after another.
     var settled by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { delay(5_000); settled = true }
@@ -109,8 +112,8 @@ fun LapsedSourcesNotice(titles: List<String>, onReconnect: () -> Unit, onNotNow:
     val look = com.cosmotune.ui.orbit.orbitLook()
     val fonts = com.cosmotune.ui.orbit.orbitFonts()
     // Lifted by an offset, not by padding: padding is part of the popup, and it took the clicks meant for the player bar below.
-    val lift = with(LocalDensity.current) { IntOffset(0, -112.dp.roundToPx()) }
-    Popup(alignment = Alignment.BottomCenter, offset = lift, properties = PopupProperties(focusable = false)) {
+    val lift = with(LocalDensity.current) { IntOffset(0, (if (playerOpen) 88 else -112).dp.roundToPx()) }
+    Popup(alignment = if (playerOpen) Alignment.TopCenter else Alignment.BottomCenter, offset = lift, properties = PopupProperties(focusable = false)) {
         Column(
             Modifier.padding(horizontal = 16.dp).widthIn(max = 420.dp)
                 .clip(RoundedCornerShape(24.dp)).background(look.sheet).padding(16.dp).testTag("provider-verification:lapsed"),

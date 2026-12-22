@@ -739,7 +739,7 @@ private fun CosmotuneApp(
     val addonSearchProgress by viewModel.addonSearchProgress.collectAsStateWithLifecycle()
     val searchInChoice by viewModel.searchInChoice.collectAsStateWithLifecycle()
     // Opens a provider's verification by itself when a search or stream needs it, and closes it on completion.
-    com.cosmotune.ui.providers.ProviderVerificationHost()
+    com.cosmotune.ui.providers.ProviderVerificationHost(playerOpen = showNowPlaying)
     val signedIn by viewModel.signedIn.collectAsStateWithLifecycle()
     val incomingJamInvite by JamInviteLink.pending.collectAsStateWithLifecycle()
     var activeJamInviteCode by rememberSaveable { mutableStateOf<String?>(null) }

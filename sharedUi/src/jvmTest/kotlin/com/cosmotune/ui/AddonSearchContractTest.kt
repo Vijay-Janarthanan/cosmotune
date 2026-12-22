@@ -37,7 +37,7 @@ class AddonSearchContractTest {
 
     @Test fun bothRootsHostTheVerificationWindowAndTheSearchInPicker() {
         for ((name, root) in listOf("MainActivity" to activity, "DesktopApp" to desktop)) {
-            assertTrue("com.cosmotune.ui.providers.ProviderVerificationHost()" in root, "$name opens verification windows")
+            assertTrue("com.cosmotune.ui.providers.ProviderVerificationHost(" in root, "$name opens verification windows")
             assertTrue("searchIn = com.cosmotune.ui.search.rememberSearchInState(" in root, "$name shows Search in")
         }
         assertTrue("ProviderAutoVerification.verified.collect { addonSearchSession.retry(\"sflx-\$it\") }" in desktop)
