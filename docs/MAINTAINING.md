@@ -259,6 +259,8 @@ When removing Video mode, remove this adapter and `CanvasStreamBackendTest.kt`, 
    (the tray and the mini player then follow Music alone).
    The phone's `app/src/main/java/com/cosmotune/music/CosmotuneApplication.kt` schedules Video's background work (new-video alerts
    and automatic backups, `com.cosmotune.video.background.VideoBackgroundWorker`): take that one line out with the Video code.
+   In `app/src/main/java/com/cosmotune/music/ui/player/CanvasArtworkPlayer.kt`, drop `.readsWebStreams()` from the client and its
+   import (it lets the artwork player read the streams Video's website route provides).
    In `app/src/main/java/com/cosmotune/music/ui/LgTvLibraryDialog.kt`, remove `VideoItem.forTv`, the history pause check
    and the Continue watching and Watch later options. In `app/src/main/java/com/cosmotune/music/ui/LgAutoSync.kt`,
    remove `lgVideos`, the `VideoLibrary` parameter and the history and later branches of `lgShelf`. Update its callers in
