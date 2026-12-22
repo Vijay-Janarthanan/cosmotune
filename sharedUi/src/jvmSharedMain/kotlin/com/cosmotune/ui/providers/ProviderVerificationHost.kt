@@ -23,8 +23,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
@@ -67,7 +69,8 @@ fun ProviderVerificationHost() {
     val lapsed by ProviderAutoVerification.lapsed.collectAsState()
     if (request == null && lapsed.isNotEmpty() && foreground) {
         val installed = manager?.store?.state?.collectAsState()?.value?.installed.orEmpty()
-        LapsedSourcesNotice(installed.filter { it.enabled && it.manifest.name in lapsed }.map { it.manifest.title })
+        LapsedSourcesNotice(installed.filter { it.enabled && it.manifest.name in lapsed }.map { it.manifest.title },
+            onReconnect = ProviderAutoVerification::reconnectLapsed, onNotNow = ProviderAutoVerification::putOffLapsed)
     }
     val current = request
     var opened by remember { mutableIntStateOf(0) }
@@ -98,24 +101,26 @@ internal fun lapsedSourcesText(titles: List<String>): String {
 
 /** One small card over the player bar for every source that needs the listener again. It takes no focus and opens nothing by itself. */
 @Composable
-private fun LapsedSourcesNotice(titles: List<String>) {
+fun LapsedSourcesNotice(titles: List<String>, onReconnect: () -> Unit, onNotNow: () -> Unit) {
     // The sources answer within a few seconds of each other: named together, not one after another.
     var settled by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { delay(5_000); settled = true }
     if (!settled || titles.isEmpty()) return
     val look = com.cosmotune.ui.orbit.orbitLook()
     val fonts = com.cosmotune.ui.orbit.orbitFonts()
-    Popup(alignment = Alignment.BottomCenter, properties = PopupProperties(focusable = false)) {
+    // Lifted by an offset, not by padding: padding is part of the popup, and it took the clicks meant for the player bar below.
+    val lift = with(LocalDensity.current) { IntOffset(0, -112.dp.roundToPx()) }
+    Popup(alignment = Alignment.BottomCenter, offset = lift, properties = PopupProperties(focusable = false)) {
         Column(
-            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 112.dp).widthIn(max = 420.dp)
+            Modifier.padding(horizontal = 16.dp).widthIn(max = 420.dp)
                 .clip(RoundedCornerShape(24.dp)).background(look.sheet).padding(16.dp).testTag("provider-verification:lapsed"),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text("Lossless is paused", style = fonts.title, color = look.ink)
             Text(lapsedSourcesText(titles), style = fonts.label, color = look.dim)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                KitButton("Reconnect", { ProviderAutoVerification.reconnectLapsed() }, dense = true)
-                KitButton("Not now", { ProviderAutoVerification.putOffLapsed() }, kind = KitButtonKind.QUIET, dense = true)
+                KitButton("Reconnect", onReconnect, dense = true)
+                KitButton("Not now", onNotNow, kind = KitButtonKind.QUIET, dense = true)
             }
         }
     }
