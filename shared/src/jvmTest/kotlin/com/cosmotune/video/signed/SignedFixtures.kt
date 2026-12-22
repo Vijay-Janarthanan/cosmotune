@@ -57,6 +57,19 @@ internal class FakeCipher(private val fail: Boolean = false) : SignedCipher {
 }
 
 internal object PlayerJson {
+    /** A website answer: one combined stream with an address, the full qualities without one, and the streaming address. */
+    val WEBSITE = """
+        {"playabilityStatus":{"status":"OK"},
+         "videoDetails":{"videoId":"fakevideo01","title":"A film","author":"Me","channelId":"UCme","lengthSeconds":"200"},
+         "playerConfig":{"mediaCommonConfig":{"mediaUstreamerRequestConfig":{"videoPlaybackUstreamerConfig":"AAECAw=="}}},
+         "streamingData":{"expiresInSeconds":"21540","serverAbrStreamingUrl":"https://r1.googlevideo.com/videoplayback?expire=1800021540&sabr=1&n=throttled",
+           "formats":[{"itag":18,"url":"https://r1.googlevideo.com/videoplayback?expire=1800021540&itag=18","mimeType":"video/mp4; codecs=\"avc1.42001E, mp4a.40.2\"","width":640,"height":360,"fps":30,"bitrate":500000}],
+           "adaptiveFormats":[
+             {"itag":137,"mimeType":"video/mp4; codecs=\"avc1.640028\"","width":1920,"height":1080,"fps":30,"bitrate":4000000,"contentLength":"90000","lastModified":"1700000000000001","approxDurationMs":"200000"},
+             {"itag":140,"mimeType":"audio/mp4; codecs=\"mp4a.40.2\"","bitrate":130000,"audioSampleRate":"44100","audioChannels":2,"contentLength":"9000","lastModified":"1700000000000003","approxDurationMs":"200000"}
+           ]}}
+    """.trimIndent()
+
     const val REFUSED = """{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"Sign in"}}"""
     const val NO_STREAMS = """{"playabilityStatus":{"status":"OK"},"streamingData":{"serverAbrStreamingUrl":"https://x.googlevideo.com/sabr"}}"""
 

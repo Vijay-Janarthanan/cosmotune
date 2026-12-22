@@ -193,6 +193,45 @@ class NewPipeSourceTest {
         assertTrue(!NewPipeHost.isInVideoScope(), "and the scope has ended with the call")
     }
 
+    // ---------------------------------------------------------------- answers whose addresses stop early
+
+    private fun infoWithSound(url: String, title: String, experiment: String): StreamInfo = infoFor(url, title).also { info ->
+        val item = org.schabi.newpipe.extractor.services.youtube.ItagItem.getItag(251)
+        info.audioStreams = listOf(
+            org.schabi.newpipe.extractor.stream.AudioStream.Builder().setId("251")
+                .setContent("https://r1.googlevideo.com/videoplayback?itag=251&c=VISIONOS&expire=1800021540&fexp=$experiment", true)
+                .setMediaFormat(org.schabi.newpipe.extractor.MediaFormat.WEBMA_OPUS)
+                .setDeliveryMethod(org.schabi.newpipe.extractor.stream.DeliveryMethod.PROGRESSIVE_HTTP)
+                .setAverageBitrate(130).setItagItem(item).build(),
+        )
+    }
+
+    @Test
+    fun anAnswerWhoseAddressesStopEarlyIsAskedForOnceMore() = runTest {
+        var asked = 0
+        val source = NewPipeVideoSource()
+        source.streamInfoLoader = { url -> infoWithSound(url, "Title ${++asked}", if (asked == 1) "1%2C52227522" else "1%2C52227521") }
+        assertEquals("Title 2", source.details("jNQXAC9IVRw").item.title)
+        assertEquals(2, asked)
+    }
+
+    @Test
+    fun aSecondOneThatStopsEarlyIsUsedAsItIs() = runTest {
+        var asked = 0
+        val source = NewPipeVideoSource()
+        source.streamInfoLoader = { url -> infoWithSound(url, "Title ${++asked}", "52227522") }
+        assertTrue(source.details("jNQXAC9IVRw").streams.audio.isNotEmpty())
+        assertEquals(2, asked, "never a third time")
+    }
+
+    @Test
+    fun aSecondAskThatFailsLeavesTheFirstAnswer() = runTest {
+        var asked = 0
+        val source = NewPipeVideoSource()
+        source.streamInfoLoader = { url -> if (++asked == 2) throw IOException("connection reset") else infoWithSound(url, "Title $asked", "52227522") }
+        assertEquals("Title 1", source.details("jNQXAC9IVRw").item.title)
+    }
+
     // ---------------------------------------------------------------- failures
 
     @Test

@@ -379,7 +379,7 @@ internal class SignedPlayerResolver(
         fun hasLadder(streams: StreamSet): Boolean = streams.videoOnly.isNotEmpty() || streams.hlsUrl != null
 
         /** Whether that ladder is streamed the website's way rather than from ordinary addresses. */
-        private fun overWebsite(streams: StreamSet): Boolean = streams.videoOnly.firstOrNull()?.let { WebStreams.isWebStream(it.url) } == true
+        fun overWebsite(streams: StreamSet): Boolean = streams.videoOnly.firstOrNull()?.let { WebStreams.isWebStream(it.url) } == true
 
         /** The video [prepare] warms the path with: the site's first upload, which will always be there. */
         const val PREPARE_VIDEO_ID = "jNQXAC9IVRw"

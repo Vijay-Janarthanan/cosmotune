@@ -218,7 +218,19 @@ class NewPipeVideoSource internal constructor(
             throw e
         }
         StartupTrace.mark(videoId, "anonymous extract", "answered in ${StartupTrace.msSince(began)}ms")
-        val details = NewPipeMapper.details(info, clock(), NewPipeHost.localization())
+        var details = NewPipeMapper.details(info, clock(), NewPipeHost.localization())
+        if (details.streams.stopsEarly()) {
+            // Asked once more now, before anything plays: these addresses would fail at once or a minute in.
+            StartupTrace.mark(videoId, "anonymous extract", "addresses that stop early: asking once more")
+            try {
+                details = NewPipeMapper.details(streamInfoLoader(NewPipeAddresses.watchUrl(videoId)), clock(), NewPipeHost.localization())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                StartupTrace.mark(videoId, "anonymous extract", "the second ask: ${e.javaClass.simpleName}")
+            }
+            StartupTrace.mark(videoId, "anonymous extract", "${if (details.streams.stopsEarly()) "still stop early" else "whole addresses"} after ${StartupTrace.msSince(began)}ms")
+        }
         if (details.related.none { it is ListItem.Video }) {
             // Nothing of the id: only how many errors the extractor kept, by kind, so a log shows why "Up next" starts empty.
             TrackLog.w(TAG, "related: the extractor returned no videos (${info.errors.size} errors: ${info.errors.map { it.javaClass.simpleName }.distinct()}, age limit ${info.ageLimit})")

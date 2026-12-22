@@ -38,6 +38,19 @@ object GooglevideoRequests {
         return query.split('&').firstOrNull { it.substringBefore('=') == "c" }?.substringAfter('=', "")?.takeIf { it.isNotEmpty() }
     }
 
+    /**
+     * Whether YouTube serves only about the first minute of [url] and answers 403 for the rest: the addresses of one of its experiments,
+     * named in their `fexp`. It is given per visitor, so another answer usually has whole ones. Measured 2026-12: 6 of 6 answers with it
+     * refused a 2 MiB first piece of the sound, none of 21 without it.
+     */
+    fun stopsEarly(url: String): Boolean {
+        if (!isVideoplayback(url)) return false
+        val experiments = url.substringBefore('#').substringAfter('?', "").split('&').firstOrNull { it.startsWith("fexp=") } ?: return false
+        return EARLY_STOP in experiments.removePrefix("fexp=").replace("%2C", ",", ignoreCase = true).split(',')
+    }
+
+    private const val EARLY_STOP = "52227522"
+
     private fun withParameter(url: String, name: String, value: String): String {
         val fragment = url.substringAfter('#', missingDelimiterValue = "")
         val beforeFragment = url.substringBefore('#')

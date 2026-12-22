@@ -5,7 +5,14 @@ import com.cosmotune.video.account.YoutubeWeb
 import com.cosmotune.video.model.CommentSort
 import com.cosmotune.video.model.PageToken
 import com.cosmotune.video.source.FakeVideoSource
+import com.cosmotune.video.model.VideoDetails
+import com.cosmotune.video.signed.web.WebLadder
+import com.cosmotune.video.signed.web.WebStreams
+import com.cosmotune.video.signed.web.WebTransport
+import com.cosmotune.video.source.VideoSource
 import com.cosmotune.video.source.VideoSourceError
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -280,6 +287,60 @@ class SignedVideoSourceTest {
         val details = h.source.details("nosuchvideo")
         assertEquals("Private film", details.item.title)
         assertEquals(listOf(18), details.streams.muxed.map { it.itag })
+    }
+
+    /** A signed source whose only answer streams the website's way, next to [anonymous]. */
+    private fun overTheWebsite(anonymous: VideoSource): SignedVideoSource {
+        val http = FakeSignedHttp().apply { answer(SignedPlayerClient.WEB, PlayerJson.WEBSITE) }
+        val resolver = SignedPlayerResolver(
+            SignedFixtures.session(), { SignedFixtures.scope() }, http,
+            { _, _ -> com.cosmotune.music.data.innertube.potoken.SessionBoundTokens.Tokens("cGxheWVy", "c3RyZWFt") },
+            FakeCipher(), { SignedFixtures.NOW_MS }, webLadder = WebLadder(WebTransport { _, _, _, _ -> emptyFlow() }),
+        )
+        return SignedVideoSource(
+            anonymous = anonymous, signedIn = { true }, identity = { 1L }, resolver = resolver, web = Web(), clock = { SignedFixtures.NOW_MS },
+        )
+    }
+
+    private fun VideoDetails.overWebsite() = WebStreams.isWebStream(streams.videoOnly.first().url)
+
+    @Test fun aWebsiteStreamGivesWayToOrdinaryAddressesAndTheAccountsPageStays() = runTest {
+        val details = overTheWebsite(FakeVideoSource()).details(video)
+        assertEquals("A film", details.item.title, "the account's own page")
+        assertFalse(details.overWebsite(), "with addresses that start at once")
+        assertTrue(testScheduler.currentTime < SignedVideoSource.ANONYMOUS_AFTER_MS, "asked at once, not after the head start")
+    }
+
+    @Test fun aWebsiteStreamPlaysWhatTheAnonymousSourceCannot() = runTest {
+        val details = overTheWebsite(FakeVideoSource()).details("nosuchvideo")
+        assertEquals("A film", details.item.title)
+        assertTrue(details.overWebsite())
+    }
+
+    @Test fun aWebsiteStreamDoesNotWaitLongForOrdinaryAddresses() = runTest {
+        val fake = FakeVideoSource()
+        val slow = object : VideoSource by fake {
+            override suspend fun details(videoId: String): VideoDetails { delay(60_000); return fake.details(videoId) }
+        }
+        assertTrue(overTheWebsite(slow).details(video).overWebsite())
+        assertTrue(testScheduler.currentTime <= SignedVideoSource.ORDINARY_WAIT_MS, "waited ${testScheduler.currentTime} ms")
+    }
+
+    @Test fun ordinaryAddressesThatStopEarlyLoseToTheWebsiteStream() = runTest {
+        val fake = FakeVideoSource()
+        val capped = object : VideoSource by fake {
+            override suspend fun details(videoId: String): VideoDetails = fake.details(videoId).let { page ->
+                fun stopping(url: String) = "https://r1.googlevideo.com/videoplayback?fexp=52227522&was=" + url.hashCode()
+                page.copy(streams = page.streams.copy(videoOnly = page.streams.videoOnly.map { it.copy(url = stopping(it.url)) }))
+            }
+        }
+        assertTrue(overTheWebsite(capped).details(video).overWebsite())
+    }
+
+    @Test fun ordinaryAddressesThatWereRefusedAreFollowedByTheWebsiteStream() = runTest {
+        val source = overTheWebsite(FakeVideoSource())
+        assertFalse(source.details(video).overWebsite())
+        assertTrue(WebStreams.isWebStream(source.streams(video).videoOnly.first().url))
     }
 
     @Test fun anotherAccountStartsClean() = runTest {

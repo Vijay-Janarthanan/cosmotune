@@ -1,5 +1,7 @@
 package com.cosmotune.video.model
 
+import com.cosmotune.video.player.net.GooglevideoRequests
+
 /** A video codec the selector chooses between (spec 6.4: AV1 or VP9 in hardware, else H.264). */
 enum class VideoCodec { H264, VP9, AV1, OTHER }
 
@@ -86,6 +88,9 @@ data class StreamSet(
     val requestHeaders: Map<String, String>,
     val durationMs: Long?,
 ) {
+    /** Whether YouTube will serve only the first minute or so of these addresses ([GooglevideoRequests.stopsEarly]). */
+    fun stopsEarly(): Boolean = videoOnly.any { GooglevideoRequests.stopsEarly(it.url) } || audio.any { GooglevideoRequests.stopsEarly(it.url) }
+
     /**
      * Whether the addresses are about to stop working at [nowMs]: true from [EXPIRY_MARGIN_MS] (2 minutes) before
      * [expiresAtMs], so a fresh set is fetched before a request fails (spec 6.1). A set with no expiry never expires.

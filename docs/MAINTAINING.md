@@ -218,6 +218,8 @@ Music uses `CanvasStreamBackend.kt` to ask the anonymous Video source for missin
 Only a manually chosen foreground video can also use an existing signed-in Video session.
 If removing Video, delete `SelectedCanvasVideo.kt` and `SelectedCanvasVideoTest.kt` and remove
 the selected-session fallback in the artwork lookup and refresh paths.
+`shared/src/jvmSharedMain/kotlin/com/cosmotune/music/data/canvas/opencanvas/InnerTubeBackend.kt` asks Video's
+`GooglevideoRequests.stopsEarly` whether an answer's addresses are whole: keep that one function when removing Video.
 When removing Video mode, remove this adapter and `CanvasStreamBackendTest.kt`, then omit
 `streamBackend` in `OpenCanvasProvider.kt` to restore OpenCanvas’s default resolver.
 

@@ -72,6 +72,17 @@ class GooglevideoRequestsTest {
     }
 
     @Test
+    fun addressesThatStopAfterTheirFirstMinuteAreKnownByTheirExperiment() {
+        val link = "https://h.googlevideo.com/videoplayback?itag=251&c=VISIONOS&fexp="
+        assertTrue(GooglevideoRequests.stopsEarly(link + "51565115%2C52227522&n=a"))
+        assertTrue(GooglevideoRequests.stopsEarly(link + "52227522,51565115"))
+        assertFalse(GooglevideoRequests.stopsEarly(link + "51565115%2C52227521"))
+        assertFalse(GooglevideoRequests.stopsEarly(link + "152227522"))
+        assertFalse(GooglevideoRequests.stopsEarly("https://h.googlevideo.com/videoplayback?itag=251"))
+        assertFalse(GooglevideoRequests.stopsEarly("https://example.com/a?fexp=52227522"), "only YouTube's own")
+    }
+
+    @Test
     fun thePostBodyIsXAndAZeroAndTheChunkIsTwoMebibytes() {
         assertContentEquals(byteArrayOf(0x78, 0x00), GooglevideoRequests.POST_BODY)
         GooglevideoRequests.POST_BODY[0] = 0      // a caller cannot change what the next request sends

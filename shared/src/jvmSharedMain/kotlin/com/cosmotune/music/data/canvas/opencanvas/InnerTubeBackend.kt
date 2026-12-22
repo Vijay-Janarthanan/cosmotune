@@ -1,6 +1,7 @@
 package com.opencanvas.core.stream
 
 import com.cosmotune.music.data.YouTubeHttp3.asksYouTubeOverHttp3
+import com.cosmotune.video.player.net.GooglevideoRequests
 import com.opencanvas.core.models.OpenCanvasResolution
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -232,7 +233,9 @@ class InnerTubeBackend(
     }
 
     private suspend fun fetchFormats(videoId: String): List<PlayerFormat>? {
-        // A visitor token that YouTube has stopped honouring shows up as a refusal: try once more with a new one.
+        // A visitor token that YouTube has stopped honouring shows up as a refusal, or as addresses that stop after a minute (every song's,
+        // for as long as the token is kept): try once more with a new one.
+        var stopping: List<PlayerFormat>? = null
         repeat(if (profile.needsVisitorToken) 2 else 1) { attempt ->
             val token = if (profile.needsVisitorToken) visitor.get() ?: return null else null
             val request = playerRequest(videoId, token)
@@ -245,10 +248,11 @@ class InnerTubeBackend(
                     } else null
                 }
             }
-            if (formats != null) return formats
+            if (formats != null && formats.none { GooglevideoRequests.stopsEarly(it.url) }) return formats
+            if (formats != null) stopping = formats
             if (attempt == 0 && profile.needsVisitorToken) visitor.forget()
         }
-        return null
+        return stopping
     }
 
     private fun playerRequest(videoId: String, visitorToken: String?): Request {

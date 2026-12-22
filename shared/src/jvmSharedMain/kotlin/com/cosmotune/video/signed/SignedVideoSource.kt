@@ -26,6 +26,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.selects.onTimeout
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
@@ -212,6 +213,7 @@ class SignedVideoSource internal constructor(
         return signedFirst(videoId, skip, anonymousOut, signed, anonymous, rescued, streamsOf)
     }
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private suspend fun <T : Any> signedFirst(
         videoId: String,
         skip: Set<SignedPlayerClient>,
@@ -238,7 +240,7 @@ class SignedVideoSource internal constructor(
             // anonymous source's set was refused, the anonymous source waits for the signed clients to fail.
             val early = if (anonymousOut) Outcome<T>(signedRace.await(), null, null)
             else withTimeoutOrNull(ANONYMOUS_AFTER_MS) { Outcome<T>(signedRace.await(), null, null) }
-            early?.playback?.takeIf { anonymousOut || SignedPlayerResolver.hasLadder(it.streams) }?.let { playback ->
+            early?.playback?.takeIf { anonymousOut || ordinaryLadder(it.streams) }?.let { playback ->
                 StartupTrace.mark(videoId, "source decided", "signed, within the head start")
                 return@coroutineScope signed(playback)
             }
@@ -246,6 +248,7 @@ class SignedVideoSource internal constructor(
                 videoId, "anonymous source",
                 when {
                     early == null -> "asked too: the signed clients are slow"
+                    early.playback != null && SignedPlayerResolver.hasLadder(early.playback.streams) -> "asked too: the signed answer is a website stream"
                     early.playback != null -> "asked too: the signed answer has only a muxed stream"
                     else -> "asked: the signed clients failed"
                 },
@@ -256,23 +259,32 @@ class SignedVideoSource internal constructor(
             while (true) {
                 val signedDone = signedOutcome != null
                 if (signedDone && anonymousOutcome != null) break
+                val website = signedOutcome?.playback?.takeIf { SignedPlayerResolver.hasLadder(it.streams) }
                 select {
+                    // A website stream plays too, only later: it is not kept waiting for long.
+                    if (website != null) onTimeout(ORDINARY_WAIT_MS) { anonymousOutcome = Outcome<T>(null, null, null) }
                     if (!signedDone) signedRace.onAwait { signedOutcome = Outcome<T>(it, null, null) }
                     if (anonymousOutcome == null) anonymousRace.onAwait { anonymousOutcome = it }
                 }
-                signedOutcome?.playback?.takeIf { SignedPlayerResolver.hasLadder(it.streams) }?.let { playback ->
+                signedOutcome?.playback?.takeIf { ordinaryLadder(it.streams) }?.let { playback ->
                     anonymousRace.cancel()
                     StartupTrace.mark(videoId, "source decided", "signed")
                     return@coroutineScope signed(playback)
                 }
-                anonymousOutcome?.value?.takeIf { SignedPlayerResolver.hasLadder(streamsOf(it)) }?.let { value ->
+                anonymousOutcome?.value?.takeIf { SignedPlayerResolver.hasLadder(streamsOf(it)) && (website == null || !streamsOf(it).stopsEarly()) }?.let { value ->
+                    val page = signedOutcome?.playback?.takeIf { SignedPlayerResolver.hasLadder(it.streams) }
+                    if (page != null) {
+                        // The account's own page (its likes, its subscriptions), with the addresses that start at once.
+                        return@coroutineScope signed(SignedPlayback(page.client, page.player, streamsOf(decidedAnonymous(videoId, value))))
+                    }
                     signedRace.cancel()
                     return@coroutineScope decidedAnonymous(videoId, value)
                 }
             }
-            // Neither gave the whole ladder: a muxed stream is better than none, the account's first.
+            // No ordinary addresses for the whole ladder: the website's stream, or a muxed one, is better than none, the account's first.
             signedOutcome?.playback?.let { playback ->
-                StartupTrace.mark(videoId, "source decided", "signed, only a muxed stream")
+                anonymousRace.cancel()
+                StartupTrace.mark(videoId, "source decided", if (SignedPlayerResolver.hasLadder(playback.streams)) "signed, a website stream" else "signed, only a muxed stream")
                 return@coroutineScope signed(playback)
             }
             anonymousOutcome!!.value?.let { return@coroutineScope decidedAnonymous(videoId, it) }
@@ -284,6 +296,9 @@ class SignedVideoSource internal constructor(
             anonymousRace.cancel()
         }
     }
+
+    /** The whole ladder from ordinary addresses, not streamed the website's way: that starts seconds later. */
+    private fun ordinaryLadder(streams: StreamSet) = SignedPlayerResolver.hasLadder(streams) && !SignedPlayerResolver.overWebsite(streams)
 
     /** After a signed set was refused: the anonymous source, then the signed clients that were not ([firstGood]). */
     private suspend fun <T : Any> anonymousFirst(
@@ -511,5 +526,8 @@ class SignedVideoSource internal constructor(
 
         /** The signed clients' head start: the anonymous source is asked too when they have not answered by then. */
         const val ANONYMOUS_AFTER_MS = 800L
+
+        /** How long a website stream in hand waits for the anonymous source's ordinary addresses, which start sooner. */
+        const val ORDINARY_WAIT_MS = 2_500L
     }
 }
