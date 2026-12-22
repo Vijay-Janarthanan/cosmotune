@@ -47,6 +47,13 @@ class AndroidEngineStructureTest {
         assertTrue("setMediaSourceFactory(VideoMediaSourceFactory(context))" in build)
     }
 
+    @Test fun aRefusedAddressIsReportedAtOnceAndNotRetried() {
+        val policy = flat(read("$dir/RefusalAwareLoadErrorPolicy.kt"))
+        assertTrue("if (isRefusal(loadErrorInfo.exception)) C.TIME_UNSET else super.getRetryDelayMsFor(loadErrorInfo)" in policy)
+        assertTrue("responseCode == 403 && GooglevideoRequests.isVideoplayback(" in policy, "only YouTube's own refusals")
+        assertTrue("init { setLoadErrorHandlingPolicy(RefusalAwareLoadErrorPolicy()) }" in flat(sources), "every source starts with it")
+    }
+
     @Test fun theSessionNotificationAndIdsAreVideosOwn() {
         val text = flat(service)
         assertTrue("class VideoPlaybackService : MediaSessionService()" in text)

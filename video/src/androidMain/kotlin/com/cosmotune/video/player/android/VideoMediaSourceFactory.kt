@@ -47,6 +47,10 @@ class VideoMediaSourceFactory(
     private var drmProvider: DrmSessionManagerProvider? = null
     private var loadErrorPolicy: LoadErrorHandlingPolicy? = null
 
+    init {
+        setLoadErrorHandlingPolicy(RefusalAwareLoadErrorPolicy())
+    }
+
     override fun setDrmSessionManagerProvider(drmSessionManagerProvider: DrmSessionManagerProvider): MediaSource.Factory {
         drmProvider = drmSessionManagerProvider
         default.setDrmSessionManagerProvider(drmSessionManagerProvider)
