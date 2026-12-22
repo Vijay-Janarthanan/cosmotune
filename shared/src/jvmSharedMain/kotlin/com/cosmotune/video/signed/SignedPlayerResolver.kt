@@ -275,7 +275,7 @@ internal class SignedPlayerResolver(
         if (status != "OK") throw Refused(status ?: "no status")
         val solving = StartupTrace.now()
         var solved = 0
-        val streams = SignedPlayerParser.streams(player, client, minted?.streamingToken) { links ->
+        val linked = SignedPlayerParser.streams(player, client, minted?.streamingToken) { links ->
             // What needs no solving is taken as it is; the rest go to the cipher as one batch.
             val needed = links.indices.filter { i -> links[i].second != null || links[i].first?.let { NEEDS_SOLVING.containsMatchIn(it) } != false }
             solved = needed.size
@@ -285,10 +285,12 @@ internal class SignedPlayerResolver(
             out
         }
         StartupTrace.mark(videoId, "signed ${client.name} links", "$solved solved in ${StartupTrace.msSince(solving)}ms")
+        // Before the links are judged: this is what plays when there are none, or when they are refused.
+        val streams = withWebsiteLadder(videoId, client, scope, player, minted, linked)
         if (streams.videoOnly.isEmpty() && streams.muxed.isEmpty() && streams.hlsUrl == null) return null
         val available = if (mediaCheck == null) streams else mediaCheck.usable(streams)
             ?: throw Refused("media request refused")
-        return SignedPlayback(client, player, withWebsiteLadder(videoId, client, scope, player, minted, available))
+        return SignedPlayback(client, player, available)
     }
 
     /** [streams] with the qualities the website's own player would stream ([WebLadder]); as it is when that cannot be read. */

@@ -5,8 +5,9 @@ import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 
 /** A made-up track: a head with an MP4 segment index, then [count] segments of [size] bytes and [segmentMs] each; every byte tells its place. */
-internal class FakeTrack(val count: Int = 40, val size: Int = 1_000, val segmentMs: Long = 5_000) {
-    val head: ByteArray = box("ftyp", ByteArray(12)) + box("moov", ByteArray(60)) + sidx(List(count) { size to segmentMs })
+internal class FakeTrack(val count: Int = 40, val size: Int = 1_000, val segmentMs: Long = 5_000, indexed: Boolean = true) {
+    val head: ByteArray = box("ftyp", ByteArray(12)) + box("moov", ByteArray(60)) +
+        (if (indexed) sidx(List(count) { size to segmentMs }) else ByteArray(0))
     val length: Long = head.size + count.toLong() * size
     val durationMs: Long = count * segmentMs
     private val whole = head + ByteArray(count * size) { ((it * 31) xor (it shr 8)).toByte() }

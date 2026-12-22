@@ -6,6 +6,7 @@ import com.cosmotune.video.signed.SignedFixtures
 import com.cosmotune.video.signed.SignedPlayback
 import com.cosmotune.video.signed.SignedPlayerClient
 import com.cosmotune.video.signed.SignedPlayerResolver
+import com.cosmotune.video.signed.VideoMediaCheck
 import com.cosmotune.video.signed.web.WebStreams.readsWebStreams
 import com.metrolist.innertubex.sabr.SabrBootstrap
 import com.metrolist.innertubex.sabr.SabrChunk
@@ -49,9 +50,9 @@ class WebLadderTest {
            ]}}
     """.trimIndent()
 
-    private suspend fun answer(http: FakeSignedHttp): SignedPlayback =
+    private suspend fun answer(http: FakeSignedHttp, check: VideoMediaCheck? = null): SignedPlayback =
         SignedPlayerResolver(SignedFixtures.session(), { SignedFixtures.scope() }, http, { video, _ -> com.cosmotune.music.data.innertube.potoken.SessionBoundTokens.Tokens("cGxheWVy", "c3RyZWFt") },
-            com.cosmotune.video.signed.FakeCipher(), { SignedFixtures.NOW_MS }, webLadder = WebLadder(transport)).resolve("fakevideo01", SignedPlayerClient.SIGNED)
+            com.cosmotune.video.signed.FakeCipher(), { SignedFixtures.NOW_MS }, mediaCheck = check, webLadder = WebLadder(transport)).resolve("fakevideo01", SignedPlayerClient.SIGNED)
 
     private fun read(url: String, range: String?) = client.newCall(Request.Builder().url(url).apply { range?.let { header("Range", it) } }.build()).execute()
 
@@ -90,6 +91,29 @@ class WebLadderTest {
         assertEquals(403, read(url, "bytes=0-99").use { it.code })
         assertEquals(403, read("https://web-stream.cosmotune.invalid/gone/0", "bytes=0-99").use { it.code })
         assertEquals(416, read(url, "bytes=${picture.length}-").use { it.code })
+    }
+
+    @Test fun theFullQualitiesAreThereWhenTheCombinedStreamIsMissingOrRefused() = runTest {
+        val refusing = VideoMediaCheck { 403 }
+        val refused = FakeSignedHttp().apply { answer(SignedPlayerClient.WEB, website()) }
+        assertEquals(listOf(1080, 720), answer(refused, refusing).streams.videoOnly.map { it.height })
+        val without = FakeSignedHttp().apply { answer(SignedPlayerClient.WEB, website().replace(Regex("\"formats\":\\[.*]"), "\"formats\":[]")) }
+        assertEquals(listOf(1080, 720), answer(without).streams.videoOnly.map { it.height })
+    }
+
+    @Test fun aStreamBeingReadOutlivesManyOthers() = runTest {
+        val long = FakeTrack(size = 20_000)
+        fun publish() = WebStreams.publish(listOf(WebStreams.Spec(long.length, long.durationMs, "video/mp4", null, 60_000, 20_000) { at, _, _ -> long.from(at).asFlow() })).single()
+        val playing = publish()
+        read(playing, "bytes=0-").use { response ->
+            val source = response.body.source()
+            var at = 0L
+            repeat(200) { n ->
+                publish()
+                if (n % 20 == 0) { assertContentEquals(long.bytes(at, 40_000), source.readByteArray(40_000)); at += 40_000 }
+            }
+        }
+        assertEquals(206, read(playing, "bytes=0-99").use { it.code })
     }
 
     @Test fun aClientWithOrdinaryAddressesIsStillPreferred() = runTest {

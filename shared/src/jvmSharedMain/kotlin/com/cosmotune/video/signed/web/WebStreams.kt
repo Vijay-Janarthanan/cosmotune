@@ -27,7 +27,7 @@ import okio.buffer
  */
 object WebStreams {
     private const val HOST = "web-stream.cosmotune.invalid"
-    private const val KEPT_SETS = 6
+    private const val KEPT_SETS = 64
     private const val FIRST_READ = 32 * 1024
 
     /** What one address stands for; the track itself is made on its first read. */
@@ -48,7 +48,10 @@ object WebStreams {
     /** The sets by id, most recently read last; guarded by itself. */
     private val sets = LinkedHashMap<String, List<Published>>(16, 0.75f, true)
 
-    /** Publishes one video's tracks and returns their addresses, in order. The least recently read set makes room and is closed. */
+    /**
+     * Publishes one video's tracks and returns their addresses, in order. The least recently read set makes room and is closed; a set
+     * costs next to nothing until it is read and again once nobody does, so many are kept.
+     */
     internal fun publish(specs: List<Spec>): List<String> {
         // Never one that was used before, in any run: song videos are kept on disk by their address.
         val id = UUID.randomUUID().toString()
@@ -87,7 +90,7 @@ object WebStreams {
         } catch (_: WebStreamRefused) {
             return answer(request, 403)
         }
-        val body = Body(track, start + got, end, Buffer().write(first, 0, got), gone).buffer()
+        val body = Body(track, start + got, end, Buffer().write(first, 0, got), gone) { synchronized(sets) { sets[id] } }.buffer()
         return answer(request, if (range == null) 200 else 206).newBuilder()
             .header("Accept-Ranges", "bytes").header("Content-Length", (end - start + 1).toString()).header("Content-Type", published.spec.mimeType)
             .apply { if (range != null) header("Content-Range", "bytes $start-$end/$length") }
@@ -100,6 +103,7 @@ object WebStreams {
     /** The rest of an answer, read from the track as it is asked for. */
     private class Body(
         private val track: WebTrack, private var position: Long, private val end: Long, private val first: Buffer, private val gone: () -> Boolean,
+        private val used: () -> Unit,
     ) : Source {
         private val chunk = ByteArray(64 * 1024)
         @Volatile private var closed = false
@@ -108,6 +112,7 @@ object WebStreams {
             if (closed) throw IOException("closed")
             if (first.size > 0) return first.read(sink, byteCount)
             if (position > end) return -1
+            used()
             val n = track.read(position, chunk, 0, minOf(byteCount, chunk.size.toLong(), end - position + 1).toInt()) { closed || gone() }
             if (n < 0) return -1
             sink.write(chunk, 0, n)

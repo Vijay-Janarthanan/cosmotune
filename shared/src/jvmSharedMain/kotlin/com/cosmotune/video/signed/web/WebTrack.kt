@@ -5,6 +5,7 @@ import com.metrolist.innertubex.sabr.SabrFailureKind
 import com.metrolist.innertubex.sabr.findSabrProtocolException
 import java.io.IOException
 import java.util.TreeMap
+import java.util.TreeSet
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -29,7 +30,8 @@ internal class WebStreamRefused(message: String) : IOException(message)
  * neither here nor about to come starts the stream at the moment that byte belongs to ([SegmentIndex]).
  *
  * Two places are streamed at once: after a jump a player's old connection reads on for a moment, and one stream would be pulled back
- * and forth between the two. A third place takes over the one read longest ago.
+ * and forth between the two. A third place takes over the one read longest ago. Of more readers than that waiting, only the newest
+ * may move a stream: they are the player's last jump, and nothing says that the older ones were abandoned.
  *
  * @param open starts the stream at a moment. `otherToken` asks for the second way of proving the request, after the first was refused.
  */
@@ -47,7 +49,7 @@ internal class WebTrack(
      * One started stream and what it brought: [target] is the byte it was started for, [next] the first byte it has not delivered yet,
      * [cursor] where it is read. Everything but [cursor] is guarded by [lock].
      */
-    private class Run(val target: Long, val startMs: Long, var next: Long, var lastRead: Long) {
+    private class Run(val target: Long, val startMs: Long, val otherToken: Boolean, var next: Long, var lastRead: Long) {
         val pieces = TreeMap<Long, ByteArray>()
         val cursor = MutableStateFlow(target)
         var job: Job? = null
@@ -55,12 +57,17 @@ internal class WebTrack(
         var running = true
     }
 
+    /** The memory its pieces take. */
+    val keptBytes: Long get() = lock.withLock { runs.sumOf { run -> run.pieces.values.sumOf { it.size.toLong() } } }
+
     private val lock = ReentrantLock()
     private val moved = lock.newCondition()
 
     // Everything below is guarded by [lock].
     private val runs = ArrayList<Run>()
     private var reads = 0L
+    private val waiting = TreeSet<Long>()
+    private var arrivals = 0L
     private var head: ByteArray? = null
     private var index: SegmentIndex? = null
     private var otherToken = false
@@ -77,17 +84,24 @@ internal class WebTrack(
         if (position >= length) return -1
         if (count == 0) return 0
         lock.withLock {
-            while (true) {
-                if (closed) throw IOException("the stream was closed")
-                val n = copy(position, into, offset, count)
-                if (n > 0) {
-                    failures = 0
-                    return n
+            val arrival = ++arrivals
+            try {
+                while (true) {
+                    if (closed) throw IOException("the stream was closed")
+                    val n = copy(position, into, offset, count)
+                    if (n > 0) {
+                        failures = 0
+                        return n
+                    }
+                    if (refused) throw WebStreamRefused("YouTube refused the stream")
+                    if (gone()) throw IOException("the reader left")
+                    waiting += arrival
+                    if (waiting.tailSet(arrival, false).size < PLACES) want(position)
+                    moved.await(WAIT_STEP_MS, TimeUnit.MILLISECONDS)
                 }
-                if (refused) throw WebStreamRefused("YouTube refused the stream")
-                if (gone()) throw IOException("the reader left")
-                want(position)
-                moved.await(WAIT_STEP_MS, TimeUnit.MILLISECONDS)
+            } finally {
+                // An older reader may be next now.
+                if (waiting.remove(arrival)) moved.signalAll()
             }
         }
     }
@@ -125,8 +139,12 @@ internal class WebTrack(
         // instead of fetching all that lies between.
         val segment = index?.at(position)
         val coming = runs.firstOrNull { run ->
-            run.running && if (position < run.next) !run.delivered && position >= run.target
-            else position - run.next <= skipBytes || segment != null && segment.startByte <= run.next
+            run.running && when {
+                position < run.next -> !run.delivered && position >= run.target
+                // Started for about here and still on its way: where an index is missing, a stream starts well before its target.
+                run.next <= run.target && position >= run.target && position - run.target <= skipBytes -> true
+                else -> position - run.next <= skipBytes || segment != null && segment.startByte <= run.next
+            }
         }
         if (coming != null) return coming.readAt(position)
         if (failures >= ATTEMPTS) {
@@ -148,21 +166,29 @@ internal class WebTrack(
     }
 
     private fun start(target: Long, startMs: Long) {
-        val fresh = Run(target, startMs, target, ++reads)
+        val fresh = Run(target, startMs, otherToken, target, ++reads)
         runs += fresh
-        val token = otherToken
         val pause = failures * RETRY_MS
         fresh.job = scope.launch {
             try {
                 delay(pause)
-                open(startMs, token) { lock.withLock { index?.at(fresh.cursor.value)?.startMs } ?: startMs }.collect { chunk -> take(fresh, chunk) }
+                open(startMs, fresh.otherToken) { lock.withLock { index?.at(fresh.cursor.value)?.startMs } ?: startMs }.collect { chunk -> take(fresh, chunk) }
                 ended(fresh, null)
+                forgetWhenUnread(fresh)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 ended(fresh, e)
+                forgetWhenUnread(fresh)
             }
         }
+    }
+
+    /** What a finished stream brought stays for as long as it is read. */
+    private suspend fun forgetWhenUnread(run: Run) {
+        var seen = run.cursor.value
+        while (true) seen = withTimeoutOrNull(idleMs) { run.cursor.first { it != seen } } ?: break
+        lock.withLock { runs.remove(run) }
     }
 
     private suspend fun take(run: Run, chunk: SabrChunk) {
@@ -190,9 +216,9 @@ internal class WebTrack(
             moved.signalAll()
         }
         while (run.next - run.cursor.value > aheadBytes) {
-            // A player that stopped reading (paused, another quality) does not keep a connection open. What came stays readable.
+            // A player that stopped reading (paused, another quality, another video) keeps neither a connection nor the memory.
             if (withTimeoutOrNull(idleMs) { run.cursor.first { run.next - it <= aheadBytes } } == null) {
-                lock.withLock { run.running = false }
+                lock.withLock { runs.remove(run) }
                 throw CancellationException("nobody reads")
             }
         }
@@ -203,7 +229,7 @@ internal class WebTrack(
         run.running = false
         val protocol = error?.findSabrProtocolException()
         when {
-            protocol?.kind == SabrFailureKind.ATTESTATION_REQUIRED && !otherToken -> otherToken = true
+            protocol?.kind == SabrFailureKind.ATTESTATION_REQUIRED && !run.otherToken -> otherToken = true
             protocol?.kind == SabrFailureKind.ATTESTATION_REQUIRED || protocol?.kind == SabrFailureKind.RELOAD_PLAYER -> refused = true
             protocol?.httpStatusCode in REFUSALS -> refused = true
             else -> { failures++; failure = error }

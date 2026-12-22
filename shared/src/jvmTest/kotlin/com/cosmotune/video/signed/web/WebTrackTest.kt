@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.flow
@@ -30,9 +31,9 @@ class WebTrackTest {
     @AfterTest fun stop() = scope.cancel()
 
     private fun track(
-        ahead: Long = 5_000, behind: Long = 3_000, skip: Long = ahead,
+        ahead: Long = 5_000, behind: Long = 3_000, skip: Long = ahead, idle: Long = 60_000,
         open: (Long, Boolean) -> Flow<SabrChunk> = { startMs, _ -> fake.from(startMs).asFlow() },
-    ) = WebTrack(fake.length, fake.durationMs, scope, aheadBytes = ahead, behindBytes = behind, skipBytes = skip) { startMs, otherToken, _ ->
+    ) = WebTrack(fake.length, fake.durationMs, scope, aheadBytes = ahead, behindBytes = behind, idleMs = idle, skipBytes = skip) { startMs, otherToken, _ ->
         starts += startMs
         open(startMs, otherToken).onEach { sent.incrementAndGet() }
     }
@@ -163,6 +164,58 @@ class WebTrackTest {
         track.take(fake.startOf(18), 10)
         track.take(fake.startOf(36), 10)
         assertEquals(listOf(0L, 30L, 18L), starts.map { it / fake.segmentMs })
+    }
+
+    @Test
+    fun quickJumpsBeforeAnythingArrivesDoNotStarveEachOther() {
+        // Three connections wait at three places: two are abandoned, and nothing tells the track which.
+        val track = track(skip = 500) { startMs, _ -> flow { delay(400); for (chunk in fake.from(startMs)) emit(chunk) } }
+        track.take(0, 100)
+        val got = CopyOnWriteArrayList<Int>()
+        val readers = listOf(10, 20, 30).map { segment ->
+            Thread {
+                runCatching { assertContentEquals(fake.bytes(fake.startOf(segment), 100), track.take(fake.startOf(segment), 100)); got += segment }
+            }.apply { isDaemon = true; start(); Thread.sleep(60) }
+        }
+        readers.forEach { it.join(5_000) }
+        assertEquals(setOf(10, 20, 30), got.toSet())
+        assertTrue(30 in got.take(2), "the last jump waited for the abandoned ones: $got")
+        assertTrue(starts.size <= 5, "started at ${starts.map { it / fake.segmentMs }}")
+    }
+
+    @Test
+    fun bothPlacesLosingTheFirstTokenIsNotARefusal() {
+        val track = track { startMs, other ->
+            if (other) fake.from(startMs).asFlow()
+            else flow { for (chunk in fake.from(startMs).take(3)) emit(chunk); delay(200); throw SabrProtocolException("needs a token", SabrFailureKind.ATTESTATION_REQUIRED) }
+        }
+        track.take(0, 100)
+        track.take(fake.startOf(30), 100)
+        Thread.sleep(500)
+        assertContentEquals(fake.bytes(fake.startOf(10), 100), track.take(fake.startOf(10), 100))
+    }
+
+    @Test
+    fun aJumpWithoutAnIndexIsCaughtUpWith() {
+        val plain = FakeTrack(indexed = false)
+        val track = track(ahead = 8_000, skip = 500) { startMs, _ -> flow { for (chunk in plain.from(startMs)) { delay(40); emit(chunk) } } }
+        track.take(0, 100)
+        assertContentEquals(plain.bytes(plain.startOf(30), 500), track.take(plain.startOf(30), 500))
+        assertEquals(2, starts.size, "started at ${starts.map { it / plain.segmentMs }}")
+    }
+
+    @Test
+    fun aTrackNobodyReadsKeepsNothing() {
+        val track = track(idle = 100)
+        track.take(0, 100)
+        Thread.sleep(400)
+        assertEquals(0L, track.keptBytes)
+        assertContentEquals(fake.bytes(fake.startOf(2), 100), track.take(fake.startOf(2), 100))
+        // One that arrived to its end, too.
+        val short = track(ahead = 100_000, idle = 100)
+        short.take(0, 100)
+        Thread.sleep(400)
+        assertEquals(0L, short.keptBytes)
     }
 
     @Test
