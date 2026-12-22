@@ -1,6 +1,7 @@
 package com.cosmotune.video.downloads
 
 import com.cosmotune.video.player.net.GooglevideoRequests
+import com.cosmotune.video.signed.web.WebStreams.readsWebStreams
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -166,6 +167,7 @@ class RangeDownloader(
     companion object {
         /** A client for Video's downloads: no cookie jar (no account), redirects followed, generous read timeout for large ranges. */
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
+            .readsWebStreams()
             .proxySelector(com.cosmotune.video.source.VideoProxy.selector)
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)

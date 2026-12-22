@@ -10,6 +10,7 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import com.cosmotune.video.player.net.GooglevideoRequests
+import com.cosmotune.video.signed.web.WebStreams.readsWebStreams
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -175,6 +176,7 @@ class GooglevideoDataSource(private val upstream: HttpDataSource) : DataSource {
          */
         val client: OkHttpClient by lazy {
             OkHttpClient.Builder()
+                .readsWebStreams()
                 .proxySelector(com.cosmotune.video.source.VideoProxy.selector)
                 .connectTimeout(15, TimeUnit.SECONDS)
                 .readTimeout(20, TimeUnit.SECONDS)

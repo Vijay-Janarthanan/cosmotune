@@ -126,6 +126,7 @@ class DesktopPoTokenWebView private constructor(
     private fun loadHtmlAndObtainBotguard() {
         TrackLog.d(TAG, "loadHtmlAndObtainBotguard() called")
         engine = WebEngine()
+        dataFolder?.let { engine.userDataDirectory = it }
         engine.userAgent = USER_AGENT
         engine.setOnError { event -> onUncaught(event.message ?: "WebEngine error") }
         engine.loadWorker.stateProperty().addListener { _, _, state ->
@@ -360,6 +361,18 @@ class DesktopPoTokenWebView private constructor(
         private const val INIT_TIMEOUT_MS = 45_000L
 
         private const val GENERATE_TIMEOUT_MS = 15_000L
+
+        /**
+         * This process's own folder for the page. JavaFX's default is one folder for every Java program ("java/webview") and only one
+         * may hold it: with a second one open no token could be made at all.
+         */
+        private val dataFolder: java.io.File? by lazy {
+            runCatching {
+                java.nio.file.Files.createTempDirectory("cosmotune-token").toFile().also { folder ->
+                    Runtime.getRuntime().addShutdownHook(Thread { folder.deleteRecursively() })
+                }
+            }.onFailure { TrackLog.w(TAG, "no folder of its own for the token page: ${it.javaClass.simpleName}") }.getOrNull()
+        }
 
         /** Whether JavaFX could be started in this process; checked once. */
         val available: Boolean by lazy { startFx() }

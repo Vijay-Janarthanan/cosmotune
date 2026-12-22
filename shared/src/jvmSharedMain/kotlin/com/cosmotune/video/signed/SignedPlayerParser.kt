@@ -103,7 +103,7 @@ internal object SignedPlayerParser {
         }
     }
 
-    private fun videoStream(format: JsonObject, mime: String, address: String, isMuxed: Boolean): VideoStream? {
+    internal fun videoStream(format: JsonObject, mime: String, address: String, isMuxed: Boolean): VideoStream? {
         val itag = format.int("itag") ?: return null
         val codecs = codecsOf(mime)
         val height = format.int("height") ?: 0
@@ -126,7 +126,7 @@ internal object SignedPlayerParser {
         )
     }
 
-    private fun audioStream(format: JsonObject, mime: String, address: String): AudioStream? {
+    internal fun audioStream(format: JsonObject, mime: String, address: String): AudioStream? {
         val itag = format.int("itag") ?: return null
         val codecs = codecsOf(mime)
         val track = format.obj("audioTrack")

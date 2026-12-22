@@ -55,6 +55,7 @@ import com.cosmotune.music.data.Http
 import com.cosmotune.music.data.canvas.CanvasArtwork
 import com.cosmotune.music.data.canvas.CanvasCache
 import com.cosmotune.music.playback.ChunkedDataSource
+import com.cosmotune.video.signed.web.WebStreams.readsWebStreams
 import com.opencanvas.core.sync.CanvasSyncAction
 import com.opencanvas.core.sync.CanvasSyncPolicy
 import kotlinx.coroutines.delay
@@ -219,7 +220,7 @@ internal fun AndroidCanvasArtworkPlayer(
 
     // The headers a stream URL was minted for (googlevideo compares them with the client that asked),
     // set before the first request goes out and again whenever the canvas changes.
-    val sourceFactory = remember { OkHttpDataSource.Factory(Http.client) }
+    val sourceFactory = remember { OkHttpDataSource.Factory(Http.client.newBuilder().readsWebStreams().build()) }
     sourceFactory.setDefaultRequestProperties(headers)
 
     val player = remember {

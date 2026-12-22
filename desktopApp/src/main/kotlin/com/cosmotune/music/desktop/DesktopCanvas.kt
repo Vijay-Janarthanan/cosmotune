@@ -342,6 +342,7 @@ internal object DesktopCanvasCache {
     // Ranged requests only: a stream URL fetched with one plain GET is throttled to roughly the
     // playback rate (a 720p clip took about three minutes), where ranges run at line speed.
     private val client = okhttp3.OkHttpClient.Builder()
+        .run { with(com.cosmotune.video.signed.web.WebStreams) { readsWebStreams() } }
         .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
         .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
         .followRedirects(true)

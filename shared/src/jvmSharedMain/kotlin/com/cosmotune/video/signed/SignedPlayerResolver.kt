@@ -10,6 +10,8 @@ import com.cosmotune.video.model.StreamSet
 import com.cosmotune.video.player.StartupTrace
 import com.cosmotune.video.source.VideoSourceError
 import com.cosmotune.youtube.account.YouTubeCookieJar
+import com.cosmotune.video.signed.web.WebLadder
+import com.cosmotune.video.signed.web.WebStreams
 import com.cosmotune.youtube.account.YouTubeSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.cancelChildren
@@ -102,6 +104,7 @@ internal class SignedPlayerResolver(
     private val deadlineMs: Long = DEADLINE_MS,
     private val partialGraceMs: Long = PARTIAL_GRACE_MS,
     private val mediaCheck: VideoMediaCheck? = null,
+    private val webLadder: WebLadder? = null,
 ) {
     /** What this session learned about the clients. */
     val ranking = ClientRanking(clock)
@@ -180,12 +183,16 @@ internal class SignedPlayerResolver(
                     reasons[got.client] = got.reason
                     failedBefore += got.client
                 }
-                hasLadder(playback.streams) -> winner = playback
+                hasLadder(playback.streams) && !overWebsite(playback.streams) -> winner = playback
                 else -> {
-                    // Only the muxed stream (360p at best, one rung): kept, while the others get a moment to give the whole ladder.
-                    reasons[got.client] = "only a muxed stream"
-                    if (partial.compareAndSet(null, playback)) {
-                        StartupTrace.mark(videoId, "signed ${got.client.name}", "only a muxed stream: the others get ${partialGraceMs}ms")
+                    // Only the muxed stream (360p at best, one rung), or the website's own way of streaming: kept, while the others get a
+                    // moment to give a whole ladder of ordinary addresses, which start sooner.
+                    val why = if (hasLadder(playback.streams)) "a website stream" else "only a muxed stream"
+                    reasons[got.client] = why
+                    if (!partial.compareAndSet(null, playback)) {
+                        if (hasLadder(playback.streams)) partial.set(playback)
+                    } else {
+                        StartupTrace.mark(videoId, "signed ${got.client.name}", "$why: the others get ${partialGraceMs}ms")
                         if (!restStarted) { start(waves.rest); restStarted = true }
                         launch {
                             delay(partialGraceMs)
@@ -281,7 +288,24 @@ internal class SignedPlayerResolver(
         if (streams.videoOnly.isEmpty() && streams.muxed.isEmpty() && streams.hlsUrl == null) return null
         val available = if (mediaCheck == null) streams else mediaCheck.usable(streams)
             ?: throw Refused("media request refused")
-        return SignedPlayback(client, player, available)
+        return SignedPlayback(client, player, withWebsiteLadder(videoId, client, scope, player, minted, available))
+    }
+
+    /** [streams] with the qualities the website's own player would stream ([WebLadder]); as it is when that cannot be read. */
+    private suspend fun withWebsiteLadder(
+        videoId: String, client: SignedPlayerClient, scope: Innertube.SignedScope, player: JsonObject, minted: SessionBoundTokens.Tokens?, streams: StreamSet,
+    ): StreamSet {
+        if (webLadder == null || client != SignedPlayerClient.WEB || minted == null || hasLadder(streams)) return streams
+        return try {
+            webLadder.complete(streams, player, client, client.version ?: scope.webClientVersion, minted.playerToken, minted.streamingToken) { address ->
+                if (NEEDS_SOLVING.containsMatchIn(address)) cipher.addresses(videoId, listOf(address to null)).firstOrNull() else address
+            }.also { StartupTrace.mark(videoId, "signed ${client.name} website stream", "${it.videoOnly.size} qualities") }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            TrackLog.w(TAG, "signed player: no website stream (${e.javaClass.simpleName})")
+            streams
+        }
     }
 
     /** A timestamp that cannot be read only means a ciphered client's links may not solve, which the walk handles. */
@@ -352,6 +376,9 @@ internal class SignedPlayerResolver(
          */
         fun hasLadder(streams: StreamSet): Boolean = streams.videoOnly.isNotEmpty() || streams.hlsUrl != null
 
+        /** Whether that ladder is streamed the website's way rather than from ordinary addresses. */
+        private fun overWebsite(streams: StreamSet): Boolean = streams.videoOnly.firstOrNull()?.let { WebStreams.isWebStream(it.url) } == true
+
         /** The video [prepare] warms the path with: the site's first upload, which will always be there. */
         const val PREPARE_VIDEO_ID = "jNQXAC9IVRw"
         private val JSON = Json { ignoreUnknownKeys = true }
@@ -368,6 +395,7 @@ internal class SignedPlayerResolver(
                 tokens = InnerTubeXResolver::sessionBoundTokens,
                 cipher = InnerTubeXCipher,
                 mediaCheck = VideoMediaCheck(),
+                webLadder = WebLadder(),
             )
         }
     }
