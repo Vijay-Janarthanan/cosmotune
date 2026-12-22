@@ -54,8 +54,10 @@ class VideoGraph(
     /** A channel page's search, its Podcasts, Courses, Releases and Posts tabs. */
     val channelExtras: com.cosmotune.video.source.ChannelExtras = com.cosmotune.video.account.InnerTubeChannelExtras(),
 ) {
-    /** A card the pointer rests on: its streams are resolved ahead of the click ([VideoPlayback.prefetch]). One instance per graph. */
-    val preResolve: (VideoItem) -> Unit = { playback.prefetch(it.id) }
+    private val hovers = com.cosmotune.video.player.controller.HoverBudget(clock = System::currentTimeMillis)
+
+    /** A card the pointer rests on: its streams are resolved ahead of the click ([VideoPlayback.prefetch]), a few at a time. One instance per graph. */
+    val preResolve: (VideoItem) -> Unit = { if (hovers.tryUse()) playback.prefetch(it.id) }
 }
 
 /** The graph of the screen being drawn; provided by the shell ([com.cosmotune.video.ui.CosmoVideoApp] on the phone, the desktop page). */

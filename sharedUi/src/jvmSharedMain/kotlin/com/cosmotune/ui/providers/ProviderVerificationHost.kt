@@ -3,7 +3,11 @@ package com.cosmotune.ui.providers
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -15,11 +19,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import com.cosmotune.music.ui.rememberIsForeground
 import com.cosmotune.providers.ProviderAutoVerification
 import com.cosmotune.providers.ProviderHub
@@ -28,6 +36,8 @@ import com.cosmotune.providers.ProviderVerificationCoordinator
 import com.cosmotune.providers.ProviderVerificationOutcome
 import com.cosmotune.providers.ProviderVerificationRequest
 import com.cosmotune.providers.ProviderVerificationTarget
+import com.cosmotune.ui.kit.KitButton
+import com.cosmotune.ui.kit.KitButtonKind
 import com.cosmotune.ui.orbit.OrbitErrorText
 import com.cosmotune.ui.orbit.OrbitFormField
 import kotlinx.coroutines.CancellationException
@@ -54,6 +64,11 @@ fun ProviderVerificationHost() {
     val hub by ProviderHub.state.collectAsState()
     val manager = hub.manager
     val open = rememberProviderVerificationWindow { id, outcome -> ProviderAutoVerification.finish(id, outcome) }
+    val lapsed by ProviderAutoVerification.lapsed.collectAsState()
+    if (request == null && lapsed.isNotEmpty() && foreground) {
+        val installed = manager?.store?.state?.collectAsState()?.value?.installed.orEmpty()
+        LapsedSourcesNotice(installed.filter { it.enabled && it.manifest.name in lapsed }.map { it.manifest.title })
+    }
     val current = request
     var opened by remember { mutableIntStateOf(0) }
     if (current == null || manager == null) return
@@ -69,6 +84,41 @@ fun ProviderVerificationHost() {
     }
     if (help) VerificationHelpSheet(manager, current, onOpenAgain = { opened++ },
         onCancel = { ProviderAutoVerification.finish(current.id, ProviderVerificationOutcome.CLOSED) })
+}
+
+/** What the notice says: the first two sources by name, the rest by number. */
+internal fun lapsedSourcesText(titles: List<String>): String {
+    val names = when (titles.size) {
+        1 -> titles[0]
+        2 -> "${titles[0]} and ${titles[1]}"
+        else -> "${titles[0]}, ${titles[1]} and ${titles.size - 2} more"
+    }
+    return "$names ${if (titles.size == 1) "needs" else "need"} a quick check before better copies can play."
+}
+
+/** One small card over the player bar for every source that needs the listener again. It takes no focus and opens nothing by itself. */
+@Composable
+private fun LapsedSourcesNotice(titles: List<String>) {
+    // The sources answer within a few seconds of each other: named together, not one after another.
+    var settled by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay(5_000); settled = true }
+    if (!settled || titles.isEmpty()) return
+    val look = com.cosmotune.ui.orbit.orbitLook()
+    val fonts = com.cosmotune.ui.orbit.orbitFonts()
+    Popup(alignment = Alignment.BottomCenter, properties = PopupProperties(focusable = false)) {
+        Column(
+            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 112.dp).widthIn(max = 420.dp)
+                .clip(RoundedCornerShape(24.dp)).background(look.sheet).padding(16.dp).testTag("provider-verification:lapsed"),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Lossless is paused", style = fonts.title, color = look.ink)
+            Text(lapsedSourcesText(titles), style = fonts.label, color = look.dim)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                KitButton("Reconnect", { ProviderAutoVerification.reconnectLapsed() }, dense = true)
+                KitButton("Not now", { ProviderAutoVerification.putOffLapsed() }, kind = KitButtonKind.QUIET, dense = true)
+            }
+        }
+    }
 }
 
 /** Whether [input] is a result of [target]'s own challenge: its exact callback with the right state, or a bare signed grant. */

@@ -19,6 +19,7 @@ import com.cosmotune.video.player.smooth.SmoothingPipeline
 import com.cosmotune.video.player.desktop.MpvLibrary.Companion.MPV_RENDER_API_TYPE_SW
 import com.cosmotune.video.player.desktop.MpvLibrary.Companion.MPV_RENDER_PARAM_API_TYPE
 import com.cosmotune.video.player.desktop.MpvLibrary.Companion.MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME
+import com.cosmotune.video.player.desktop.MpvLibrary.Companion.MPV_RENDER_PARAM_SKIP_RENDERING
 import com.cosmotune.video.player.desktop.MpvLibrary.Companion.MPV_RENDER_PARAM_INVALID
 import com.cosmotune.video.player.desktop.MpvLibrary.Companion.MPV_RENDER_PARAM_SW_FORMAT
 import com.cosmotune.video.player.desktop.MpvLibrary.Companion.MPV_RENDER_PARAM_SW_POINTER
@@ -130,7 +131,12 @@ internal class MpvRenderer(
                 val target = exchange.target()
                 val width = FrameGeometry.widthOf(target)
                 val height = FrameGeometry.heightOf(target)
-                if (width <= 0 || height <= 0) continue
+                if (width <= 0 || height <= 0) {
+                    // Nothing shows the picture. The frame is still taken, undrawn: mpv counts one nobody takes as dropped, and
+                    // Auto quality reads drops as a slow computer.
+                    if (flags and MPV_RENDER_UPDATE_FRAME != 0L) mpv.mpv_render_context_render(context, skipParams)
+                    continue
+                }
                 val resized = width != renderedWidth || height != renderedHeight
                 if (flags and MPV_RENDER_UPDATE_FRAME == 0L && !resized) continue
                 try {
@@ -151,6 +157,16 @@ internal class MpvRenderer(
             mpv.mpv_render_context_set_update_callback(context, null, null)
             mpv.mpv_render_context_free(context)
         }
+    }
+
+    private val skip = Memory(4).apply { setInt(0, 1) }
+
+    /** `{SKIP_RENDERING, INVALID}`: takes the frame at its time without drawing it. */
+    private val skipParams = Memory(2 * MpvEventLayout.RENDER_PARAM_SIZE).apply {
+        clear()
+        setInt(0, MPV_RENDER_PARAM_SKIP_RENDERING)
+        setPointer(MpvEventLayout.RENDER_PARAM_DATA, skip)
+        setInt(MpvEventLayout.RENDER_PARAM_SIZE, MPV_RENDER_PARAM_INVALID)
     }
 
     private fun createContext(): Pointer? {

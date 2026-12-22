@@ -1,6 +1,7 @@
 package com.cosmotune.video.player.controller
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -143,5 +144,27 @@ class FrameDropWatchTest {
         watch.reset(droppedFrames = 500)
         now = 10_000
         assertFalse(watch.check(droppedFrames = 0, fps = 30, speed = 1f))
+    }
+}
+
+class HoverBudgetTest {
+    private var now = 1_000L
+    private val budget = HoverBudget(burst = 3, refillMs = 20_000) { now }
+
+    @Test
+    fun aMouseWanderingOverManyCardsResolvesOnlyAFew() {
+        assertEquals(3, (1..20).count { now += 400; budget.tryUse() })
+    }
+
+    @Test
+    fun oneMoreIsAllowedEveryTwentySecondsAndNeverMoreThanTheBurst() {
+        repeat(3) { assertTrue(budget.tryUse()) }
+        now += 19_999
+        assertFalse(budget.tryUse())
+        now += 1
+        assertTrue(budget.tryUse())
+        assertFalse(budget.tryUse())
+        now += 3_600_000
+        assertEquals(3, (1..10).count { budget.tryUse() })
     }
 }

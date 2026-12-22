@@ -146,6 +146,7 @@ interface MpvLibrary : Library {
         const val MPV_RENDER_PARAM_INVALID = 0
         const val MPV_RENDER_PARAM_API_TYPE = 1
         const val MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME = 12
+        const val MPV_RENDER_PARAM_SKIP_RENDERING = 13
         const val MPV_RENDER_PARAM_SW_SIZE = 17
         const val MPV_RENDER_PARAM_SW_FORMAT = 18
         const val MPV_RENDER_PARAM_SW_STRIDE = 19

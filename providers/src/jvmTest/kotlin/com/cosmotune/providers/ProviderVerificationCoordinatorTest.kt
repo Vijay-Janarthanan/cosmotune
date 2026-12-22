@@ -61,6 +61,37 @@ class ProviderVerificationCoordinatorTest {
         assertEquals(1, world.prepared.get())
     }
 
+    @Test fun lapsedSourcesAreOfferedTogetherAndOpenOnlyOnReconnect() = runBlocking {
+        val world = World()
+        world.coordinator.setForeground(true)
+        world.coordinator.noteAccessRequired("tidal")
+        world.coordinator.noteAccessRequired("amazon")
+        world.coordinator.noteAccessRequired("tidal")
+        assertEquals(setOf("tidal", "amazon"), world.coordinator.lapsed.value)
+        delay(50)
+        assertNull(world.coordinator.request.value, "a song playing opens no window")
+        assertEquals(0, world.prepared.get())
+
+        world.coordinator.reconnectLapsed()
+        assertTrue(world.coordinator.lapsed.value.isEmpty())
+        assertEquals("tidal", world.request().provider)
+        world.connect("tidal")
+        withTimeout(5_000) { world.coordinator.request.first { it?.provider == "amazon" } }
+        world.connect("amazon")
+        world.closedWindow()
+        world.status("amazon", ProviderVerificationStatus.VERIFIED)
+        assertTrue(world.coordinator.lapsed.value.isEmpty())
+    }
+
+    @Test fun notNowIsNotAskedAgainThisSession() {
+        val world = World()
+        world.coordinator.noteAccessRequired("tidal")
+        world.coordinator.putOffLapsed()
+        world.coordinator.noteAccessRequired("amazon")
+        assertTrue(world.coordinator.lapsed.value.isEmpty())
+        assertEquals(ProviderVerificationStatus.NEEDS_USER, world.coordinator.status("amazon"))
+    }
+
     @Test fun closingTheWindowAsksTheListenerAndIsNotReopenedInALoop() = runBlocking {
         val world = World()
         world.coordinator.setForeground(true)

@@ -123,7 +123,26 @@ class ProviderVerificationCoordinator(
     fun noteAccessRequired(provider: String) = synchronized(lock) {
         if (provider != preparing && provider != _request.value?.provider && provider !in queue) {
             mark(provider, ProviderVerificationStatus.NEEDS_USER)
+            if (!lapsedPutOff) _lapsed.update { it + provider }
         }
+    }
+
+    private val _lapsed = MutableStateFlow<Set<String>>(emptySet())
+    private var lapsedPutOff = false
+
+    /** Sources that background matching found need the listener again: the app offers one Reconnect for them all, and opens nothing itself. */
+    val lapsed: StateFlow<Set<String>> = _lapsed.asStateFlow()
+
+    /** "Reconnect": the pages of every lapsed source open one after another. */
+    fun reconnectLapsed() {
+        val names = synchronized(lock) { _lapsed.value.also { _lapsed.value = emptySet() } }
+        names.forEach { retry(it) }
+    }
+
+    /** "Not now": not offered again until the app is opened again. */
+    fun putOffLapsed() = synchronized(lock) {
+        lapsedPutOff = true
+        _lapsed.value = emptySet()
     }
 
     /** Only an explicit visit to the provider's browser can request automatic verification. */
@@ -262,7 +281,10 @@ class ProviderVerificationCoordinator(
         scope.launch { open(next, automatic = true) }
     }
 
-    private fun mark(provider: String, status: ProviderVerificationStatus) = _statuses.update { it + (provider to status) }
+    private fun mark(provider: String, status: ProviderVerificationStatus) {
+        _statuses.update { it + (provider to status) }
+        if (status != ProviderVerificationStatus.NEEDS_USER) _lapsed.update { it - provider }
+    }
 
     companion object {
         /** How long one verification may stay open before it is treated as closed. */
@@ -288,6 +310,9 @@ object ProviderAutoVerification {
     val request: StateFlow<ProviderVerificationRequest?> get() = coordinator.request
     val statuses: StateFlow<Map<String, ProviderVerificationStatus>> get() = coordinator.statuses
     val verified: SharedFlow<String> get() = coordinator.verified
+    val lapsed: StateFlow<Set<String>> get() = coordinator.lapsed
+    fun reconnectLapsed() = coordinator.reconnectLapsed()
+    fun putOffLapsed() = coordinator.putOffLapsed()
 
     fun setAutoOpen(value: Boolean) = coordinator.setAutoOpen(value)
     fun setForeground(value: Boolean) = coordinator.setForeground(value)

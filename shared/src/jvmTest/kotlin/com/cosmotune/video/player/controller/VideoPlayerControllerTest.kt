@@ -1071,12 +1071,28 @@ class VideoPlayerControllerTest {
     }
 
     @Test
+    fun autoStopsSteppingDownWhenALowerPictureDropsAsMany() = runTest {
+        val r = rig()
+        open(r)
+        val ladder = r.state.ladder
+        repeat(6) {
+            r.engine.setSnapshot { it.copy(droppedFrames = it.droppedFrames + 300) }   // as many whatever the size
+            runCurrent()
+            playFor(r, 10_000)
+        }
+        assertEquals(3, r.loads.size, "the first load and two steps that did not help, then no more reloads")
+        assertEquals(ladder[2], r.state.quality)
+    }
+
+    @Test
     fun autoStepsDownOneRungAtATimeAndStopsAtTheLowest() = runTest {
         val r = rig()
         open(r)
         val ladder = r.state.ladder
+        var dropped = 1_000_000                                      // each step helps, never enough
         repeat(ladder.size + 3) {
-            r.engine.setSnapshot { it.copy(droppedFrames = it.droppedFrames + 10_000) }
+            r.engine.setSnapshot { it.copy(droppedFrames = it.droppedFrames + dropped) }
+            dropped /= 3
             runCurrent()
             playFor(r, 10_000)
         }

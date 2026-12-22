@@ -145,6 +145,9 @@ class VideoPlayerController(
 
         /** Auto's ceiling after it stepped down for dropped frames. */
         var autoCap: QualityOption? = null
+        /** The share of frames dropped when Auto last stepped down, and how many steps in a row did not lower it. */
+        var stepShare: Double? = null
+        var stepsInVain = 0
         var audioTrackId: String? = null
         var audioTracks: List<AudioStream> = emptyList()
         var subtitleLanguage: String? = null
@@ -1101,7 +1104,13 @@ class VideoPlayerController(
         val ladder = selection.ladder
         val at = ladder.indexOfFirst { it.height == option.height && it.fps == option.fps && it.codec == option.codec && it.hdr == option.hdr }
         if (at < 0 || at + 1 >= ladder.size) return
+        // Each step loads the video again. When two in a row did not help, the size of the picture is not what is slow: stay here.
+        val before = l.stepShare
+        if (before != null) l.stepsInVain = if (frameDrops.share > before * STEP_HELPED) l.stepsInVain + 1 else 0
+        l.stepShare = frameDrops.share
+        if (l.stepsInVain >= STEPS_IN_VAIN_MAX) return
         l.autoCap = ladder[at + 1]
+        StartupTrace.mark(l.videoId, "auto quality", "too many frames dropped: ${option.height}p -> ${ladder[at + 1].height}p")
         requestReload(l)
     }
 
@@ -1600,6 +1609,12 @@ class VideoPlayerController(
 
         /** Details are cached 10 minutes (spec 6.1). */
         const val DETAILS_TTL_MS = 10 * 60_000L
+
+        /** A step down helped when the dropped share fell below this part of what it was. */
+        const val STEP_HELPED = 0.75
+
+        /** Steps down in a row that did not help before Auto stops trying for this video. */
+        const val STEPS_IN_VAIN_MAX = 2
 
         /** How long details resolved ahead of a click are kept when that video is not played: stream addresses do not last. */
         const val PRE_RESOLVE_TTL_MS = 5 * 60_000L
