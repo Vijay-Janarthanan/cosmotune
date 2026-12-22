@@ -100,6 +100,27 @@ class CosmoLookSettings(private val store: KeyValueStore) {
     fun setInterfaceSize(size: InterfaceSize) { store.putInt(KEY_INTERFACE_SIZE, size.percent); interfaceSizeFlow.value = size }
     fun setTextFont(font: TextFont) { store.putString(KEY_TEXT_FONT, font.name); textFontFlow.value = font }
 
+    // The file format and the schedule belong to this device. Neither changes the streaming policy.
+    private val aacDownloadsFlow = MutableStateFlow(store.getBoolean(KEY_AAC_DOWNLOADS, false))
+    val aacDownloads: StateFlow<Boolean> = aacDownloadsFlow.asStateFlow()
+    fun requireM4aDownload(export: Boolean = false): Boolean = export || aacDownloads.value
+
+    fun setAacDownloads(on: Boolean) {
+        store.putBoolean(KEY_AAC_DOWNLOADS, on)
+        aacDownloadsFlow.value = on
+    }
+
+    private val playlistScheduleFlow = MutableStateFlow(
+        store.getString(KEY_PLAYLIST_SCHEDULE, "").let { name -> PlaylistDownloadSchedule.entries.firstOrNull { it.name == name } }
+            ?: PlaylistDownloadSchedule.DAILY,
+    )
+    val playlistDownloadSchedule: StateFlow<PlaylistDownloadSchedule> = playlistScheduleFlow.asStateFlow()
+    fun setPlaylistDownloadSchedule(schedule: PlaylistDownloadSchedule) {
+        if (!playlistScheduleFlow.value.enabled && schedule.enabled) setKeepDownloadedCheckedMs(0)
+        store.putString(KEY_PLAYLIST_SCHEDULE, schedule.name)
+        playlistScheduleFlow.value = schedule
+    }
+
     private val keepDownloadedFlow = MutableStateFlow(readSet(KEY_KEEP_DOWNLOADED))
 
     /**
@@ -347,6 +368,8 @@ class CosmoLookSettings(private val store: KeyValueStore) {
         const val KEY_INTERFACE_SIZE = "interface_size_percent"
         const val KEY_TEXT_FONT = "text_font"
         const val KEY_KEEP_DOWNLOADED = "keep_downloaded"
+        const val KEY_PLAYLIST_SCHEDULE = "playlist_download_schedule"
+        const val KEY_AAC_DOWNLOADS = "youtube_aac_downloads"
         const val KEY_SMART_DOWNLOADS = "smart_downloads"
         const val KEY_HOME_HIDDEN = "home_hidden_sections"
         const val KEY_BLOCKED_ARTISTS = "blocked_artists"
@@ -369,6 +392,18 @@ class CosmoLookSettings(private val store: KeyValueStore) {
 
         private fun modeOf(stored: Int): AppMode = AppMode.entries.getOrNull(stored) ?: AppMode.MUSIC
     }
+}
+
+/** Only playlists with Keep downloaded on participate. Daily preserves the cadence of existing subscriptions. */
+enum class PlaylistDownloadSchedule(val hours: Long, val label: String) {
+    PAUSED(0, "Paused"),
+    SIX_HOURS(6, "Every 6 hours"),
+    TWELVE_HOURS(12, "Every 12 hours"),
+    DAILY(24, "Daily"),
+    WEEKLY(168, "Weekly");
+
+    val enabled: Boolean get() = this != PAUSED
+    val intervalMs: Long get() = hours * 3_600_000L
 }
 
 /** Interface size presets: the scale the whole app is drawn at, in percent of the device's own. */

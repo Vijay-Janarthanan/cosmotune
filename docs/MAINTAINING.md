@@ -215,6 +215,9 @@ Video's own wiring. Our own files that know about the stored mode and the drawer
 ### Removing Video mode
 
 Music uses `CanvasStreamBackend.kt` to ask the anonymous Video source for missing MP4 formats.
+Only a manually chosen foreground video can also use an existing signed-in Video session.
+If removing Video, delete `SelectedCanvasVideo.kt` and `SelectedCanvasVideoTest.kt` and remove
+the selected-session fallback in the artwork lookup and refresh paths.
 When removing Video mode, remove this adapter and `CanvasStreamBackendTest.kt`, then omit
 `streamBackend` in `OpenCanvasProvider.kt` to restore OpenCanvas’s default resolver.
 

@@ -51,6 +51,7 @@ import com.cosmotune.music.ui.tv.components.TvChromeScrollEffect
 import com.cosmotune.music.ui.tv.components.TvEmptyState
 import com.cosmotune.music.ui.tv.components.TvErrorState
 import com.cosmotune.music.ui.tv.components.TvLockup
+import com.cosmotune.music.ui.tv.components.TvListRow
 import com.cosmotune.music.ui.tv.components.TvShelf
 import com.cosmotune.music.ui.tv.components.TvShelfTitle
 import com.cosmotune.music.ui.tv.components.TvSongRow
@@ -207,6 +208,22 @@ private fun TvReleaseContent(
                 )
             }
 
+            if (type == BrowseType.PLAYLIST && page != null && page.browseId.startsWith("VL")) {
+                item(key = "keep-downloaded") {
+                    val look = com.cosmotune.ui.settings.rememberCosmoLookSettings()
+                    val kept by look.keepDownloaded.collectAsState()
+                    val schedule by look.playlistDownloadSchedule.collectAsState()
+                    val enabled = page.browseId in kept
+                    TvListRow(
+                        title = "Keep downloaded",
+                        subtitle = if (schedule.enabled) "Save new songs on an unmetered network. Change the schedule in Settings."
+                            else "Playlist downloads are paused in Settings.",
+                        value = if (enabled) schedule.label else "Off",
+                        modifier = Modifier.padding(horizontal = TvDimensions.SafeMarginHorizontal, vertical = 10.dp),
+                        onClick = { look.setKeepDownloaded(page.browseId, !enabled) },
+                    )
+                }
+            }
             when (songsState) {
                 null, UiState.Loading -> item(key = "loading") {
                     Box(Modifier.fillMaxWidth().padding(top = 32.dp), contentAlignment = Alignment.Center) {

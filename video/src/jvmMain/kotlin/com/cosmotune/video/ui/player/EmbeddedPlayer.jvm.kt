@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.SwingPanel
 import com.cosmotune.ui.components.NativeWindowFrame
+import com.cosmotune.ui.components.createPlayerWebView
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -88,7 +89,7 @@ private class DesktopEmbeddedPlayer(
     }
 
     private fun open() {
-        val view = WebViewComponent.create()
+        val view = createPlayerWebView()
         browser = view
         check(WebViewComponent.isNavigationHandlerSupported() && view.isEphemeralDataSupported)
         val local = EmbeddedPlayerPage.start(session::html)

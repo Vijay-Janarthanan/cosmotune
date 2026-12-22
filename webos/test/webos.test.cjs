@@ -139,6 +139,7 @@ test('the embedded document accepts commands only from its own packaged parent',
   const { body } = await read(await openPlayer({ id: video.id, start: -3 }))
   const script = body.match(/<script>([\s\S]*?)<\/script>/)[1]
   let message
+  let events
   const actions = []
   const parent = { postMessage: data => actions.push(data.type) }
   const context = {
@@ -149,6 +150,7 @@ test('the embedded document accepts commands only from its own packaged parent',
     YT: {
       Player: class {
         constructor(_, options) {
+          events = options.events
           assert.equal(options.playerVars.start, 0)
           options.events.onReady()
         }
@@ -156,6 +158,7 @@ test('the embedded document accepts commands only from its own packaged parent',
         seekTo(t) { actions.push(t) }
         pauseVideo() { actions.push('pause') }
         playVideo() { actions.push('play') }
+        setPlaybackRate(rate) { actions.push(rate) }
       },
     },
   }
@@ -165,6 +168,30 @@ test('the embedded document accepts commands only from its own packaged parent',
   assert.deepEqual(actions, ['ready'])
   for (const data of ['pause', 'forward', 'rewind', 'restart']) message({ source: parent, origin: 'null', data })
   assert.deepEqual(actions, ['ready', 'pause', 18, 0, 0, 'play'])
+  actions.length = 0
+  const speed = (rate, locked, origin = 'null') => message({ source: parent, origin, data: { type: 'speed', rate, locked } })
+  speed(1.5, false, 'https://example.org')
+  speed(9, false)
+  speed(1.5, true)
+  events.onPlaybackRateChange({ data: 2 })
+  speed(1.5, false)
+  events.onPlaybackRateChange({ data: 1.5 })
+  assert.deepEqual(actions, [1, 1, 1.5, 'speed'])
+})
+
+test('audio options survive restart independently of library history and invalid legacy values', () => {
+  let value = JSON.stringify({ saved: [], recent: [], speed: 80, pureAudio: 'false', downloadFormat: 'mp4' })
+  const storage = { getItem: () => value, setItem: (_, next) => { value = next } }
+  const lib = openLibrary(storage)
+  assert.equal(lib.state.speed, 1)
+  assert.equal(lib.state.pureAudio, false)
+  assert.equal(lib.state.downloadFormat, 'source')
+  Object.assign(lib.state, { speed: 1.5, pureAudio: true, downloadFormat: 'aac' })
+  lib.clear()
+  const next = openLibrary(storage)
+  assert.equal(next.state.speed, 1.5)
+  assert.equal(next.state.pureAudio, true)
+  assert.equal(next.state.downloadFormat, 'aac')
 })
 
 function openLibrary(localStorage) {

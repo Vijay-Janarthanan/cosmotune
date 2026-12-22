@@ -185,6 +185,7 @@ data class ActiveFeaturesUi(
     val equaliser: Boolean = false,
     /** The receiver's name while the music is cast to one, else null. */
     val castingTo: String? = null,
+    val pureAudio: Boolean = false,
 )
 
 private val NoWatch = MutableStateFlow(WatchOutputUi())

@@ -189,14 +189,15 @@ class DesktopPlaybackEngine(
     private var nextResolveJob: Job? = null
 
     @Volatile private var playbackSpeed = 1f
-    private fun tuningFor(id: String?) = com.cosmotune.settings.SongPlaybackMemory.resolve(id,
-        com.cosmotune.settings.Extras.settings.songPlayback.value, playbackSpeed,
-        com.cosmotune.settings.Extras.settings.pitchSemitones.value)
+    private fun tuningFor(id: String?) = com.cosmotune.settings.Extras.settings.playbackTuningFor(id, playbackSpeed)
+    private fun pureAudio() = com.cosmotune.settings.Extras.settings.pureAudioFor(current?.song?.videoId)
+    // Latched once per audio block so the gain, effects and time processors agree for that block.
+    private var bypassProcessing = false
     private var blendTuning = com.cosmotune.settings.SongPlaybackTuning()
     private fun audibleTuning(): com.cosmotune.settings.SongPlaybackTuning {
         // The sound effects follow the song heard now, which may have one of its own (Player options, For this song).
         com.cosmotune.settings.Extras.settings.playingSongId = current?.song?.videoId
-        return if (fadeRemaining > 0) blendTuning else tuningFor(current?.song?.videoId)
+        return if (fadeRemaining > 0 && !pureAudio()) blendTuning else tuningFor(current?.song?.videoId)
     }
     val playbackRate: Float get() = audibleTuning().speed
     @Volatile private var volume = 1f
@@ -282,7 +283,7 @@ class DesktopPlaybackEngine(
     ) {
         val directDsd get() = dsdTransport != null
         var gain = 1f
-        val normalizer = com.cosmotune.audio.LoudnessNormalizer()
+        var normalizer = com.cosmotune.audio.LoudnessNormalizer()
         var finished = false
         var mixHandoff = false
         var tempo: DesktopTempoBuffer? = null
@@ -985,7 +986,7 @@ class DesktopPlaybackEngine(
      * queues it.
      */
     fun beginSkipMix(nextVideoId: String, fadeSeconds: Int): Boolean {
-        if (!mixWatchdog.overlapAllowed) return false
+        if (pureAudio() || !mixWatchdog.overlapAllowed) return false
         if (current?.directDsd == true || upcoming?.directDsd == true) return false
         if (blendActive || nextDeckOpenId != nextVideoId) return false
         commands += Command.MixNow(fadeSeconds.coerceIn(2, MAX_CROSSFADE_SECONDS * 2))
@@ -1183,7 +1184,7 @@ class DesktopPlaybackEngine(
     }
 
     private fun transitionSecondsFor(next: Song?): Int = when {
-        next == null -> 0
+        next == null || pureAudio() || com.cosmotune.settings.Extras.settings.pureAudioFor(next.videoId) -> 0
         crossfadeSeconds > 0 -> crossfadeSeconds
         automixEnabled -> AUTOMIX_FALLBACK_SECONDS
         // Skip-mix needs the incoming deck open to blend into, even when neither Automix nor a
@@ -1306,8 +1307,26 @@ class DesktopPlaybackEngine(
         }
     }
 
+    /** Stop any overlap on the track the UI already owns, keeping its decoder and position.
+     * Clear the histories on the rendering thread so old echoes and pitch buffers cannot replay. */
+    private fun updateProcessingMode() {
+        if (current == null) return
+        val pure = pureAudio()
+        if (bypassProcessing == pure) return
+        bypassProcessing = pure
+        if (!pure) return
+        if (displaySwitched && upcoming != null) promoteUpcoming() else clearUpcomingDeck()
+        current?.let { track ->
+            if (track.tempo != null) track.dropTempo()
+            track.normalizer = com.cosmotune.audio.LoudnessNormalizer()
+        }
+        resetProcessors()
+        _state.update { it.copy(transitionWindow = null, mixing = false) }
+    }
+
     private fun step() {
         drainCommands()
+        updateProcessingMode()
         val track = current
         if (track == null || paused) {
             if (paused) sink.pause()
@@ -1360,7 +1379,7 @@ class DesktopPlaybackEngine(
 
         if (track.directDsd) {
             try {
-                check(volume == 1f && playbackSpeed == 1f && DesktopOutputMode.dsdTransport() == track.dsdTransport) { "Direct DSD requires its confirmed device, volume 100% and speed 1×" }
+                check(volume == 1f && playbackRate == 1f && audibleTuning().pitchSemitones == 0 && DesktopOutputMode.dsdTransport() == track.dsdTransport) { "Direct DSD requires its confirmed device, volume 100% and speed 1×" }
                 check(sink.dsdTransport == track.dsdTransport && sink.format == track.decoder.outputFormat) { "Direct DSD requires the exact carrier format" }
                 play(track, block, count)
                 publishPosition(track)
@@ -1368,6 +1387,13 @@ class DesktopPlaybackEngine(
             return
         }
 
+        if (bypassProcessing) {
+            // The device may still require rate conversion. Keep volume, the cap and sleep timer.
+            outputGain().let { if (sink.gain != it) sink.gain = it }
+            play(track, block, count)
+            publishPosition(track)
+            return
+        }
         val (blended, blendedCount) = blend(track, block, count)
         if (blendedCount == 0) return
         val quiet = silence?.also { it.enabled = skipSilence(track) }
@@ -1627,7 +1653,7 @@ class DesktopPlaybackEngine(
         val block = track.decoder.readSamples(waitMs) ?: return null
         val count = track.decoder.sampleCount
         if (track.directDsd) { sourceReadCount = count; return block }
-        track.normalizer.process(
+        if (!bypassProcessing) track.normalizer.process(
             block, count, track.decoder.outputFormat.channels, track.decoder.outputFormat.sampleRate,
             if (track.stream.sourceId == "youtube") com.cosmotune.music.data.innertube.StreamResolver.loudnessDbFor(track.song.videoId)
             else com.cosmotune.audio.LibraryLoudness.loudnessDbFor(track.song.videoId),
@@ -2048,7 +2074,7 @@ class DesktopPlaybackEngine(
         mixWatchdog.resetClocks()
 
         val decoded = track.decoder.outputFormat
-        if (track.directDsd && (volume != 1f || playbackSpeed != 1f)) {
+        if (track.directDsd && (volume != 1f || playbackRate != 1f || audibleTuning().pitchSemitones != 0)) {
             stopDirectDsd("Direct DSD requires player volume 100% and speed 1×. Disable direct DSD and replay for PCM conversion.")
             return
         }
@@ -2127,7 +2153,7 @@ class DesktopPlaybackEngine(
 
     /** Asks for a track to be analysed, if Automix is on and there is anything to analyse. */
     private fun requestAnalysis(track: Track) {
-        if (!automixEnabled) return
+        if (!automixEnabled || pureAudio()) return
         val seconds = (track.decoder.durationUs ?: 0L) / 1_000_000.0
         val known = seconds.takeIf { it > 0 }
             ?: (track.song.durationText.durationSeconds())
@@ -2136,7 +2162,7 @@ class DesktopPlaybackEngine(
 
     /** Measures the pair around the playhead — the playing track first, then the one after it. */
     private fun requestAnalysisAround(track: Track) {
-        if (!automixEnabled) return
+        if (!automixEnabled || pureAudio()) return
         val next = upcoming
         // A track held back from read-ahead has no decoder yet, but is measured all the same.
         val held = if (next == null) nextSong else null
@@ -2144,6 +2170,16 @@ class DesktopPlaybackEngine(
         requestAnalysis(track)
         next?.let(::requestAnalysis)
         held?.let { analyzer.request(it, nextLocalStream, it.durationText.durationSeconds()) }
+    }
+
+    private fun resetProcessors() {
+        speedProcessor?.reset()
+        pitchResampler?.reset()
+        spatial?.reset()
+        spatialIncoming?.reset()
+        equalizer.reset()
+        equalizerIncoming.reset()
+        silence?.reset()
     }
 
     private fun performSeek(millis: Long) {
@@ -2160,16 +2196,7 @@ class DesktopPlaybackEngine(
         track.dropTempo()
         sink.flush()
         framesWritten = sink.framesPlayed()
-        speedProcessor?.reset()
-        pitchResampler?.reset()
-        spatial?.reset()
-        spatialIncoming?.reset()
-        // A seek is not a continuous signal, so the filters are cleared rather than left ringing
-        // with the audio from before it — a strong band otherwise rings that state out over the
-        // first moments of the new position.
-        equalizer.reset()
-        equalizerIncoming.reset()
-        silence?.reset()
+        resetProcessors()
         resetPlayhead(track, millis * 1_000)
         // Cleared by [play] once the first of the new position's audio is on its way out.
         _state.update {
@@ -2284,7 +2311,7 @@ class DesktopPlaybackEngine(
 
     private fun maybeStartCrossfade(track: Track, positionMs: Long) {
         val incoming = upcoming
-        if (track.directDsd || incoming?.directDsd == true) {
+        if (bypassProcessing || track.directDsd || incoming?.directDsd == true) {
             _state.update { it.copy(transitionWindow = null) }
             return
         }
@@ -2321,7 +2348,7 @@ class DesktopPlaybackEngine(
      * in, so both routes get the same cue, tempo, echo and texture arming.
      */
     private fun armIncomingBlend(incoming: Track, plan: TransitionPlan) {
-        if (!mixWatchdog.overlapAllowed) return
+        if (pureAudio() || !mixWatchdog.overlapAllowed) return
         // The final stretch is shared after mixing; unequal song tunings must hand over
         // without overlapping so one song's pitch/rate cannot process the other recording.
         val outgoingTuning = tuningFor(current?.song?.videoId)
@@ -2573,6 +2600,10 @@ class DesktopPlaybackEngine(
      */
     internal fun pipeline(): DesktopAudioPipeline {
         val track = current
+        val pure = pureAudio()
+        val processing = !pure && track?.directDsd != true
+        val tuning = tuningFor(track?.song?.videoId)
+        val extras = com.cosmotune.settings.Extras.settings
         val decoded = track?.decoder?.outputFormat
         val out = sink.format
         return DesktopAudioPipeline(
@@ -2588,18 +2619,26 @@ class DesktopPlaybackEngine(
             outputBytesPerSample = out.bytesPerSample.takeIf { sink.isOpen },
             deviceName = sink.deviceName,
             bufferBytes = sink.bufferBytes,
-            equalizerEnabled = equalizerEnabled && track?.directDsd != true,
-            skipSilence = skipSilence(track) && track?.directDsd != true,
+            pureAudio = pure,
+            equalizerEnabled = processing && equalizerEnabled,
+            skipSilence = processing && skipSilence(track),
             outputApi = sink.outputApi,
             directOutput = sink.isDirect,
             processingStage = when {
                 track?.directDsd == true -> null
+                extras.maxVolumeGain < 1f -> "maximum volume cap"
+                sleepFadeGain < 1f -> "sleep timer"
+                pure -> null
                 fadeRemaining > 0 -> "crossfade or Automix"
-                playbackSpeed != 1f || (track?.tempo != null && !track.tempoDrained) -> "time stretching"
+                tuning.speed != 1f || (track?.tempo != null && !track.tempoDrained) -> "time stretching"
+                tuning.pitchSemitones != 0 -> "pitch shift"
+                extras.volumeBoostGain > 1f -> "volume boost"
+                extras.effectNow() != com.cosmotune.audio.SoundEffect.NONE -> "sound effects"
+                com.cosmotune.audio.KaraokeDsp.level.value > 0f -> "karaoke"
                 spatialEnabled && track?.stream?.isDolbyAtmos != true -> "spatial processing"
                 else -> null
             },
-            loudnessActive = track != null && !track.directDsd && loudnessNormalization && (
+            loudnessActive = track != null && processing && loudnessNormalization && (
                 if (track.stream.sourceId == "youtube") com.cosmotune.music.data.innertube.StreamResolver.loudnessDbFor(track.song.videoId)
                 else com.cosmotune.audio.LibraryLoudness.loudnessDbFor(track.song.videoId)
                 ) != null,

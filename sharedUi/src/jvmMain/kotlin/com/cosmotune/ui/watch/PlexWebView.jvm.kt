@@ -6,6 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.SwingPanel
 import com.cosmotune.ui.components.NativeWindowFrame
+import com.cosmotune.ui.components.createPlayerWebView
 import androidx.compose.ui.graphics.Color
 import ca.weblite.webview.swing.WebViewComponent
 import java.awt.BorderLayout
@@ -65,7 +66,7 @@ private class PlexPanel(private val surface: PlexSurface) : JPanel(BorderLayout(
 
     fun mount() {
         try {
-            val web = WebViewComponent.create()
+            val web = createPlayerWebView()
             view = web
             check(web.isEphemeralDataSupported && WebViewComponent.isNavigationHandlerSupported())
             web.setEphemeral(true)

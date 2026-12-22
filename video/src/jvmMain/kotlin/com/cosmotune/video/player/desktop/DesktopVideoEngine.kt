@@ -51,7 +51,7 @@ import kotlin.math.abs
  *   are added with `sub-add` once the file is loaded; a downloaded video's subtitle files (`localSubtitles`) are all added
  *   as tracks and chosen by language the same way.
  * - **Unloading.** [unload] stops the file and lets go of the frames and the proxy's streams; the engine stays usable.
- * - **Errors.** The proxy's 403, mpv's "HTTP error 403", or a remote file ending in an error: [PlayerErrorKind.SOURCE_EXPIRED]
+ * - **Errors.** The proxy's 403 or mpv's direct "HTTP error 403" becomes [PlayerErrorKind.SOURCE_EXPIRED]
  *   (the controller asks for fresh streams); the proxy unable to reach the source: `NETWORK`. When no libmpv loads on this
  *   computer, every command does nothing and the snapshot holds [PlayerErrorKind.UNSUPPORTED] (the watch page then says "Video
  *   playback is not available on this computer").
@@ -381,7 +381,7 @@ class DesktopVideoEngine internal constructor(
         hardwareDue = start != steadyHwdec
         StartupTrace.mark(request.videoId, "mpv loadfile", "${if (target.direct) "direct" else if (target.remote) "through the loopback proxy" else "local file"}, decoding with hwdec=$start")
         player.load(number, target.url, request.startMs.coerceAtLeast(0), request.live, target.remote, audioOnly, userAgent, fields,
-            watchMovie = isNetworkMovie(request))
+            watchMovie = isNetworkMovie(request), loopback = target.remote && !target.direct)
         // The listener's own options come last, so they win over the per-load ones.
         applyListenerOptions(player)
     }
@@ -419,13 +419,28 @@ class DesktopVideoEngine internal constructor(
         if (video == null && audio == null) return null
         val proxy = ensureProxy()
             ?: return Target("", remote = true, direct = false, error = PlayerError(PlayerErrorKind.UNSUPPORTED, "the loopback server is not available"))
-        currentToken = proxy.reset()
+        val token = proxy.reset()
+        currentToken = token
+        val id = tracedId
+        fun trace(role: String, method: String, code: Int?) {
+            if (id == null || token != currentToken || id != tracedId) return
+            val status = if (code != null) "HTTP $code" else "no response"
+            StartupTrace.mark(id, "proxy upstream", "$role $method $status")
+        }
         // The proxy measures from its first transfer; what it measures counts after 5 s (spec 6.4).
         bandwidthWarmUp.begin()
         // Both first pieces are asked for now, together: mpv opens the picture and then the sound, and finds each on its way.
-        val videoUrl = video?.let { proxy.register(it.url, headers, it.contentLength, warm = warmStart) }
+        val videoUrl = video?.let { picture ->
+            proxy.register(picture.url, headers, picture.contentLength, warm = warmStart) { method, code ->
+                trace(if (picture.hasAudio) "muxed" else "video", method, code)
+            }
+        }
         // A muxed stream carries its own sound: its audio is not added again.
-        val audioUrl = audio?.takeIf { video?.hasAudio != true }?.let { proxy.register(it.url, headers, it.contentLength, warm = warmStart) }
+        val audioUrl = audio?.takeIf { video?.hasAudio != true }?.let { sound ->
+            proxy.register(sound.url, headers, sound.contentLength, warm = warmStart) { method, code ->
+                trace("audio", method, code)
+            }
+        }
         val url = if (videoUrl != null && audioUrl != null) Edl.join(videoUrl, audioUrl) else (videoUrl ?: audioUrl)!!
         return Target(url, remote = true, direct = false)
     }
@@ -467,6 +482,10 @@ class DesktopVideoEngine internal constructor(
                             post(::afterFileLoaded)
                         },
                         networkTrouble = { proxyRef?.networkFailed == true },
+                        sourceExpired = { proxyRef?.expired == true },
+                        onFailure = { code, kind ->
+                            tracedId?.let { StartupTrace.mark(it, "mpv failed", "code $code, ${kind.name.lowercase()}") }
+                        },
                         onPlaybackRestart = {
                             val id = tracedId
                             if (id != null && !restarted) {
@@ -587,7 +606,10 @@ class DesktopVideoEngine internal constructor(
     override fun setPlayerOptions(options: Map<String, String>) {
         post {
             val player = playerRef
-            if (player != null) for (key in listenerOptions.keys - options.keys) optionDefaults[key]?.let { player.set(key, it) }
+            if (player != null) for (key in listenerOptions.keys - options.keys) {
+                if (key == "http-proxy" && currentToken != null) continue
+                optionDefaults[key]?.let { player.set(key, it) }
+            }
             listenerOptions = options
             player?.let(::applyListenerOptions)
         }
@@ -595,6 +617,7 @@ class DesktopVideoEngine internal constructor(
 
     private fun applyListenerOptions(player: MpvPlayer) {
         for ((key, value) in listenerOptions) {
+            if (key == "http-proxy" && currentToken != null) continue
             if (key !in optionDefaults) player.string(key)?.let { optionDefaults[key] = it }
             player.set(key, value)
         }

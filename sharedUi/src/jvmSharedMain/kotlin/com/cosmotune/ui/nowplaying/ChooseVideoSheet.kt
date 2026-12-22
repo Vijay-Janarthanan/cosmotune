@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
@@ -64,6 +65,8 @@ internal fun ChooseVideoSheet(
         }
     }
     val picked = CanvasVideoPicks.pick(song.title, song.artist)
+    val lookups by OpenCanvasProvider.status.collectAsState()
+    val lookup = lookups[OpenCanvasProvider.lookupKey(song.title, song.artist)]
     PlayerDrawer(hazeState, "Choose the video", onDismiss, titleGap = 4.dp) {
         val preview = OpenCanvasProvider.unconfirmedChoice(song.videoId)
         val results = if (preview == null) choices else {
@@ -73,6 +76,7 @@ internal fun ChooseVideoSheet(
         val found = CanvasVideoPicks.rows(picked, current, results)
         Text(
             when {
+                picked != null && picked != CanvasVideoPicks.NO_VIDEO && lookup?.selectionFailed == true -> lookup.message
                 choices == null && found.isNotEmpty() -> "Looking for more videos…"
                 choices == null -> "Looking for this song's videos…"
                 found.isEmpty() -> "No videos available right now"
@@ -122,7 +126,7 @@ internal fun ChooseVideoSheet(
                 still = { m -> Box(m.background(look.chip), contentAlignment = Alignment.Center) { Icon(CosmoIcons.VideoOff, null, tint = look.dim, modifier = Modifier.size(22.dp)) } },
             )
             OrbitLabel(
-                if (picked != null) "Your pick is kept for this song" else "The video is found by itself until you pick one",
+                "Your pick is saved for this song. It can use your signed-in YouTube session.",
                 fonts, look.dim, Modifier.padding(top = 14.dp, bottom = 4.dp),
             )
         }

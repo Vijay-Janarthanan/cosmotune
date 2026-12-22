@@ -114,6 +114,15 @@ async function run() {
         for (const width of [1280, 1920]) {
           await page.setViewportSize({ width, height: width * 9 / 16 })
           await screenshot(mode.toLowerCase() + '-' + width)
+          if (mode === 'Video') {
+            const image = hero.locator('.art img')
+            assert.ok(await image.evaluate(img => img.naturalWidth >= 480))
+            const imageLeft = (await image.boundingBox()).x
+            for (const node of await hero.locator('h1, .feature-actions button').all()) {
+              const bounds = await node.boundingBox()
+              assert.ok(bounds.x + bounds.width <= imageLeft, 'Controls obscure the Video thumbnail')
+            }
+          }
           assert.ok(await page.evaluate(() => [...document.querySelectorAll('nav button, main .feature-actions button')]
             .every(button => {
               const { top, bottom, left, right } = button.getBoundingClientRect()
@@ -494,6 +503,81 @@ async function run() {
       await action('Turn on').click()
       await tiles.first().waitFor()
       await screenshot('books-fhd')
+    })
+
+    await check('audio', async () => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.setViewportSize({ width: 1280, height: 720 })
+      const remote = async (...keys) => { for (const name of keys) await key(name) }
+      const preferences = () => page.evaluate(() => JSON.parse(localStorage.getItem('cosmotune.tv.v1')))
+      await tab('Settings')
+      await action('AAC only').click()
+      await action('Pure Audio · Off').focus()
+      await remote('Enter', 'ArrowRight', 'Enter')
+      assert.equal((await preferences()).speed, 1.25)
+      assert.equal((await preferences()).pureAudio, true)
+      assert.equal((await preferences()).downloadFormat, 'aac')
+      await screenshot('pure-options')
+
+      await tab('Podio')
+      await search('NPR News Now')
+      await page.locator('main .tile').filter({ hasText: 'NPR News Now' }).first().click()
+      await action('Download').click()
+      await page.getByText(/AAC unavailable/).waitFor()
+      await back()
+      await search('Indie Travel Podcast enhanced')
+      await page.locator('main [data-item="280043653"]').click()
+      await page.locator('main .listing').filter({ hasText: /19 min/ }).first().getByText('+ Queue').click()
+      await action('Podcast queue').click()
+      await remote('Enter', 'ArrowRight', 'Enter', 'ArrowDown', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'Enter')
+      await screenshot('schedule-editor')
+      await remote('ArrowDown', 'Enter')
+      await page.locator('main .download-plan').filter({ hasText: 'Daily' }).waitFor()
+      const schedule = (await preferences()).downloadSchedule
+      assert.ok(schedule.daily)
+      await screenshot('scheduled-queue')
+
+      // Only the clock is advanced. The download is the actual public M4A
+      // served by Libsyn, fetched from the app's file origin with CORS.
+      offline = true
+      await page.context().setOffline(true)
+      await page.clock.setFixedTime(new Date(schedule.at + 1000))
+      await page.reload()
+      await tab('My list')
+      await action('Downloads').click()
+      await page.getByText(/Waiting for a connection/).waitFor()
+      offline = false
+      await page.context().setOffline(false)
+      const saved = page.locator('main .listing').filter({ hasText: / · AAC · / })
+      await saved.waitFor({ timeout: 155000 })
+      await screenshot('aac-download')
+      const tomorrow = (await preferences()).downloadSchedule
+      assert.ok(tomorrow.at > schedule.at)
+      await page.clock.setFixedTime(new Date(tomorrow.at + 1000))
+      await page.reload()
+      await tab('My list')
+      await action('Downloads').click()
+      await page.getByText(/1 already saved/).waitFor()
+      await saved.waitFor()
+      assert.equal(await saved.count(), 1)
+      await action('Schedule downloads').click()
+      await remote('ArrowDown', 'ArrowDown', 'ArrowRight', 'Enter')
+      assert.equal((await preferences()).downloadSchedule, undefined)
+
+      offline = true
+      await page.context().setOffline(true)
+      await saved.getByText('Play').click()
+      await wait(() => document.querySelector('audio')?.currentTime > 0.5)
+      const audio = page.locator('audio')
+      assert.ok(await audio.evaluate(node => node.src.startsWith('blob:') && node.playbackRate === 1))
+      await remote('ArrowDown', 'ArrowRight', 'ArrowRight', 'ArrowRight')
+      assert.ok(await page.locator('#pure:focus').count())
+      await screenshot('pure-audio')
+      await key('Enter')
+      assert.equal(await audio.evaluate(node => node.playbackRate), 1.25)
+      assert.equal((await preferences()).downloadFormat, 'aac')
+      assert.equal((await preferences()).speed, 1.25)
+      await back()
     })
     assert.deepEqual(errors, [])
     assert.ok(log.some(entry => entry.startsWith('PASS ')), 'No browser checks were selected')

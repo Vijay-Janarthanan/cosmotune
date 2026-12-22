@@ -227,13 +227,14 @@ internal fun DesktopCanvasVideo(spec: CanvasVideoSpec, modifier: Modifier) {
             playback.decoder.showAt(decodeSize.width, decodeSize.height)
             var attempt = playback.open(listOfNotNull(canvas.url, canvas.fallbackUrl), canvas.headers)
             if (attempt.result.isFailure) {
-                val replacement = com.cosmotune.music.data.canvas.recoverCanvasStream(canvas.videoId, canvas.url)
+                val replacement = com.cosmotune.music.data.canvas.refreshCanvasVideo(canvas, canvas.url)
                 if (replacement != null) {
                     attempt = playback.open(listOf(replacement.url), replacement.headers)
                 }
             }
             if (attempt.result.isFailure) {
                 DesktopTrackLog.log("canvas: ${attempt.result.exceptionOrNull()?.message}")
+                com.cosmotune.music.data.canvas.OpenCanvasProvider.playbackFailed(canvas)
                 return@LaunchedEffect
             }
             reportAspect(playback.decoder.sourceAspect)
@@ -276,14 +277,9 @@ internal fun DesktopCanvasVideo(spec: CanvasVideoSpec, modifier: Modifier) {
             suspend fun reopen(): Boolean {
                 playback.close()
                 playback = DesktopCanvasPlayback()
-                val fresh = canvas.videoId?.let { id ->
-                    withContext(Dispatchers.IO) {
-                        runCatching {
-                            com.opencanvas.core.OpenCanvas.freshVideoStream(id,
-                                com.opencanvas.core.models.OpenCanvasResolution.fromLabel(DesktopAppearanceSettings.openCanvasResolution.value))
-                        }.getOrNull()
-                    }
-                }
+                val fresh = com.cosmotune.music.data.canvas.refreshCanvasVideo(
+                    canvas, canvas.url, com.opencanvas.core.models.OpenCanvasResolution.fromLabel(DesktopAppearanceSettings.openCanvasResolution.value),
+                )
                 playback.decoder.showAt(decodeSize.width, decodeSize.height)
                 val again = playback.open(listOfNotNull(fresh?.url ?: canvas.url, canvas.fallbackUrl).distinct(), fresh?.headers ?: canvas.headers)
                 if (again.result.isFailure) {
@@ -327,6 +323,7 @@ internal fun DesktopCanvasVideo(spec: CanvasVideoSpec, modifier: Modifier) {
                     if (waitingForReopenedFrame) {
                         // Opening the container succeeded, but its first range after seeking failed.
                         watch.reopenFailed(now)
+                        if (watch.failures == watch.maxReopens) com.cosmotune.music.data.canvas.OpenCanvasProvider.playbackFailed(canvas)
                         waitingForReopenedFrame = false
                     }
                     if (!watch.mayReopen(now)) {
@@ -342,6 +339,7 @@ internal fun DesktopCanvasVideo(spec: CanvasVideoSpec, modifier: Modifier) {
                     } else {
                         watch.reopenFailed(System.currentTimeMillis())
                         if (watch.givenUp && watch.failures == watch.maxReopens) {
+                            com.cosmotune.music.data.canvas.OpenCanvasProvider.playbackFailed(canvas)
                             DesktopTrackLog.log("canvas: the video could not be opened again after ${watch.failures} tries ($stallReason); " +
                                 "the cover shows, trying again now and then")
                         }
@@ -595,6 +593,7 @@ internal fun DesktopCanvasArtwork.toShared(): CanvasArtwork = CanvasArtwork(
     headers = headers,
     trajectory = trajectory,
     genres = genres,
+    selection = selection,
 )
 
 /** A frame this much ahead of the song waits for it; this much behind is dropped. */

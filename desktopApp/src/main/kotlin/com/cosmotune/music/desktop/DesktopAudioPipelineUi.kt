@@ -78,6 +78,7 @@ internal fun DesktopAudioPipelineDialog(
                 )
             }
             PipelineStage(DesktopStrings["pipeline_dsp", "DSP"]) {
+                if (pipeline.pureAudio) PipelineRow("Pure Audio", "On · 1×")
                 if (pipeline.dsdOverPcm) PipelineRow("DSD transport", "DoP, all software DSP bypassed; DAC support confirmed by you")
                 if (pipeline.nativeDsd) PipelineRow("DSD transport", "Native DSD, all software DSP bypassed")
                 PipelineRow(

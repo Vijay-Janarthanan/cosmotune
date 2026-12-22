@@ -92,6 +92,7 @@ private val groundColor: Color @Composable get() = com.cosmotune.ui.orbit.orbitL
 @Composable
 internal fun DesktopEqualizerDialog(onDismiss: () -> Unit) {
     val enabled by DesktopEqualizerSettings.enabled.collectAsState()
+    val pure by com.cosmotune.settings.Extras.settings.pureAudio.collectAsState()
     val mode by DesktopEqualizerSettings.mode.collectAsState()
     val balance by DesktopEqualizerSettings.balance.collectAsState()
     val headroom by DesktopEqualizerSettings.fullHeadroom.collectAsState()
@@ -113,7 +114,8 @@ internal fun DesktopEqualizerDialog(onDismiss: () -> Unit) {
                     color = inkColor,
                 )
                 Text(
-                    DesktopStrings["equalizer_footer", "Shapes the sound inside Cosmotune, before it reaches the system."],
+                    if (pure) "Pure Audio is on. Changes are saved for when you turn it off."
+                    else DesktopStrings["equalizer_footer", "Shapes the sound inside Cosmotune, before it reaches the system."],
                     style = MaterialTheme.typography.bodySmall,
                     color = dimColor,
                 )

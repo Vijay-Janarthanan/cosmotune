@@ -191,6 +191,11 @@ class NewPipeVideoSource internal constructor(
     override fun cachedChapters(videoId: String): List<Chapter>? =
         cached(NewPipeMapper.videoIdOf(videoId) ?: videoId)?.chapters
 
+    override fun invalidateDetails(videoId: String) {
+        val key = NewPipeMapper.videoIdOf(videoId) ?: videoId
+        synchronized(cache) { cache.remove(key) }
+    }
+
     override suspend fun details(videoId: String): VideoDetails {
         val key = NewPipeMapper.videoIdOf(videoId) ?: videoId
         cached(key)?.let { return it }
@@ -200,6 +205,7 @@ class NewPipeVideoSource internal constructor(
     /** Always asks the source (the refresh after a 403, spec 6.1), and keeps the answer for [details]. */
     override suspend fun streams(videoId: String): StreamSet {
         val key = NewPipeMapper.videoIdOf(videoId) ?: videoId
+        synchronized(cache) { cache.remove(key) }
         return call { fetchDetails(key).streams }
     }
 

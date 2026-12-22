@@ -27,6 +27,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -86,7 +87,13 @@ class LoopbackProxy(
     private val onBandwidth: (kbps: Int) -> Unit = {},
 ) : AutoCloseable {
 
-    private class Stream(val url: String, val headers: Map<String, String>, val googlevideo: Boolean, knownLength: Long?) {
+    private class Stream(
+        val url: String, val headers: Map<String, String>, val googlevideo: Boolean, knownLength: Long?,
+        val onResponse: (method: String, status: Int?) -> Unit,
+    ) {
+        val firstSuccess = AtomicBoolean(true)
+        @Volatile var networkFailed = false
+
         /** The total length in bytes, or -1 until something tells it. */
         @Volatile var length: Long = knownLength ?: -1
 
@@ -105,6 +112,7 @@ class LoopbackProxy(
     private class Session(val token: String) {
         val streams = CopyOnWriteArrayList<Stream>()
         val ranges = SessionRangeCache()
+        val expired = AtomicBoolean()
     }
 
     /** Marks local cache responses so their memory-copy speed is never reported as network bandwidth. */
@@ -233,9 +241,11 @@ class LoopbackProxy(
     /** The source's throughput as last measured (a moving average over the 2 MiB pieces), in kilobits per second, or null before any. */
     val bandwidthKbps: Int? get() = bandwidth.takeIf { it > 0 }?.toInt()
 
-    /** Whether a request of this session failed for the network (no answer at all) rather than with an HTTP status. */
-    @Volatile var networkFailed = false
-        private set
+    /** A network interruption or temporary server failure on either track, until that track responds again. */
+    val networkFailed: Boolean get() = session.streams.any { it.networkFailed }
+
+    /** A warm request may be refused before mpv even opens its loopback address. */
+    val expired: Boolean get() = session.expired.get()
 
     init {
         server.createContext("/") { exchange -> handle(exchange) }
@@ -249,13 +259,17 @@ class LoopbackProxy(
      * [contentLength] when the stream's length is known (the source's `contentLength`), so a `HEAD` or the first answer needs no
      * upstream request to know it. With [warm] the stream's first piece is asked for at once ([WarmPiece]), before anyone reads it.
      */
-    fun register(upstreamUrl: String, headers: Map<String, String>, contentLength: Long? = null, warm: Boolean = false): String {
+    fun register(
+        upstreamUrl: String, headers: Map<String, String>, contentLength: Long? = null, warm: Boolean = false,
+        onResponse: (method: String, status: Int?) -> Unit = { _, _ -> },
+    ): String {
         val current = session
         val stream = Stream(
             url = upstreamUrl,
             headers = headers,
             googlevideo = GooglevideoRequests.isVideoplayback(upstreamUrl),
             knownLength = contentLength?.takeIf { it > 0 } ?: clenOf(upstreamUrl),
+            onResponse = onResponse,
         )
         val n = synchronized(current) {
             current.streams += stream
@@ -287,8 +301,6 @@ class LoopbackProxy(
                         }
                     }
                     failed = got < piece.end + 1 && !(stream.length in 1..got)
-                } catch (_: Expired) {
-                    onExpired(current.token)
                 } catch (_: IOException) {
                 } catch (_: RuntimeException) {
                 } finally {
@@ -309,7 +321,6 @@ class LoopbackProxy(
         val old = session
         session = fresh
         old.ranges.invalidate()
-        networkFailed = false
         calls.entries.filter { it.value === old }.forEach { it.key.cancel() }
         return fresh.token
     }
@@ -339,9 +350,9 @@ class LoopbackProxy(
         } catch (_: ReaderGone) {
             // mpv closed the connection (a seek, a new load): nothing to answer
         } catch (e: IOException) {
-            if (!closed) System.err.println("Cosmotune video proxy: ${e.message}")
+            if (!closed) System.err.println("Cosmotune video proxy: ${e.javaClass.simpleName}")
         } catch (e: RuntimeException) {
-            System.err.println("Cosmotune video proxy: ${e.javaClass.simpleName}: ${e.message}")
+            System.err.println("Cosmotune video proxy: ${e.javaClass.simpleName}")
         } finally {
             exchange.close()
         }
@@ -358,6 +369,7 @@ class LoopbackProxy(
 
         // Where the answer starts; a suffix range needs the length first.
         if (range?.suffix != null && stream.length < 0) learnLength(current, stream)
+        if (current.expired.get()) return reply(exchange, 403)
         val start = when {
             range == null -> 0L
             range.suffix != null -> if (stream.length < 0) return reply(exchange, 416) else maxOf(0L, stream.length - range.suffix)
@@ -372,7 +384,6 @@ class LoopbackProxy(
             try {
                 first = open(current, stream, start, firstEnd)
             } catch (_: Expired) {
-                onExpired(current.token)
                 return reply(exchange, 403)
             } catch (e: Refused) {
                 return reply(exchange, if (e.code == 416) 416 else 502)
@@ -405,13 +416,15 @@ class LoopbackProxy(
             exchange.sendResponseHeaders(code, end - start + 1)
             pump(current, stream, first, firstEnd, start, end, exchange.responseBody)
         } else {
-            // No length known (an address without clen whose first piece came back whole): stream until the source runs dry.
+            // A missing clen leaves the total unknown. A bounded request still has its own last byte.
+            val requestedEnd = range?.end
+            if (requestedEnd != null) headers.set("Content-Range", "bytes $start-$requestedEnd/*")
             if (head) {
                 exchange.sendResponseHeaders(code, -1)
                 return
             }
             exchange.sendResponseHeaders(code, 0)
-            pump(current, stream, first, firstEnd, start, -1, exchange.responseBody)
+            pump(current, stream, first, firstEnd, start, requestedEnd ?: -1L, exchange.responseBody)
         }
     }
 
@@ -433,7 +446,6 @@ class LoopbackProxy(
                     openEnd = pieceEnd(position, end.takeIf { it >= 0 }, stream.length)
                     open(current, stream, position, openEnd)
                 } catch (_: Expired) {
-                    onExpired(current.token)
                     return
                 } catch (e: Refused) {
                     if (e.code == 416 && end < 0) return // a file of unknown length that ended on a piece boundary
@@ -480,7 +492,7 @@ class LoopbackProxy(
                     // The source dropped the connection: try the rest of this piece once more, then give up.
                     position += got
                     if (closed || current !== session) return // stopped on purpose
-                    networkFailed = true
+                    stream.networkFailed = true
                     if (retried) throw e
                     retried = true
                     continue
@@ -489,7 +501,10 @@ class LoopbackProxy(
                 position += got
                 if (got < want) {
                     if (end < 0) return // the end of a file whose length nobody told
-                    if (retried) throw IOException("the source ended at $position of $end")
+                    if (retried) {
+                        stream.networkFailed = true
+                        throw IOException("the source ended at $position of $end")
+                    }
                     retried = true
                 } else {
                     retried = false
@@ -506,9 +521,14 @@ class LoopbackProxy(
         try {
             open(current, stream, 0, GooglevideoRequests.CHUNK_BYTES - 1).close()
         } catch (_: Expired) {
-            onExpired(current.token)
         } catch (_: Refused) {
         }
+    }
+
+    private fun refusedBySource(current: Session): Nothing {
+        // A warm request and any number of local readers share this result. Only the controller can renew a signed URL.
+        if (!closed && current === session && current.expired.compareAndSet(false, true)) onExpired(current.token)
+        throw Expired()
     }
 
     /**
@@ -518,6 +538,7 @@ class LoopbackProxy(
      */
     private fun open(current: Session, stream: Stream, start: Long, end: Long, warming: Boolean = false): Response {
         if (closed || current !== session) throw IOException("playback session ended")
+        if (current.expired.get()) throw Expired()
         // The source's answer to the warm piece came first (so a 403 is still answered as one, and the type and length are known).
         if (!warming) stream.warm?.takeIf { start <= it.end }?.also { it.awaitStart() }?.takeIf { !it.failed }?.let { piece ->
             return Response.Builder().request(Request.Builder().url(stream.url).build()).protocol(Protocol.HTTP_1_1)
@@ -538,7 +559,7 @@ class LoopbackProxy(
             )
             val request = Request.Builder().url(url).headers(stream.headers.toHeaders()).header("Accept-Encoding", "identity")
                 .post(GooglevideoRequests.POST_BODY.toRequestBody(null)).build()
-            val response = execute(current, request)
+            val response = execute(current, stream, request)
             when (response.code) {
                 200, 206 -> {
                     learn(stream, response, start, end, wholeFileIf200 = false)
@@ -550,7 +571,7 @@ class LoopbackProxy(
                 }
                 403 -> {
                     response.close()
-                    throw Expired()
+                    refusedBySource(current)
                 }
                 else -> {
                     response.close()
@@ -561,7 +582,7 @@ class LoopbackProxy(
         val url = if (stream.googlevideo) GooglevideoRequests.withRequestNumber(stream.url, stream.requestNumber.getAndIncrement()) else stream.url
         val request = Request.Builder().url(url).headers(stream.headers.toHeaders()).header("Accept-Encoding", "identity")
             .header("Range", "bytes=$start-$end").get().build()
-        val response = execute(current, request)
+        val response = execute(current, stream, request)
         when (response.code) {
             206 -> {
                 learn(stream, response, start, end, wholeFileIf200 = false)
@@ -575,7 +596,7 @@ class LoopbackProxy(
             }
             403 -> {
                 response.close()
-                throw Expired()
+                refusedBySource(current)
             }
             else -> {
                 response.close()
@@ -602,17 +623,26 @@ class LoopbackProxy(
         }
     }
 
-    private fun execute(current: Session, request: Request): Response {
+    private fun execute(current: Session, stream: Stream, request: Request): Response {
         if (closed || current !== session) throw IOException("playback session ended")
+        // The warm piece may have been refused while this reader waited for it.
+        if (current.expired.get()) throw Expired()
         val call = client.newCall(request)
         calls[call] = current
         try {
             if (closed || current !== session) { call.cancel(); throw IOException("playback session ended") }
             val response = call.execute()
+            stream.networkFailed = response.code == 408 || response.code == 429 || response.code in 500..599
+            if (!closed && current === session && (!response.isSuccessful || stream.firstSuccess.getAndSet(false))) {
+                stream.onResponse(request.method, response.code)
+            }
             return response.newBuilder().body(TrackedBody(response.body) { calls.remove(call) }).build()
         } catch (e: IOException) {
             calls.remove(call)
-            if (!closed && !call.isCanceled()) networkFailed = true
+            if (!closed && current === session && !call.isCanceled()) {
+                stream.networkFailed = true
+                stream.onResponse(request.method, null)
+            }
             throw e
         } catch (e: RuntimeException) {
             calls.remove(call)

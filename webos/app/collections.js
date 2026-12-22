@@ -435,7 +435,7 @@ function queueButton(item) {
 function queuePage() {
   const queue = element('section')
   queue.id = 'queue'
-  content.append(element('h1', '', 'Podcast queue'), queue)
+  content.append(element('h1', '', 'Podcast queue'), queueDownloads.shortcut(), queue)
   drawQueue()
 }
 
@@ -452,31 +452,41 @@ function drawQueue(index) {
 
 async function showDownloads() {
   const area = element('section')
-  content.append(element('h1', '', 'Downloads'), area)
+  const empty = element('p', '', 'Download a book from its reader or choose Download beside a podcast episode.')
+  const present = new Set()
+  content.append(element('h1', '', 'Downloads'), queueDownloads.shortcut(), queueDownloads.formatOptions(),
+    element('h2', '', 'Saved on this TV'), area)
+  area.dataset.files = ''
+  area.addFile = ({ item, size, format }) => {
+    const id = item.kind + ':' + item.id
+    if (present.has(id)) return
+    present.add(id)
+    empty.remove()
+    const row = element('div', 'row listing')
+    const start = button(item.kind === 'book' ? 'Read' : 'Play', async () => {
+      const data = await downloads.get(item).catch(() => null)
+      if (!content.contains(row) || playback.active() || reader.active()) return
+      if (data) play(item, start, data)
+      else start.textContent = 'File unavailable'
+    })
+    const remove = button('Remove', () => ask('Remove this download from the TV?', 'Remove', async () => {
+      try {
+        await downloads.remove(item)
+        present.delete(id)
+        row.remove()
+        if (!present.size) area.append(empty)
+        if (content.contains(area)) focus(area.querySelector('button') || content.querySelector('button'))
+      } catch (_) { remove.textContent = 'Retry removal' }
+    }))
+    const label = [item.subtitle, format === 'aac' && 'AAC', (size / 1048576).toFixed(1) + ' MiB'].filter(Boolean).join(' · ')
+    row.append(description(item.title, label), start, remove)
+    area.append(row)
+  }
   try {
     const items = await downloads.all()
     if (!area.isConnected) return
-    const empty = () => area.append(element('p', '', 'Download a book from its reader or choose Download beside a podcast episode.'))
-    if (!items.length) empty()
-    for (const { item, size } of items) {
-      const row = element('div', 'row listing')
-      const start = button(item.kind === 'book' ? 'Read' : 'Play', async () => {
-        const data = await downloads.get(item).catch(() => null)
-        if (!content.contains(row) || playback.active() || reader.active()) return
-        if (data) play(item, start, data)
-        else start.textContent = 'File unavailable'
-      })
-      const remove = button('Remove', () => ask('Remove this download from the TV?', 'Remove', async () => {
-        try {
-          await downloads.remove(item)
-          row.remove()
-          if (!area.children.length) empty()
-          if (content.contains(area)) focus(area.querySelector('button') || content.querySelector('button'))
-        } catch (_) { remove.textContent = 'Retry removal' }
-      }))
-      row.append(description(item.title, item.subtitle + ' · ' + (size / 1048576).toFixed(1) + ' MB'), start, remove)
-      area.append(row)
-    }
+    if (!items.length && !present.size) area.append(empty)
+    items.forEach(area.addFile)
   } catch (_) {
     area.append(element('p', '', 'Download storage is unavailable on this TV.'))
   }

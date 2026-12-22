@@ -68,6 +68,23 @@ class DesktopEngineStructureTest {
     }
 
     @Test
+    fun onlyDirectRemoteMpvLoadsUseTheConfiguredVideoProxy() {
+        val configured = "http://proxy.invalid:8080"
+        assertEquals("", MpvPlayer.proxyForLoad(remote = true, loopback = true, configured = configured))
+        assertEquals("", MpvPlayer.proxyForLoad(remote = false, loopback = false, configured = configured))
+        assertEquals(configured, MpvPlayer.proxyForLoad(remote = true, loopback = false, configured = configured))
+    }
+
+    @Test
+    fun nativePlaybackFailuresNeedHttpEvidenceBeforeRefreshingSignedAddresses() {
+        val loadFailed = MpvLibrary.MPV_ERROR_LOADING_FAILED
+        assertEquals(PlayerErrorKind.OTHER, MpvPlayer.endErrorKind(loadFailed, expired = false, networkTrouble = false))
+        assertEquals(PlayerErrorKind.NETWORK, MpvPlayer.endErrorKind(loadFailed, expired = false, networkTrouble = true))
+        assertEquals(PlayerErrorKind.SOURCE_EXPIRED, MpvPlayer.endErrorKind(loadFailed, expired = true, networkTrouble = true))
+        assertEquals(PlayerErrorKind.DECODER, MpvPlayer.endErrorKind(MpvLibrary.MPV_ERROR_UNKNOWN_FORMAT, false, false))
+    }
+
+    @Test
     fun theOptionsAreThoseOfSpec63() {
         val o = MpvPlayer.DEFAULT_OPTIONS
         assertEquals("libmpv", o["vo"])

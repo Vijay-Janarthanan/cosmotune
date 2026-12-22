@@ -5,16 +5,17 @@ import com.cosmotune.music.data.model.Song
 import com.cosmotune.music.data.model.isMatchMissing
 import com.cosmotune.music.data.model.isMatchPending
 import com.cosmotune.settings.CosmoLookSettings
+import com.cosmotune.settings.PlaylistDownloadSchedule
 import kotlinx.coroutines.CancellationException
 
 /**
  * "Keep downloaded" (a playlist page's switch, [CosmoLookSettings.keepDownloaded]) away from its page: one pass reads each kept
  * playlist, hands its new songs to the app's own downloads and remembers them, so a song the person removes from the device is not
- * fetched again. The page runs it while it is open; the phone's job (WorkManager, on Wi-Fi, at most daily and when the switch is
- * turned on) and the desktop (on start and once a day while it runs) run it in the background.
+ * fetched again. The page runs it while it is open. Android and TV use unmetered WorkManager jobs, and the desktop checks
+ * while running and catches up after a restart.
  */
 object KeepDownloaded {
-    /** A day: the background passes run at most this often. */
+    /** Smart downloads retain their own daily cadence. */
     const val DAY_MS = 24L * 60 * 60 * 1000
 
     /** Liked Music's page id: its own "Keep downloaded" switch is what keeps liked songs downloaded. */
@@ -35,8 +36,18 @@ object KeepDownloaded {
         songs.filter { !it.isMatchPending && !it.isMatchMissing && it.localPath == null && !onDevice(it.videoId) && it.videoId !in kept }
             .distinctBy { it.videoId }
 
-    /** Whether the daily pass is due at [nowMs]: never run, a day or more since [lastMs], or a clock set back. */
-    fun due(lastMs: Long, nowMs: Long): Boolean = lastMs <= 0L || nowMs < lastMs || nowMs - lastMs >= DAY_MS
+    /** Only YouTube Music browse IDs can be refreshed through completePlaylistSongs. Other pages keep their own loaded songs. */
+    fun scheduled(kept: Set<String>): Set<String> = kept.filterTo(linkedSetOf()) { it.startsWith("VL") }
+
+    /** Wall time survives sleep and process restarts. A clock set back should allow a new check. */
+    fun due(lastMs: Long, nowMs: Long, schedule: PlaylistDownloadSchedule = PlaylistDownloadSchedule.DAILY): Boolean =
+        schedule.enabled && (lastMs <= 0L || nowMs < lastMs || nowMs - lastMs >= schedule.intervalMs)
+
+    fun remainingMs(lastMs: Long, nowMs: Long, schedule: PlaylistDownloadSchedule): Long = when {
+        !schedule.enabled -> Long.MAX_VALUE
+        due(lastMs, nowMs, schedule) -> 0L
+        else -> schedule.intervalMs - (nowMs - lastMs)
+    }
 
     /**
      * One pass over [playlists] (every kept one unless told): each one's songs from [songsOf], the fresh ones handed to [download] with
@@ -49,22 +60,32 @@ object KeepDownloaded {
         songsOf: suspend (String) -> List<Song>,
         onDevice: (String) -> Boolean,
         download: suspend (String, List<Song>) -> Unit,
-        playlists: Collection<String> = look.keepDownloaded.value,
+        playlists: Collection<String> = scheduled(look.keepDownloaded.value),
         nowMs: Long = System.currentTimeMillis(),
-        /** False for a quick pass that read only a playlist's newest page: the whole daily pass stays due. */
+        /** A single playlist or newest-page refresh must leave the next scheduled pass due. */
         stamp: Boolean = true,
     ): Int {
         var handed = 0
+        var complete = true
+        var checked = false
         for (id in playlists.toList()) {
+            if (!look.playlistDownloadSchedule.value.enabled) return handed
             if (id !in look.keepDownloaded.value) continue
-            val songs = try { songsOf(id) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { continue }
+            val songs = try { songsOf(id) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) {
+                complete = false
+                continue
+            }
+            // An opt-out or pause may have happened while following a long playlist's continuations.
+            if (!look.playlistDownloadSchedule.value.enabled) return handed
+            if (id !in look.keepDownloaded.value) continue
+            checked = true
             val fresh = fresh(songs, onDevice, look.keptSongs(id))
             if (fresh.isEmpty()) continue
             download(id, fresh)
             look.addKeptSongs(id, fresh.map { it.videoId })
             handed += fresh.size
         }
-        if (stamp) look.setKeepDownloadedCheckedMs(nowMs)
+        if (stamp && checked && complete) look.setKeepDownloadedCheckedMs(nowMs)
         return handed
     }
 }

@@ -40,6 +40,7 @@ class DspChain(
 
     private var currentSampleRate: Int = 0
     private var processCounter: Long = 0L
+    private var bypassing = false
 
     override fun configure(sampleRate: Int, channelCount: Int) {
         this.currentSampleRate = sampleRate
@@ -56,6 +57,18 @@ class DspChain(
 
     override fun process(block: AudioBlock) {
         if (block.frameCount == 0) return
+        // Use the sink's track identity, including gapless boundaries, and clear filter history
+        // on the audio thread. No echoes or old gain ramps should return when the mode ends.
+        val settings = com.cosmotune.settings.Extras.settings
+        val pure = settings.pureAudioFor(loudness.mediaId)
+        if (pure != bypassing) {
+            bypassing = pure
+            flush()
+        }
+        if (pure) {
+            volumeCap.process(block.samples, block.sampleCount, settings.maxVolumeGain)
+            return
+        }
 
         if (BuildConfig.DEBUG) {
             processCounter++
@@ -85,7 +98,7 @@ class DspChain(
         loudness.holdLimiter = equalizer.isShaping
         loudness.process(block)
         // The listener's maximum-volume cap has the last word, after the limiter; it is a ceiling, not a level.
-        volumeCap.process(block.samples, block.sampleCount, com.cosmotune.settings.Extras.settings.maxVolumeGain)
+        volumeCap.process(block.samples, block.sampleCount, settings.maxVolumeGain)
     }
 
     private val volumeCap = com.cosmotune.audio.VolumeCap()

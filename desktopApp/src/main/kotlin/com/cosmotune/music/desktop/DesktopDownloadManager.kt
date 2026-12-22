@@ -69,7 +69,12 @@ object DesktopDownloadManager {
                 return@transfer Result.success(verified(song, target.toFile(), claimedLossless))
             }
 
-            DesktopAudioFileTransfer.save(stream.url, stream.headers, target.toFile(), DOWNLOAD_USER_AGENT, progress = onProgress)
+            val window = if (stream.windowedReads) {
+                minOf(com.cosmotune.music.data.innertube.PlayerClient.rangeBytesFor(stream.url), 1024L * 1024)
+            } else null
+            DesktopAudioFileTransfer.save(stream.url, stream.headers, target.toFile(), DOWNLOAD_USER_AGENT,
+                client = if (window == null) DesktopDownloadHttp.client else DesktopDownloadHttp.youTubeClient(stream.url),
+                windowBytes = window, progress = onProgress)
             Result.success(verified(song, target.toFile(), claimedLossless))
             }
         } catch (cancelled: CancellationException) {
@@ -150,10 +155,8 @@ object DesktopDownloadManager {
         return when (codec) {
             "flac" -> "flac"
             "wav", "wave" -> "wav"
-            "alac" -> "m4a"
-            "aac" -> "m4a"
+            "alac", "aac", "m4a", "mp4" -> "m4a"
             "mp3" -> "mp3"
-            "aac" -> "aac"
             "ogg", "opus" -> "ogg"
             "webm" -> "webm"
             else -> "m4a"

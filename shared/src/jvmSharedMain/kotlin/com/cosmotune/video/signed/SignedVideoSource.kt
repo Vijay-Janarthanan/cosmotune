@@ -126,6 +126,11 @@ class SignedVideoSource internal constructor(
         cache[videoId]?.takeIf { clock() - it.fetchedAtMs in 0 until DETAILS_TTL_MS }
     }
 
+    override fun invalidateDetails(videoId: String) {
+        synchronized(lock) { cache.remove(videoId) }
+        anonymous.invalidateDetails(videoId)
+    }
+
     override suspend fun details(videoId: String): VideoDetails {
         if (!signedIn()) {
             StartupTrace.mark(videoId, "source", "anonymous (signed out)")
@@ -157,6 +162,10 @@ class SignedVideoSource internal constructor(
         if (!signedIn()) return anonymous.streams(videoId)
         followIdentity()
         noteRefusal(videoId)
+        // Evict before asking. A failed or cancelled refresh must never leave the rejected
+        // addresses available through details(), including the anonymous source's cache.
+        val (owner, region, previous) = synchronized(lock) { Triple(heldIdentity, cachedRegion, cache.remove(videoId)) }
+        anonymous.invalidateDetails(videoId)
         return firstGood(
             videoId,
             signed = { playback -> playback.streams },
@@ -164,8 +173,11 @@ class SignedVideoSource internal constructor(
             rescued = { it.streams },
             streamsOf = { it },
         ).also { fresh ->
-            // Details asked for again (a "Try again") carry the set given last, not the one that was refused.
-            synchronized(lock) { cache[videoId]?.let { cache[videoId] = it.copy(streams = fresh) } }
+            synchronized(lock) {
+                if (previous != null && heldIdentity == owner && cachedRegion == region && !cache.containsKey(videoId)) {
+                    cache[videoId] = previous.copy(streams = fresh)
+                }
+            }
         }
     }
 

@@ -25,6 +25,16 @@ class DesktopOutputFidelityTest {
     )
 
     @Test
+    fun pureAudioRetainsVolumeAndRateConversionInTheReadout() {
+        val pure = clean.copy(pureAudio = true)
+        assertIs<OutputFidelity.UnchangedByApp>(OutputFidelityVerdict.of(pure.fidelityFacts()))
+        assertEquals(OutputFidelity.Altered("resampled"), OutputFidelityVerdict.of(pure.copy(outputSampleRateHz = 48_000).fidelityFacts()))
+        assertEquals(OutputFidelity.Altered("volume below 100%"), OutputFidelityVerdict.of(pure.copy(volumeBelowFull = true).fidelityFacts()))
+        val capped = pure.copy(processingStage = "maximum volume cap")
+        assertEquals(OutputFidelity.Altered("maximum volume cap"), OutputFidelityVerdict.of(capped.fidelityFacts()))
+    }
+
+    @Test
     fun `an untouched stream through WASAPI shared mode is never called bit-perfect`() {
         val verdict = OutputFidelityVerdict.of(clean.fidelityFacts())
         assertIs<OutputFidelity.UnchangedByApp>(verdict)

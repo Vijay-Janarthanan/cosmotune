@@ -33,6 +33,16 @@ class PlaybackProblemTest {
         assertEquals(watch, publicWatchLink(failed.copy(short = true)))
     }
 
+    @Test fun thePublicWatchLinkIsAvailableAfterAnEmbedRestrictionButNeverForPrivateOrPaidVideos() {
+        for (code in listOf(101, 150, null)) {
+            val blocked = failed.copy(embeddedFailed = true, embeddedErrorCode = code)
+            assertEquals("$watch&t=42s", publicWatchLink(blocked))
+            assertNull(publicWatchLink(blocked.copy(item = item.copy(isPaid = true))))
+            assertNull(publicWatchLink(blocked.copy(error = VideoUiError.PRIVATE)))
+        }
+        assertNull(publicWatchLink(failed.copy(embeddedFailed = true, embeddedErrorCode = 100)))
+    }
+
     @Test fun neverOpensProviderUrlsOtherItemsOrPrivateMedia() {
         for (id in listOf(null, "", "local:/clip", "1234567890&", "abcdefghijk&t=5", "https://example.org/watch?v=abcdefghijk")) {
             assertNull(publicWatchLink(failed.copy(item = null, failedVideoId = id)))

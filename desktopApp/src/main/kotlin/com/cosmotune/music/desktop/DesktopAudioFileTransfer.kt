@@ -12,6 +12,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 internal object DesktopAudioFileTransfer {
     suspend fun save(url: String, headers: Map<String, String>, target: File, userAgent: String,
         client: OkHttpClient = DesktopDownloadHttp.client,
+        windowBytes: Long? = null,
         progress: (Long, Long?) -> Unit = { _, _ -> }): File = supervisorScope {
         val parent = currentCoroutineContext()
         val active = AtomicReference<Call?>()
@@ -42,7 +43,8 @@ internal object DesktopAudioFileTransfer {
                     if (complete) break
                 }
                 check(complete) { "Download did not return audio" }
-            }, checkCancelled = { parent.ensureActive() }, maxBytes = 4L * 1024 * 1024 * 1024).download(url, target, progress)
+            }, checkCancelled = { parent.ensureActive() }, maxBytes = 4L * 1024 * 1024 * 1024,
+                windowBytes = windowBytes).download(url, target, progress)
         }
         try { worker.await() }
         finally {

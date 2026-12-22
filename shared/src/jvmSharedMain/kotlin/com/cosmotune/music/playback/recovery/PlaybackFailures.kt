@@ -34,6 +34,15 @@ object PlaybackFailures {
     /** Statuses that mean the link has expired rather than that the song is gone. */
     val STALE_LINK_STATUSES = setOf(403, 410)
 
+    /** Only a bounded, idempotent range may be retried in place. Honour server backoff
+     * and send expired links, authentication errors and cancellations to their own paths. */
+    fun retryRange(error: Throwable? = null, status: Int? = null, retryAfter: Boolean = false): Boolean {
+        if (Thread.currentThread().isInterrupted || retryAfter) return false
+        if (status != null) return status == 408 || status == 500 || status in 502..504
+        return causes(error).any { it is EOFException || it is SocketException ||
+            it is SocketTimeoutException || it.javaClass.simpleName == "StreamResetException" }
+    }
+
     /**
      * @param httpStatus the response code the stream answered with, when it answered at all.
      * @param networkCode the platform's own error code says connection failure or timeout.

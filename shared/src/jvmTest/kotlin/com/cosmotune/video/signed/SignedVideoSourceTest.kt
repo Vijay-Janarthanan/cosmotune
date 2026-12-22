@@ -227,6 +227,22 @@ class SignedVideoSourceTest {
         assertEquals(ANONYMOUS_AGENT, h.source.details(video).streams.requestHeaders["User-Agent"])
     }
 
+    @Test fun aFailedRefreshEvictsRejectedDetailsAndRetryStillRespectsVerification() = runTest {
+        val h = Harness()
+        h.http.answer(SignedPlayerClient.TV_SAMSUNG, PlayerJson.PLAYABLE)
+        h.source.details(video)
+        h.anonymous.failNext(VideoSourceError.BotCheck("verification"))
+        assertFailsWith<VideoSourceError.BotCheck> { h.source.streams(video) }
+        assertEquals(null, h.source.cachedChapters(video))
+        assertFailsWith<VideoSourceError.BotCheck> { h.source.details(video) }
+        h.source.invalidateDetails(video)
+        assertFailsWith<VideoSourceError.BotCheck> { h.source.details(video) }
+        assertEquals(listOf("streams($video)"), h.anonymous.calls)
+        assertEquals(1, h.http.sent.count { it.userAgent == SignedPlayerClient.TV_SAMSUNG.userAgent })
+        h.now += 11_000L
+        assertEquals(ANONYMOUS_AGENT, h.source.details(video).streams.requestHeaders["User-Agent"])
+    }
+
     @Test fun aSetAskedForLongAfterIsAnExpiryAndNoClientSitsOut() = runTest {
         val h = Harness()
         h.http.answer(SignedPlayerClient.TV_SAMSUNG, PlayerJson.PLAYABLE)

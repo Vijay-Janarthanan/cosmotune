@@ -273,7 +273,8 @@ internal fun AndroidCanvasArtworkPlayer(
                 if (alternate != null && alternate != url) {
                     url = alternate
                 } else if (canvas.videoId != null && alternate == null) {
-                    retryMusicVideo = true
+                    if (retryMusicVideo) com.cosmotune.music.data.canvas.OpenCanvasProvider.playbackFailed(canvas)
+                    else retryMusicVideo = true
                 }
             }
         }
@@ -286,7 +287,11 @@ internal fun AndroidCanvasArtworkPlayer(
 
     LaunchedEffect(canvas, retryMusicVideo) {
         if (!retryMusicVideo) return@LaunchedEffect
-        val fresh = com.cosmotune.music.data.canvas.recoverCanvasStream(canvas.videoId, url) ?: return@LaunchedEffect
+        val fresh = com.cosmotune.music.data.canvas.refreshCanvasVideo(canvas, url)
+        if (fresh == null) {
+            com.cosmotune.music.data.canvas.OpenCanvasProvider.playbackFailed(canvas)
+            return@LaunchedEffect
+        }
         headers = fresh.headers
         url = fresh.url
     }

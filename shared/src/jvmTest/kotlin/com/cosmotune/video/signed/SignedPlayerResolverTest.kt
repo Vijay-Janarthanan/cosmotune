@@ -33,6 +33,43 @@ class SignedPlayerResolverTest {
         assertTrue(SignedPlayerClient.RESCUE.none { it.takesCookies }, "the app clients cannot")
     }
 
+    @Test fun anOkPlayerResponseWithRefusedMediaCannotWinTheRace() = runTest {
+        val http = FakeSignedHttp()
+        val blocked = SignedPlayerClient.TV_SAMSUNG
+        val available = SignedPlayerClient.TV_OLD
+        http.answer(blocked, PlayerJson.PLAYABLE)
+        http.answer(available, PlayerJson.PLAYABLE)
+        val requests = mutableListOf<okhttp3.Request>()
+        val check = VideoMediaCheck { req ->
+            requests.add(req)
+            if (req.header("User-Agent") == blocked.userAgent) 403 else 206
+        }
+        val result = SignedFixtures.resolver(SignedFixtures.session(), http, mediaCheck = check)
+            .resolve("vid", listOf(blocked, available))
+        assertEquals(available, result.client)
+        assertEquals(3, requests.size)
+        assertTrue(requests.all { req -> req.header("Range") == "bytes=0-511" &&
+            req.header("Cookie") == null && req.header("Authorization") == null })
+    }
+
+    @Test fun aRefusedSplitStreamCanStillUseTheCombinedVideo() = runTest {
+        val http = FakeSignedHttp()
+        http.answer(clients.first(), PlayerJson.PLAYABLE)
+        val check = VideoMediaCheck { if (it.url.queryParameter("itag") == "18") 206 else 403 }
+        val result = SignedFixtures.resolver(SignedFixtures.session(), http, mediaCheck = check)
+            .resolve("vid", clients.take(1))
+        assertTrue(result.streams.videoOnly.isEmpty() && result.streams.audio.isEmpty())
+        assertEquals(18, result.streams.muxed.single().itag)
+    }
+
+    @Test fun anInconclusiveInitialMediaCheckLetsThePlayerTryNormally() = runTest {
+        val http = FakeSignedHttp()
+        http.answer(clients.first(), PlayerJson.PLAYABLE)
+        val result = SignedFixtures.resolver(SignedFixtures.session(), http, mediaCheck = VideoMediaCheck { null })
+            .resolve("vid", clients.take(1))
+        assertTrue(result.streams.videoOnly.isNotEmpty())
+    }
+
     @Test fun theFirstClientIsAskedAloneAndWhenItFailsTheOthersRaceForTheAnswer() = runTest {
         val http = FakeSignedHttp()
         http.answer(SignedPlayerClient.TV_SAMSUNG, PlayerJson.REFUSED)

@@ -159,10 +159,12 @@ object CanvasRepository {
                     ?.takeIf { if (picked != null) it.videoId == picked else it.matches(title, artist, album) }
             }
 
+            // A manual result belongs to the active selection and session, outside the long-lived artwork cache.
+            if (picked != null) return@coroutineScope video
             val answer = resolve(key, withAlbum, missLifetimeMs = if (openCanvasActive) MISS_RETRY_MS else ENTRY_TTL_MS, acceptCached = acceptCached,
                 background = background) {
                 Log.d(TAG, "lookup start '$title' (album=${album != null})")
-                if (picked != null) video else video ?: if (spotifyFirst) {
+                video ?: if (spotifyFirst) {
                     firstHit(
                         { SpotifyCanvas.search(title, artist, album) },
                         { AppleMusicCanvas.search(title, artist, album) },

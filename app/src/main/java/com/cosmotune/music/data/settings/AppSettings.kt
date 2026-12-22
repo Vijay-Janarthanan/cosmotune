@@ -68,14 +68,14 @@ enum class OutputPcmMode(val label: String) {
  * defaulting to is the top one rather than the cheap one.
  *
  * The rungs themselves differ too. On the YouTube fallback path a download is
- * Opus-in-WebM (see
+ * Opus-in-WebM or AAC-in-MP4 (see
  * [StreamResolver.resolveForDownload][com.cosmotune.music.data.innertube.StreamResolver.resolveForDownload]),
  * while configured sources can supply their own AAC or lossless copy. And
  * [LOSSLESS] has no streaming counterpart at all: it is the only rung that lets
  * a configured source's bit-exact file end up as a file on disk.
  */
 enum class DownloadQuality(
-    /** Ceiling for the YouTube Opus ladder. [Int.MAX_VALUE] means "whichever rung is best". */
+    /** Ceiling for the selected YouTube format. [Int.MAX_VALUE] means "whichever rung is best". */
     val maxKbps: Int,
     val label: String,
     val detail: String,
@@ -84,12 +84,12 @@ enum class DownloadQuality(
     /** Whether a source's bit-exact file is worth keeping, or a transcode will do. */
     val keepsLossless: Boolean,
 ) {
-    STANDARD(128, "Standard", "~128 kbps Opus, fits more on the device", "~4 MB", false),
+    STANDARD(128, "Standard", "~128 kbps, fits more on the device", "~4 MB", false),
     HIGH(Int.MAX_VALUE, "High", "Best audio on offer; source quality first", "~8 MB", false),
     LOSSLESS(
         Int.MAX_VALUE,
         "Lossless",
-        "Bit-exact if a source has it, best Opus if not",
+        "Lossless when available, otherwise the best available audio",
         "~35 MB",
         true,
     ),
@@ -744,6 +744,10 @@ object AppSettings {
 
     /** Published by PlaybackService so the UI can open the system equalizer. */
     val audioSessionId = MutableStateFlow(0)
+
+    /** Local session facts for the pipeline readout and Android TV's optional spatial effect. */
+    val pureAudioActive = MutableStateFlow(false)
+    val volumeBelowFull = MutableStateFlow(false)
 
     /**
      * True only while a Automix transition that is actually *mixing* is

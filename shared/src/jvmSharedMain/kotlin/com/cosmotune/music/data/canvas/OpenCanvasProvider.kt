@@ -38,9 +38,14 @@ object OpenCanvasProvider {
         SEARCHING("Looking for an eligible music video and checking its timing."),
         NO_PLAYABLE_VIDEO("Couldn’t get a playable music video and the audio needed to check its timing."),
         SELECTED_UNAVAILABLE("Your choice is saved. Its video stream is unavailable here. Retry or play it in Video mode."),
+        VERIFICATION_REQUIRED("Your choice is saved. YouTube requested playback verification. Check your YouTube sign-in and try again."),
+        PLAYBACK_FAILED("Your choice is saved. The video could not be opened. Retry or choose another video."),
         SELECTED_UNSYNCED("Your selected video follows the song clock. Exact timing is unavailable."),
         ALIGNMENT_UNCONFIRMED("Video timing couldn’t be verified. Choose a video to play it using the song clock."),
-        MATCHED("A music video was aligned to this recording."),
+        MATCHED("A music video was aligned to this recording.");
+
+        val selectionFailed: Boolean get() =
+            this == SELECTED_UNAVAILABLE || this == VERIFICATION_REQUIRED || this == PLAYBACK_FAILED
     }
 
     private val lookups = MutableStateFlow<Map<String, Lookup>>(emptyMap())
@@ -53,7 +58,29 @@ object OpenCanvasProvider {
 
     private const val TAG = "OpenCanvas"
     private val preview = ManualCanvasPreview()
+    @Volatile private var backend: CanvasStreamBackend? = null
+    @Volatile private var maps: File? = null
+    // Remember which in-memory engine response failed without retaining the media address.
+    @Volatile private var failedAddress: Pair<String, Int>? = null
     fun unconfirmedChoice(trackId: String) = preview.choice(trackId)
+
+    /** A compatible address can still fail when a player first opens it or seeks. */
+    fun playbackFailed(canvas: CanvasArtwork) {
+        val selected = canvas.selection?.takeIf { it.current } ?: return
+        failedAddress = selected.id to canvas.url.hashCode()
+        report(selected.title, selected.artist, failure(selected))
+    }
+
+    private fun failure(selected: SelectedCanvasVideo, noStream: Boolean = false): Lookup = when {
+        selected.verificationRequired || (noStream && !selected.hasSession && backend?.verificationRequired == true) ->
+            Lookup.VERIFICATION_REQUIRED
+        noStream -> Lookup.SELECTED_UNAVAILABLE
+        else -> Lookup.PLAYBACK_FAILED
+    }
+
+    internal fun retry(videoId: String) {
+        backend?.forget(videoId)
+    }
 
     /**
      * Upper bound for the whole lookup: the searches' own budget (about 15 s on a slow line), the measuring of the
@@ -71,8 +98,11 @@ object OpenCanvasProvider {
      */
     fun configure(cacheDirectory: File?) {
         preview.offer("", null)
+        maps = cacheDirectory
+        lookups.value = emptyMap()
+        failedAddress = null
         OpenCanvas.configure(OpenCanvasConfig(
-            cacheDirectory = cacheDirectory, streamBackend = CanvasStreamBackend(), log = { DebugLog.d(TAG, it) },
+            cacheDirectory = cacheDirectory, streamBackend = CanvasStreamBackend().also { backend = it }, log = { DebugLog.d(TAG, it) },
         ))
         CanvasVideoPicks.keepIn(cacheDirectory)
         configured = true
@@ -138,23 +168,40 @@ object OpenCanvasProvider {
         var candidate: OpenCanvasTrack? = null
         val approvedPreview = if (picked != null && !background) preview.take(trackVideoId, picked, resolution) else null
 
-        val track = approvedPreview ?: OpenCanvas.resolveFlow(
-            title = query.title,
-            artist = artist,
-            durationSec = durationSec,
-            mode = OpenCanvasMode.FULL_SYNCED_VIDEO,
-            resolution = resolution,
-            trackVideoId = trackVideoId,
-            videoId = picked,
-            album = query.album,
-            background = background,
-        ).resolvedCanvas(LOOKUP_TIMEOUT_MS, picked) { candidate = it }
+        val selected = SelectedCanvasVideo.forLookup(title, artist, picked, background)
+        val original = approvedPreview ?: try {
+            OpenCanvas.resolveFlow(
+                title = query.title,
+                artist = artist,
+                durationSec = durationSec,
+                mode = OpenCanvasMode.FULL_SYNCED_VIDEO,
+                resolution = resolution,
+                trackVideoId = trackVideoId,
+                videoId = picked,
+                album = query.album,
+                background = background,
+            ).resolvedCanvas(LOOKUP_TIMEOUT_MS, picked) { candidate = it }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (error: Exception) {
+            DebugLog.d(TAG, "Video lookup failed (${error.javaClass.simpleName})")
+            null
+        }
+        // An engine session can still hold a URL the decoder rejected. Keep its timing when refreshing.
+        val refreshed = if (selected != null && original != null && failedAddress == (selected.id to original.videoStreamUrl.hashCode())) {
+            recoverCanvasStream(selected.id, original.videoStreamUrl)?.let {
+                original.copy(videoStreamUrl = it.url, videoHeaders = it.headers)
+            }
+        } else original
+        val track = refreshed ?: selected?.track(trackVideoId, resolution, maps)
+        if (CanvasVideoPicks.pick(title, artist) != picked) return@withContext null
         if (!background && picked == null && CanvasVideoPicks.pick(title, artist) == null) {
             preview.offer(trackVideoId, candidate.takeIf { track == null })
         }
         if (!background && CanvasVideoPicks.pick(title, artist) == picked) report(title, artist, when {
             track?.syncStage == SyncStage.MEASURED -> Lookup.MATCHED
             track != null -> Lookup.SELECTED_UNSYNCED
+            selected != null -> failure(selected, noStream = true)
             picked != null -> Lookup.SELECTED_UNAVAILABLE
             candidate != null -> Lookup.ALIGNMENT_UNCONFIRMED
             else -> Lookup.NO_PLAYABLE_VIDEO
@@ -174,6 +221,7 @@ object OpenCanvasProvider {
             headers = track.videoHeaders,
             videoId = track.videoId,
             trajectory = track.trajectory,
+            selection = selected,
         )
     }
 
@@ -240,6 +288,10 @@ object CanvasVideoPicks {
     fun keepIn(directory: File?) {
         val kept = directory?.let { File(it, FILE_NAME) }
         synchronized(lock) {
+            if (file != kept) {
+                picks.clear()
+                descriptions.clear()
+            }
             file = kept
             if (kept != null && kept.isFile) runCatching { kept.inputStream().use { picks.load(it) } }
         }
@@ -251,7 +303,10 @@ object CanvasVideoPicks {
         return synchronized(lock) { picks.getProperty(key) }
     }
 
-    fun retryLookup() = revisionFlow.update { it + 1 }
+    fun retryLookup(title: String, artist: String) {
+        pick(title, artist)?.takeUnless { it == NO_VIDEO }?.let(OpenCanvasProvider::retry)
+        revisionFlow.update { it + 1 }
+    }
 
     /** Keeps [videoId] (a video id, [NO_VIDEO], or null for "look it up as usual") as the song's pick. */
     fun set(title: String, artist: String, videoId: String?, choice: VideoChoice? = null) {
@@ -269,7 +324,7 @@ object CanvasVideoPicks {
                 }.onFailure { DebugLog.d("OpenCanvas", "could not keep the video pick: ${it.message}") }
             }
         }
-        retryLookup()
+        retryLookup(title, artist)
     }
 
     /** The saved choice takes precedence over a frame left from the previous selection and over fresh search order. */

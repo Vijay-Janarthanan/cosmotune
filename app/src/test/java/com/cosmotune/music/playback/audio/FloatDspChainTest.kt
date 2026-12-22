@@ -26,6 +26,55 @@ class FloatDspChainTest {
 
     private val sampleRate = 44100
 
+    @Test
+    fun pureAudioBypassesAWorkingChainLiveWithoutRemovingTheVolumeCap() {
+        val settings = com.cosmotune.settings.Extras.settings
+        val savedPure = settings.pureAudio.value
+        val savedCap = settings.maxVolumePercent.value
+        val savedBoost = settings.volumeBoostPercent.value
+        val savedKaraoke = com.cosmotune.audio.KaraokeDsp.level.value
+        try {
+            settings.setMaxVolumePercent(100)
+            settings.setVolumeBoostPercent(135)
+            com.cosmotune.audio.KaraokeDsp.level.value = 0.8f
+            val chain = DspChain()
+            chain.configure(sampleRate, 2)
+            chain.spatial.enabled = true
+            chain.equalizer.setTuning(true, EqCurve.FLAT, 0.8f)
+            chain.transition.setCutoffs(500f, 100f)
+            chain.loudness.track("song:a", "podio:episode:1")
+            chain.loudness.gainFor = { 0.5f }
+            val block = AudioBlock(2, 4096).apply { reset(4096) }
+            val input = FloatArray(block.sampleCount) { 0.35f * sin(it * 0.07).toFloat() }
+            fun process(): FloatArray {
+                input.copyInto(block.samples)
+                chain.process(block)
+                return block.samples
+            }
+
+            settings.setPureAudio(false)
+            assertFalse(process().contentEquals(input))
+            settings.setPureAudio(true)
+            assertTrue(process().contentEquals(input))
+            settings.setMaxVolumePercent(50)
+            process() // Allow the cap's gain ramp to finish.
+            assertTrue(process().contentEquals(FloatArray(input.size) { input[it] * 0.5f }))
+            settings.setMaxVolumePercent(100)
+            process()
+            assertTrue(process().contentEquals(input))
+            settings.setPureAudio(false)
+            assertFalse(process().contentEquals(input))
+            settings.setPureAudio(true)
+            chain.onStreamBoundary()
+            assertFalse(process().contentEquals(input))
+        } finally {
+            settings.setPureAudio(savedPure)
+            settings.setMaxVolumePercent(savedCap)
+            settings.setVolumeBoostPercent(savedBoost)
+            com.cosmotune.audio.KaraokeDsp.level.value = savedKaraoke
+        }
+    }
+
     // ── EqualizerProcessor Float32 Tests ────────────────────────────────────
 
     @Test

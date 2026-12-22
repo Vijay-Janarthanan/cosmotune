@@ -576,9 +576,8 @@ class CrossfadeController(
     fun isTransitioning(): Boolean = phase != Phase.IDLE
 
     /** Applies the listener's speed without exposing AudioTrack's parameter-change click. */
-    private fun songRate(id: String?): Float = com.cosmotune.settings.SongPlaybackMemory.resolve(id,
-        com.cosmotune.settings.Extras.settings.songPlayback.value, AppSettings.playbackSpeed.value,
-        com.cosmotune.settings.Extras.settings.pitchSemitones.value).speed
+    private fun songRate(id: String?): Float =
+        com.cosmotune.settings.Extras.settings.playbackTuningFor(id, AppSettings.playbackSpeed.value).speed
 
     fun applyPlaybackSpeed(speed: Float) {
         if (isTransitioning()) return
@@ -740,6 +739,16 @@ class CrossfadeController(
         if (phase != Phase.IDLE) bail()
     }
 
+    /** Keep whichever deck owns the session. Release an armed end hold even if playback is paused. */
+    fun onPureAudioEnabled() {
+        if (phase != Phase.IDLE && phase != Phase.SLEEP_FADE) finish()
+        releaseHold()
+        easing = null
+        softSpeedJob?.cancel()
+        softSpeedJob = null
+        AppSettings.smartTransitionWindow.value = null
+    }
+
     // ---- Ticker -------------------------------------------------------------
 
     private fun tick() {
@@ -794,6 +803,7 @@ class CrossfadeController(
     }
 
     private fun planAutoTransition(player: ExoPlayer) {
+        if (com.cosmotune.settings.Extras.settings.pureAudioFor(player.currentMediaItem?.mediaId)) return
         // Not while a version swap owns the standby player — see
         // [versionSwapActive]. Nothing to clean up on the way out unlike the
         // party case below: a version swap is a between-tracks affair on the
@@ -1233,6 +1243,7 @@ class CrossfadeController(
         if (out === into) return false
         val nextIndex = out.nextMediaItemIndex
         if (nextIndex == C.INDEX_UNSET) return false
+        if (com.cosmotune.settings.Extras.settings.pureAudioFor(out.getMediaItemAt(nextIndex).mediaId)) return false
         // The last blend's stretch, if it is somehow still easing off: this
         // player is about to be the outgoing side of a new one.
         endEase(clickless = false)

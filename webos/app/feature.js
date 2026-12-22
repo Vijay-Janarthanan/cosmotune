@@ -43,6 +43,7 @@ function featureInfo(item) {
 // advance on a timer or rebuild the shelves beneath the selected title.
 function spotlight(items, heading, mode) {
   const panel = element('section', 'spotlight')
+  if (mode === 'Video') panel.classList.add('video-feature')
   const jacket = ['Music', 'Podio', 'Read', 'Manga'].includes(mode)
   if (jacket) panel.classList.add('jacket')
   if (jacket && mode !== 'Music') panel.classList.add('compact')

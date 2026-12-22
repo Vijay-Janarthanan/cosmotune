@@ -11,6 +11,9 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
 import com.cosmotune.music.data.innertube.PlayerClient
 import com.cosmotune.music.data.innertube.StreamResolver
+import com.cosmotune.music.playback.recovery.PlaybackFailures
+import java.io.EOFException
+import java.io.IOException
 import java.io.InterruptedIOException
 
 /**
@@ -52,6 +55,7 @@ class ChunkedDataSource(
     private var bytesRemaining = 0L
     private var chunkRemaining = 0L
     private var chunkOpen = false
+    private var retriedPosition = -1L
     private var rangeBytes = chunkBytes
 
     /** Set when the request can't be improved on, and is simply forwarded. */
@@ -69,6 +73,7 @@ class ChunkedDataSource(
     override fun open(dataSpec: DataSpec): Long {
         baseSpec = dataSpec
         position = dataSpec.position
+        retriedPosition = -1L
 
         val total = dataSpec.uri.getQueryParameter("clen")?.toLongOrNull()
         if (total == null) {
@@ -114,7 +119,14 @@ class ChunkedDataSource(
             .setLength(length)
             .build()
         try {
-            upstream.open(spec)
+            try {
+                upstream.open(spec)
+            } catch (e: IOException) {
+                if (!mayRetry(e)) throw e
+                // A failed DataSource.open also owns resources which must be closed.
+                upstream.close()
+                upstream.open(spec)
+            }
         } catch (e: Exception) {
             // Which client minted the URL is the first thing worth knowing when
             // a range is refused, and it isn't recoverable from anywhere else by
@@ -150,7 +162,17 @@ class ChunkedDataSource(
         }
     }
 
+    private fun mayRetry(error: IOException): Boolean {
+        if (retriedPosition == position) return false
+        val http = error as? HttpDataSource.InvalidResponseCodeException
+        if (!PlaybackFailures.retryRange(error, http?.responseCode,
+                http?.headerFields?.keys?.any { it.equals("Retry-After", true) } == true)) return false
+        retriedPosition = position
+        return true
+    }
+
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        if (length == 0) return 0
         if (passthrough) return upstream.read(buffer, offset, length)
         if (bytesRemaining == 0L) return C.RESULT_END_OF_INPUT
 
@@ -163,7 +185,14 @@ class ChunkedDataSource(
                 closeChunk()
                 openChunk()
             }
-            val read = upstream.read(buffer, offset, minOf(length.toLong(), chunkRemaining).toInt())
+            val read = try {
+                upstream.read(buffer, offset, minOf(length.toLong(), chunkRemaining).toInt())
+            } catch (e: IOException) {
+                if (!mayRetry(e)) throw e
+                // Keep the delivered prefix. Reopen at the first byte the decoder still needs.
+                chunkRemaining = 0L
+                return@repeat
+            }
             if (read != C.RESULT_END_OF_INPUT) {
                 position += read
                 chunkRemaining -= read
@@ -172,7 +201,8 @@ class ChunkedDataSource(
             }
             chunkRemaining = 0L
         }
-        return C.RESULT_END_OF_INPUT
+        // We know bytes are missing. Normal EOF here would skip to the next song.
+        throw EOFException("Short audio response at byte $position")
     }
 
     private fun closeChunk() {

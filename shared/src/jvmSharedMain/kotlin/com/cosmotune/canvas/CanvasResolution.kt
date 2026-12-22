@@ -16,7 +16,8 @@ internal suspend fun Flow<OpenCanvasTrack>.resolvedCanvas(
     var selected: OpenCanvasTrack? = null
     withTimeoutOrNull(timeoutMs) {
         collect {
-            if (it.videoStreamUrl.isBlank() || (manualVideoId != null && it.videoId != manualVideoId)) return@collect
+            if (it.videoStreamUrl.isBlank() || isMediaStreamExpired(it.videoStreamUrl) ||
+                (manualVideoId != null && it.videoId != manualVideoId)) return@collect
             onCandidate(it)
             if (it.syncStage == SyncStage.MEASURED) measured = it
             else if (it.videoId == manualVideoId) selected = it

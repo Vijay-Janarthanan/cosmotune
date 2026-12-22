@@ -58,6 +58,8 @@ import kotlinx.coroutines.launch
 
 /** The titles and lines of the rows below, for the hosts' search to register them under. */
 object SoundExtrasText {
+    const val PURE_AUDIO = "Pure Audio"
+    const val PURE_AUDIO_LINE = "Play music on this device at 1× and its original pitch. Pause EQ, effects, volume boost, loudness adjustment, silence skipping and blends. Your settings and volume limit stay saved."
     const val PLAYBACK_START = "Playback start"
     const val PLAYBACK_START_LINE = "Choose when playback starts and whether a better recording can replace it."
     const val MAX_VOLUME = "Maximum volume"
@@ -97,6 +99,12 @@ object SoundExtrasText {
 
 /** Where a row's own controls stand under its text: from the text's start to the row's end. */
 private val UNDER_ROW = Modifier.fillMaxWidth().padding(start = CosmoSettingsInsets.textStart, end = 16.dp, bottom = 12.dp)
+
+@Composable
+fun PureAudioRow(settings: ExtrasSettings = Extras.settings) {
+    val pure by settings.pureAudio.collectAsState()
+    SwitchRow(Icons.Rounded.MusicNote, SoundExtrasText.PURE_AUDIO, SoundExtrasText.PURE_AUDIO_LINE, pure, settings::setPureAudio)
+}
 
 /** The loudest the app plays, 5 % at a time; 100 % reads "No cap". */
 @Composable

@@ -239,9 +239,10 @@ fun CosmoReleasePage(
     // Keep downloaded (the Music board's 4d): a playlist's new songs come down on Wi-Fi with the downloads the app already has.
     val look = rememberCosmoLookSettings()
     val kept by look.keepDownloaded.collectAsState()
+    val schedule by look.playlistDownloadSchedule.collectAsState()
     val keep = page.browseId in kept
     val canKeep = !album && !local && onDownloadAll != null && songs.isNotEmpty()
-    if (canKeep && keep) KeepDownloadedEffect(page.browseId, songs, downloadedIds, onDownloadAll)
+    if (canKeep && keep && schedule.enabled) KeepDownloadedEffect(page.browseId, songs, downloadedIds, onDownloadAll)
     val savedCount = remember(songs, downloadedIds) { songs.count { it.videoId in downloadedIds } }
 
     val card: @Composable (Modifier) -> Unit = { m ->
@@ -287,7 +288,8 @@ fun CosmoReleasePage(
         if (canKeep) item(key = "keep", contentType = "keep") {
             OrbitSwitchRow(
                 CosmoIcons.Download, stringResource(Res.string.cosmo_keep_downloaded),
-                stringResource(Res.string.cosmo_keep_downloaded_line, savedCount, songs.size),
+                if (keep && (!schedule.enabled || page.browseId.startsWith("VL"))) "${schedule.label} · $savedCount of ${songs.size} saved"
+                else stringResource(Res.string.cosmo_keep_downloaded_line, savedCount, songs.size),
                 checked = keep, onChange = { look.setKeepDownloaded(page.browseId, it) },
                 modifier = Modifier.padding(horizontal = side).padding(top = 8.dp).testTag("music:release:keep"),
             )

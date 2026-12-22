@@ -82,6 +82,7 @@ import androidx.media3.common.Player
 import com.cosmotune.music.data.NerdStats
 import com.cosmotune.music.data.canvas.CanvasArtwork
 import com.cosmotune.music.data.canvas.CanvasRepository
+import com.cosmotune.music.data.canvas.CanvasVideoPicks
 import com.cosmotune.lyrics.styles.LyricStyle
 import com.cosmotune.lyrics.styles.LyricStyles
 import com.cosmotune.music.data.lyrics.LyricLine
@@ -94,6 +95,7 @@ import com.cosmotune.music.sharedui.resources.Res
 import com.cosmotune.music.sharedui.resources.ic_dolby_atmos
 import com.cosmotune.music.ui.icons.CosmotuneIcons
 import com.cosmotune.music.ui.player.CanvasArtworkPlayer
+import com.cosmotune.music.ui.player.CanvasSyncSpec
 import com.cosmotune.music.ui.player.SyncedLyricsPanel
 import com.cosmotune.music.ui.tv.components.TvActivityIndicator
 import com.cosmotune.music.ui.tv.components.TvArtwork
@@ -186,9 +188,15 @@ internal fun TvNowPlayingStage(
     }
     val up by animateFloatAsState(if (controlsVisible) 1f else 0f, tween(360), label = "cardUp")
     val canvasEnabled by AppSettings.animatedCanvas.collectAsState()
-    var canvas by remember(song.videoId) { mutableStateOf<CanvasArtwork?>(null) }
-    LaunchedEffect(song.videoId, canvasEnabled) {
-        canvas = if (canvasEnabled) CanvasRepository.canvasFor(song) else null
+    val openCanvas by AppSettings.openCanvasEnabled.collectAsState()
+    val resolution by AppSettings.openCanvasResolution.collectAsState()
+    val metered by AppSettings.meteredConnection.collectAsState()
+    val overCellular by AppSettings.canvasOverCellular.collectAsState()
+    val allowed = canvasEnabled && (metered != true || overCellular)
+    val picks by CanvasVideoPicks.revision.collectAsState()
+    var canvas by remember(song.videoId, allowed, openCanvas, resolution, picks) { mutableStateOf<CanvasArtwork?>(null) }
+    LaunchedEffect(song.videoId, allowed, openCanvas, resolution, picks) {
+        if (allowed) canvas = CanvasRepository.canvasFor(song)
     }
     val side by animateFloatAsState(if (showLyrics) 1f else 0f, tween(520), label = "discToSide")
     // The playhead run on between Media3 readings, so the ring and moon glide; read only while the ring draws.
@@ -230,7 +238,15 @@ internal fun TvNowPlayingStage(
             val band = track - disc / 2
             Box(modifier = Modifier.size(disc).clip(CircleShape)) {
                 TvArtwork(url = song.thumbnailUrl, px = 720, shape = CircleShape, modifier = Modifier.fillMaxSize())
-                canvas?.let { CanvasArtworkPlayer(canvas = it, isPlaying = isPlaying, modifier = Modifier.fillMaxSize()) }
+                canvas?.let { clip ->
+                    // TV has its own playhead outside the phone player's CanvasSyncSource.
+                    val sync = remember(clip, head, position) {
+                        clip.syncMap?.let { map ->
+                            CanvasSyncSpec(map, clip.videoDurationMs, head::positionMs) { position.seeks.toLong() }
+                        }
+                    }
+                    CanvasArtworkPlayer(canvas = clip, isPlaying = isPlaying, modifier = Modifier.fillMaxSize(), previewSync = sync)
+                }
             }
             ArcTitle(
                 text = arcText(song.albumName?.takeIf { it.isNotBlank() } ?: song.title, song.artist),

@@ -111,6 +111,7 @@ fun EqualizerScreen(
     val context = LocalContext.current
     val sessionId by AppSettings.audioSessionId.collectAsStateWithLifecycle()
     val enabled by AppSettings.equalizerEnabled.collectAsStateWithLifecycle()
+    val pure by com.cosmotune.settings.Extras.settings.pureAudio.collectAsStateWithLifecycle()
     val fullHeadroom by AppSettings.equalizerFullHeadroom.collectAsStateWithLifecycle()
     val mode by AppSettings.equalizerMode.collectAsStateWithLifecycle()
     val toneX by AppSettings.equalizerToneX.collectAsStateWithLifecycle()
@@ -160,7 +161,7 @@ fun EqualizerScreen(
             .padding(contentPadding),
     ) {
         SettingsGroup(
-            footer = stringResource(R.string.equalizer_footer),
+            footer = if (pure) "Pure Audio is on. Changes are saved for when you turn it off." else stringResource(R.string.equalizer_footer),
             topSpacing = 8.dp,
         ) {
             SettingsRow(

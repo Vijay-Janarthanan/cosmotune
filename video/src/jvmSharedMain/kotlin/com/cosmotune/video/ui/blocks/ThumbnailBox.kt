@@ -110,10 +110,12 @@ private enum class ImagePhase { LOADING, SHOWN, FAILED }
  * public [ThumbnailBox] and the cards, rows and the sheets' headers are all this.
  */
 @Composable
-internal fun ThumbnailFrame(url: String?, modifier: Modifier, shape: Shape, badge: String? = null, badgeLive: Boolean = false, badgeEnd: Dp = BADGE_INSET) {
+internal fun ThumbnailFrame(url: String?, modifier: Modifier, shape: Shape, badge: String? = null, badgeLive: Boolean = false,
+    badgeEnd: Dp = BADGE_INSET, preferredUrl: String? = null) {
     val colors = LocalCosmoColors.current
     val stand = LocalThumbnailStandIn.current
-    var phase by remember(url) { mutableStateOf(ImagePhase.LOADING) }
+    var picture by remember(url, preferredUrl) { mutableStateOf(preferredUrl ?: url) }
+    var phase by remember(url, preferredUrl) { mutableStateOf(ImagePhase.LOADING) }
     Box(
         modifier
             .clip(shape)
@@ -124,12 +126,15 @@ internal fun ThumbnailFrame(url: String?, modifier: Modifier, shape: Shape, badg
             stand(url, Modifier.fillMaxSize())
         } else if (url != null) {
             AsyncImage(
-                model = url,
+                model = picture,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
                 onSuccess = { phase = ImagePhase.SHOWN },
-                onError = { phase = ImagePhase.FAILED },
+                onError = {
+                    // Smaller or older uploads can lack the full-resolution still.
+                    if (picture != url) picture = url else phase = ImagePhase.FAILED
+                },
             )
             if (phase == ImagePhase.LOADING) CosmoShimmer(Modifier.fillMaxSize(), RectangleShape)
         }

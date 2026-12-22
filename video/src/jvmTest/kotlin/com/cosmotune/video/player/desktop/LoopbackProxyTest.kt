@@ -23,6 +23,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -184,7 +185,8 @@ class LoopbackProxyTest {
     @Test
     fun a405ToThePostSwitchesTheStreamToGetWithARangeHeader() {
         upstream.useGet = true
-        val url = proxy.register(videoplayback(), headers)
+        val stages = CopyOnWriteArrayList<String>()
+        val url = proxy.register(videoplayback(), headers) { method, code -> stages += "$method $code" }
 
         val answer = get(url, "bytes=2000000-")
 
@@ -201,6 +203,7 @@ class LoopbackProxyTest {
         upstream.seen.clear()
         get(url, "bytes=0-9")
         assertEquals(listOf("GET"), upstream.seen.map { it.method }, "the stream remembers the switch")
+        assertEquals(listOf("POST 405", "GET 206"), stages.toList(), "a refusal and the first success, no per-chunk noise")
     }
 
     @Test
@@ -345,7 +348,36 @@ class LoopbackProxyTest {
         upstream.expired = true
         val url = proxy.register(videoplayback(), headers, contentLength = total.toLong(), warm = true)
         assertEquals(403, get(url).code)
-        assertTrue(expired.isNotEmpty(), "the addresses expired")
+        assertEquals(403, get(url, "bytes=20-32").code)
+        assertTrue(proxy.expired)
+        assertFalse(proxy.networkFailed)
+        assertEquals(1, upstream.seen.size, "local readers must not resubmit a refused warm request")
+        assertEquals(listOf(proxy.token), expired.toList())
+        proxy.reset()
+        assertFalse(proxy.expired)
+    }
+
+    @Test fun aTemporaryServerFailureDoesNotExpireTheAddressOrLeakAcrossSessions() {
+        upstream.unavailable = true
+        val stages = CopyOnWriteArrayList<String>()
+        val url = proxy.register(videoplayback(), headers) { method, code -> stages += "$method $code" }
+        assertEquals(502, get(url).code)
+        assertTrue(proxy.networkFailed)
+        assertFalse(proxy.expired)
+        assertTrue(expired.isEmpty())
+        assertEquals(listOf("POST 503"), stages.toList())
+        upstream.unavailable = false
+        val part = get(url, "bytes=0-9")
+        assertEquals(206, part.code)
+        assertEquals("bytes 0-9/*", part.headers["Content-Range"])
+        assertContentEquals(file.copyOfRange(0, 10), part.body, "a bounded range must stop even without a known total")
+        assertFalse(proxy.networkFailed)
+        upstream.unavailable = true
+        assertEquals(502, get(url, "bytes=10-19").code)
+        assertTrue(proxy.networkFailed)
+        assertEquals(listOf("POST 503", "POST 200", "POST 503"), stages.toList())
+        proxy.reset()
+        assertFalse(proxy.networkFailed)
     }
 
     @Test fun aWarmPieceCutShortSendsItsReaderToTheSourceForTheRest() {
@@ -376,6 +408,7 @@ class LoopbackProxyTest {
     private inner class Googlevideo : Dispatcher() {
         val seen = CopyOnWriteArrayList<Seen>()
         @Volatile var expired = false
+        @Volatile var unavailable = false
         @Volatile var useGet = false
         @Volatile var size = total
         @Volatile var disconnectOnce = false
@@ -386,6 +419,7 @@ class LoopbackProxyTest {
             val method = request.method!!
             seen += Seen(method, url.toString(), request.getHeader("Range"), request.body.readByteArray(), request.getHeader("User-Agent"))
             if (expired) return MockResponse().setResponseCode(403)
+            if (unavailable) return MockResponse().setResponseCode(503)
             if (method == "POST") {
                 if (useGet) return MockResponse().setResponseCode(405)
                 val range = url.queryParameter("range") ?: return MockResponse().setResponseCode(400)

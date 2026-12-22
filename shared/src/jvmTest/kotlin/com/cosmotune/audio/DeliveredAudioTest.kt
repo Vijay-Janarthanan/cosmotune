@@ -117,6 +117,15 @@ class DeliveredAudioTest {
         assertEquals("AAC · 256 kbps", verifiedDownloadLabel("AAC · 256 kbps", DeliveredAudio.inspect(mp4("mp4a"))))
         assertFailsWith<IllegalStateException> { verifiedDownloadLabel("FLAC", DeliveredAudio.inspect("<html>".toByteArray())) }
     }
+    @Test fun aacDownloadsRequireAnAacSampleEntryForTheirBitrateBadge() {
+        val claimed = "AAC · 128 kbps"
+        assertEquals(claimed, verifiedDownloadLabel(claimed, DeliveredAudio.inspect(mp4("mp4a"))))
+        assertEquals("ALAC", verifiedDownloadLabel(claimed, DeliveredAudio.inspect(mp4("alac"))))
+        assertEquals("OPUS", verifiedDownloadLabel(claimed, DeliveredAudio.inspect(mp4("Opus"))))
+        assertNull(verifiedDownloadLabel(claimed, DeliveredAudio("mp4")))
+        assertNull(verifiedDownloadLabel(claimed, null))
+        assertFailsWith<IllegalStateException> { verifiedDownloadLabel(claimed, DeliveredAudio.inspect("<html>".toByteArray())) }
+    }
     @Test fun spatialDownloadClaimsAreRejectedWhenBytesAreAacOrUnverified() {
         assertEquals("AAC", verifiedDownloadLabel("DOLBY", DeliveredAudio.inspect(mp4("mp4a"))))
         assertNull(verifiedDownloadLabel("ATMOS", DeliveredAudio("mp4", null, null)))

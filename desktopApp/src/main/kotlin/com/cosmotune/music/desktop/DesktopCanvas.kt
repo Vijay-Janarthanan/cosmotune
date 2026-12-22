@@ -70,6 +70,7 @@ data class DesktopCanvasArtwork(
     val trajectory: com.opencanvas.core.models.CropTrajectory? = null,
     /** The release's genres as the provider files them (Apple's `genreNames`), for the title art's voice. */
     val genres: List<String> = emptyList(),
+    val selection: com.cosmotune.music.data.canvas.SelectedCanvasVideo? = null,
 ) {
     /**
      * Whether this clip really belongs to the track we asked about.
@@ -199,9 +200,11 @@ object DesktopCanvasClient {
                 }
             }
 
+            // A manual result belongs to the active selection and session, outside the long-lived artwork cache.
+            if (picked != null) return@coroutineScope video
             val answer = resolve(key, withAlbum, missLifetimeMs = if (openCanvasActive) MISS_RETRY_MS else ENTRY_TTL_MS, acceptCached = acceptCached,
                 background = background) {
-                if (picked != null) video else video ?: firstHit(
+                video ?: firstHit(
                     { DesktopAppleMusicCanvas.search(title, artist, album) },
                     { DesktopTidalCanvas.search(title, artist, album) },
                     { DesktopCommunityCanvas.search(title, artist, album) },

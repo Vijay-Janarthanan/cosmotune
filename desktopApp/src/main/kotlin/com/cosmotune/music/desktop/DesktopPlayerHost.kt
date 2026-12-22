@@ -165,8 +165,12 @@ internal object DesktopPlayerHost : PlayerHost {
             crossfadeOn,
             DesktopEqualizerSettings.enabled,
             com.cosmotune.music.data.cast.dlna.DlnaCast.renderer,
-        ) { crossfade, eq, renderer ->
-            com.cosmotune.music.ui.player.ActiveFeaturesUi(crossfade = crossfade, equaliser = eq, castingTo = renderer?.device?.name)
+            pipeline,
+        ) { crossfade, eq, renderer, output ->
+            com.cosmotune.music.ui.player.ActiveFeaturesUi(
+                crossfade = crossfade && !output.pureAudio, equaliser = eq && !output.pureAudio,
+                castingTo = renderer?.device?.name, pureAudio = output.pureAudio && renderer == null,
+            )
         }.stateIn(scope, SharingStarted.Eagerly, com.cosmotune.music.ui.player.ActiveFeaturesUi())
 
     override val party: StateFlow<PartyUi> = DesktopListenTogether.state

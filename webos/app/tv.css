@@ -228,6 +228,15 @@ nav .library { margin-top: auto; }
 }
 .feature-actions .previous, .feature-actions .next { width: 48rem; padding: 0; }
 .feature-actions .previous { margin-left: auto; }
+/* Keep the full 16:9 thumbnail clear of text and controls on Video. */
+.spotlight.video-feature { padding-block: 18rem; }
+.spotlight.video-feature .art { width: 50%; }
+.video-feature::after {
+  background: linear-gradient(90deg, var(--ground) 49%, transparent 60%);
+}
+.video-feature .headline { flex: 0 1 48%; }
+.spotlight.video-feature .headline h1, .spotlight.video-feature .headline .subtitle { max-width: 100%; }
+.video-feature .previous { margin-left: 0; }
 .previous::after, .next::after {
   content: '';
   display: inline-block;
@@ -357,6 +366,10 @@ footer, #actions { display: flex; align-items: center; gap: 18rem; }
 footer { padding: 24rem 58rem 32rem; background: var(--ground); }
 #details { flex: 1; min-width: 0; }
 #actions { flex-shrink: 0; }
+#pure[aria-pressed=true]:not(:focus), .audio-options [aria-pressed=true]:not(:focus) {
+  color: var(--peach);
+  background: rgba(255,185,143,.15);
+}
 #status { display: block; margin-top: 5rem; font: 500 17rem Hanken, sans-serif; color: var(--dim); }
 .station {
   text-align: center;
@@ -442,6 +455,12 @@ h1 { max-width: 100%; }
 .book-title strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #reader footer button { padding: 12rem 17rem; }
 .download-error { color: var(--peach); }
+.download-plan { margin: 18rem 0; }
+.plan-label { margin-top: 18rem; }
+.download-plan .subtitle { white-space: normal; font-size: 18rem; }
+.download-plan strong { min-width: 132rem; color: var(--peach); font: 700 38rem Hanken, sans-serif; font-variant-numeric: tabular-nums; }
+.download-plan button { flex-shrink: 0; }
+.download-plan strong ~ button { padding-inline: 17rem; }
 .release canvas { width: 152rem; image-rendering: pixelated; }
 .release ul { padding-left: 25rem; font-size: 18rem; line-height: 1.38; overflow-wrap: anywhere; }
 .release li { margin-bottom: 9rem; }

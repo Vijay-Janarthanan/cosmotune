@@ -302,18 +302,42 @@ internal object DesktopSourceRegistry {
 
     private class YouTubeAdapter(
         override val config: DesktopSourceConfig,
+        private val forDownload: Boolean,
     ) : SourceAdapter {
         override val descriptor: DesktopSourceDescriptor
             get() = config.descriptor()
 
         override suspend fun resolve(song: Song, quality: String?): Result<DesktopStream?> =
-            DesktopStreamClient.resolve(song, youtubeCeiling(quality)).map { it.copy(sourceId = config.id) }
+            youTubeStream(song, quality, forDownload).map { it.copy(sourceId = config.id) }
 
         /** Allows an unavailable module/Jio stream to fall back by identity. */
         override suspend fun matches(song: Song): List<Song> = youTubeMatches(song)
 
         /** YouTube Music's other songs rows for a song whose own upload is gone. */
         override suspend fun standIns(song: Song): List<Song> = youTubeMatches(song, { rows, wanted -> standInRank(rows, wanted) })
+    }
+
+    private suspend fun youTubeStream(song: Song, quality: String?, forDownload: Boolean): Result<DesktopStream> =
+        if (forDownload) runCatching {
+            youTubeDownload(song.videoId, quality, com.cosmotune.ui.settings.cosmoLookSettings().requireM4aDownload())
+        } else DesktopStreamClient.resolve(song, youtubeCeiling(quality))
+
+    /** A file uses the download resolver and its own bitrate cap. No read or write of the playback URL cache. */
+    internal suspend fun youTubeDownload(
+        videoId: String,
+        quality: String?,
+        requireM4a: Boolean,
+        resolve: suspend (String, Int, Boolean) -> StreamResolver.Stream = StreamResolver::resolveForDownload,
+    ): DesktopStream {
+        val ceiling = providerRequest(quality, forDownload = true).first ?: Int.MAX_VALUE
+        val stream = resolve(videoId, ceiling, requireM4a)
+        return DesktopStream(
+            url = stream.url,
+            format = DesktopStreamFormat(codec = stream.downloadExtension, kbps = stream.kbps),
+            headers = StreamResolver.mediaHeadersFor(stream.url),
+            sourceId = "youtube",
+            windowedReads = true,
+        )
     }
 
     /** YouTube Music's copies of [song], most confident first, found by title and artist. */
@@ -406,7 +430,7 @@ internal object DesktopSourceRegistry {
                     DesktopSourceKind.MODULE,
                     -> ModuleAdapter(config)
                     DesktopSourceKind.JIOSAAVN -> JioAdapter(config)
-                    DesktopSourceKind.YOUTUBE -> YouTubeAdapter(config)
+                    DesktopSourceKind.YOUTUBE -> YouTubeAdapter(config, forDownload)
                 }
             }.plus(com.cosmotune.providers.ProviderHub.state.value.manager?.store?.state?.value?.installed.orEmpty()
                 .filter { it.enabled && "download_provider" in it.manifest.type }.map(::PackageAdapter))
@@ -476,7 +500,7 @@ internal object DesktopSourceRegistry {
         if (song.videoId.startsWith("podio:")) {
             check(excludedSourceId?.startsWith("podio:") != true) { "This Podio stream could not be played" }
             com.cosmotune.podio.YouTubePodcasts.videoId(song.videoId)?.let { videoId ->
-                return@runCatching DesktopStreamClient.resolve(song.copy(videoId = videoId), youtubeCeiling(quality))
+                return@runCatching youTubeStream(song.copy(videoId = videoId), quality, forDownload)
                     .getOrThrow().copy(sourceId = "podio:youtube")
             }
             val source = when {

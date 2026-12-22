@@ -539,7 +539,9 @@ private fun HomeFeedPhone(
                 if (feed.empty) item(key = "empty", contentType = "error") {
                     CosmoEmptyState(message = feed.emptyText, actionLabel = retryText, onAction = onRetry)
                 }
-                if (feed.hasHero) item(key = "hero", contentType = "hero") { blocks.hero(Modifier) }
+                if (feed.hasHero) item(key = "hero", contentType = "hero") {
+                    blocks.hero(Modifier.padding(horizontal = margin).padding(top = LEAD_TOP, bottom = LEAD_AFTER))
+                }
                 val next = feed.nextCount
                 if (feed.hasContinue) item(key = "continue", contentType = "shelf") { blocks.continueShelf(Modifier) }
                 if (feed.hasSubscriptions) item(key = "subscriptions", contentType = "shelf") { blocks.subscriptions(Modifier) }
@@ -619,7 +621,7 @@ private fun HomeFeedWide(
                     }
                     val next = feed.nextCount
                     if (feed.hasHero) item(key = "hero", span = { GridItemSpan(maxLineSpan) }, contentType = "hero") {
-                        blocks.hero(Modifier.bleedBy(margin))
+                        blocks.hero(Modifier)
                     }
                     if (feed.hasContinue) item(key = "continue", span = { GridItemSpan(maxLineSpan) }, contentType = "shelf") {
                         blocks.continueShelf(Modifier.bleedBy(margin).padding(horizontal = inset))

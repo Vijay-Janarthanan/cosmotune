@@ -7,6 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import androidx.core.app.NotificationCompat
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -22,6 +25,7 @@ import androidx.work.workDataOf
 import com.cosmotune.music.MainActivity
 import com.cosmotune.music.R
 import com.cosmotune.music.data.YtMusicRepository
+import com.cosmotune.music.data.NetworkPolicy
 import com.cosmotune.music.data.model.Song
 import com.cosmotune.music.data.settings.AppSettings
 import com.cosmotune.ui.pages.KeepDownloaded
@@ -37,16 +41,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
-/**
- * Keeps the "Keep downloaded" playlists' new songs coming down with the page closed (the playlist switch,
- * [com.cosmotune.settings.CosmoLookSettings.keepDownloaded]): a WorkManager job on Wi-Fi (an unmetered connection) at most once a
- * day while any playlist is kept, and once more as soon as Wi-Fi allows whenever a switch is turned on. Nothing is scheduled while
- * no playlist is kept.
- */
+/** Smart downloads stay daily. Only explicitly kept playlists use the configurable unmetered schedule. */
 object KeepDownloadedScheduler {
     private const val DAILY = "cosmotune-keep-downloaded"
+    private const val PLAYLISTS = "cosmotune-scheduled-playlists"
+    private const val CATCH_UP = "cosmotune-catch-up-playlists"
     private const val SWITCHED_ON = "cosmotune-keep-downloaded-now"
     private const val LIKED_SOON = "cosmotune-keep-liked-soon"
     internal const val KEY_PLAYLISTS = "playlists"
@@ -58,11 +61,22 @@ object KeepDownloadedScheduler {
         val app = context.applicationContext
         val look = cosmoLookSettings(app)
         CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
+            val work = WorkManager.getInstance(app)
+            fun catchUp() {
+                if (KeepDownloaded.scheduled(look.keepDownloaded.value).isEmpty()) return
+                if (!KeepDownloaded.due(look.keepDownloadedCheckedMs(), System.currentTimeMillis(), look.playlistDownloadSchedule.value)) return
+                val now = OneTimeWorkRequestBuilder<KeepDownloadedWorker>().setConstraints(wifiOnly())
+                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES).build()
+                work.enqueueUniqueWork(CATCH_UP, ExistingWorkPolicy.KEEP, now)
+            }
+            ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
+                override fun onStart(owner: LifecycleOwner) = catchUp()
+            })
             var before: Set<String>? = null
             var smartBefore: Int? = null
-            // Smart downloads (the most played songs kept downloaded) rides on the same daily job.
-            kotlinx.coroutines.flow.combine(look.keepDownloaded, look.smartDownloads) { kept, smart -> kept to smart }.collect { (kept, smart) ->
-                val work = WorkManager.getInstance(app)
+            kotlinx.coroutines.flow.combine(look.keepDownloaded, look.smartDownloads, look.playlistDownloadSchedule) { kept, smart, schedule ->
+                Triple(KeepDownloaded.scheduled(kept), smart, schedule)
+            }.collect { (kept, smart, schedule) ->
                 // Smart downloads just turned on or changed: its songs come down now (on Wi-Fi), not at the next daily pass.
                 if (smartBefore != null && smart != smartBefore) {
                     val now = OneTimeWorkRequestBuilder<KeepDownloadedWorker>().setConstraints(wifiOnly())
@@ -72,19 +86,25 @@ object KeepDownloadedScheduler {
                 smartBefore = smart
                 if (smart > 0 || look.smartKept().isNotEmpty()) {
                     val daily = PeriodicWorkRequestBuilder<KeepDownloadedWorker>(1, TimeUnit.DAYS)
+                        .setInputData(workDataOf(KEY_SMART_ONLY to true))
                         .setConstraints(wifiOnly()).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES).build()
-                    work.enqueueUniquePeriodicWork(DAILY, ExistingPeriodicWorkPolicy.KEEP, daily)
-                }
-                if (kept.isEmpty() && smart <= 0 && look.smartKept().isEmpty()) {
-                    work.cancelUniqueWork(DAILY)
+                    work.enqueueUniquePeriodicWork(DAILY, ExistingPeriodicWorkPolicy.UPDATE, daily)
+                } else work.cancelUniqueWork(DAILY)
+                if (!schedule.enabled || kept.isEmpty()) {
+                    work.cancelUniqueWork(PLAYLISTS)
+                    work.cancelUniqueWork(CATCH_UP)
                     work.cancelUniqueWork(SWITCHED_ON)
+                    work.cancelUniqueWork(LIKED_SOON)
                 } else {
-                    val daily = PeriodicWorkRequestBuilder<KeepDownloadedWorker>(1, TimeUnit.DAYS)
+                    val remaining = KeepDownloaded.remainingMs(look.keepDownloadedCheckedMs(), System.currentTimeMillis(), schedule)
+                    val periodic = PeriodicWorkRequestBuilder<KeepDownloadedWorker>(schedule.hours, TimeUnit.HOURS)
+                        .setInitialDelay(remaining, TimeUnit.MILLISECONDS)
                         .setConstraints(wifiOnly()).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES).build()
-                    work.enqueueUniquePeriodicWork(DAILY, ExistingPeriodicWorkPolicy.KEEP, daily)
-                    // A switch just turned on: that playlist comes down now (on Wi-Fi), not at the next daily pass.
+                    work.enqueueUniquePeriodicWork(PLAYLISTS, ExistingPeriodicWorkPolicy.UPDATE, periodic)
+                    // A new interval can make the whole set due. Otherwise just refresh a newly selected playlist.
                     val added = before?.let { kept - it }.orEmpty()
-                    if (added.isNotEmpty()) {
+                    if (remaining == 0L) catchUp()
+                    else if (added.isNotEmpty()) {
                         val now = OneTimeWorkRequestBuilder<KeepDownloadedWorker>().setConstraints(wifiOnly())
                             .setInputData(workDataOf(KEY_PLAYLISTS to added.toTypedArray())).build()
                         work.enqueueUniqueWork(SWITCHED_ON, ExistingWorkPolicy.APPEND_OR_REPLACE, now)
@@ -98,7 +118,7 @@ object KeepDownloadedScheduler {
         CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
             var before = com.cosmotune.music.data.LikeState.overrides.value
             com.cosmotune.music.data.LikeState.overrides.collect { now ->
-                if (KeepDownloaded.likedPassWanted(before, now, look.keepDownloaded.value)) {
+                if (look.playlistDownloadSchedule.value.enabled && KeepDownloaded.likedPassWanted(before, now, look.keepDownloaded.value)) {
                     val soon = OneTimeWorkRequestBuilder<KeepDownloadedWorker>().setConstraints(wifiOnly())
                         .setInitialDelay(KeepDownloaded.LIKED_SETTLE_MS, TimeUnit.MILLISECONDS)
                         .setInputData(workDataOf(KEY_PLAYLISTS to arrayOf(KeepDownloaded.LIKED_MUSIC), KEY_NEWEST_ONLY to true)).build()
@@ -116,22 +136,28 @@ object KeepDownloadedScheduler {
 /**
  * One "Keep downloaded" pass ([KeepDownloaded.run]): each kept playlist read whole, its songs that are on neither the device nor
  * fetched by the switch before downloaded here with the app's own downloads (under the playlist, so its page counts them), the rest
- * left alone. The daily run does nothing when a pass ran less than a day ago; a run for a switch just turned on goes over only that
- * playlist.
+ * left alone. The foreground catch-up and the periodic job share one gate, checked again after any running pass.
  */
 class KeepDownloadedWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = passLock.withLock { runPass() }
+
+    private suspend fun runPass(): Result {
         val look = cosmoLookSettings(applicationContext)
         val only = inputData.getStringArray(KeepDownloadedScheduler.KEY_PLAYLISTS)?.toSet()
         val newestOnly = inputData.getBoolean(KeepDownloadedScheduler.KEY_NEWEST_ONLY, false)
         val smartOnly = inputData.getBoolean(KeepDownloadedScheduler.KEY_SMART_ONLY, false)
-        val smart = only == null && !newestOnly && (look.smartDownloads.value > 0 || look.smartKept().isNotEmpty())
-        if (look.keepDownloaded.value.isEmpty() && !smart) return Result.success()
-        if (only == null && !smartOnly && !KeepDownloaded.due(look.keepDownloadedCheckedMs(), System.currentTimeMillis())) return Result.success()
-        if (!AppSettings.downloadsAllowedNow) return Result.retry()
+        val schedule = look.playlistDownloadSchedule.value
+        val kept = KeepDownloaded.scheduled(look.keepDownloaded.value)
+        if (smartOnly) {
+            if (look.smartDownloads.value <= 0 && look.smartKept().isEmpty()) return Result.success()
+        } else {
+            if (!schedule.enabled || kept.isEmpty() || only?.none { it in kept } == true) return Result.success()
+            if (only == null && !KeepDownloaded.due(look.keepDownloadedCheckedMs(), System.currentTimeMillis(), schedule)) return Result.success()
+        }
+        if (!AppSettings.downloadsAllowedNow || NetworkPolicy.offline) return Result.retry()
         return try {
             setForeground(notification())
-            withTimeout(45 * 60 * 1000L) {
+            withTimeoutOrNull(45 * 60 * 1000L) {
                 if (!smartOnly) KeepDownloaded.run(
                     look,
                     songsOf = { id ->
@@ -141,10 +167,10 @@ class KeepDownloadedWorker(context: Context, parameters: WorkerParameters) : Cor
                     },
                     onDevice = { id -> id in Downloads.saved.value },
                     download = ::fetch,
-                    playlists = only ?: look.keepDownloaded.value,
-                    stamp = !newestOnly,
+                    playlists = only ?: kept,
+                    stamp = only == null,
                 )
-                if (smart) SmartDownloads.run(
+                else SmartDownloads.run(
                     look,
                     ranked = {
                         ListeningStats.summary(ReplayPeriod.ALL_TIME).songs
@@ -155,8 +181,8 @@ class KeepDownloadedWorker(context: Context, parameters: WorkerParameters) : Cor
                     download = { songs -> fetch(SMART_COLLECTION, songs) },
                     remove = { id -> Downloads.delete(applicationContext, id) },
                 )
-            }
-            Result.success()
+                Result.success()
+            } ?: Result.retry()
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { Result.retry() }
     }
@@ -193,6 +219,7 @@ class KeepDownloadedWorker(context: Context, parameters: WorkerParameters) : Cor
     }
 
     companion object {
+        private val passLock = Mutex()
         private const val CHANNEL = "keep_downloaded"
         /** The downloads Smart downloads hands over are filed under this collection id. */
         private const val SMART_COLLECTION = "cosmotune-smart-downloads"

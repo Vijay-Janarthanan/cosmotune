@@ -1,6 +1,7 @@
 package com.cosmotune.music.desktop
 
 import com.cosmotune.music.data.Http
+import com.cosmotune.music.data.innertube.PlaybackRoutes
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
@@ -15,7 +16,12 @@ import java.util.concurrent.TimeUnit
  * sends none.
  */
 internal object DesktopDownloadHttp {
-    val client: OkHttpClient = Http.client.newBuilder()
+    val client: OkHttpClient = downloadClient(Http.client)
+
+    /** Keep the pool and DNS route used to obtain this exact media URL. */
+    fun youTubeClient(url: String): OkHttpClient = downloadClient(PlaybackRoutes.clientFor(url))
+
+    private fun downloadClient(base: OkHttpClient) = base.newBuilder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .build()

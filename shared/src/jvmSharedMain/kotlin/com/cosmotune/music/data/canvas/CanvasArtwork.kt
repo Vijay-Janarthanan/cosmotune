@@ -48,6 +48,8 @@ data class CanvasArtwork(
     val trajectory: com.opencanvas.core.models.CropTrajectory? = null,
     /** The release's genres as the provider files them (Apple's `genreNames`), for the title art's voice; empty when not said. */
     val genres: List<String> = emptyList(),
+    /** Only a user-selected picture in the active player can ask Video for another rendition. */
+    val selection: SelectedCanvasVideo? = null,
 ) {
     /**
      * Whether this clip really belongs to the track we asked about.

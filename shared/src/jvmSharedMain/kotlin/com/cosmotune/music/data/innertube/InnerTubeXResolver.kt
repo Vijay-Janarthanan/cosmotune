@@ -54,6 +54,7 @@ object InnerTubeXResolver {
         /** InnerTubeX's catalog id for the exact client variant; what exclusions key on. */
         val profileId: String,
         val headers: Map<String, String>,
+        val ipv4: Boolean = false,
     )
 
     /**
@@ -127,8 +128,9 @@ object InnerTubeXResolver {
         }
     }
 
-    private val http = HttpClient(OkHttp) {
-        engine { preconfigured = Http.client.newBuilder().addInterceptor(YouTubeRequestPolicy).build() }
+    private val http = playerHttp(Http.client)
+    private fun playerHttp(base: okhttp3.OkHttpClient) = HttpClient(OkHttp) {
+        engine { preconfigured = base.newBuilder().addInterceptor(YouTubeRequestPolicy).build() }
         install(ContentNegotiation) {
             json(Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true })
         }
@@ -169,10 +171,15 @@ object InnerTubeXResolver {
     private val remoteStore = RemotePlayerConfigStore(http, repository, logger)
     private val cipherService = YouTubeCipherService(http, remoteStore, logger)
     private val configParser = YtConfigParserImpl(http, innerTube, remoteStore, logger)
-    private val extractor = InnerTubeExtractor(
+    private val extractor = extractorFor(innerTube)
+    private val alternate by lazy {
+        val tube = InnerTube(playerHttp(PlaybackRoutes.ipv4), logger = logger)
+        tube to extractorFor(tube)
+    }
+    private fun extractorFor(tube: InnerTube) = InnerTubeExtractor(
         configParser = configParser,
         cipherService = cipherService,
-        innerTube = innerTube,
+        innerTube = tube,
         tokenProvider = tokenProvider,
         logger = logger,
     )
@@ -202,15 +209,17 @@ object InnerTubeXResolver {
         requireM4a: Boolean = false,
         uploaded: Boolean = false,
         premium: Boolean = false,
+        ipv4: Boolean = false,
     ): Extracted? {
-        innerTube.cookie = Innertube.cookie
-        innerTube.visitorData = Innertube.ensureVisitorData()
-        innerTube.locale = YouTubeLocale(gl = Innertube.currentRegion, hl = Innertube.currentLanguage)
+        val tube = if (ipv4) alternate.first else innerTube
+        tube.cookie = Innertube.cookie
+        tube.visitorData = Innertube.ensureVisitorData()
+        tube.locale = YouTubeLocale(gl = Innertube.currentRegion, hl = Innertube.currentLanguage)
         // [premium]: the account has YouTube Premium. An Opus ask then goes the signed-in way, where Premium's ~256 kbps Opus
         // (itag 774) is offered; the anonymous ask tops out at 251. A ceiling under 256 kbps could not keep it, and AUTO's scoring
         // would settle for 251, so the ask is HIGH. Signed out, InnerTubeX ignores it. From upstream 1.10 (GPL-3.0).
         val premiumOpus = premium && !requireM4a && maxKbps >= PREMIUM_OPUS_KBPS && !Innertube.cookie.isNullOrBlank()
-        val stream = extractor.extract(
+        val stream = (if (ipv4) alternate.second else extractor).extract(
             videoId = videoId,
             hints = ContentHints(isUploaded = true.takeIf { uploaded && !Innertube.cookie.isNullOrBlank() })
                 .withPremium(premiumOpus)
@@ -235,6 +244,7 @@ object InnerTubeXResolver {
             clientName = stream.clientName,
             profileId = stream.profileId,
             headers = stream.headers,
+            ipv4 = ipv4,
         )
         if (minted.size >= MAX_REMEMBERED) minted.clear()
         minted[extracted.url] = extracted
@@ -305,6 +315,8 @@ object InnerTubeXResolver {
 
     /** Headers the media fetch for [url] must carry, when InnerTubeX minted it. */
     fun headersFor(url: String): Map<String, String>? = minted[url]?.headers
+
+    fun usedIpv4(url: String): Boolean = minted[url]?.ipv4 == true
 
     /**
      * Records that googlevideo refused [url] mid-playback.

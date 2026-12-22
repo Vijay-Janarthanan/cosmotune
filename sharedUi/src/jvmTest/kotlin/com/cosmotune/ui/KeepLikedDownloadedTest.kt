@@ -4,6 +4,7 @@ import com.cosmotune.music.data.model.LikeStatus
 import com.cosmotune.music.data.model.Song
 import com.cosmotune.settings.CosmoLookSettings
 import com.cosmotune.settings.KeyValueStore
+import com.cosmotune.settings.PlaylistDownloadSchedule
 import com.cosmotune.ui.pages.KeepDownloaded
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
@@ -25,6 +26,74 @@ class KeepLikedDownloadedTest {
     }
 
     private fun song(id: String) = Song(id, "Title $id", "Artist", null)
+
+    @Test fun scheduleAndAacChoiceSurviveRestartWithoutOptingInAnyPlaylist() {
+        val store = MapStore()
+        val settings = CosmoLookSettings(store)
+        assertEquals(PlaylistDownloadSchedule.DAILY, settings.playlistDownloadSchedule.value)
+        assertFalse(settings.requireM4aDownload())
+        assertTrue(settings.requireM4aDownload(export = true))
+        assertFalse(settings.aacDownloads.value, "the export requirement does not overwrite the private setting")
+        settings.setAacDownloads(true)
+        settings.setPlaylistDownloadSchedule(PlaylistDownloadSchedule.TWELVE_HOURS)
+        val reopened = CosmoLookSettings(store)
+        assertTrue(reopened.requireM4aDownload())
+        assertEquals(PlaylistDownloadSchedule.TWELVE_HOURS, reopened.playlistDownloadSchedule.value)
+        assertTrue(reopened.keepDownloaded.value.isEmpty())
+        assertEquals(0, reopened.smartDownloads.value)
+        reopened.setAacDownloads(false)
+        assertFalse(CosmoLookSettings(store).requireM4aDownload())
+    }
+
+    @Test fun dueChecksUseElapsedWallTimeAcrossRestartAndClockCorrections() {
+        val store = MapStore()
+        CosmoLookSettings(store).apply {
+            setKeepDownloaded("VLmine", true)
+            setPlaylistDownloadSchedule(PlaylistDownloadSchedule.SIX_HOURS)
+            setKeepDownloadedCheckedMs(1_000L)
+        }
+        val reopened = CosmoLookSettings(store)
+        val schedule = reopened.playlistDownloadSchedule.value
+        val last = reopened.keepDownloadedCheckedMs()
+        assertEquals(21_600_000L, KeepDownloaded.remainingMs(last, 1_000L, schedule))
+        assertEquals(1L, KeepDownloaded.remainingMs(last, 21_600_999L, schedule))
+        assertTrue(KeepDownloaded.due(last, 21_601_000L, schedule))
+        assertTrue(KeepDownloaded.due(last, 999L, schedule))
+        assertFalse(KeepDownloaded.due(last, 21_601_000L, PlaylistDownloadSchedule.WEEKLY))
+        assertFalse(KeepDownloaded.due(0L, 21_601_000L, PlaylistDownloadSchedule.PAUSED))
+        assertEquals(setOf("VLmine"), KeepDownloaded.scheduled(reopened.keepDownloaded.value + "local:downloads"))
+    }
+
+    @Test fun pausingOrOptingOutDuringAReadPreventsTheHandoverAndKeepsSavedSongs() = runBlocking {
+        val look = CosmoLookSettings(MapStore())
+        look.setKeepDownloaded("VLmine", true)
+        look.addKeptSongs("VLmine", listOf("saved"))
+        look.setKeepDownloadedCheckedMs(123L)
+        val pause = PlaylistDownloadSchedule.PAUSED
+        val handover: suspend (String, List<Song>) -> Unit = { _, _ -> error("An opted-out playlist was downloaded") }
+        KeepDownloaded.run(look, { look.setPlaylistDownloadSchedule(pause); listOf(song("new")) }, { false }, handover)
+        assertEquals(123L, look.keepDownloadedCheckedMs())
+        assertEquals(setOf("saved"), look.keptSongs("VLmine"))
+        assertTrue("VLmine" in look.keepDownloaded.value)
+        var reads = 0
+        KeepDownloaded.run(look, { reads++; emptyList() }, { false }, handover)
+        assertEquals(0, reads)
+        look.setPlaylistDownloadSchedule(PlaylistDownloadSchedule.DAILY)
+        assertEquals(0L, look.keepDownloadedCheckedMs(), "resuming permits catch-up")
+        KeepDownloaded.run(look, { look.setKeepDownloaded(it, false); listOf(song("new")) }, { false }, handover)
+        assertEquals(setOf("saved"), look.keptSongs("VLmine"))
+    }
+
+    @Test fun aFailedReadDoesNotHideTheNextCheckOrBlockAnotherPlaylist() = runBlocking {
+        val look = CosmoLookSettings(MapStore())
+        look.setKeepDownloaded("VLa", true)
+        look.setKeepDownloaded("VLb", true)
+        val count = KeepDownloaded.run(look, { if (it == "VLa") error("network") else listOf(song("b")) },
+            { false }, { _, _ -> }, nowMs = 100L)
+        assertEquals(1, count)
+        assertEquals(0L, look.keepDownloadedCheckedMs())
+        assertEquals(setOf("b"), look.keptSongs("VLb"))
+    }
 
     @Test fun aNewLikeAsksForAPassOnlyWhileLikedMusicIsKept() {
         val before = mapOf("a" to LikeStatus.LIKE, "b" to LikeStatus.INDIFFERENT)

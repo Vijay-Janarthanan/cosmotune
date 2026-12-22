@@ -223,6 +223,11 @@ val LOSSLESS_LABELS = setOf("LOSSLESS", "HI-RES", "HIRES", "FLAC", "ALAC", "WAV"
 fun verifiedDownloadLabel(claimed: String?, delivered: DeliveredAudio?,
                           claimedLossless: Boolean = claimed?.uppercase() in LOSSLESS_LABELS): String? {
     val honest = honestQuality(claimedLossless, delivered)
+    // M4A can also contain ALAC, Opus or Dolby audio. An unreadable sample entry cannot confirm an AAC request.
+    if (claimed?.substringBefore(' ')?.equals("AAC", ignoreCase = true) == true && delivered?.codec != "aac") {
+        if (delivered?.audio == false) error("The source sent a web page instead of audio")
+        return honest.sourceQuality ?: delivered?.codec?.uppercase()
+    }
     // A spatial tier cannot survive AAC/unknown bytes. E-AC-3 proves Dolby encoding,
     // while the generic DOLBY badge deliberately makes no JOC/object-rendering claim.
     if (claimed?.uppercase() in setOf("DOLBY", "ATMOS", "DOLBY ATMOS")) {

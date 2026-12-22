@@ -1055,7 +1055,7 @@ class PlaybackService : MediaLibraryService() {
             // The player this fired on, which is by definition the one the
             // session is currently pointed at.
             val exoPlayer = player ?: return
-            exoPlayer.skipSilenceEnabled = mediaItem?.podcastSkipSilenceOverride ?: AppSettings.skipSilence.value
+            exoPlayer.skipSilenceEnabled = skipSilenceFor(mediaItem)
             // A quality swap replaces the playing item, which Media3
             // reports here as a playlist change — indistinguishable, from
             // this callback's point of view, from the queue moving on. It
@@ -1771,7 +1771,7 @@ class PlaybackService : MediaLibraryService() {
             // Innermost, so it chunks the real googlevideo URL the resolver
             // above has already substituted in — see [ChunkedDataSource] for
             // why an open-ended read of one is worth avoiding.
-            ChunkedDataSource.Factory(OkHttpDataSource.Factory(Http.client), STREAM_CHUNK_BYTES),
+            ChunkedDataSource.Factory(OkHttpDataSource.Factory(com.cosmotune.music.data.innertube.PlaybackRoutes.calls), STREAM_CHUNK_BYTES),
         ) { dataSpec ->
             // Wrapped rather than folded into the resolver above so the record
             // is made in one place for every branch of it, and made from what
@@ -1835,9 +1835,9 @@ class PlaybackService : MediaLibraryService() {
         audioManager?.registerAudioDeviceCallback(outputDeviceCallback, null)
         applyOutputRoute()
 
-        AppSettings.audioSessionId.value = exoPlayer.audioSessionId
         applySettings(exoPlayer)
         applySettings(sparePlayer)
+        AppSettings.audioSessionId.value = exoPlayer.audioSessionId
         observeSettings()
         observeScrobbling()
         observeDiscord()
@@ -2333,10 +2333,8 @@ class PlaybackService : MediaLibraryService() {
                 val swapIndex = activePlayer.currentMediaItemIndex
 
                 val standbyPlayer = spare
-                // Crossfade is unconditional: the setting that used to gate it
-                // is gone, so the only thing that can decline the fade is having
-                // no standby player to fade with.
-                val canCrossfade = standbyPlayer != null &&
+                // Pure Audio keeps the position but changes versions without overlapping them.
+                val canCrossfade = !com.cosmotune.settings.Extras.settings.pureAudioFor(mediaId) && standbyPlayer != null &&
                     (activePlayer.isPlaying || activePlayer.playbackState == Player.STATE_READY)
 
                 if (!canCrossfade || standbyPlayer == null) {
@@ -2477,7 +2475,8 @@ class PlaybackService : MediaLibraryService() {
             try {
                 while (isActive) {
                     val elapsed = SystemClock.elapsedRealtime() - fadeStart
-                    val progress = (elapsed.toFloat() / swapCrossfadeMs).coerceIn(0f, 1f)
+                    val progress = if (com.cosmotune.settings.Extras.settings.pureAudioFor(mediaId)) 1f
+                        else (elapsed.toFloat() / swapCrossfadeMs).coerceIn(0f, 1f)
 
                     if (player !== activePlayer || !QueueHandover.sameItem(activePlayer.currentMediaItem, currentItem)) {
                         standbyPlayer.stop()
@@ -3589,9 +3588,11 @@ class PlaybackService : MediaLibraryService() {
      * the first decoded buffer reaches the output device.
      */
     private fun updateAudioEffectSession(activePlayer: ExoPlayer) {
+        AppSettings.volumeBelowFull.value = activePlayer.volume < 1f
         val sessionId = activePlayer.audioSessionId
         AppSettings.audioSessionId.value = sessionId.takeIf { it > 0 } ?: 0
-        val shouldAdvertise = activePlayer.playWhenReady &&
+        val shouldAdvertise = !com.cosmotune.settings.Extras.settings.pureAudioFor(activePlayer.currentMediaItem?.mediaId) &&
+            activePlayer.playWhenReady &&
             (activePlayer.playbackState == Player.STATE_BUFFERING ||
                 activePlayer.playbackState == Player.STATE_READY) &&
             sessionId != C.AUDIO_SESSION_ID_UNSET && sessionId > 0
@@ -3683,7 +3684,7 @@ class PlaybackService : MediaLibraryService() {
         loadShareCover(mediaItem)
         val exoPlayer = player ?: return
         bluetoothReconnect.cancel()
-        com.cosmotune.podio.PodioPlaybackPolicy.speedOnTransition(speedTrackId, mediaItem?.mediaId, AppSettings.playbackSpeed.value)
+        com.cosmotune.podio.PodioPlaybackPolicy.speedOnTransition(speedTrackId, mediaItem?.mediaId, musicTuning(mediaItem?.mediaId).speed)
             ?.let(exoPlayer::setPlaybackSpeed)
         if (crossfade?.isTransitioning() != true) applySongTuning(exoPlayer)
         mediaItem?.mediaId?.let { speedTrackId = it }
@@ -7077,10 +7078,12 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    /** The listener's pitch from Extras, on top of whatever speed [player] runs at. */
-    private fun musicTuning(id: String?) = com.cosmotune.settings.SongPlaybackMemory.resolve(id,
-        com.cosmotune.settings.Extras.settings.songPlayback.value, AppSettings.playbackSpeed.value,
-        com.cosmotune.settings.Extras.settings.pitchSemitones.value)
+    private fun musicTuning(id: String?) =
+        com.cosmotune.settings.Extras.settings.playbackTuningFor(id, AppSettings.playbackSpeed.value)
+
+    private fun skipSilenceFor(item: MediaItem?): Boolean =
+        !com.cosmotune.settings.Extras.settings.pureAudioFor(item?.mediaId) &&
+            (item?.podcastSkipSilenceOverride ?: AppSettings.skipSilence.value)
 
     private fun applyPitch(player: ExoPlayer) {
         val pitch = musicTuning(player.currentMediaItem?.mediaId).pitchFactor
@@ -7090,13 +7093,17 @@ class PlaybackService : MediaLibraryService() {
 
     private fun applySongTuning(player: ExoPlayer) {
         val id = player.currentMediaItem?.mediaId
-        com.cosmotune.settings.Extras.settings.playingSongId = id
+        if (player === this.player) {
+            val settings = com.cosmotune.settings.Extras.settings
+            settings.playingSongId = id
+            AppSettings.pureAudioActive.value = settings.pureAudioFor(id)
+        }
         if (!com.cosmotune.podio.PodioPlaybackPolicy.isPodio(id)) player.setPlaybackSpeed(musicTuning(id).speed)
         applyPitch(player)
     }
 
     private fun applySettings(player: ExoPlayer) {
-        player.skipSilenceEnabled = player.currentMediaItem?.podcastSkipSilenceOverride ?: AppSettings.skipSilence.value
+        player.skipSilenceEnabled = skipSilenceFor(player.currentMediaItem)
         applySongTuning(player)
         // Restore persisted shuffle and repeat states on startup. Assign both
         // values: Android can destroy and recreate the service while retaining
@@ -7373,6 +7380,8 @@ class PlaybackService : MediaLibraryService() {
         applySpatialAudioEnabled()
         if (items.isNotEmpty()) {
             newActive.setMediaItems(items, index.coerceIn(items.indices), position)
+            applySongTuning(newActive)
+            newActive.skipSilenceEnabled = skipSilenceFor(newActive.currentMediaItem)
             // By hand, because the listener is attached below this: the
             // transition `setMediaItems` fires lands before anything is
             // listening, so the ordinary setup path in [onTrackBecameCurrent]
@@ -7448,7 +7457,22 @@ class PlaybackService : MediaLibraryService() {
 
     private fun observeSettings() {
         scope.launch {
-            AppSettings.skipSilence.collect { on -> eachPlayer { it.skipSilenceEnabled = it.currentMediaItem?.podcastSkipSilenceOverride ?: on } }
+            com.cosmotune.settings.Extras.settings.pureAudio.collect { enabled ->
+                val active = player ?: return@collect
+                if (enabled) {
+                    partySync?.clearCorrection()
+                    crossfade?.onPureAudioEnabled()
+                }
+                eachPlayer {
+                    it.skipSilenceEnabled = skipSilenceFor(it.currentMediaItem)
+                    applySongTuning(it)
+                }
+                updateAudioEffectSession(active)
+                setupLoudness(active.currentMediaItem?.mediaId)
+            }
+        }
+        scope.launch {
+            AppSettings.skipSilence.collect { eachPlayer { it.skipSilenceEnabled = skipSilenceFor(it.currentMediaItem) } }
         }
         scope.launch {
             // Re-evaluate the already queued next track immediately when this
@@ -7652,7 +7676,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun loudnessGainMb(mediaId: String?): Int? {
-        if (!AppSettings.loudnessNormalization.value) return null
+        if (!AppSettings.loudnessNormalization.value || com.cosmotune.settings.Extras.settings.pureAudioFor(mediaId)) return null
         if (AppSettings.loudnessOffOnSpeaker.value &&
             AudioOutputStatus.current.value.routeKind == AudioRouting.Kind.PHONE
         ) return null
@@ -7888,6 +7912,7 @@ class PlaybackService : MediaLibraryService() {
                 AppSettings.discordButton2Text,
                 AppSettings.discordButton2Visible,
                 AppSettings.playbackSpeed,
+                AppSettings.pureAudioActive,
             ) { it.toList() }
                 .distinctUntilChanged()
                 // Dropped so the collector's first emission — which arrives at
@@ -7971,7 +7996,7 @@ class PlaybackService : MediaLibraryService() {
         // track that had already been put back on the listener's own tempo.
         // The setting is what the track plays at for all but the handoff, so
         // it is both the honest tag and the right divisor for the countdown.
-        val speed = AppSettings.playbackSpeed.value
+        val speed = musicTuning(song.videoId).speed
         val audioQuality = discordAudioQualityLine(NerdStats.current.value)
             .takeIf { AppSettings.discordShowAudioQuality.value }
 
@@ -8184,6 +8209,8 @@ class PlaybackService : MediaLibraryService() {
         spare?.release()
         spare = null
         AppSettings.audioSessionId.value = 0
+        AppSettings.pureAudioActive.value = false
+        AppSettings.volumeBelowFull.value = false
         AudioOutputStatus.reset()
         NerdStats.forgetLastSession()
         localBitrateCache.clear()
@@ -8422,6 +8449,17 @@ class PlaybackService : MediaLibraryService() {
         override fun removeListener(listener: Player.Listener) {
             listeners -= listener
             super.removeListener(listener)
+        }
+
+        // Media controllers can set the rate directly, outside the app's song tuning controls.
+        override fun setPlaybackParameters(playbackParameters: androidx.media3.common.PlaybackParameters) {
+            if (!com.cosmotune.settings.Extras.settings.pureAudioFor(currentMediaItem?.mediaId)) {
+                super.setPlaybackParameters(playbackParameters)
+            }
+        }
+
+        override fun setPlaybackSpeed(speed: Float) {
+            if (!com.cosmotune.settings.Extras.settings.pureAudioFor(currentMediaItem?.mediaId)) super.setPlaybackSpeed(speed)
         }
 
         // While a receiver is the speaker the phone's player is paused and its

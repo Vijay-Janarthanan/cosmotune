@@ -2,6 +2,7 @@ package com.cosmotune.music.desktop
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import com.cosmotune.music.data.innertube.StreamResolver
 import java.io.File
 import java.net.InetSocketAddress
 import java.security.MessageDigest
@@ -34,6 +35,63 @@ class DesktopAudioFileTransferTest {
     private fun HttpExchange.reply(code: Int, body: String, etag: String = "\"same\"", range: String? = null) {
         responseHeaders.add("ETag", etag); range?.let { responseHeaders.add("Content-Range", it) }
         sendResponseHeaders(code, body.length.toLong()); responseBody.use { it.write(body.toByteArray()) }
+    }
+
+    @Test fun youtubeDownloadsUseTheirOwnFormatAndQualityForTheOriginalRecording() = runBlocking<Unit> {
+        for (aac in listOf(false, true)) {
+            val stream = DesktopSourceRegistry.youTubeDownload("picked", "STANDARD", aac) { id, ceiling, requireM4a ->
+                assertEquals("picked", id)
+                assertEquals(128, ceiling)
+                assertEquals(aac, requireM4a)
+                StreamResolver.Stream("https://example.org/audio?c=IOS", 125, if (aac) "audio/mp4" else "audio/webm")
+            }
+            assertEquals(if (aac) "m4a" else "webm", stream.format.codec)
+            assertEquals(125, stream.format.kbps)
+            assertTrue(stream.windowedReads)
+            assertTrue(stream.headers.containsKey("User-Agent"))
+        }
+        assertFailsWith<IllegalStateException> {
+            DesktopSourceRegistry.youTubeDownload("picked", "HIGH", true) { _, ceiling, aac ->
+                assertEquals(Int.MAX_VALUE, ceiling)
+                assertTrue(aac)
+                error("No AAC")
+            }
+        }
+    }
+
+    @Test fun boundedRequestsOnlyPublishACompleteFileAndReportTheFullLength() = runBlocking<Unit> {
+        val calls = AtomicInteger()
+        Server { request ->
+            val start = calls.getAndIncrement() * 3
+            val end = minOf(start + 2, 6)
+            assertEquals("bytes=$start-$end", request.requestHeaders.getFirst("Range"))
+            request.reply(206, "abcdefg".substring(start, end + 1), range = "bytes $start-$end/7")
+        }.use { server ->
+            val target = File(temporary.newFolder(), "song.m4a")
+            DesktopAudioFileTransfer.save(server.url, emptyMap(), target, "fixture", windowBytes = 3L) { _, total ->
+                assertEquals(7L, total)
+            }
+            assertEquals("abcdefg", target.readText())
+            assertEquals(3, calls.get())
+        }
+    }
+
+    @Test fun changedLengthsOrRenditionsBetweenWindowsCannotReplaceAnExistingFile() = runBlocking<Unit> {
+        for (changedSize in listOf(false, true)) {
+            val calls = AtomicInteger()
+            Server { request ->
+                if (calls.getAndIncrement() == 0) request.reply(206, "abc", range = "bytes 0-2/6")
+                else if (changedSize) request.reply(206, "def", range = "bytes 3-5/8")
+                else request.reply(206, "def", etag = "\"changed\"", range = "bytes 3-5/6")
+            }.use { server ->
+                val target = File(temporary.newFolder(), "song.webm").apply { writeText("saved") }
+                assertFailsWith<IllegalArgumentException> {
+                    DesktopAudioFileTransfer.save(server.url, emptyMap(), target, "fixture", windowBytes = 3L)
+                }
+                assertEquals("saved", target.readText())
+                assertEquals(2, calls.get())
+            }
+        }
     }
 
     @Test fun resumeOnlyAppendsTheSameRenditionAtItsExactOffset() = runBlocking<Unit> {

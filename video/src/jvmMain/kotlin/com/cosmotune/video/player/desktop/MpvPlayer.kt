@@ -48,8 +48,8 @@ import kotlin.math.abs
  * playlist entry ids tell) are ignored too, so nothing of an old video leaks into the new one's state.
  *
  * The position is kept apart: the last `time-pos` and when it came, so [positionMs] adds the wall time since while playing
- * and never calls into mpv. A source that expired becomes [PlayerErrorKind.SOURCE_EXPIRED]: an `end-file` with an error on a
- * remote source, a log line with "HTTP error 403", or the proxy's word ([markExpired]).
+ * and never calls into mpv. A 403 from the direct source or the loopback proxy ([markExpired]) becomes
+ * [PlayerErrorKind.SOURCE_EXPIRED]. A generic mpv failure alone cannot tell us whether an address needs renewing.
  *
  * The render context ([MpvRenderer]) must be created before the first [load] and freed before [close].
  */
@@ -66,6 +66,8 @@ internal class MpvPlayer(
     private val onFileLoaded: () -> Unit = {},
     /** Whether the proxy's last trouble was the network rather than the source (an error then is `NETWORK`). */
     private val networkTrouble: () -> Boolean = { false },
+    private val sourceExpired: () -> Boolean = { false },
+    private val onFailure: (code: Int, kind: PlayerErrorKind) -> Unit = { _, _ -> },
     /** Playback of the current file (re)started: after its load and after each seek; called on the event thread. */
     private val onPlaybackRestart: () -> Unit = {},
 ) : AutoCloseable {
@@ -118,6 +120,7 @@ internal class MpvPlayer(
     private var decoder: String? = null
     private var error: PlayerError? = null
     private var remote = false
+    private var loopback = false
 
     /** Whether the current load is a live stream (written under [lock]; read by [positionMs] too). */
     @Volatile private var live = false
@@ -191,11 +194,11 @@ internal class MpvPlayer(
     /**
      * Issues the engine's load number [generation]: loads [url] (an `edl://` address, an HLS address, a loopback address or a
      * local path) paused, from [startMs] (live: from the live edge), with video off when [audioOnly], and the request headers
-     * mpv itself sends for HLS and Watch. [remote] decides what an error at the end of the file means.
+     * mpv itself sends for HLS and Watch. [loopback] means the local proxy handles the network leg.
      */
     fun load(
         generation: Int, url: String, startMs: Long, live: Boolean, remote: Boolean, audioOnly: Boolean, userAgent: String?,
-        headerFields: List<String>, watchMovie: Boolean = false,
+        headerFields: List<String>, watchMovie: Boolean = false, loopback: Boolean = false,
     ) {
         set("pause", "yes")
         set("start", if (live) "none" else seconds(startMs))
@@ -210,13 +213,14 @@ internal class MpvPlayer(
         for ((name, value) in cache) set(name, value)
         set("user-agent", userAgent ?: DEFAULT_USER_AGENT)
         // The listener's proxy for HLS and Watch. Split streams come through the loopback proxy.
-        set("http-proxy", com.cosmotune.video.source.VideoProxy.mpvHttpProxy())
+        set("http-proxy", proxyForLoad(remote, loopback, com.cosmotune.video.source.VideoProxy.mpvHttpProxy()))
         set("http-header-fields", headerFields.joinToString(","))
         set("vid", if (audioOnly) "no" else "auto")
         // Under the lock, so the event thread knows the new entry's id before it handles that entry's first event.
         synchronized(lock) {
             reset(requested = true)
             this.remote = remote
+            this.loopback = loopback
             this.live = live
             issued = generation
             jumpClock(if (live) 0 else startMs)
@@ -430,15 +434,12 @@ internal class MpvPlayer(
         message ?: return
         val level = message.getPointer(MpvEventLayout.LOG_LEVEL)?.getString(0, "UTF-8") ?: return
         val text = message.getPointer(MpvEventLayout.LOG_TEXT)?.getString(0, "UTF-8")?.trimEnd() ?: return
-        if (level == "error" || level == "fatal") {
-            val prefix = message.getPointer(MpvEventLayout.LOG_PREFIX)?.getString(0, "UTF-8")
-            System.err.println("Cosmotune video: mpv [$prefix] $text")
-        }
         synchronized(lock) {
             if (!isCurrentFile()) return // a line about a file a newer load replaced
-            if (level == "error" || level == "fatal") lastError = text
-            if (EXPIRED_LOG in text && error == null) {
-                error = PlayerError(PlayerErrorKind.SOURCE_EXPIRED, text)
+            // FFmpeg can include signed addresses and loopback tokens in its error text.
+            if (!remote && (level == "error" || level == "fatal")) lastError = text
+            if (remote && !loopback && EXPIRED_LOG in text && error == null) {
+                error = PlayerError(PlayerErrorKind.SOURCE_EXPIRED, EXPIRED_LOG)
                 publish()
             }
         }
@@ -452,14 +453,10 @@ internal class MpvPlayer(
         synchronized(lock) {
             if (entry != currentEntry || pending()) return // the file a newer load replaced
             when (reason) {
-                MPV_END_FILE_REASON_ERROR -> if (error == null) {
-                    val kind = when {
-                        remote && networkTrouble() -> PlayerErrorKind.NETWORK
-                        remote -> PlayerErrorKind.SOURCE_EXPIRED
-                        code == MPV_ERROR_UNKNOWN_FORMAT || code == MPV_ERROR_NOTHING_TO_PLAY -> PlayerErrorKind.DECODER
-                        else -> PlayerErrorKind.OTHER
-                    }
-                    error = PlayerError(kind, lastError ?: mpv.mpv_error_string(code) ?: "playback failed ($code)")
+                MPV_END_FILE_REASON_ERROR -> {
+                    val kind = error?.kind ?: endErrorKind(code, loopback && sourceExpired(), loopback && networkTrouble())
+                    if (error == null) error = PlayerError(kind, lastError ?: mpv.mpv_error_string(code) ?: "playback failed ($code)")
+                    onFailure(code, kind)
                 }
                 MPV_END_FILE_REASON_EOF -> eof = true
                 MPV_END_FILE_REASON_STOP, MPV_END_FILE_REASON_QUIT -> {
@@ -565,6 +562,16 @@ internal class MpvPlayer(
     }
 
     companion object {
+        internal fun proxyForLoad(remote: Boolean, loopback: Boolean, configured: String): String =
+            if (remote && !loopback) configured else ""
+
+        internal fun endErrorKind(code: Int, expired: Boolean, networkTrouble: Boolean): PlayerErrorKind = when {
+            expired -> PlayerErrorKind.SOURCE_EXPIRED
+            networkTrouble -> PlayerErrorKind.NETWORK
+            code == MPV_ERROR_UNKNOWN_FORMAT || code == MPV_ERROR_NOTHING_TO_PLAY -> PlayerErrorKind.DECODER
+            else -> PlayerErrorKind.OTHER
+        }
+
         /**
          * The options of spec 6.3, set before `mpv_initialize`, and a few that keep libmpv quiet in an embedding (no scripts, no
          * on-screen text, no key bindings). Live streams add [LIVE_LAVF_OPTIONS] per load; the variant of FFmpeg's reconnect

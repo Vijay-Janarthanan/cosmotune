@@ -39,4 +39,38 @@ class SongSoundEffectTest {
         settings.playingSongId = null
         assertEquals(SoundEffect.ECHO, settings.effectNow())
     }
+
+    @Test fun pureAudioSurvivesRestartAndRestoresGlobalAndPerSongChoices() {
+        val store = MapStore()
+        val settings = ExtrasSettings(store)
+        val song = SongPlaybackTuning(1.25f, -2, SoundEffect.HALL.name)
+        settings.setSongPlayback("song:a", song)
+        settings.setSoundEffect(SoundEffect.ECHO)
+        settings.setPitchSemitones(3)
+        settings.setMaxVolumePercent(65)
+        settings.setVolumeBoostPercent(140)
+        assertEquals(false, settings.pureAudio.value)
+        assertEquals(song, settings.playbackTuningFor("song:a", 1.5f))
+        settings.setPureAudio(true)
+
+        val restored = ExtrasSettings(store)
+        restored.playingSongId = "song:a"
+        assertEquals(true, restored.pureAudio.value)
+        assertEquals(SongPlaybackTuning(), restored.playbackTuningFor("song:a", 1.5f))
+        assertEquals(SongPlaybackTuning(), restored.playbackTuningFor("song:b", 1.5f))
+        assertEquals(SoundEffect.NONE, restored.effectNow())
+        assertEquals(0.65f, restored.maxVolumeGain)
+        assertEquals(song, restored.songPlayback.value["song:a"])
+        assertEquals(SongPlaybackTuning(1.5f), restored.playbackTuningFor("podio:episode:1", 1.5f))
+
+        restored.setPitchSemitones(5)
+        restored.setPureAudio(false)
+        assertEquals(SoundEffect.HALL, restored.effectNow())
+        assertEquals(song, restored.playbackTuningFor("song:a", 1.5f))
+        assertEquals(SongPlaybackTuning(1.5f, 5), restored.playbackTuningFor("song:b", 1.5f))
+        assertEquals(1.4f, restored.volumeBoostGain)
+        restored.playingSongId = "song:b"
+        assertEquals(SoundEffect.ECHO, restored.effectNow())
+        assertEquals(false, ExtrasSettings(store).pureAudio.value)
+    }
 }

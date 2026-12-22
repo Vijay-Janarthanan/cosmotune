@@ -17,6 +17,22 @@ import kotlin.math.pow
  */
 class ExtrasSettings(private val store: KeyValueStore) {
 
+    // A reversible playback override. Keep the saved controls live, including per-song choices
+    // and device profiles, so switching back always uses the listener's latest settings.
+    private val pureAudioFlow = MutableStateFlow(store.getBoolean(KEY_PURE_AUDIO, false))
+    val pureAudio: StateFlow<Boolean> = pureAudioFlow.asStateFlow()
+    fun setPureAudio(value: Boolean) {
+        pureAudioFlow.value = value
+        store.putBoolean(KEY_PURE_AUDIO, value)
+    }
+
+    /** An empty deck starts neutral. Spoken audio keeps its own show settings. */
+    fun pureAudioFor(id: String?): Boolean = pureAudioFlow.value && !com.cosmotune.podio.PodioPlaybackPolicy.isPodio(id)
+
+    fun playbackTuningFor(id: String?, speed: Float): SongPlaybackTuning =
+        if (pureAudioFor(id)) SongPlaybackTuning()
+        else SongPlaybackMemory.resolve(id, songPlaybackFlow.value, speed, pitchFlow.value)
+
     private val songPlaybackFlow = MutableStateFlow(SongPlaybackMemory.decode(store.getString(KEY_SONG_PLAYBACK,"")))
     private val inlineLyricsFlow = MutableStateFlow(store.getBoolean(KEY_INLINE_LYRICS,false))
     private val lyricAlignmentFlow = MutableStateFlow(runCatching { LyricTextAlignment.valueOf(store.getString(KEY_LYRIC_ALIGNMENT,"AUTO")) }.getOrDefault(LyricTextAlignment.AUTO))
@@ -184,8 +200,11 @@ class ExtrasSettings(private val store: KeyValueStore) {
     fun setAbLoop(value: AbLoop?) { abLoopFlow.value = value }
 
     /** The effect to play now: the playing song's own (Player options, For this song) when it has one, else [soundEffect]. */
-    fun effectNow(): SoundEffect =
-        playingSongId?.let { songPlaybackFlow.value[it]?.effect }?.let(SoundEffect::named) ?: soundEffectFlow.value
+    fun effectNow(): SoundEffect {
+        val id = playingSongId
+        if (pureAudioFor(id)) return SoundEffect.NONE
+        return id?.let { songPlaybackFlow.value[it]?.effect }?.let(SoundEffect::named) ?: soundEffectFlow.value
+    }
 
     fun setSoundEffect(value: SoundEffect) {
         soundEffectFlow.value = value
@@ -435,6 +454,7 @@ class ExtrasSettings(private val store: KeyValueStore) {
         const val KEY_LYRIC_ALIGNMENT="extras_lyric_alignment"
         const val KEY_BLUETOOTH_RESUME="extras_bluetooth_resume"
         const val KEY_PAUSE_ON_MUTE="extras_pause_on_mute"
+        const val KEY_PURE_AUDIO = "extras_pure_audio"
         const val KEY_MAX_VOLUME = "extras_max_volume_percent"
         const val KEY_PITCH = "extras_pitch_semitones"
         const val KEY_OFFLINE = "extras_offline_mode"

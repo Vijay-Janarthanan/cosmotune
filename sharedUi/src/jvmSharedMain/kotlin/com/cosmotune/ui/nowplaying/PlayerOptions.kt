@@ -18,6 +18,7 @@ import kotlin.math.roundToInt
 @Composable
 internal fun PlayerOptions(songId: String, bluetoothSupported: Boolean, onDismiss: () -> Unit, settings: ExtrasSettings = Extras.settings) {
     val overrides by settings.songPlayback.collectAsState()
+    val pure by settings.pureAudio.collectAsState()
     val tuning=overrides[songId]
     val inline by settings.inlineLyrics.collectAsState()
     val alignment by settings.lyricAlignment.collectAsState()
@@ -26,7 +27,8 @@ internal fun PlayerOptions(songId: String, bluetoothSupported: Boolean, onDismis
     val mute by settings.pauseOnMute.collectAsState()
     val current=tuning ?: SongPlaybackTuning()
     CosmoAlertDialog(onDismissRequest=onDismiss,title="Player options",confirmLabel="Done",onConfirm=onDismiss,content={
-        if(SongPlaybackMemory.isMusic(songId)) {
+        if (SongPlaybackMemory.isMusic(songId)) com.cosmotune.ui.settings.PureAudioRow(settings)
+        if (SongPlaybackMemory.isMusic(songId) && !pure) {
             PlayerOptionSwitch("For this song","Remember a speed, key and sound effect for this recording. Other songs follow the defaults.",tuning!=null,
                 { settings.setSongPlayback(songId,if(it) current else null) })
             if(tuning!=null) {

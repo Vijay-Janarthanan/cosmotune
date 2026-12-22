@@ -646,6 +646,7 @@ internal object DesktopOpenCanvasProvider {
             headers = clip.headers,
             videoId = clip.videoId,
             trajectory = clip.trajectory,
+            selection = clip.selection,
         )
 }
 

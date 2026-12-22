@@ -409,8 +409,10 @@ function settings() {
   content.append(element('span', 'label', 'Cosmotune · webOS TV'), element('h1', '', 'Settings'),
     element('h2', '', 'Theme'), chips(Object.keys(themes), selected, label => library.setTheme(themes[label])),
     element('h2', '', 'Library, sources and updates'), tools,
+    queueDownloads.formatOptions(),
     element('h2', '', 'History'), element('p', '', 'Manage playback and reading progress on this TV.'), actions,
-    element('h2', '', 'Playback'),
+    element('h2', '', 'Playback'), playback.audioOptions(),
+    element('p', '', 'Pure Audio plays on-demand titles at 1×. Turn it off to return to your saved speed where supported. YouTube keeps the video visible.'),
     element('p', '', 'Use OK to play or pause. Press ← or → to seek, ↓ for controls and Back to return.'),
     element('p', '', 'Playback depends on the source, TV and region.'))
   if (typeof renderLink === 'function') renderLink(content)
@@ -559,6 +561,7 @@ document.addEventListener('mousemove', event => {
   if (button && button !== document.activeElement && (dialog.hidden || dialog.contains(button))) button.focus({ preventScroll: true })
 })
 navigate('Home', false)
+queueDownloads.start()
 setInterval(() => {
   if (!document.hidden && !playback.active()) {
     for (const label of content.querySelectorAll('.guide .subtitle')) if (label.update) label.update()

@@ -3,7 +3,7 @@ package com.cosmotune.desktop
 import com.cosmotune.music.data.DebugLog
 import com.cosmotune.music.data.canvas.CanvasVideoPicks
 import com.cosmotune.music.data.canvas.OpenCanvasProvider
-import com.cosmotune.music.data.canvas.recoverCanvasStream
+import com.cosmotune.music.data.canvas.refreshCanvasVideo
 import com.cosmotune.music.desktop.DesktopCanvasCache
 import com.cosmotune.music.desktop.DesktopCanvasDecoder
 import com.opencanvas.core.OpenCanvas
@@ -23,6 +23,8 @@ class SelectedMusicVideoLiveTest {
     @get:Rule val temporary = TemporaryFolder()
 
     @Test fun manualSelection() = verify("Pesamale", "Siri Xander, Arra Aria Khayal", "jifBuWCqGJ8", 178L, "ptwUYrguUI8")
+
+    @Test fun dekhoNa() = verify("Dekho Na", "Alka Yagnik, Udit Narayan", "spmrzwUtG8U", 347L, "aYm91X8ZTGw")
 
     @Test fun automaticSelection() = verify("Rathinamo", "Saurav Srisan", "O-Av6mKnYBY", 189L, null)
 
@@ -64,7 +66,7 @@ class SelectedMusicVideoLiveTest {
                 if (opened.isFailure) {
                     println("DELIVERY $title first open failed (${source.lastFailure?.javaClass?.simpleName ?: opened.exceptionOrNull()?.javaClass?.simpleName})")
                     source.close()
-                    val retry = assertNotNull(recoverCanvasStream(clip.videoId, clip.url), "No fresh rendition for $title")
+                    val retry = assertNotNull(refreshCanvasVideo(clip, clip.url), "No fresh rendition for $title")
                     source = DesktopCanvasCache.progressiveSource(retry.url, retry.headers)
                     opened = decoder.open(source)
                 }

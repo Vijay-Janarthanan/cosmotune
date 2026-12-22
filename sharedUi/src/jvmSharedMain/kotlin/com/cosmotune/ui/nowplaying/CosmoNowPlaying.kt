@@ -358,6 +358,7 @@ fun CosmoNowPlaying(
     val active = NowPlayingActive(
         shuffle = shuffleEnabled, repeatMode = repeatMode, crossfade = features.crossfade, automix = automixOn,
         equaliser = features.equaliser, castingTo = features.castingTo, inRoom = inParty, abLoop = looping,
+        pureAudio = features.pureAudio,
     )
     // Best part (upstream 1.10): where YouTube's "Most replayed" curve says the song's best part starts, pulled to a lyric line;
     // a song with no curve (a file, an add-on's track, a little-watched video) falls back to its chorus, the first time the most
@@ -387,12 +388,29 @@ fun CosmoNowPlaying(
     val selectedId = pick?.takeUnless { it == CanvasVideoPicks.NO_VIDEO }
     val lookups by OpenCanvasProvider.status.collectAsStateWithLifecycle()
     val lookup = lookups[OpenCanvasProvider.lookupKey(song.title, song.artist)]
+    val videoProblem = selectedId != null && !rendered && lookup?.selectionFailed == true
+    val timingGap by remember(canvas, videoTimings, position) {
+        val policy = canvas?.syncMap?.let { map ->
+            val timing = canvas.videoId?.let { videoTimings[it] } ?: 0L
+            com.opencanvas.core.sync.CanvasSyncPolicy(com.cosmotune.listening.VideoTimings.apply(map, timing), canvas.videoDurationMs)
+        }
+        derivedStateOf { policy?.isVisible(position.positionMs) == false }
+    }
+    val betweenScenes = wantVideo && !rendered && !videoProblem && timingGap
+    val needsVideoHelp = !musicVideo || videoProblem
     val modeLinks = LocalModeLinks.current
     val openSelected: (() -> Unit)? = if (selectedId != null && modeLinks != null && !blockedByMobileData) ({
-        modeLinks.watchMusicVideo(selectedId, song.title, song.artist, position.positionMs)
+        if (canvas?.videoId == selectedId && watchMusicVideo != null) watchMusicVideo()
+        else modeLinks.watchMusicVideo(selectedId, song.title, song.artist, position.positionMs)
     }) else null
     val chosenVideoLine = when {
         pick == CanvasVideoPicks.NO_VIDEO -> "No video"
+        selectedId != null && !prefetchCanvasEnabled -> "Saved · animated canvas is off"
+        selectedId != null && blockedByMobileData -> "Saved · waiting for Wi-Fi"
+        videoProblem && lookup == OpenCanvasProvider.Lookup.VERIFICATION_REQUIRED -> "Saved · YouTube verification required"
+        videoProblem -> "Saved · playback unavailable"
+        betweenScenes -> "No video for this part of the song"
+        selectedId != null && lookup == OpenCanvasProvider.Lookup.SEARCHING -> "Opening your video…"
         selectedId != null && musicVideo && lookup == OpenCanvasProvider.Lookup.SELECTED_UNSYNCED -> "Your pick · approximate timing"
         selectedId != null && musicVideo -> "Your pick"
         selectedId != null -> "Saved · tap for options"
@@ -425,7 +443,7 @@ fun CosmoNowPlaying(
         buildList {
             // Choosing the song's video by hand (board E1), first: which video is in use, and the sheet of the ones found.
             if (openCanvasOn) add(OrbitMenuItem("Choose the video", chosenVideoLine, CosmoIcons.Video) { chooseVideoOpen = true })
-            if (!musicVideo) add(OrbitMenuItem("Why no music video?", null, CosmoIcons.Video) { videoHelp = true })
+            if (needsVideoHelp || betweenScenes) add(OrbitMenuItem("Why no music video?", null, CosmoIcons.Video) { videoHelp = true })
             add(OrbitMenuItem("Player options", "Lyrics, song speed and playback behavior", CosmoIcons.Equaliser) { playerOptionsOpen = true })
             add(OrbitMenuItem("Song options", "Playlists, sharing, quality and the rest", CosmoIcons.MoreVertical, onClick = onOpenMenu))
             if (canMark) add(OrbitMenuItem("Bookmarks", if (looping) "Repeating a part" else "Mark moments and repeat a part", CosmoIcons.Repeat, selected = looping) { marksOpen = true })
@@ -531,8 +549,8 @@ fun CosmoNowPlaying(
             CardButton(CosmoIcons.Lyrics, "Lyrics", { open(NowPlayingPanel.LYRICS) }, on = shown == NowPlayingPanel.LYRICS),
             // With a video: how it is shown; from a panel, back to it. Without one, why there is none.
             CardButton(
-                CosmoIcons.Video, if (musicVideo) "How the video is shown" else "Why no music video?",
-                { if (!musicVideo) videoHelp = true else if (phone && panelOpen) panels.panel = NowPlayingPanel.NONE else videoMenuOpen = true },
+                CosmoIcons.Video, if (needsVideoHelp) "Why no music video?" else "How the video is shown",
+                { if (needsVideoHelp) videoHelp = true else if (phone && panelOpen) panels.panel = NowPlayingPanel.NONE else videoMenuOpen = true },
                 on = videoMenuOpen || (phone && !panelOpen && wantVideo), menu = videoMenu,
             ),
             CardButton(CosmoIcons.Devices, "Play on another device", openAudioOutput, on = sheets.output),
@@ -676,6 +694,7 @@ fun CosmoNowPlaying(
                     !prefetchCanvasEnabled -> "Animated canvas is off. Enable it in Playback settings to show music videos."
                     blockedByMobileData -> "Music video playback is disabled on this metered connection."
                     manualPick == CanvasVideoPicks.NO_VIDEO -> "You chose to keep this song on its cover."
+                    betweenScenes -> "This part of the song has no matching footage. The cover appears while the song continues."
                     else -> lookup?.message ?: "Video lookup has not provided a result for this version."
                 }
                 com.cosmotune.ui.sheets.CosmoAlertDialog(onDismissRequest = { videoHelp = false },
@@ -692,7 +711,8 @@ fun CosmoNowPlaying(
                         if (openCanvasOn && prefetchCanvasEnabled && !blockedByMobileData && manualPick != CanvasVideoPicks.NO_VIDEO) {
                             androidx.compose.material3.TextButton(onClick = {
                                 PlayerPlatform.host.forgetCanvas(song)
-                                CanvasVideoPicks.retryLookup()
+                                CanvasVideoPicks.retryLookup(song.title, song.artist)
+                                if (selectedId != null) videoHidden = false
                                 videoHelp = false
                             }) { androidx.compose.material3.Text("Retry lookup", color = orbitInk.ink) }
                         }

@@ -158,6 +158,8 @@ fun TvSettingsScreen(
     val signedIn by viewModel.signedIn.collectAsState()
     val account by viewModel.account.collectAsState()
 
+    val extras = com.cosmotune.settings.Extras.settings
+    val pureAudio by extras.pureAudio.collectAsState()
     val automix by AppSettings.smartFadeEnabled.collectAsState()
     val crossfade by AppSettings.crossfadeSeconds.collectAsState()
     val autoplay by AppSettings.autoplay.collectAsState()
@@ -178,6 +180,10 @@ fun TvSettingsScreen(
     val refreshRate by TvRefreshRateController.preference.collectAsState()
     val reduceMotion by AppSettings.reduceAnimation.collectAsState()
     val reduceTransparency by AppSettings.reduceDynamicBlur.collectAsState()
+    val downloadSettings = com.cosmotune.ui.settings.rememberCosmoLookSettings()
+    val playlistSchedule by downloadSettings.playlistDownloadSchedule.collectAsState()
+    val aacDownloads by downloadSettings.aacDownloads.collectAsState()
+    val exportDownloads by AppSettings.exportDownloads.collectAsState()
 
     var blurb by remember { mutableStateOf(DefaultBlurb) }
     var sheet by remember { mutableStateOf<SettingsSheet?>(null) }
@@ -252,8 +258,16 @@ fun TvSettingsScreen(
             item { TvListHeader("Playback") }
             item {
                 TvListRow(
+                    title = com.cosmotune.ui.settings.SoundExtrasText.PURE_AUDIO,
+                    value = onOff(pureAudio),
+                    onFocused = { blurb = com.cosmotune.ui.settings.SoundExtrasText.PURE_AUDIO_LINE },
+                    onClick = { extras.setPureAudio(!pureAudio) },
+                )
+            }
+            item {
+                TvListRow(
                     title = "Automix",
-                    value = onOff(automix),
+                    value = if (pureAudio) "Paused" else onOff(automix),
                     onFocused = { blurb = "Blends one song into the next, matched to their tempo." },
                     onClick = { AppSettings.setSmartFadeEnabled(!automix) },
                 )
@@ -261,7 +275,7 @@ fun TvSettingsScreen(
             item {
                 TvListRow(
                     title = "Crossfade",
-                    value = if (crossfade > 0) "$crossfade s" else "Off",
+                    value = if (pureAudio) "Paused" else if (crossfade > 0) "$crossfade s" else "Off",
                     onFocused = { blurb = "Fades each song out as the next one fades in. Select to change the length." },
                     onClick = {
                         AppSettings.setCrossfadeSeconds(
@@ -286,7 +300,7 @@ fun TvSettingsScreen(
             item {
                 TvListRow(
                     title = "Skip silence",
-                    value = onOff(skipSilence),
+                    value = if (pureAudio) "Paused" else onOff(skipSilence),
                     onFocused = { blurb = "Skips over silent stretches at the start and end of songs." },
                     onClick = { AppSettings.setSkipSilence(!skipSilence) },
                 )
@@ -296,7 +310,7 @@ fun TvSettingsScreen(
             item {
                 TvListRow(
                     title = "Equaliser",
-                    value = onOff(eqEnabled),
+                    value = if (pureAudio) "Paused" else onOff(eqEnabled),
                     onFocused = { blurb = "Shape the sound with presets or seven bands of your own." },
                     onClick = { sheet = SettingsSheet.Equalizer },
                 )
@@ -304,7 +318,7 @@ fun TvSettingsScreen(
             item {
                 TvListRow(
                     title = "Spatial audio",
-                    value = onOff(spatial),
+                    value = if (pureAudio) "Paused" else onOff(spatial),
                     onFocused = { blurb = "Widens stereo music using the TV's audio virtualizer, where it has one." },
                     onClick = {
                         TvSettings.setSpatialAudioEnabled(!spatial)
@@ -314,7 +328,7 @@ fun TvSettingsScreen(
             item {
                 TvListRow(
                     title = "Sound check",
-                    value = onOff(loudness),
+                    value = if (pureAudio) "Paused" else onOff(loudness),
                     onFocused = { blurb = "Plays every song at the same perceived loudness." },
                     onClick = { AppSettings.setLoudnessNormalization(!loudness) },
                 )
@@ -328,6 +342,28 @@ fun TvSettingsScreen(
                 )
             }
 
+            item { TvListHeader("Music downloads") }
+            item {
+                TvListRow(
+                    title = "Playlist schedule",
+                    value = playlistSchedule.label,
+                    onFocused = { blurb = "Turn on Keep downloaded on a YouTube Music playlist. Select here to change how often this TV checks on an unmetered network." },
+                    onClick = {
+                        val options = com.cosmotune.settings.PlaylistDownloadSchedule.entries
+                        downloadSettings.setPlaylistDownloadSchedule(options[(playlistSchedule.ordinal + 1) % options.size])
+                    },
+                )
+            }
+            item {
+                TvListRow(
+                    title = "YouTube downloads",
+                    value = if (exportDownloads || aacDownloads) "AAC / M4A" else "Opus / WebM",
+                    enabled = !exportDownloads,
+                    subtitle = if (exportDownloads) "Music folder exports require AAC" else null,
+                    onFocused = { blurb = "Choose the format for new YouTube downloads. Streaming and other sources keep their settings. An unavailable format shows a download error." },
+                    onClick = { downloadSettings.setAacDownloads(!aacDownloads) },
+                )
+            }
             item { TvListHeader("Now playing") }
             item {
                 TvListRow(

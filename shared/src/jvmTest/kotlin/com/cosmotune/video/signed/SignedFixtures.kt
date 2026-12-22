@@ -131,5 +131,6 @@ internal object SignedFixtures {
         cipher: SignedCipher = FakeCipher(),
         scope: () -> Innertube.SignedScope = { SignedFixtures.scope() },
         clock: () -> Long = { NOW_MS },
-    ) = SignedPlayerResolver(session, { scope() }, http, tokens::mint, cipher, clock)
+        mediaCheck: VideoMediaCheck? = null,
+    ) = SignedPlayerResolver(session, { scope() }, http, tokens::mint, cipher, clock, mediaCheck = mediaCheck)
 }

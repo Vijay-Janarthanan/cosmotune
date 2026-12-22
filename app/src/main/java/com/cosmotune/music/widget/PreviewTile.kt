@@ -106,7 +106,7 @@ internal class PhonePreviewAudio(private val context: Context) : PreviewAudio {
     }
 
     private suspend fun playClip(stream: SourceStream, paused: () -> Boolean, onPosition: (Long) -> Unit, started: () -> Unit) {
-        val http = OkHttpDataSource.Factory(Http.client).setDefaultRequestProperties(stream.headers)
+        val http = OkHttpDataSource.Factory(com.cosmotune.music.data.innertube.PlaybackRoutes.calls).setDefaultRequestProperties(stream.headers)
         val mediaSource = DefaultMediaSourceFactory(DefaultDataSource.Factory(context.applicationContext,
             ChunkedDataSource.Factory(http, 512L * 1024L)))
         val player = ExoPlayer.Builder(context.applicationContext).setMediaSourceFactory(mediaSource).build()

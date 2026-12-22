@@ -99,6 +99,7 @@ fun TvEqualizerDialog(
     onDismiss: () -> Unit,
 ) {
     val enabled by AppSettings.equalizerEnabled.collectAsState()
+    val pure by com.cosmotune.settings.Extras.settings.pureAudio.collectAsState()
     val currentPreset by AppSettings.equalizerPreset.collectAsState()
     val bands by AppSettings.equalizerBands.collectAsState()
     var tab by remember { mutableStateOf(EqTab.BANDS) }
@@ -126,7 +127,7 @@ fun TvEqualizerDialog(
 
     TvDialog(title = "Equaliser", width = 512.dp, onDismissRequest = onDismiss) {
         TvListRow(
-            title = "Equaliser",
+            title = if (pure) "Equaliser · Paused by Pure Audio" else "Equaliser",
             value = if (enabled) "On" else "Off",
             modifier = Modifier.tvInitialFocus(),
             onClick = { AppSettings.setEqualizerEnabled(!enabled) },

@@ -535,21 +535,48 @@ object StreamResolver {
         premium: Boolean = premiumAudio(),
     ): Stream? {
         val skip = mutableSetOf<String>()
-        repeat(INNERTUBEX_ATTEMPTS) {
+        val routes = PlaybackRoutes.memory
+        var network = if (routes.hasPreference()) PlaybackRoutes.activeNetwork() else null
+        var useIpv4 = routes.prefersIpv4(network)
+        var triedAlternative = useIpv4
+        repeat(INNERTUBEX_ATTEMPTS) { attempt ->
             val found = try {
-                InnerTubeXResolver.extract(videoId, maxKbps, skip, requireM4a, uploaded = UploadedTracks.contains(videoId), premium = premium)
+                InnerTubeXResolver.extract(videoId, maxKbps, skip, requireM4a, uploaded = UploadedTracks.contains(videoId),
+                    premium = premium, ipv4 = useIpv4)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                TrackLog.w(TAG, "InnerTubeX failed for $videoId: ${e.javaClass.simpleName}: ${e.message}")
-                return null
-            } ?: return null
+                TrackLog.w(TAG, "InnerTubeX failed for $videoId: ${e.javaClass.simpleName}")
+                null
+            }
+            if (found == null) {
+                if (!useIpv4) return null
+                routes.finish(network, played = false)
+                useIpv4 = false
+                return@repeat
+            }
+            if (com.opencanvas.core.stream.isMediaStreamExpired(found.url)) {
+                skip += found.profileId
+                return@repeat
+            }
             val verdict = timed("$videoId InnerTubeX ${found.profileId} probe") { probe(found.url) }
+            if (useIpv4) routes.finish(network, played = verdict == Probe.OK)
             if (verdict == Probe.OK) {
                 TrackLog.d(TAG, "resolved $videoId via InnerTubeX ${found.profileId} @ ${found.kbps}kbps")
                 return Stream(found.url, found.kbps, found.mimeType, found.loudnessDb)
             }
             TrackLog.w(TAG, "InnerTubeX ${found.profileId} minted an unusable URL for $videoId: $verdict")
+            // Retry the same client once on a matching IPv4 route, inside the existing attempt budget.
+            if (!triedAlternative && attempt + 1 < INNERTUBEX_ATTEMPTS && verdict == Probe.REFUSED &&
+                PlaybackRoutes.mayRetry(found.url)) {
+                network = PlaybackRoutes.activeNetwork()
+                if (routes.begin(network)) {
+                    triedAlternative = true
+                    useIpv4 = true
+                    return@repeat
+                }
+            }
+            useIpv4 = false
             skip += found.profileId
         }
         return null
@@ -607,8 +634,8 @@ object StreamResolver {
     /**
      * As [resolve], but for a file being kept rather than a stream being heard:
      * the best format the *download* setting allows, and no connection has a
-     * say. Opus-in-WebM is preferred for app-private downloads; exported files
-     * require AAC-in-MP4 because Android's Music collection rejects WebM.
+     * say. The download setting selects Opus-in-WebM or AAC-in-MP4. Android's
+     * Music collection rejects WebM, so exports always request AAC.
      *
      * Every adaptive audio format YouTube offers is either AAC in MP4 or Opus
      * (or Vorbis) in WebM. Android's media store will not mint an audio row for
@@ -688,7 +715,7 @@ object StreamResolver {
 
             // The failsafe changes how the URL is found, not which container the
             // destination can accept.
-            val format = if (requireM4a) "MP4" else "Opus"
+            val format = if (requireM4a) "AAC" else "Opus"
             if (found == null) TrackLog.w(TAG, "InnerTubeX found no usable $format for $videoId; extracting")
             runCatching {
                 newPipeStream(videoId) { candidates ->
@@ -707,7 +734,7 @@ object StreamResolver {
             // A rung above the ceiling beats no download at all; extraction does the same.
             found?.let { return@withContext it }
             if (offered) error("Couldn't reach a downloadable copy just now — try again")
-            error("No downloadable audio for this track")
+            error("No downloadable $format audio for this track")
         }
 
     // ---- Format selection ---------------------------------------------------
@@ -812,7 +839,8 @@ object StreamResolver {
             .header("Range", "bytes=$start-$end")
         mediaHeadersFor(url).forEach { (name, value) -> builder.header(name, value) }
         return try {
-            prober.newCall(builder.build()).execute().use { response ->
+            val client = if (InnerTubeXResolver.usedIpv4(url)) ipv4Prober else prober
+            client.newCall(builder.build()).execute().use { response ->
                 when {
                     response.code in REFUSAL_CODES -> Probe.REFUSED
                     response.code !in 200..299 && response.code != 416 -> Probe.UNREACHABLE
@@ -850,6 +878,10 @@ object StreamResolver {
             .build()
     }
 
+    private val ipv4Prober by lazy {
+        PlaybackRoutes.ipv4.newBuilder().callTimeout(PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()
+    }
+
     private const val PROBE_TIMEOUT_SECONDS = 6L
 
     /** Where googlevideo stops authorising some clients' URLs (InnerTubeX: "CDN 403 after 1 MiB"). */
@@ -874,7 +906,7 @@ object StreamResolver {
         // Only googlevideo's URLs say anything about the client that minted
         // them. A module's stream URL answering 404 is that server's business,
         // and must not bench a YouTube client.
-        if (url.toHttpUrlOrNull()?.host?.endsWith("googlevideo.com") != true) return
+        if (url.toHttpUrlOrNull()?.host?.let(PlaybackRoutes::isVideoHost) != true) return
         val videoId = InnerTubeXResolver.onRefused(url)
             // The map is a latency cache of a few dozen entries, so finding the
             // way back from a URL costs nothing worth measuring.
@@ -1053,6 +1085,7 @@ object StreamResolver {
                 // Progressive only — DASH/HLS entries carry a manifest, not a URL.
                 .filter {
                     !it.content.isNullOrBlank() &&
+                        !com.opencanvas.core.stream.isMediaStreamExpired(it.content) &&
                         it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP
                 }
             val recording = candidates.filter { it.audioTrackType == null ||

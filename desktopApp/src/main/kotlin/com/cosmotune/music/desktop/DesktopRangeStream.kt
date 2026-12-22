@@ -1,11 +1,12 @@
 package com.cosmotune.music.desktop
 
 import com.cosmotune.music.data.innertube.StreamResolver
-import java.net.URI
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
-import java.time.Duration
+import com.cosmotune.music.data.innertube.PlaybackRoutes
+import com.cosmotune.music.playback.recovery.PlaybackFailures
+import okhttp3.Request
+import java.io.EOFException
+import java.io.IOException
+import java.util.concurrent.TimeUnit
 
 /** Reads a remote file in bounded windows rather than as one open-ended request. */
 internal class DesktopRangeStream(
@@ -60,60 +61,65 @@ internal class DesktopRangeStream(
 
     /** Fetches the window containing [at]. */
     private fun fetchWindowFor(at: Long): Boolean {
-        val start = at - (at % windowBytes)
+        // A CDN can cap its window below the requested size, including after a seek.
+        // Starting at the missing byte ensures even the shortest valid answer covers it.
+        val start = at
         val end = start + windowBytes - 1
-        val request = HttpRequest.newBuilder(URI.create(url))
-            .timeout(Duration.ofSeconds(20))
-            .header("Range", "bytes=$start-$end")
-            .header("Accept", "*/*")
-            // Anything else would arrive compressed and the byte offsets the caller is counting in
-            // would stop meaning anything.
-            .header("Accept-Encoding", "identity")
-        headers.forEach { (name, value) -> runCatching { request.header(name, value) } }
+        val request = Request.Builder().url(url).apply {
+            headers.forEach { (name, value) -> header(name, value) }
+        }.header("Range", "bytes=$start-$end")
+            .header("Accept-Encoding", "identity").build()
+        val client = PlaybackRoutes.clientFor(url)
+        repeat(2) { attempt ->
+            try {
+                val call = client.newCall(request)
+                call.timeout().timeout(20, TimeUnit.SECONDS)
+                call.execute().use { response ->
+                    if (!response.isSuccessful) {
+                        if (attempt == 0 && PlaybackFailures.retryRange(status = response.code,
+                                retryAfter = response.header("Retry-After") != null)) return@repeat
+                        failure = DesktopStreamException("range request answered ${response.code}", httpStatus = response.code)
+                        StreamResolver.onPlaybackRefused(url, response.code)
+                        return false
+                    }
+                    val stated = response.header("Content-Range")
+                    val first = stated?.substringAfter("bytes ")?.substringBefore('-')?.trim()?.toLongOrNull()
+                    if (response.code == 206 && first != start) throw IOException("Unexpected audio range")
+                    val body = response.body
+                    val source = body.source()
+                    if (response.code == 200 && start > 0L) source.skip(start)
+                    val expected = stated?.substringAfterLast('/')?.trim()?.toLongOrNull()
+                        ?: if (response.code == 200) body.contentLength() else length
+                    val bytes = source.readByteArrayAtMost(windowBytes)
+                    if (bytes.isEmpty() && expected > at) throw EOFException("Truncated audio range")
+                    if (expected < 0 && response.code == 206 && bytes.isEmpty()) throw EOFException("Empty audio range")
+                    windowStart = start
+                    length = if (expected < 0 && response.code == 200 && bytes.size < windowBytes) start + bytes.size else expected
+                    window = bytes
+                    failure = null
+                    return holds(at)
+                }
+            } catch (e: IOException) {
+                if (attempt == 0 && PlaybackFailures.retryRange(e)) return@repeat
+                failure = DesktopStreamException(
+                    "range request failed: ${e.javaClass.simpleName}",
+                    network = PlaybackFailures.isNetworkException(e) || e is EOFException,
+                    cause = e,
+                )
+                return false
+            }
+        }
+        return false
+    }
 
-        val response = runCatching {
-            client.send(request.GET().build(), HttpResponse.BodyHandlers.ofByteArray())
-        }.getOrElse { thrown ->
-            if (thrown is InterruptedException) Thread.currentThread().interrupt()
-            failure = DesktopStreamException(
-                "range request failed: ${thrown.message ?: thrown.javaClass.simpleName}",
-                network = com.cosmotune.music.playback.recovery.PlaybackFailures.isNetworkException(thrown),
-                cause = thrown,
-            )
-            return false
-        }
-        if (response.statusCode() !in 200..299) {
-            failure = DesktopStreamException("range request answered ${response.statusCode()}", httpStatus = response.statusCode())
-            // A URL cleared before playback has been refused mid-track: tell the resolver, as the
-            // phone's ChunkedDataSource does, so it forgets it and benches the client that minted it.
-            StreamResolver.onPlaybackRefused(url, response.statusCode())
-            return false
-        }
-
-        failure = null
-        val body = response.body()
-        // A server that honoured the range says where the bytes came from and how many there are in
-        // total.
-        val stated = response.headers().firstValue("content-range").orElse(null)
-        if (stated != null) {
-            windowStart = stated.substringAfter("bytes ").substringBefore('-').trim().toLongOrNull() ?: start
-            length = stated.substringAfterLast('/').trim().toLongOrNull() ?: length
-        } else {
-            windowStart = 0
-            length = body.size.toLong()
-        }
-        window = body
-        if (length < 0) length = windowStart + body.size
-        return body.isNotEmpty()
+    private fun okio.BufferedSource.readByteArrayAtMost(limit: Int): ByteArray {
+        val bytes = okio.Buffer()
+        while (bytes.size < limit && read(bytes, limit - bytes.size) != -1L) { /* bounded read */ }
+        return bytes.readByteArray()
     }
 
     private companion object {
         /** Comfortably inside what Google will serve. */
         const val DEFAULT_WINDOW = 512 * 1024
-
-        val client: HttpClient = HttpClient.newBuilder()
-            .followRedirects(HttpClient.Redirect.NORMAL)
-            .connectTimeout(Duration.ofSeconds(15))
-            .build()
     }
 }

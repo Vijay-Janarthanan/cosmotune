@@ -40,6 +40,7 @@ private val PUBLIC_VIDEO_ID = Regex("[A-Za-z0-9_-]{11}")
 
 /** Only the public watch page. Never pass a provider URL, a file path or stream credentials to another app. */
 internal fun publicWatchLink(state: PlaybackUiState): String? {
+    if (state.embeddedFailed && state.embeddedErrorCode == 100) return null
     when (state.error) {
         VideoUiError.BOT, VideoUiError.PARSING, VideoUiError.STOPPED -> Unit
         else -> return null
@@ -64,24 +65,29 @@ internal fun playbackProblem(playback: VideoPlayback, state: PlaybackUiState): P
     val retry = {
         val now = playback.state.value
         if ((now.item?.id ?: now.failedVideoId) == id && (now.error != null || now.status == PlayerStatus.ERROR)) {
-            // A downloaded file may itself have a perfectly valid public id. Retry its local bundle in the controller.
-            if (now.details?.let(WatchRules::isOfflineStandIn) == true) playback.togglePlayPause()
-            else playback.play(id, startMs = now.failedPositionMs, short = now.short)
+            when {
+                // A downloaded file may itself have a perfectly valid public id.
+                now.details?.let(WatchRules::isOfflineStandIn) == true -> playback.togglePlayPause()
+                now.embeddedFailed -> playback.retryNative()
+                else -> playback.play(id, startMs = now.failedPositionMs, short = now.short)
+            }
         }
     }
     if (LiveWindow.isUpcoming(state)) {
         return PlayerProblem(stringResource(Res.string.video_badge_upcoming), upcomingText(state), retry)
     }
     val message = stringResource(errorMessage(state.error ?: VideoUiError.STOPPED))
-    if (state.embeddedFailed) {
-        val detail = when (state.embeddedErrorCode) {
-            101, 150 -> Res.string.video_embed_restricted
-            100 -> Res.string.video_embed_unavailable
-            else -> Res.string.video_embed_failed
-        }
-        return PlayerProblem(stringResource(Res.string.video_watch_failed), stringResource(detail), retry)
+    val embedDetail = when {
+        !state.embeddedFailed -> null
+        state.embeddedErrorCode == 101 || state.embeddedErrorCode == 150 -> Res.string.video_embed_restricted
+        state.embeddedErrorCode == 100 -> Res.string.video_embed_unavailable
+        else -> Res.string.video_embed_failed
     }
-    val url = publicWatchLink(state) ?: return PlayerProblem(message, null, retry)
+    val url = publicWatchLink(state)
+    if (url == null) {
+        return if (embedDetail != null) PlayerProblem(stringResource(Res.string.video_watch_failed), stringResource(embedDetail), retry)
+        else PlayerProblem(message, null, retry)
+    }
     val uriHandler = LocalUriHandler.current
     val account = LocalVideoGraph.current.account
     val identity by account.state.collectAsState()
@@ -112,11 +118,16 @@ internal fun playbackProblem(playback: VideoPlayback, state: PlaybackUiState): P
     val hint = when {
         openFailed -> Res.string.video_open_link_failed
         signInRequested && signedIn?.expired == false -> Res.string.video_verify_signed_in
+        embedDetail != null -> embedDetail
         canSignIn -> Res.string.video_verify_sign_in
         else -> Res.string.video_open_link_hint
     }
     return PlayerProblem(
-        title = if (verification) stringResource(Res.string.video_verify_required) else message,
+        title = when {
+            verification -> stringResource(Res.string.video_verify_required)
+            embedDetail != null -> stringResource(Res.string.video_watch_failed)
+            else -> message
+        },
         detail = stringResource(hint),
         onRetry = retry,
         actions = listOfNotNull(open, signIn),

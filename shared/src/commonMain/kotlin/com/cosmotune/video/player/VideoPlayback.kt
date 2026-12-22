@@ -124,7 +124,7 @@ interface VideoPlayback {
     /** Plays or pauses. */
     fun togglePlayPause()
 
-    /** An explicit retry from the official embedded player, at its current playhead. */
+    /** Retry native playback from an active or failed embedded player, at its last playhead. */
     fun retryNative() = Unit
 
     /** Stop late pause or close callbacks from overwriting a manual progress change for this load. */

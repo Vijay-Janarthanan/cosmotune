@@ -81,6 +81,13 @@ class SleepTimerUiTest {
     }
 
     @Test
+    fun pureAudioReplacesPausedFeaturesWithoutHidingTransportState() {
+        val active = NowPlayingActive(shuffle = true, crossfade = true, automix = true, equaliser = true, pureAudio = true)
+        val chips = activeChips(active, transportOnCard = false, {}, {}, {}, {}, {})
+        assertEquals(listOf("Shuffle", "Pure Audio"), chips.map { it.title })
+    }
+
+    @Test
     fun automixNamesItselfRatherThanCrossfade() {
         val chips = activeChips(NowPlayingActive(crossfade = true, automix = true), transportOnCard = false, {}, {}, {}, {}, {})
         assertEquals(listOf("Automix"), chips.map { it.title })

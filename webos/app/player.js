@@ -8,6 +8,7 @@ const playback = (() => {
   const toggle = $('toggle')
   const save = $('save')
   const retry = $('retry')
+  const pure = $('pure')
   const currentButtons = () => [...$('actions').querySelectorAll('button:not([hidden])')]
   let session
   let fade
@@ -20,6 +21,47 @@ const playback = (() => {
     101: 'The owner disabled embedded playback.',
     150: 'The owner disabled embedded playback.',
     153: 'YouTube could not identify this app. Retry or choose another video.',
+  }
+
+  function pureLabel(node) {
+    node.textContent = 'Pure Audio · ' + (library.state.pureAudio ? 'On' : 'Off')
+    node.setAttribute('aria-pressed', String(library.state.pureAudio))
+  }
+
+  // Native playback and the official iframe already run without a Cosmotune
+  // effects chain or crossfade. Apply 1× without changing the saved rate.
+  function applySpeed(s) {
+    if (!s.canSeek) return
+    const locked = library.state.pureAudio
+    const rate = locked ? 1 : s.speed
+    if (s.frame) s.frame.contentWindow.postMessage({ type: 'speed', rate, locked }, s.origin)
+    if (s.media) {
+      s.media.defaultPlaybackRate = rate
+      s.media.playbackRate = rate
+    }
+  }
+
+  function togglePure(node) {
+    library.state.pureAudio = !library.state.pureAudio
+    library.write()
+    pureLabel(node)
+    if (session) applySpeed(session)
+  }
+
+  function audioOptions() {
+    const row = element('div', 'row audio-options')
+    const mode = button('', () => togglePure(mode))
+    const speed = button('', () => {
+      const { state, speeds } = library
+      state.speed = speeds[(speeds.indexOf(state.speed) + 1) % speeds.length]
+      library.write()
+      label()
+    })
+    function label() { speed.textContent = 'Saved speed · ' + library.state.speed + '×' }
+    pureLabel(mode)
+    label()
+    row.append(mode, speed)
+    return row
   }
 
   function reveal() {
@@ -42,7 +84,7 @@ const playback = (() => {
 
   function remember() {
     const s = session
-    if (s.media && s.canSeek && Number.isFinite(s.media.duration)) {
+    if (s.media && s.canSeek && s.pendingPosition == null && Number.isFinite(s.media.duration)) {
       s.position = s.media.currentTime
       s.total = s.media.duration
     }
@@ -54,16 +96,53 @@ const playback = (() => {
 
   function fail(message) {
     clearTimeout(timeout)
+    remember()
     disconnect()
     stage.replaceChildren(element('h2', 'loading', 'Playback unavailable'))
     session.notice = message
     session.playing = false
     session.failed = true
-    toggle.hidden = $('restart').hidden = true
+    toggle.hidden = $('restart').hidden = pure.hidden = true
     retry.hidden = false
     reveal()
     retry.focus()
     describe()
+  }
+
+  function restartStream(s, automatic) {
+    const position = s.canSeek ? s.pendingPosition ?? s.position : 0
+    unload()
+    open(s.item, s.after, s.file, { position, speed: s.speed, automatic })
+  }
+
+  // Retry a transient network failure once per selection. Respect a pause,
+  // app suspension, source restrictions and the user's choice of offline file.
+  function reconnect(message) {
+    const s = session
+    if (s.automatic || s.file || s.paused || s.ended || document.hidden) return fail(message)
+    clearTimeout(timeout)
+    remember()
+    disconnect()
+    s.reconnecting = true
+    s.playing = false
+    s.notice = 'Reconnecting…'
+    stage.append(element('h2', 'loading', s.notice))
+    reveal()
+    describe()
+    timeout = setTimeout(() => {
+      if (session !== s || s.failed) return
+      if (document.hidden) return fail('Playback paused. Retry to reconnect.')
+      restartStream(s, true)
+    }, 1000)
+  }
+
+  function buffering(s) {
+    s.notice = 'Buffering…'
+    if (!s.started || !s.playing || s.waiting) return
+    s.waiting = true
+    timeout = setTimeout(() => {
+      if (session === s && !s.failed && s.playing && s.waiting) reconnect('The stream stopped responding. Retry to resume.')
+    }, 15000)
   }
 
   function watchStartup(s) {
@@ -79,15 +158,17 @@ const playback = (() => {
     const s = session
     if (s.failed) return
     if (value === 3 || value === -1) {
-      s.notice = 'Buffering…'
+      buffering(s)
     } else if ([0, 1, 2].includes(value)) {
       clearTimeout(timeout)
+      s.waiting = false
       if (s.media) s.media.onprogress = null
       s.playing = value === 1
       s.ended = value === 0
       s.notice = s.ended ? 'Finished' : ''
       if (s.playing) {
         s.started = true
+        s.paused = false
         if (document.hidden) command('pause')
       } else remember()
       if (s.ended && s.item.kind === 'episode') {
@@ -106,7 +187,11 @@ const playback = (() => {
     const data = event.data
     switch (data.type) {
       case 'ready':
+        applySpeed(s)
         if (document.hidden) command('pause')
+        break
+      case 'speed':
+        if (!library.state.pureAudio && Number.isFinite(data.rate) && data.rate >= 0.25 && data.rate <= 2) s.speed = data.rate
         break
       case 'state':
         state(data.state)
@@ -133,7 +218,7 @@ const playback = (() => {
         fail(errors[data.code] || 'YouTube could not play this video here. Try another title.')
         break
       case 'network':
-        fail('Could not reach YouTube. Check your connection and retry.')
+        reconnect('Could not reach YouTube. Check your connection and retry.')
         break
     }
   })
@@ -180,9 +265,13 @@ const playback = (() => {
       stage.replaceChildren(media)
     }
     media.onplaying = () => state(1)
+    media.onwaiting = () => { if (!media.paused) state(3) }
     media.onpause = () => state(2)
     media.onended = () => state(0)
-    media.onerror = () => fail('Stream unavailable on this TV. Retry or choose another title.')
+    media.onerror = () => {
+      if (media.error?.code === 2) reconnect('The connection dropped. Retry to resume.')
+      else fail('Stream unavailable on this TV. Retry or choose another title.')
+    }
     if (s.item.kind === 'movie') {
       // Large MP4s may need multiple requests before the first frame. A stalled
       // connection still times out, even if it keeps firing progress events.
@@ -220,23 +309,31 @@ const playback = (() => {
     if (s.file) s.blob = URL.createObjectURL(s.file)
     if (!s.blob && !/^https:\/\//.test(s.item.url)) return fail('Unsupported stream address.')
     media.src = s.blob || s.item.url
+    applySpeed(s)
     command('play')
   }
 
   function command(action) {
     const s = session
     if (s.failed) return
+    if (s.reconnecting) {
+      if (action === 'pause') fail('Playback paused. Retry to reconnect.')
+      else if (action === 'play') restartStream(s, true)
+      return
+    }
+    if (action === 'pause' || action === 'play') s.paused = action === 'pause'
     if (s.media) {
       if (action === 'play') {
         s.media.play().catch(error => {
-          if (s !== session || s.failed || error.name === 'AbortError') return
+          if (s !== session || s.failed || s.reconnecting || error.name === 'AbortError') return
           if (error.name === 'NotAllowedError') {
             clearTimeout(timeout)
             s.media.onprogress = null
             s.notice = 'Press Play to start the stream.'
             describe()
             toggle.focus()
-          } else if (!s.failed) fail('This stream could not start. Check your connection or choose another title.')
+          } else if (s.media.error?.code === 2) reconnect('The connection dropped. Retry to resume.')
+          else fail('This stream could not start. Check your connection or choose another title.')
         })
       } else if (action === 'pause') s.media.pause()
       else if (s.canSeek) {
@@ -258,7 +355,7 @@ const playback = (() => {
   function disconnect() {
     if (session.media) {
       const media = session.media
-      media.onplaying = media.onpause = media.onended = media.onerror = null
+      media.onplaying = media.onpause = media.onended = media.onerror = media.onwaiting = null
       media.onloadedmetadata = media.ontimeupdate = media.onprogress = null
       clearInterval(session.schedule)
       media.pause()
@@ -279,12 +376,14 @@ const playback = (() => {
     session = null
   }
 
-  function open(item, after, file) {
+  function open(item, after, file, retryState) {
     const previous = library.progress(item)
+    const position = retryState ? retryState.position : previous ? previous.position : 0
     const s = session = {
-      item, after, position: previous ? previous.position : 0, total: 0, lastWrite: 0,
-      pendingPosition: previous && previous.position > 0 ? previous.position : null,
-      startupLimit: Date.now() + 60000,
+      item, after, position, total: 0, lastWrite: 0,
+      pendingPosition: position > 0 ? position : null,
+      startupLimit: Date.now() + 60000, speed: retryState?.speed || library.state.speed,
+      automatic: retryState?.automatic,
       file, audio: ['episode', 'radio'].includes(item.kind),
       canSeek: ['video', 'movie', 'episode'].includes(item.kind) && item.duration !== 'LIVE',
       notice: 'Connecting…', playing: false,
@@ -295,6 +394,8 @@ const playback = (() => {
     retry.hidden = true
     toggle.hidden = false
     $('restart').hidden = !s.canSeek
+    pure.hidden = !s.canSeek
+    pureLabel(pure)
     $('next').hidden = item.kind !== 'episode' || !library.enabled('podcast') || !library.state.queue.some(entry => entry.id !== item.id)
     $('now').textContent = item.title
     stage.append(element('h2', 'loading', 'Connecting…'))
@@ -324,12 +425,9 @@ const playback = (() => {
     after()
   }
 
-  retry.onclick = () => {
-    const { item, after, file } = session
-    unload()
-    open(item, after, file)
-  }
+  retry.onclick = () => restartStream(session, false)
   $('next').onclick = advance
+  pure.onclick = () => togglePure(pure)
   $('leave').onclick = close
   $('restart').onclick = () => { player.focus(); command('restart') }
   toggle.onclick = () => { player.focus(); command(session.playing ? 'pause' : 'play') }
@@ -372,5 +470,5 @@ const playback = (() => {
     }
   })
   window.addEventListener('pagehide', () => { if (session) close() })
-  return { open, key, active: () => !!session }
+  return { open, key, audioOptions, active: () => !!session }
 })()

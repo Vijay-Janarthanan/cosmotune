@@ -643,7 +643,8 @@ class PartySync(
         val now = SystemClock.elapsedRealtime()
         if (step == PartyFollow.Step.InStep && desired != null && !track.isLive && exo.isPlaying &&
             party.connection == ListenTogether.Connection.LIVE && now >= driftCooldownUntilMs &&
-            exo.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)
+            exo.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH) &&
+            !com.cosmotune.settings.Extras.settings.pureAudioFor(exo.currentMediaItem?.mediaId)
         ) {
             pacePlayer = exo
             pace.update(speed, position - desired, now)?.let(exo::setPlaybackSpeed)

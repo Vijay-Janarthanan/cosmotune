@@ -93,6 +93,8 @@ kotlin {
         jvmMain.dependencies {
             // Same system WebView as Video. Plex runs its own player, with no bundled Chromium.
             implementation("ca.weblite:webview:1.16.0")
+            // Observe the dedicated WebView2 thread's exit before freeing its native owner. Already shipped by desktopApp.
+            implementation("net.java.dev.jna:jna-platform:5.19.1")
             implementation("org.json:json:20240303")
             api("org.jetbrains.compose.ui:ui-desktop:$CMP_DESKTOP")
             // Desktop's Material version comes from the same Compose plugin accessor. The
@@ -128,6 +130,22 @@ tasks.withType<Test>().configureEach {
         maxFailures.set(5)
         failOnPassedAfterRetry.set(false)
     }
+}
+
+// Opt-in only. A separate process keeps the regular tests headless and isolates a failing native runtime.
+tasks.register<JavaExec>("windowsWebViewSmoke") {
+    group = "verification"
+    description = "Open and close private local WebView2 players repeatedly on a Windows desktop."
+    onlyIf { System.getProperty("os.name").startsWith("Windows", ignoreCase = true) }
+    dependsOn("jvmTestClasses")
+    val tests = tasks.named<Test>("jvmTest").get()
+    classpath = files(tests.testClassesDirs, tests.classpath)
+    mainClass.set("com.cosmotune.ui.components.WindowsWebViewSmoke")
+    systemProperty("java.awt.headless", "false")
+    environment("TEMP", temporaryDir)
+    environment("TMP", temporaryDir)
+    systemProperty("java.io.tmpdir", temporaryDir)
+    systemProperty("user.home", temporaryDir)
 }
 
 android {

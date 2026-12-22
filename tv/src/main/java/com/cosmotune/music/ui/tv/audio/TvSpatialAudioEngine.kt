@@ -27,8 +27,8 @@ object TvSpatialAudioEngine {
         if (observer?.isActive == true) return
         val binding = TvAudioEffectBinding(::attach, ::release)
         observer = scope.launch {
-            combine(AppSettings.audioSessionId, TvSettings.spatialAudioEnabled) { session, enabled -> session to enabled }
-                .collect { (session, enabled) -> binding.update(session, enabled) }
+            combine(AppSettings.audioSessionId, TvSettings.spatialAudioEnabled, AppSettings.pureAudioActive, ::Triple)
+                .collect { (session, enabled, pure) -> binding.update(session, enabled, pure) }
         }
     }
 

@@ -11,6 +11,7 @@
   'use strict'
   let player
   let ready = false
+  let pureAudio = false
   function report(type, extra) {
     // webOS's packaged parent has an opaque file origin. Only playback state
     // leaves this frame. The parent validates the sending window and its origin.
@@ -40,6 +41,10 @@
           progress()
           report('state', { state: event.data })
         },
+        onPlaybackRateChange(event) {
+          if (pureAudio && event.data !== 1) player.setPlaybackRate(1)
+          else report('speed', { rate: event.data })
+        },
         onAutoplayBlocked() { report('blocked') },
         onError(event) { report('error', { code: event.data }) }
       }
@@ -47,6 +52,12 @@
   }
   window.addEventListener('message', event => {
     if (!ready || event.source !== parent || !['null', 'file://'].includes(event.origin)) return
+    const data = event.data
+    if (data && data.type === 'speed' && Number.isFinite(data.rate) && data.rate >= 0.25 && data.rate <= 2) {
+      pureAudio = data.locked === true
+      player.setPlaybackRate(pureAudio ? 1 : data.rate)
+      return
+    }
     switch (event.data) {
       case 'pause': player.pauseVideo(); break
       case 'play': player.playVideo(); break

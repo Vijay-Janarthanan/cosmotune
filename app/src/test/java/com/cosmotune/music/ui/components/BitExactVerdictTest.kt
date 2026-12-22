@@ -26,6 +26,19 @@ class BitExactVerdictTest {
     )
 
     @Test
+    fun pureAudioSuppressesSavedEffectsButStillReportsRealOutputChanges() {
+        fun verdict(confirmed: Boolean, cap: Boolean = false, volume: Boolean = false) = bitExactVerdict(
+            dsd = false, outputExact = true, outputExactDetail = null,
+            loudnessActive = true, eqActive = true, spatialActive = true,
+            bitPerfectConfirmed = confirmed, pureAudio = true, volumeCapped = cap, volumeBelowFull = volume,
+        )
+        assertTrue("Android's mixer" in verdict(false))
+        assertEquals("Bit-perfect (confirmed by the system)", verdict(true))
+        assertEquals("No: maximum volume cap", verdict(true, cap = true))
+        assertEquals("No: volume below 100%", verdict(true, volume = true))
+    }
+
+    @Test
     fun anExactTrackOnTheMixedPathIsNoLongerCalledBitPerfect() {
         val label = verdict()
         assertFalse(label, label.startsWith("Yes") || label.startsWith("Bit-perfect"))

@@ -106,7 +106,9 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         override val reduceDynamicBlur get() = AppSettings.reduceDynamicBlur
         override val showNerdStats get() = AppSettings.showNerdStats
         override val smartAnalysis get() = AppSettings.smartAnalysis
-        override val smartFadeEnabled get() = AppSettings.smartFadeEnabled
+        override val smartFadeEnabled = combine(AppSettings.smartFadeEnabled, AppSettings.pureAudioActive) { on, pure ->
+            on && !pure
+        }.stateIn(scope, SharingStarted.Eagerly, AppSettings.smartFadeEnabled.value && !AppSettings.pureAudioActive.value)
         override val smartMixInProgress get() = AppSettings.smartMixInProgress
         override val smartMixBlend get() = AppSettings.smartMixBlend
         override val smartTransitionWindow get() = AppSettings.smartTransitionWindow
@@ -190,7 +192,9 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
             AudioOutputStatus.current,
             combine(AppSettings.equalizerEnabled, AppSettings.spatialAudio, AppSettings.loudnessNormalization, ::Triple),
             com.cosmotune.music.data.NerdStats.current,
-        ) { status, (eq, spatial, loudness), stats ->
+            AppSettings.pureAudioActive,
+            combine(com.cosmotune.settings.Extras.settings.maxVolumePercent, AppSettings.volumeBelowFull, ::Pair),
+        ) { status, (eq, spatial, loudness), stats, pure, (cap, reduced) ->
             // What changes the samples on the way out, the same facts the full pipeline's verdict reads.
             val facts = com.cosmotune.music.ui.components.bitExactFacts(
                 dsd = stats?.mimeType?.startsWith("audio/dsd") == true,
@@ -201,6 +205,9 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
                 spatialActive = spatial,
                 bitPerfectConfirmed = status.bitPerfect.confirmed,
                 directActual = status.directPlaybackActual,
+                pureAudio = pure,
+                volumeCapped = cap < 100,
+                volumeBelowFull = reduced,
             )
             status.toOutputFormat().copy(fidelity = facts.takeIf { status.actualSampleRateHz != null })
         }.stateIn(scope, SharingStarted.Eagerly, AudioOutputStatus.current.value.toOutputFormat())
@@ -239,8 +246,10 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
     }
 
     override val activeFeatures: StateFlow<ActiveFeaturesUi> by lazy {
-        combine(AppSettings.crossfadeSeconds, AppSettings.equalizerEnabled, CastController.state) { crossfade, eq, cast ->
-            ActiveFeaturesUi(crossfade = crossfade > 0, equaliser = eq, castingTo = cast.connectedName)
+        combine(AppSettings.crossfadeSeconds, AppSettings.equalizerEnabled, CastController.state,
+            AppSettings.pureAudioActive, WearBridge.watchOutput) { crossfade, eq, cast, pure, watch ->
+            ActiveFeaturesUi(crossfade = crossfade > 0 && !pure, equaliser = eq && !pure, castingTo = cast.connectedName,
+                pureAudio = pure && !cast.casting && !watch.active)
         }.stateIn(scope, SharingStarted.Eagerly, ActiveFeaturesUi())
     }
 

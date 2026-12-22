@@ -123,8 +123,6 @@ class VideoPlayerController(
          * apart from [budget], which is for addresses that expire while a video plays.
          */
         val startBudget: RefreshBudget,
-        /** Fresh streams before the first load: the set in hand is the one the engine just failed with ("Try again"). */
-        val freshStreams: Boolean = false,
     ) {
         /** Whether the engine got this video ready once: a failure after that is an expiry, before it a route that does not play. */
         var started = false
@@ -162,6 +160,7 @@ class VideoPlayerController(
 
         var error: VideoUiError? = null
         var embedded: EmbeddedPlayback? = null
+        /** A failed frame stays closed through retries of this video, even when the native request fails again. */
         var embeddedFailed = false
         var embeddedErrorCode: Int? = null
         var single = false
@@ -223,7 +222,7 @@ class VideoPlayerController(
     override fun positionMs(): Long = state.value.embedded?.positionMs ?: engine.positionMs()
 
     @Synchronized
-    override fun streamsForCast(): StreamSet? = load?.takeIf { it.embedded == null }?.streams
+    override fun streamsForCast(): StreamSet? = load?.takeIf { it.embedded == null && it.error == null }?.streams
 
     // ------------------------------------------------------------------ opening a video
 
@@ -269,7 +268,7 @@ class VideoPlayerController(
         val failed = current?.takeIf { it.videoId == videoId && it.local == null && it.error != null }
         // Play all passes an ID and a list. QueueState keeps only the items on either side.
         val selected = known ?: queue.firstOrNull { it.id == videoId && !it.isPlaylistCard }
-        begin(videoId, startMs ?: failed?.let(::recoveryPosition), short, local = null, known = selected, freshStreams = failed?.errorFromEngine == true)
+        begin(videoId, startMs ?: failed?.let(::recoveryPosition), short, local = null, known = selected)
     }
 
     @Synchronized
@@ -305,17 +304,27 @@ class VideoPlayerController(
      * known to be ahead goes straight to its upcoming state, with no fetch (spec 5.13).
      */
     @Synchronized
-    private fun begin(videoId: String, explicitStartMs: Long?, short: Boolean, local: LocalBundle?, known: VideoItem?, freshStreams: Boolean = false, single: Boolean = false) {
+    private fun begin(videoId: String, explicitStartMs: Long?, short: Boolean, local: LocalBundle?, known: VideoItem?, single: Boolean = false) {
         val s = settings.settings.value
         val previous = load
+        val retry = previous?.takeIf {
+            local == null && it.local == null && it.videoId == videoId && (it.error != null || it.embedded != null)
+        }
         val l = Load(
             videoId, short, local, startSpeed(s, videoId, short), loop = short, budget = RefreshBudget(clock = clock),
-            startBudget = RefreshBudget(max = STARTUP_ROUTES, clock = clock), freshStreams = freshStreams,
+            startBudget = RefreshBudget(max = STARTUP_ROUTES, clock = clock),
         )
         l.knownItem = known ?: knownItem(videoId, previous)
         l.single = single
         l.requestedStartMs = explicitStartMs
         stopWork()
+        // The watch page, transport keys and isolated trailers all retry through this point.
+        val rejected = retry?.streams
+        if (retry != null) {
+            invalidateDetails(videoId)
+            l.embeddedFailed = retry.embeddedFailed
+            l.embeddedErrorCode = retry.embeddedErrorCode
+        }
         if (engineLoaded) {
             engineLoaded = false
             engine.pause()
@@ -330,7 +339,7 @@ class VideoPlayerController(
             premiere != null -> showUpcoming(l, premiere, details = null)
             else -> {
                 StartupTrace.click(videoId, if (cachedDetails(videoId) != null) "details cached" else if (inFlight.containsKey(videoId)) "details in flight" else "")
-                opJob = scope.launch { startRemote(l, explicitStartMs) }
+                opJob = scope.launch { startRemote(l, explicitStartMs, rejected) }
             }
         }
     }
@@ -370,7 +379,7 @@ class VideoPlayerController(
         publish()
     }
 
-    private suspend fun startRemote(l: Load, explicitStartMs: Long?) {
+    private suspend fun startRemote(l: Load, explicitStartMs: Long?, rejected: StreamSet?) {
         val details = try {
             detailsFor(l.videoId)
         } catch (e: CancellationException) {
@@ -383,8 +392,11 @@ class VideoPlayerController(
         StartupTrace.mark(l.videoId, "details ready")
         keepPlayed(l.videoId)
         var streams = details.streams
-        if (l.freshStreams || streams.isExpired(clock())) {
-            StartupTrace.mark(l.videoId, if (l.freshStreams) "the last set failed, asking again" else "cached streams expired, asking again")
+        // A new response may still contain exactly the rejected addresses. Only ask for a
+        // second set in that case, since streams() marks the last route as refused.
+        val repeated = rejected != null && rejected.copy(expiresAtMs = streams.expiresAtMs) == streams
+        if (repeated || streams.isExpired(clock())) {
+            StartupTrace.mark(l.videoId, if (repeated) "the last set failed, asking again" else "cached streams expired, asking again")
             // The cached set is about to stop working, or is the one that just failed: a fresh one before the first request fails (spec 6.1).
             streams = try {
                 source.streams(l.videoId)
@@ -411,6 +423,7 @@ class VideoPlayerController(
         l.error = error
         l.errorFromEngine = false
         engineLoaded = false
+        if (l.local == null) invalidateDetails(l.videoId)
         offerEmbedded(l, play)
         publish()
     }
@@ -667,6 +680,12 @@ class VideoPlayerController(
 
     // ------------------------------------------------------------------ the details cache
 
+    private fun invalidateDetails(id: String) {
+        cache.remove(id)
+        inFlight.remove(id)?.cancel()
+        source.invalidateDetails(id)
+    }
+
     @Synchronized
     private fun cachedDetails(id: String): VideoDetails? {
         val cached = cache[id] ?: return null
@@ -694,7 +713,7 @@ class VideoPlayerController(
             } catch (e: Throwable) {
                 Result.failure(e)
             }
-            finishFetch(id, result)
+            finishFetch(id, coroutineContext[Job], result)
             result
         }
         inFlight[id] = deferred
@@ -703,7 +722,8 @@ class VideoPlayerController(
     }
 
     @Synchronized
-    private fun finishFetch(id: String, result: Result<VideoDetails>) {
+    private fun finishFetch(id: String, request: Job?, result: Result<VideoDetails>) {
+        if (inFlight[id] !== request) return
         inFlight.remove(id)
         if (result.exceptionOrNull() is VideoSourceError.BotCheck) verificationRequired = true
         val details = result.getOrNull() ?: return
@@ -826,6 +846,7 @@ class VideoPlayerController(
         }
         l.error = ErrorMapping.map(kind)
         l.errorFromEngine = true
+        if (l.local == null && startupFailure) invalidateDetails(l.videoId)
         offerEmbedded(l)
     }
 
@@ -1005,7 +1026,7 @@ class VideoPlayerController(
 
     @Synchronized
     private fun applySegments(l: Load, found: List<SkipSegment>) {
-        if (load !== l || l.embedded != null || l.embeddedFailed) return
+        if (load !== l || l.embedded != null || l.error != null) return
         // The 2 s re-upload rule and the merge of overlapping categories that share a behaviour (spec 7.1; SegmentMath, Y-6).
         l.segments = SegmentMath.prepare(found, durationNow(l), settings.settings.value.segmentBehaviours)
         publish()
@@ -1212,7 +1233,7 @@ class VideoPlayerController(
 
     @Synchronized
     override fun retryNative() {
-        val current = load?.takeIf { it.embedded != null } ?: return
+        val current = load?.takeIf { it.embedded != null || (it.embeddedFailed && it.error != null) } ?: return
         retry(current)
     }
 
@@ -1255,9 +1276,7 @@ class VideoPlayerController(
         if (files != null && item != null) {
             begin(l.videoId, position, short = false, local = files, known = item)
         } else {
-            cache.remove(l.videoId)
-            val refresh = l.errorFromEngine || (l.embedded != null && l.streams != null)
-            begin(l.videoId, position, l.short, local = null, known = item, freshStreams = refresh, single = l.single)
+            begin(l.videoId, position, l.short, local = null, known = item, single = l.single)
         }
     }
 
@@ -1470,7 +1489,7 @@ class VideoPlayerController(
     private fun offerEmbedded(l: Load, play: Boolean = true) {
         if (!embeddedEnabled || l.embeddedFailed || l.embedded != null || l.local != null) return
         val cause = l.error ?: return
-        if (cause != VideoUiError.BOT && cause != VideoUiError.PARSING && cause != VideoUiError.STOPPED) return
+        if (!canEmbed(cause)) return
         if (!Regex("[A-Za-z0-9_-]{11}").matches(l.videoId)) return
         val item = l.item ?: l.knownItem
         if (item != null && (item.id != l.videoId || item.isPaid || item.isUpcoming || item.isPlaylistCard)) return
@@ -1537,6 +1556,9 @@ class VideoPlayerController(
         publish()
     }
 
+    private fun canEmbed(cause: VideoUiError): Boolean =
+        cause == VideoUiError.BOT || cause == VideoUiError.PARSING || cause == VideoUiError.STOPPED
+
     private fun compute(): PlaybackUiState {
         val s = settings.settings.value
         val l = load ?: return PlaybackUiState.Idle.copy(queue = queueState.upNext, autoplay = autoplay, muted = userMuted)
@@ -1551,10 +1573,11 @@ class VideoPlayerController(
         val item = l.item ?: l.knownItem
         val selection = l.selection
         val failed = l.takeIf { error != null && it.local == null && !LocalVideo.isLocal(it.videoId) }
+        val showEmbedFailure = l.embeddedFailed && error != null && canEmbed(error)
         return PlaybackUiState(
             embedded = l.embedded,
-            embeddedFailed = l.embeddedFailed,
-            embeddedErrorCode = l.embeddedErrorCode,
+            embeddedFailed = showEmbedFailure,
+            embeddedErrorCode = l.embeddedErrorCode.takeIf { showEmbedFailure },
             singleVideoId = l.videoId.takeIf { l.single },
             failedVideoId = failed?.videoId,
             failedPositionMs = failed?.let(::recoveryPosition),

@@ -80,6 +80,15 @@ class CanvasResolutionTest {
         assertNull(preview.choice("song"))
     }
 
+    @Test fun staleMeasuredAddressCannotPreventManualRecovery() = runTest {
+        val stale = track("https://example.test/video?expire=1")
+        assertNull(flow { emit(stale) }.resolvedCanvas(500, "video"))
+        val fresh = track("https://example.test/fresh", SyncStage.PENDING)
+        val result = flow { emit(fresh); emit(stale) }.resolvedCanvas(500, "video")
+        assertEquals(fresh.videoStreamUrl, result?.videoStreamUrl)
+        assertEquals(SyncStage.NONE, result?.syncStage)
+    }
+
     @Test fun aReopenedPickerShowsTheSelectionWhileSearchingAndWhenResultsChange() {
         val choice = VideoChoice("selected", "Song", "Artist", 220L)
         val other = choice.copy(videoId = "old")

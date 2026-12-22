@@ -55,8 +55,7 @@ object Downloader {
      *   the re-resolve below. Resolving at a different one would pick a
      *   different rung of the selected audio ladder, and the length check that guards the
      *   resume would then fail a retry that had nothing wrong with it.
-     * @param requireM4a whether a re-resolve must remain AAC-in-MP4 for an
-     *   exported Music-folder destination.
+     * @param requireM4a whether a re-resolve must stay in AAC-in-MP4 for an export or the listener's format choice.
      * @param onProgress called as bytes land, with the running total and the
      *   full size. Never called with a total of zero.
      * @return how many bytes were written.
@@ -241,7 +240,7 @@ object Downloader {
     private fun ByteArray.startsWith(prefix: ByteArray): Boolean =
         size >= prefix.size && prefix.indices.all { this[it] == prefix[it] }
 
-    private fun open(url: String, position: Long, length: Long) = Http.client
+    private fun open(url: String, position: Long, length: Long) = com.cosmotune.music.data.innertube.PlaybackRoutes.clientFor(url)
         .newCall(
             Request.Builder()
                 .url(url)

@@ -104,12 +104,17 @@ class SettingsQuickRow(
 fun rememberPlayingRows(automix: Boolean, onAutomix: (Boolean) -> Unit, blendSeconds: Int, loudness: Boolean, onLoudness: (Boolean) -> Unit, onOpen: () -> Unit): List<SettingsQuickRow> {
     val looks = rememberCosmoLookSettings()
     val coverLight by looks.coverColours.collectAsState()
-    return listOf(
-        SettingsQuickRow(CosmoIcons.Shuffle, Color(0xFF4C5BD4), "Automix", checked = automix, onChange = onAutomix),
-        SettingsQuickRow(CosmoIcons.Waveform, Color(0xFF2B8C82), "Blend", value = blendText(automix, blendSeconds), onClick = onOpen),
-        SettingsQuickRow(CosmoIcons.Volume, Color(0xFFC2552D), "Even loudness", checked = loudness, onChange = onLoudness),
-        SettingsQuickRow(CosmoIcons.Brightness, Color(0xFF6A5AC8), "Cover light", checked = coverLight, onChange = looks::setCoverColours),
-    )
+    val extras = com.cosmotune.settings.Extras.settings
+    val pure by extras.pureAudio.collectAsState()
+    return buildList {
+        add(SettingsQuickRow(CosmoIcons.Equaliser, EQ_TINT, SoundExtrasText.PURE_AUDIO, checked = pure, onChange = extras::setPureAudio))
+        if (!pure) {
+            add(SettingsQuickRow(CosmoIcons.Shuffle, Color(0xFF4C5BD4), "Automix", checked = automix, onChange = onAutomix))
+            add(SettingsQuickRow(CosmoIcons.Waveform, Color(0xFF2B8C82), "Blend", value = blendText(automix, blendSeconds), onClick = onOpen))
+            add(SettingsQuickRow(CosmoIcons.Volume, Color(0xFFC2552D), "Even loudness", checked = loudness, onChange = onLoudness))
+        }
+        add(SettingsQuickRow(CosmoIcons.Brightness, Color(0xFF6A5AC8), "Cover light", checked = coverLight, onChange = looks::setCoverColours))
+    }
 }
 
 internal fun blendText(automix: Boolean, seconds: Int): String = if (automix) "Automatic" else if (seconds <= 0) "Off" else "$seconds sec"
@@ -136,12 +141,13 @@ private val CARD = RoundedCornerShape(22.dp)
 /** The four cards: one row of four when [wide], else the theme, two side by side, and the sleep timer. */
 @Composable
 internal fun SettingsQuickCards(quick: SettingsQuick, fonts: OrbitFonts, look: OrbitLook, wide: Boolean, modifier: Modifier = Modifier) {
+    val pure by com.cosmotune.settings.Extras.settings.pureAudio.collectAsState()
     val sound: @Composable (Modifier) -> Unit = { m ->
         QuickCard("Sound quality", quick.quality, SOUND_TINT, fonts, look, quick.onSound, m.testTag("settings:quick:sound")) { QualitySteps(quick.qualityStep, look) }
     }
     val equaliser: @Composable (Modifier) -> Unit = { m ->
-        QuickCard("Equaliser", quick.equaliser, EQ_TINT, fonts, look, quick.onEqualiser, m.testTag("settings:quick:equaliser")) {
-            SettingsCurve(quick.curve, look, Modifier.fillMaxWidth().height(54.dp))
+        QuickCard("Equaliser", if (pure) "Paused" else quick.equaliser, EQ_TINT, fonts, look, quick.onEqualiser, m.testTag("settings:quick:equaliser")) {
+            SettingsCurve(if (pure) emptyList() else quick.curve, look, Modifier.fillMaxWidth().height(54.dp))
         }
     }
     if (wide) Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -23,6 +23,7 @@ internal data class DesktopAudioPipeline(
     val outputBytesPerSample: Int? = null,
     val deviceName: String? = null,
     val bufferBytes: Int = 0,
+    val pureAudio: Boolean = false,
     val equalizerEnabled: Boolean = false,
     val skipSilence: Boolean = false,
     /** The output path: "WASAPI shared" on Windows, otherwise "Java Sound"; null before it opens. */

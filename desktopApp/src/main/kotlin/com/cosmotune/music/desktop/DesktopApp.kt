@@ -1396,13 +1396,10 @@ fun CosmotuneDesktopApp() {
         )
     }
 
-    // "Keep downloaded" with the playlist page closed: a pass on start and once a day while the app runs, and one for a playlist as
-    // soon as its switch is turned on, through the same downloads as Download all (a desktop is never on a metered link as far as
-    // this app can tell, see DesktopPlayerHost).
-    suspend fun keepDownloadedPass(playlists: Collection<String>? = null, newestOnly: Boolean = false) {
+    // Smart downloads have their own daily timer. A playlist schedule must never trigger a smart release.
+    suspend fun smartDownloadsPass() {
         val look = com.cosmotune.ui.settings.cosmoLookSettings()
-        // Smart downloads (the most played songs kept downloaded) on the daily pass, not on a playlist's own quick one.
-        if (playlists == null && !newestOnly) runCatching {
+        runCatching {
             com.cosmotune.ui.pages.SmartDownloads.run(
                 look,
                 ranked = {
@@ -1419,7 +1416,15 @@ fun CosmotuneDesktopApp() {
                 },
             )
         }
-        if (look.keepDownloaded.value.isEmpty()) return
+    }
+    val playlistSettings = com.cosmotune.ui.settings.cosmoLookSettings()
+    val playlistPassLock = remember { Mutex() }
+    suspend fun keepDownloadedPass(playlists: Collection<String>? = null, newestOnly: Boolean = false) = playlistPassLock.withLock {
+        val look = playlistSettings
+        val schedule = look.playlistDownloadSchedule.value
+        if (!schedule.enabled || look.keepDownloaded.value.isEmpty() || com.cosmotune.music.data.NetworkPolicy.offline) return@withLock
+        if (playlists == null && !com.cosmotune.ui.pages.KeepDownloaded.due(
+                look.keepDownloadedCheckedMs(), System.currentTimeMillis(), schedule)) return@withLock
         runCatching {
             com.cosmotune.ui.pages.KeepDownloaded.run(
                 look,
@@ -1429,10 +1434,14 @@ fun CosmotuneDesktopApp() {
                 },
                 onDevice = { id -> downloads.any { it.videoId == id } },
                 download = { _, songs -> downloadAll(songs) },
-                playlists = playlists ?: look.keepDownloaded.value,
-                stamp = !newestOnly,
+                playlists = playlists ?: com.cosmotune.ui.pages.KeepDownloaded.scheduled(look.keepDownloaded.value),
+                stamp = playlists == null,
             )
+        }.onFailure {
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            DesktopTrackLog.log("Playlist download check failed: ${it.message}")
         }
+        Unit
     }
     // A like while Liked Music is kept downloaded: its newest page a little later (upstream 1.10); each like restarts the wait.
     LaunchedEffect(Unit) {
@@ -1448,22 +1457,40 @@ fun CosmotuneDesktopApp() {
     }
     LaunchedEffect(Unit) {
         // Smart downloads turned on or changed: its songs come down now, not at the next daily pass.
-        com.cosmotune.ui.settings.cosmoLookSettings().smartDownloads.drop(1).collectLatest { keepDownloadedPass() }
+        playlistSettings.smartDownloads.drop(1).collectLatest { smartDownloadsPass() }
     }
     LaunchedEffect(Unit) {
         // Clear of the start's own work (the session, the first pages), then the pass.
         delay(30_000)
         while (true) {
-            keepDownloadedPass()
+            smartDownloadsPass()
             delay(com.cosmotune.ui.pages.KeepDownloaded.DAY_MS)
         }
     }
     LaunchedEffect(Unit) {
         var before: Set<String>? = null
-        com.cosmotune.ui.settings.cosmoLookSettings().keepDownloaded.collect { kept ->
+        playlistSettings.keepDownloaded.collect { selected ->
+            val kept = com.cosmotune.ui.pages.KeepDownloaded.scheduled(selected)
             val added = before?.let { kept - it }.orEmpty()
             before = kept
             if (added.isNotEmpty()) keepDownloadedPass(added)
+        }
+    }
+    LaunchedEffect(Unit) {
+        // Allow the session and the saved-file registry to load, then catch up only if the persisted check is due.
+        delay(30_000)
+        kotlinx.coroutines.flow.combine(playlistSettings.keepDownloaded, playlistSettings.playlistDownloadSchedule) { kept, schedule ->
+            schedule.takeIf { it.enabled && com.cosmotune.ui.pages.KeepDownloaded.scheduled(kept).isNotEmpty() }
+        }.collectLatest { schedule ->
+            if (schedule == null) return@collectLatest
+            while (true) {
+                val waitMs = com.cosmotune.ui.pages.KeepDownloaded.remainingMs(
+                    playlistSettings.keepDownloadedCheckedMs(), System.currentTimeMillis(), schedule,
+                )
+                if (waitMs == 0L) keepDownloadedPass()
+                // Recheck wall time after sleep. A failed/offline check waits before retrying.
+                delay(if (waitMs == 0L) 15 * 60_000L else minOf(waitMs, 15 * 60_000L))
+            }
         }
     }
 
@@ -2186,9 +2213,11 @@ fun CosmotuneDesktopApp() {
     // the next song at a different moment and be dragged back by a correcting seek. The transition a
     // party shares is the plain one. The settings themselves are left alone and come back after.
     val inParty = partyState.inParty
+    val pureAudioOn by com.cosmotune.settings.Extras.settings.pureAudio.collectAsState()
+    val pureAudio = pureAudioOn && !com.cosmotune.podio.PodioPlaybackPolicy.isPodio(selectedSong?.videoId)
     // The player's chip row shows a crossfade that is on; the length is this window's own state.
     LaunchedEffect(crossfadeSeconds, inParty) { DesktopPlayerHost.crossfadeOn.value = crossfadeSeconds > 0 && !inParty }
-    LaunchedEffect(automix, automixOnSkip, automixPhraseBars, crossfadeSeconds, inParty, audioQuality, selectedSong?.videoId, queue, liveQueue.index, shuffle, repeatMode, sleepAfterTrack) {
+    LaunchedEffect(automix, automixOnSkip, automixPhraseBars, crossfadeSeconds, inParty, pureAudio, audioQuality, selectedSong?.videoId, queue, liveQueue.index, shuffle, repeatMode, sleepAfterTrack) {
         playbackEngine.setAutomixEnabled(automix && !inParty)
         playbackEngine.setAutomixPhraseBars(DesktopAutomixOptions.enginePhraseBars(automix, inParty, automixPhraseBars))
         playbackEngine.setCrossfadeSeconds(if (inParty) 0 else crossfadeSeconds)
@@ -2211,7 +2240,7 @@ fun CosmotuneDesktopApp() {
             playingId,
             next?.videoId?.takeIf { playingId != null && liveQueue.albumPlaysThrough(playingId, next, shuffled = shuffle) },
         )
-        playbackEngine.prepareNext(next)
+        playbackEngine.prepareNext(next.takeUnless { pureAudio })
     }
     // Topped up on every track change, the way Android does it, rather than only once the queue has
     // run dry.
@@ -2460,6 +2489,7 @@ fun CosmotuneDesktopApp() {
         shuffle,
         repeatMode,
         playbackSpeed,
+        pureAudio,
         songPlaybackOverrides,
         chapterImage,
         shellPlayback.song,
@@ -2505,7 +2535,7 @@ fun CosmotuneDesktopApp() {
     }
     // Keyed on the same things, plus the rate: Discord counts the bar down on
     // its own clock, so only a change to what it was told is worth another push.
-    LaunchedEffect(playback.song?.videoId, playback.isPlaying, playback.durationMs, playbackSpeed) {
+    LaunchedEffect(playback.song?.videoId, playback.isPlaying, playback.durationMs, playbackSpeed, pureAudio) {
         DesktopDiscordRpc.onPlaybackStateChanged(playback, playbackEngine.playbackRate)
     }
     // The window's title names the playing song: the taskbar, Alt+Tab and the Dock show it.
@@ -3827,7 +3857,7 @@ fun CosmotuneDesktopApp() {
         DesktopPlayerSettings.lyricsBlur.value = lyricsBlur
         DesktopPlayerSettings.syncedLyrics.value = syncedLyrics
         DesktopPlayerSettings.showNerdStats.value = showNerdStats
-        DesktopPlayerSettings.smartFadeEnabled.value = automix
+        DesktopPlayerSettings.smartFadeEnabled.value = automix && !pureAudio
         DesktopPlayerSettings.smartAnalysis.value = playback.smartAnalysis
         DesktopPlayerSettings.smartMixInProgress.value = playback.mixing
         DesktopPlayerSettings.smartTransitionWindow.value = playback.transitionWindow
@@ -3853,7 +3883,9 @@ fun CosmotuneDesktopApp() {
             ?.let(::setOf)
             .orEmpty()
     }
-    LaunchedEffect(playback.streamFormat, playback.isPlaying) {
+    val maxVolumePercent by com.cosmotune.settings.Extras.settings.maxVolumePercent.collectAsState()
+    LaunchedEffect(playback.streamFormat, playback.isPlaying, playback.song?.videoId, pureAudio, volume, maxVolumePercent,
+        eqEnabled, loudnessNormalization, spatialAudio, skipSilence, playbackSpeed, songPlaybackOverrides) {
         DesktopPlayerHost.pipeline.value = playbackEngine.pipeline()
     }
     DesktopPlayerHost.pipelineDialog = { onDismiss ->
@@ -6564,7 +6596,7 @@ private fun DesktopSettingsScreen(
     }
     val settingsQuery = query
     val searching = settingsQuery.isNotBlank()
-    val settingsVersion = remember { System.getProperty("cosmotune.version") ?: "1.0.57" }
+    val settingsVersion = remember { System.getProperty("cosmotune.version") ?: "1.0.58" }
     val highlight = remember { com.cosmotune.ui.settings.SettingsHighlight() }
     // The pages the desktop has: a category with none of its settings here (backup is the phone's) is left out of the list.
     val pages = remember {
@@ -6601,6 +6633,9 @@ private fun DesktopSettingsScreen(
                 // pitch) leave theirs off too, so every row on the page is the same.
                 androidx.compose.runtime.CompositionLocalProvider(com.cosmotune.ui.settings.LocalSettingsRowIcons provides false) {
                     SettingsGroup(DesktopStrings["playback", "Playback"]) {
+                    if (settingsRowVisible(com.cosmotune.ui.settings.SoundExtrasText.PURE_AUDIO, com.cosmotune.ui.settings.SoundExtrasText.PURE_AUDIO_LINE)) {
+                        com.cosmotune.ui.settings.PureAudioRow()
+                    }
                     if (settingsRowVisible(com.cosmotune.ui.settings.SoundExtrasText.PLAYBACK_START,
                             com.cosmotune.ui.settings.SoundExtrasText.PLAYBACK_START_LINE)) {
                         val policyStore = remember { DesktopPersistence() }
@@ -7315,6 +7350,16 @@ private fun DesktopSettingsScreen(
                             }
                         }
                     }
+                    if (settingsRowVisible(com.cosmotune.ui.settings.AAC_DOWNLOADS_TITLE, com.cosmotune.ui.settings.AAC_DOWNLOADS_LINE)) {
+                        Box(Modifier.fillMaxWidth().settingsHighlight(com.cosmotune.ui.settings.AAC_DOWNLOADS_TITLE)) {
+                            com.cosmotune.ui.settings.AacDownloadsRow(com.cosmotune.ui.settings.cosmoLookSettings())
+                        }
+                    }
+                    if (settingsRowVisible(com.cosmotune.ui.settings.PLAYLIST_SCHEDULE_TITLE, com.cosmotune.ui.settings.PLAYLIST_SCHEDULE_LINE)) {
+                        Box(Modifier.fillMaxWidth().settingsHighlight(com.cosmotune.ui.settings.PLAYLIST_SCHEDULE_TITLE)) {
+                            com.cosmotune.ui.settings.PlaylistDownloadScheduleRows(com.cosmotune.ui.settings.cosmoLookSettings(), desktop = true)
+                        }
+                    }
                     if (settingsRowVisible(com.cosmotune.ui.settings.SMART_DOWNLOADS_TITLE, com.cosmotune.ui.settings.SMART_DOWNLOADS_LINE)) {
                         Box(Modifier.fillMaxWidth().settingsHighlight(com.cosmotune.ui.settings.SMART_DOWNLOADS_TITLE)) {
                             com.cosmotune.ui.settings.SmartDownloadsRows(com.cosmotune.ui.settings.cosmoLookSettings())
@@ -7946,7 +7991,7 @@ private fun DesktopSettingsScreen(
 /** The line at the foot of the settings sheet, as Android has it. */
 @Composable
 private fun DesktopSettingsFooter(onLicenses: () -> Unit) {
-    val version = remember { System.getProperty("cosmotune.version") ?: "1.0.57" }
+    val version = remember { System.getProperty("cosmotune.version") ?: "1.0.58" }
     val linkStyles = TextLinkStyles(
         style = SpanStyle(color = DesktopAccent, textDecoration = TextDecoration.Underline),
     )

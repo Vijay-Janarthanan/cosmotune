@@ -1495,6 +1495,70 @@ class VideoPlayerControllerTest {
         assertEquals(9_700L, r.controller.positionMs())
     }
 
+    @Test fun failedSplitThenMuxedThenBlockedFrameRetriesNativeOnlyAtTheLastPlayhead() = runTest {
+        val r = Rig(this, VideoSettings(resume = false), embeddedEnabled = true)
+        val first = item("fakevideo01")
+        val next = item("fakevideo02")
+        r.chooser.supportMuxed = true
+        r.engine.statusOnLoad = PlayerStatus.LOADING
+        open(r, first.id, startMs = 21_000L, queue = listOf(first, next))
+        r.engine.fail(PlayerErrorKind.SOURCE_EXPIRED)
+        runCurrent()
+        assertTrue((r.loads.last().input as MediaInput.Progressive).video?.hasAudio == true)
+        r.source.failNext(VideoSourceError.BotCheck("verification"))
+        r.engine.fail(PlayerErrorKind.SOURCE_EXPIRED)
+        runCurrent()
+        val host = assertNotNull(r.state.embedded)
+        host.failed(150)
+        assertNull(r.controller.streamsForCast())
+        val retries = listOf<() -> Unit>(
+            { r.controller.play(first.id) },
+            { r.controller.play(first) },
+            { r.controller.retryNative() },
+            { r.controller.togglePlayPause() },
+        )
+        for ((index, retry) in retries.withIndex()) {
+            r.source.failNext(VideoSourceError.BotCheck("verification"))
+            retry()
+            runCurrent()
+            assertEquals(index + 2, r.source.calls.count { it == "details(${first.id})" })
+            assertEquals(2, r.loads.size, "neither rejected input was replayed")
+            assertNull(r.state.embedded)
+            assertEquals(150, r.state.embeddedErrorCode)
+            assertEquals(VideoUiError.BOT, r.state.error)
+            assertEquals(21_000L, r.state.failedPositionMs)
+            assertEquals(next.id, r.state.queue.first().id)
+        }
+        r.engine.statusOnLoad = PlayerStatus.READY
+        r.controller.retryNative()
+        runCurrent()
+        host.failed(101)
+        assertTrue(r.state.playing)
+        assertFalse(r.state.embeddedFailed)
+        assertNull(r.state.embeddedErrorCode)
+        assertEquals(21_000L, r.loads.last().startMs)
+        assertEquals(next.id, r.state.queue.first().id)
+    }
+
+    @Test fun nativeRetryOfAnIsolatedVideoShowsNewRestrictionsAndOtherVideosCanStillEmbed() = runTest {
+        val r = Rig(this, embeddedEnabled = true)
+        r.source.failNext(VideoSourceError.BotCheck("verification"))
+        r.controller.playSingle("fakevideo01", 10_000L)
+        runCurrent()
+        assertNotNull(r.state.embedded).failed(101)
+        r.source.failNext(VideoSourceError.Paid("membership required"))
+        r.controller.retryNative()
+        runCurrent()
+        assertEquals("fakevideo01", r.state.singleVideoId)
+        assertEquals(VideoUiError.PAID, r.state.error)
+        assertFalse(r.state.embeddedFailed)
+        assertNull(r.state.embeddedErrorCode)
+        assertNull(r.state.embedded)
+        r.source.failNext(VideoSourceError.BotCheck("verification"))
+        open(r, "fakevideo02")
+        assertEquals("fakevideo02", assertNotNull(r.state.embedded).videoId)
+    }
+
     @Test fun embedExcludesRestrictedItemsLocalIdsAndNetworkFailures() = runTest {
         for (failure in listOf(VideoSourceError.Private("x"), VideoSourceError.AgeRestricted("x"),
             VideoSourceError.GeoBlocked("x"), VideoSourceError.Paid("x"), VideoSourceError.MadeForKids("x"),

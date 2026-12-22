@@ -20,6 +20,7 @@ class DesktopRangeStreamTest {
     private val allowance = 64 * 1024
 
     private fun serve(
+        firstStatus: Int? = null, cap: Int = allowance,
         block: (url: String, requested: MutableList<String>) -> Unit,
     ) {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
@@ -27,6 +28,11 @@ class DesktopRangeStreamTest {
         server.createContext("/media") { exchange ->
             val range = exchange.requestHeaders.getFirst("Range")
             requested += range ?: "(none)"
+            if (requested.size == 1 && firstStatus != null) {
+                exchange.sendResponseHeaders(firstStatus, -1)
+                exchange.close()
+                return@createContext
+            }
             val match = Regex("bytes=(\\d+)-(\\d+)").find(range.orEmpty())
             if (match == null) {
                 // No range at all: the whole file, which is what is refused.
@@ -35,7 +41,7 @@ class DesktopRangeStreamTest {
                 return@createContext
             }
             val from = match.groupValues[1].toInt()
-            val to = minOf(match.groupValues[2].toInt(), body.size - 1)
+            val to = minOf(match.groupValues[2].toInt(), body.size - 1, from + cap - 1)
             if (to - from + 1 > allowance || from >= body.size) {
                 exchange.sendResponseHeaders(403, -1)
                 exchange.close()
@@ -53,6 +59,30 @@ class DesktopRangeStreamTest {
             server.stop(0)
         }
     }
+
+    @Test
+    fun `retry a transient failure once and resume from the precise end of a capped response`() =
+        serve(firstStatus = 503, cap = 250) { url, requested ->
+            val stream = DesktopRangeStream(url, windowBytes = 1024)
+            val part = ByteArray(1024)
+            stream.seek(983)
+            repeat(3) { i ->
+                assertEquals(250, stream.read(part, part.size))
+                val offset = 983 + i * 250
+                assertContentEquals(body.copyOfRange(offset, offset + 250), part.copyOf(250))
+            }
+            assertEquals(listOf("bytes=983-2006", "bytes=983-2006", "bytes=1233-2256", "bytes=1483-2506"), requested)
+            assertEquals(null, stream.failure)
+        }
+
+    @Test
+    fun `a refused stream needs fresh details instead of retrying the same URL`() =
+        serve(firstStatus = 403) { url, requested ->
+            val stream = DesktopRangeStream(url, windowBytes = 1024)
+            assertEquals(-1, stream.read(ByteArray(64), 64))
+            assertEquals(1, requested.size)
+            assertEquals(403, (stream.failure as DesktopStreamException).httpStatus)
+        }
 
     @Test
     fun `reads a whole file a window at a time`() = serve { url, requested ->

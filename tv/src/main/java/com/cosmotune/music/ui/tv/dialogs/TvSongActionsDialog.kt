@@ -50,10 +50,15 @@ import androidx.compose.ui.unit.dp
 import androidx.media3.session.MediaController
 import com.cosmotune.music.data.LikeState
 import com.cosmotune.music.data.YtMusicRepository
+import com.cosmotune.music.data.canvas.CanvasRepository
+import com.cosmotune.music.data.canvas.CanvasVideoPicks
+import com.cosmotune.music.data.canvas.OpenCanvasProvider
+import com.cosmotune.music.data.canvas.VideoChoice
 import com.cosmotune.music.data.model.BrowseType
 import com.cosmotune.music.data.model.LikeStatus
 import com.cosmotune.music.data.model.PlaylistPrivacy
 import com.cosmotune.music.data.model.Song
+import com.cosmotune.music.data.model.durationMillis
 import com.cosmotune.music.data.settings.AppSettings
 import com.cosmotune.music.playback.SleepTimer
 import com.cosmotune.music.playback.beginRadioQueue
@@ -124,8 +129,13 @@ fun TvSongActionMenuDialog(
     val sleepDeadline by SleepTimer.deadline.collectAsState()
     val sleepAfterTrack by SleepTimer.afterTrack.collectAsState()
     val nerdStats by AppSettings.showNerdStats.collectAsState()
+    val openCanvas by AppSettings.openCanvasEnabled.collectAsState()
 
     when (sheet) {
+        SongSheet.Video -> {
+            TvChooseSongVideo(song, onDismiss)
+            return
+        }
         SongSheet.Playlist -> {
             TvAddToPlaylistDialog(song = song, viewModel = viewModel, onDismiss = onDismiss)
             return
@@ -207,6 +217,11 @@ fun TvSongActionMenuDialog(
                     onClick = { sheet = SongSheet.Playlist },
                 )
             }
+            if (openCanvas && song.videoId.isNotBlank() && !song.videoId.startsWith("podio:")) {
+                item {
+                    TvListRow(title = "Choose the video", onClick = { sheet = SongSheet.Video })
+                }
+            }
             if (onOpenAlbum != null) {
                 item {
                     TvListRow(
@@ -260,7 +275,59 @@ fun TvSongActionMenuDialog(
     }
 }
 
-private enum class SongSheet { Actions, Playlist, Sleep, Equalizer }
+private enum class SongSheet { Actions, Playlist, Sleep, Equalizer, Video }
+
+@Composable
+private fun TvChooseSongVideo(song: Song, onDismiss: () -> Unit) {
+    val seconds = song.durationMillis() / 1_000L
+    var choices by remember(song.videoId) {
+        mutableStateOf(OpenCanvasProvider.cachedChoices(song.title, song.artist, song.albumName, seconds))
+    }
+    LaunchedEffect(song.videoId) {
+        if (choices == null) choices = OpenCanvasProvider.videoChoices(song.title, song.artist, song.albumName, seconds)
+    }
+    val picked = CanvasVideoPicks.pick(song.title, song.artist)
+    val rows = CanvasVideoPicks.rows(picked, null, choices)
+    val status by OpenCanvasProvider.status.collectAsState()
+    val lookup = status[OpenCanvasProvider.lookupKey(song.title, song.artist)]
+    val enabled by AppSettings.animatedCanvas.collectAsState()
+    val metered by AppSettings.meteredConnection.collectAsState()
+    val overCellular by AppSettings.canvasOverCellular.collectAsState()
+    val message = when {
+        !enabled -> "Enable animated canvas in Playback settings to show music videos."
+        metered == true && !overCellular -> "Music videos are disabled on this metered connection."
+        picked != null && picked != CanvasVideoPicks.NO_VIDEO && lookup != null -> lookup.message
+        choices == null -> "Looking for videos…"
+        rows.isEmpty() -> "No videos available right now."
+        else -> "Your pick can use your signed-in YouTube session."
+    }
+    fun select(id: String?, choice: VideoChoice? = null) {
+        CanvasRepository.forgetSong(song.videoId)
+        CanvasVideoPicks.set(song.title, song.artist, id, choice)
+        onDismiss()
+    }
+    TvDialog(title = "Choose the video", message = message, onDismissRequest = onDismiss) {
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
+            contentPadding = PaddingValues(10.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            item {
+                TvListRow(title = "Use automatic matching", modifier = Modifier.tvInitialFocus(),
+                    trailingIcon = Icons.Rounded.Check.takeIf { picked == null }, onClick = { select(null) })
+            }
+            items(rows, key = { it.videoId }) { choice ->
+                TvListRow(title = choice.title, subtitle = choice.channel.ifBlank { null },
+                    trailingIcon = Icons.Rounded.Check.takeIf { choice.videoId == picked },
+                    onClick = { select(choice.videoId, choice) })
+            }
+            item {
+                TvListRow(title = "No video", trailingIcon = Icons.Rounded.Check.takeIf { picked == CanvasVideoPicks.NO_VIDEO },
+                    onClick = { select(CanvasVideoPicks.NO_VIDEO) })
+            }
+        }
+    }
+}
 
 /**
  * A station seeded from [song], as the phone builds one: YouTube's radio for

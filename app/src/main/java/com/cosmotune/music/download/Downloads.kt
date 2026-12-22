@@ -1218,10 +1218,12 @@ object Downloads {
      *   a mid-download refusal and has to ask for the same rung it started on.
      */
     private suspend fun routeFor(context: Context, track: Song, quality: DownloadQuality, providerQualityId: String? = null): Route {
+        // Pin the chosen YouTube format for this file, including a mid-transfer URL refresh.
+        // Android's Music collection always needs MP4. Provider-owned files retain their own format.
+        val requireM4a = com.cosmotune.ui.settings.cosmoLookSettings(context).requireM4aDownload(AppSettings.exportDownloads.value)
         if (track.videoId.startsWith("podio:")) {
             require(com.cosmotune.podio.PodioDownloads.isEpisode(track.videoId)) { "Live radio cannot be downloaded as an episode." }
             com.cosmotune.podio.YouTubePodcasts.videoId(track.videoId)?.let { rawVideoId ->
-                val requireM4a = AppSettings.exportDownloads.value
                 val stream = StreamResolver.resolveForDownload(rawVideoId, quality.maxKbps, requireM4a)
                 return Route(stream.downloadExtension, stream.downloadMimeType, "YouTube Music podcast", taggable = false, providerKey = "podio:youtube",
                     write = { sink, progress -> Downloader.fetch(rawVideoId, stream, quality.maxKbps, requireM4a, sink, progress) })
@@ -1286,9 +1288,6 @@ object Downloads {
         }
         // MediaStore.Audio refuses audio/webm on affected Android versions.
         check(providerQualityId == null) { "The selected provider quality cannot be saved in this download destination" }
-        // Keep Opus for app-private downloads, but pin exported downloads to
-        // AAC-in-MP4 for both the initial resolve and any mid-transfer retry.
-        val requireM4a = AppSettings.exportDownloads.value
         val stream = StreamResolver.resolveForDownload(track.videoId, quality.maxKbps, requireM4a)
         return Route(
             extension = stream.downloadExtension,

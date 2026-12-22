@@ -6,7 +6,7 @@ A packaged LG TV app with the Orbit TV layout, Cosmotune launcher art, Archivo a
 
 Use the left rail for **Music**, **Video**, **Watch**, **Podio**, **Read** and **Manga**. Home brings together live sessions, unfinished titles and videos. Use the arrows beside a featured title to browse the provider’s results. The title, artwork, progress and My list button follow the selection.
 
-- **Home, Music and Video** offer public YouTube performances, videos and topic shelves. Music keeps the full YouTube video visible.
+- **Home, Music and Video** offer public YouTube performances, videos and topic shelves. Music keeps the full YouTube video visible. Video keeps the featured thumbnail clear of titles and controls and falls back to a smaller image when high-resolution artwork is missing.
 - **Search** accepts a query, YouTube watch or short link, or a video ID prefixed with `id:`. There is no account setup or external playback handoff. Some videos require verification, disallow embedding or are unavailable in a region. The app reports a failure and offers Retry and Back.
 - **Watch** searches [Internet Archive](https://archive.org/developers/metadata-schema/index.html) film collections and Classic TV. Pick a series or enter its name, open an episode and choose Play. For multi-episode uploads, choose a specific MP4. Choose source counts the compatible files and shows resolution, codec and size when available. More sources opens installed Stremio catalogues.
 - **Live TV** lists up to 72 public HTTPS HLS channels per category search from [iptv-org](https://github.com/iptv-org/iptv). Programme guide shows current and upcoming shows in the TV’s local time for India, the US, UK, Australia, Canada, France, Germany and Brazil. It matches up to 60 streaming channels per country by name to [epg.pw](https://epg.pw/xmltv.html) listings. Ambiguous or missing listings stay out of the guide. The regular channel directory remains available. Playback depends on the broadcaster and [LG's native HLS support](https://webostv.developer.lge.com/develop/specifications/streaming-protocol-drm).
@@ -20,6 +20,10 @@ Use the left rail for **Music**, **Video**, **Watch**, **Podio**, **Read** and *
 Go to **Settings → Plugins → Web novels** or **Read → Web novels** to add a compatible [iReader provider](https://ireaderorg.netlify.app/sources). Choose **Browse**, then **Chapters** and **Read**. The TV supports NovelFull, AllNovelFull, NovelHall, Chireads and WuxiaWorldSite. Each site controls which titles and chapters are publicly listed. Zoom, progress, My list and downloads use the TV's regular text reader. Removing a provider keeps downloaded chapters.
 
 Open **My list → Downloads** or **Settings → Downloads** to play, read or remove completed downloads. Choose Download in the book reader or beside a podcast episode. Books retain their Gutenberg notices. For audio, supported publisher CDNs must allow the TV app to read the file with CORS. Episodes have a 96 MiB limit. The TV’s IndexedDB quota may be lower. Keep the app open during transfers. Only completed files are stored. Downloading YouTube, Archive video, live streams and manga scans is unsupported.
+
+**Podcast queue → Schedule downloads** saves the episodes in the queue at the chosen TV time. Select **Once** or **Daily**, adjust the hours and minutes with OK, then choose **Save schedule**. The TV checks the current queue at each run and skips saved files. Closing the app, going offline or disabling Apple Podcasts defers the run until the app is open, connected and the provider is on. The schedule and its latest result appear in **Downloads** and **Podcast queue**. Choose **Cancel schedule** in the editor to stop future transfers and keep completed files.
+
+**Episode download format** in **Settings** and **Downloads** controls both manual and scheduled downloads. **Original** saves the publisher's audio. **AAC only** accepts AAC verified inside an M4A file or in an ADTS stream and skips other formats. The TV keeps the published audio bytes and leaves playback preferences and previously saved files alone.
 
 Open **Settings → Plugins** to switch providers on or off. Watch sources can install up to eight public Stremio manifests. Cinemeta and Public Domain Movies offer catalogues. You can also enter an HTTPS URL ending in `/manifest.json` at a public GitHub Pages site, Vercel, Render or Netlify app. Only unconfigured manifests on the supported hosts are accepted. Leave out credentials, parameters and private keys. The TV asks before contacting the provider.
 
@@ -41,12 +45,14 @@ Open **Settings → Phone & account → Pair for auto sync** on the TV. On Andro
 | OK while watching | Play or pause. The pointer can also use the embedded controls. |
 | Right from a Continue watching tile, then OK | Open **More options**. **Remove from Continue watching** clears the resume point. **Mark as completed** also labels the title as completed on this TV. Both keep saved items in My list. |
 | Left and Right | Seek 10 seconds on demand. Live channels and radio have no seek controls. |
-| Down while watching | Focus the action row. Choose Back, Play or Pause, Restart for on-demand video, or My list. Up returns to the picture. |
+| Down while watching | Focus the action row. Choose Back, Play or Pause, Restart, My list or Pure Audio for on-demand titles. Up returns to the picture. |
 | Play, Pause, Stop, Rewind, Fast-forward | Conventional [remote media keys](https://webostv.developer.lge.com/develop/guides/magic-remote) also work. Stop returns to the catalogue. |
 | Left and Right while reading | Turn pages. OK also advances. Rewind and Fast-forward jump about 10% of the volume. Down selects the toolbar with Back, Previous, Next, Zoom, My list and available downloads. Scroll enlarged scans with Up and Down. |
 | Back | Leave playback or reading, dismiss editing or a dialog, return to the previous shelf, then Home and confirm exit from the rail. |
 
-The app pauses when hidden. When the TV blocks autoplay, select Play or the embedded player’s own play button.
+**Settings → Playback** offers a saved speed and **Pure Audio**. Pure Audio switches on-demand playback to 1×. Turning it off restores the previous speed where the player supports it. The webOS app uses direct audio and video playback without additional Cosmotune effects or crossfade. The TV's own sound settings stay in effect.
+
+The app pauses when hidden. When the TV blocks autoplay, select Play or the embedded player’s own play button. A dropped connection or a prolonged interruption during playback triggers one automatic reconnection. On-demand titles resume from the last known position. Retry remains available if reconnection fails.
 
 ## Install the release on your TV
 
@@ -71,7 +77,7 @@ Use Node 22 on the build machine. Run from the repository root in a writable che
 node webos/prepare.cjs
 node --test webos/test/*.test.cjs
 npm exec --yes --package=@webos-tools/cli@3.2.6 -- ares-package --no-minify -o build/webos webos/app webos/service
-npm exec --yes --package=@webos-tools/cli@3.2.6 -- ares-package -i build/webos/com.cosmotune.webos_1.0.57_all.ipk
+npm exec --yes --package=@webos-tools/cli@3.2.6 -- ares-package -i build/webos/com.cosmotune.webos_1.0.58_all.ipk
 ```
 
 The [LG CLI](https://webostv.developer.lge.com/develop/tools/cli-dev-guide) should report application `com.cosmotune.webos` and service `com.cosmotune.webos.service` at the same version. Keep `app/appinfo.json` and `service/package.json` in step at release time. The two launcher PNGs are resampled from `app/src/main/ic_launcher-playstore.png` at [LG's required sizes](https://webostv.developer.lge.com/develop/getting-started/app-resources).
@@ -79,7 +85,7 @@ The [LG CLI](https://webostv.developer.lge.com/develop/tools/cli-dev-guide) shou
 For a TV with [Developer Mode and device pairing](https://webostv.developer.lge.com/develop/getting-started/developer-mode-app) already set up, replace `my-tv` with the LG CLI device name.
 
 ```sh
-npm exec --yes --package=@webos-tools/cli@3.2.6 -- ares-install -d my-tv build/webos/com.cosmotune.webos_1.0.57_all.ipk
+npm exec --yes --package=@webos-tools/cli@3.2.6 -- ares-install -d my-tv build/webos/com.cosmotune.webos_1.0.58_all.ipk
 npm exec --yes --package=@webos-tools/cli@3.2.6 -- ares-launch -d my-tv com.cosmotune.webos
 ```
 
@@ -108,6 +114,6 @@ node webos/test/catalogues.cjs build/webos-catalogues
 
 The browser test opens the packaged HTML in a fresh profile and substitutes the LG device bus with direct calls to the service implementation. It checks directional navigation, a real public YouTube result, pause and seek, the hidden control row, saved items and resume after reload, pointer handoff, simulated visibility changes, an interrupted IFrame API load and retry, public directories, streaming radio, themes, history and exit. HLS availability is logged separately. Public results and station availability can change.
 
-The catalogue suite checks the six modes at both TV resolutions, language and channel groups, film and episode playback, podcast search, queue, offline playback and reading, download removal, scan navigation, guides and broadcaster streams, provider switching, Stremio, manual updates and phone pairing with a loopback test peer. Set `COSMOTUNE_WEBOS_SECTION` to `modes`, `discovery`, `watch`, `podcasts`, `novels`, `read`, `manga`, `guide`, `radio`, `pairing`, `addons`, `updates` or `plugins` to rerun one group.
+The catalogue suite checks the six modes at both TV resolutions, language and channel groups, film and episode playback, podcast search, queue, offline playback and reading, download removal, scan navigation, guides and broadcaster streams, provider switching, Stremio, manual updates and phone pairing with a loopback test peer. The audio check advances the test clock to exercise a real scheduled podcast download, offline AAC playback and Pure Audio. Set `COSMOTUNE_WEBOS_SECTION` to `modes`, `discovery`, `watch`, `podcasts`, `novels`, `read`, `manga`, `guide`, `radio`, `pairing`, `addons`, `updates`, `plugins` or `audio` to rerun one group.
 
 On an LG TV verify that the packaged service starts over Luna, the TV keyboard opens and dismisses correctly, Magic Remote and [Back](https://webostv.developer.lge.com/develop/guides/back-button) work after a player click, live TV produces picture and sound, downloads survive relaunch, the Android phone connects to the TV, and switching to Home suspends playback. Desktop browser checks do not certify LG hardware, store approval or universal YouTube availability.

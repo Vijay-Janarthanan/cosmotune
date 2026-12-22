@@ -138,6 +138,20 @@ class NewPipeSourceTest {
     }
 
     @Test
+    fun aFailedRefreshAndAnExplicitRetryBothDiscardThePreviousWatchResponse() = runTest {
+        val s = source()
+        val id = "jNQXAC9IVRw"
+        s.source.details(id)
+        val load = s.source.streamInfoLoader
+        s.source.streamInfoLoader = { throw IOException("connection reset") }
+        assertFailsWith<VideoSourceError.Network> { s.source.streams(id) }
+        s.source.streamInfoLoader = load
+        assertEquals("Title 2", s.source.details(id).item.title)
+        s.source.invalidateDetails("https://youtu.be/$id")
+        assertEquals("Title 3", s.source.details(id).item.title)
+    }
+
+    @Test
     fun theCacheKeepsTheMostRecentOnesOnly() = runTest {
         val s = source()
         val ids = (0 until 30).map { "vid%08d".format(it) }

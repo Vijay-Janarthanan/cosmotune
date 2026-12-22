@@ -31,6 +31,7 @@ data class NowPlayingActive(
     val inRoom: Boolean = false,
     /** A part of this song repeats from A to B (Bookmarks). */
     val abLoop: Boolean = false,
+    val pureAudio: Boolean = false,
 )
 
 /** One active-feature chip: what it says, its icon, what a tap on it does. */
@@ -61,10 +62,11 @@ fun activeChips(
         if (active.shuffle) add(ActiveChip("Shuffle", CosmoIcons.Shuffle, onToggleShuffle))
     }
     when {
+        active.pureAudio -> add(ActiveChip("Pure Audio", CosmoIcons.Waveform, onOpenDetails))
         active.automix -> add(ActiveChip("Automix", CosmoIcons.Waveform, onOpenDetails))
         active.crossfade -> add(ActiveChip("Crossfade", CosmoIcons.Waveform, onOpenDetails))
     }
-    if (active.equaliser) add(ActiveChip("Equaliser", CosmoIcons.Equaliser, onOpenDetails))
+    if (active.equaliser && !active.pureAudio) add(ActiveChip("Equaliser", CosmoIcons.Equaliser, onOpenDetails))
     active.castingTo?.let { add(ActiveChip(it, CosmoIcons.Devices, onOpenCast)) }
     if (active.inRoom) add(ActiveChip("In a room", CosmoIcons.Together, onOpenRoom))
 }

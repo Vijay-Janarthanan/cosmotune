@@ -101,6 +101,7 @@ internal class SignedPlayerResolver(
     private val hedgeMs: Long = HEDGE_MS,
     private val deadlineMs: Long = DEADLINE_MS,
     private val partialGraceMs: Long = PARTIAL_GRACE_MS,
+    private val mediaCheck: VideoMediaCheck? = null,
 ) {
     /** What this session learned about the clients. */
     val ranking = ClientRanking(clock)
@@ -277,7 +278,10 @@ internal class SignedPlayerResolver(
             out
         }
         StartupTrace.mark(videoId, "signed ${client.name} links", "$solved solved in ${StartupTrace.msSince(solving)}ms")
-        return if (streams.videoOnly.isEmpty() && streams.muxed.isEmpty() && streams.hlsUrl == null) null else SignedPlayback(client, player, streams)
+        if (streams.videoOnly.isEmpty() && streams.muxed.isEmpty() && streams.hlsUrl == null) return null
+        val available = if (mediaCheck == null) streams else mediaCheck.usable(streams)
+            ?: throw Refused("media request refused")
+        return SignedPlayback(client, player, available)
     }
 
     /** A timestamp that cannot be read only means a ciphered client's links may not solve, which the walk handles. */
@@ -363,6 +367,7 @@ internal class SignedPlayerResolver(
                 http = OkHttpSignedHttp,
                 tokens = InnerTubeXResolver::sessionBoundTokens,
                 cipher = InnerTubeXCipher,
+                mediaCheck = VideoMediaCheck(),
             )
         }
     }

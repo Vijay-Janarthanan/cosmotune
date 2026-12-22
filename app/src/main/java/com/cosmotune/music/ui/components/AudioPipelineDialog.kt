@@ -97,11 +97,8 @@ import kotlin.math.min
  *    can carry. [outputExact] is the sink's own verdict on that; see
  *    `PrecisionAudioSink.publishOutputExactness`.
  *
- * This used to be gated behind a Bit-perfect mode that turned the DSP stages
- * off for you. The mode is gone — with every stage already idle the samples
- * were bit-exact without it, so the toggle mostly duplicated the Output
- * precision preference — but the readout is not, because "is it exact right
- * now" is worth answering whether or not there is a switch that forces it.
+ * Pure Audio bypasses the optional processors. The volume limit, encoding
+ * and system mixer still determine what reaches the device.
  */
 internal fun bitExactVerdict(
     dsd: Boolean,
@@ -112,8 +109,12 @@ internal fun bitExactVerdict(
     spatialActive: Boolean,
     bitPerfectConfirmed: Boolean = false,
     directActual: Boolean = false,
+    pureAudio: Boolean = false,
+    volumeCapped: Boolean = false,
+    volumeBelowFull: Boolean = false,
 ): String = OutputFidelityVerdict.label(
-    bitExactFacts(dsd, outputExact, outputExactDetail, loudnessActive, eqActive, spatialActive, bitPerfectConfirmed, directActual),
+    bitExactFacts(dsd, outputExact, outputExactDetail, loudnessActive, eqActive, spatialActive, bitPerfectConfirmed, directActual,
+        pureAudio, volumeCapped, volumeBelowFull),
 )
 
 /** The facts [bitExactVerdict] reads, also used for the fidelity score in Audio details. */
@@ -126,6 +127,9 @@ internal fun bitExactFacts(
     spatialActive: Boolean,
     bitPerfectConfirmed: Boolean = false,
     directActual: Boolean = false,
+    pureAudio: Boolean = false,
+    volumeCapped: Boolean = false,
+    volumeBelowFull: Boolean = false,
 ): OutputFidelityFacts = (
     OutputFidelityFacts(
         // Not a fault to fix: there is no DSD output path (native DSD or DoP)
@@ -133,6 +137,9 @@ internal fun bitExactFacts(
         // whatever the stages after it do.
         dsdConvertedToPcm = dsd,
         alteringStage = when {
+            volumeCapped -> "maximum volume cap"
+            volumeBelowFull -> "volume below 100%"
+            pureAudio -> null
             loudnessActive -> "loudness normalization"
             eqActive -> "equalizer"
             spatialActive -> "spatial audio"
@@ -174,6 +181,9 @@ fun AudioPipelineDialog(
 ) {
     val nerdStats by NerdStats.current.collectAsStateWithLifecycle()
     val outputStatus by AudioOutputStatus.current.collectAsStateWithLifecycle()
+    val pureAudio by AppSettings.pureAudioActive.collectAsStateWithLifecycle()
+    val reduced by AppSettings.volumeBelowFull.collectAsStateWithLifecycle()
+    val cap by com.cosmotune.settings.Extras.settings.maxVolumePercent.collectAsStateWithLifecycle()
 
     val eqEnabled by AppSettings.equalizerEnabled.collectAsStateWithLifecycle()
     val eqPreset by AppSettings.equalizerPreset.collectAsStateWithLifecycle()
@@ -393,12 +403,12 @@ fun AudioPipelineDialog(
             val pcmFormat = outputStatus.dspFormat
             val dspRate = outputStatus.actualSampleRateHz ?: pcmRateHz
             val dspRateText = dspRate?.let(::rateText) ?: "—"
-            val eqPresetText = if (eqEnabled) {
+            val eqPresetText = if (pureAudio) "Bypassed" else if (eqEnabled) {
                 eqPreset.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
             } else {
                 "Flat"
             }
-            val stereoExpandText = if (spatialAudio) "250%" else "100%"
+            val stereoExpandText = if (pureAudio) "Bypassed" else if (spatialAudio) "250%" else "100%"
             val buffersText = outputStatus.bufferSize?.let { size ->
                 val rate = outputStatus.actualSampleRateHz
                 val bytesPerSample = when (outputStatus.actualEncoding) {
@@ -421,7 +431,7 @@ fun AudioPipelineDialog(
             // that is the order the samples meet them in — see
             // [DspChain] on why the level correction goes first.
             val loudnessGainText = when {
-                !loudnessNormalization -> stringResource(R.string.off)
+                pureAudio || !loudnessNormalization -> stringResource(R.string.off)
                 outputStatus.loudnessGainDb == null -> "—"
                 else -> stringResource(
                     R.string.loudness_gain_db,
@@ -442,6 +452,8 @@ fun AudioPipelineDialog(
                 onStageIconPositioned = onStageIconPositioned,
             ) {
                 PipelineRow(stringResource(R.string.pipeline_pcm_format), pcmFormat)
+                if (pureAudio) PipelineRow("Pure Audio", "On · 1×")
+                if (cap < 100) PipelineRow("Maximum volume", "$cap%")
                 PipelineRow(stringResource(R.string.pipeline_sample_rate), dspRateText)
                 PipelineRow(stringResource(R.string.pipeline_loudness_gain), loudnessGainText)
                 PipelineRow(stringResource(R.string.pipeline_loudness_measured), loudnessMeasuredText)
@@ -465,6 +477,9 @@ fun AudioPipelineDialog(
                         spatialActive = spatialAudio,
                         bitPerfectConfirmed = outputStatus.bitPerfect.confirmed,
                         directActual = outputStatus.directPlaybackActual,
+                        pureAudio = pureAudio,
+                        volumeCapped = cap < 100,
+                        volumeBelowFull = reduced,
                     ),
                 )
             }

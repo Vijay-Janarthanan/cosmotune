@@ -42,11 +42,15 @@ import kotlinx.coroutines.withContext
  * middle over a blurred, darkened, enlarged copy of itself, so no empty bands show beside it.
  */
 @Composable
-internal fun HeroArt(item: VideoItem, modifier: Modifier, shape: Shape, badge: Boolean = true) {
+internal fun HeroArt(item: VideoItem, modifier: Modifier, shape: Shape, badge: Boolean = true, highResolution: Boolean = false) {
     val url = item.thumbnailUrl
-    val portrait = rememberPortraitArt(item)
+    // A dark or shallow-depth-of-field landscape can also have little detail on the
+    // sides. Leave its framing intact when we already have a dedicated 16:9 slot.
+    val portrait = if (highResolution) ShortsFilter.isShort(item) else rememberPortraitArt(item)
     if (url == null || !portrait) {
-        ThumbnailFrame(url, modifier, shape, badge = if (badge) badgeText(item) else null, badgeLive = item.isLive)
+        val hd = if (highResolution) remember(url, item.id) { fullSizeThumbnail(item.id, url) } else null
+        ThumbnailFrame(url, modifier, shape, badge = if (badge) badgeText(item) else null, badgeLive = item.isLive,
+            preferredUrl = hd)
         return
     }
     // A true portrait picture is centred as it is; a 16:9 still with bands is enlarged so its middle fills the blur.
@@ -63,6 +67,18 @@ internal fun HeroArt(item: VideoItem, modifier: Modifier, shape: Shape, badge: B
             ThumbnailBadge(words, item.isLive, Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 8.dp))
         }
     }
+}
+
+// Only upgrade standard first-party video thumbnails. Retain custom frames, creator
+// overrides and signed third-party images exactly as the provider supplied them.
+private val standardCover = Regex(
+    """https://(?:i[1-4]?\.ytimg\.com|img\.youtube\.com)/vi(?:_webp)?/([a-zA-Z0-9_-]{11})/(?:default|mqdefault|hqdefault|sddefault|hq720)\.(?:jpg|webp)(?:\?[^#]*)?"""
+)
+
+internal fun fullSizeThumbnail(videoId: String, url: String?): String? {
+    val match = url?.let(standardCover::matchEntire) ?: return null
+    if (match.groupValues[1] != videoId) return null
+    return "https://i.ytimg.com/vi/$videoId/maxresdefault.jpg"
 }
 
 /** Whether [item]'s picture is a vertical frame: a Short, or a 16:9 still whose sides are plain bands ([hasSideBands]). */

@@ -23,7 +23,7 @@ function openMovie(resume = 0) {
   const $ = id => ids[id] || (ids[id] = element(id))
   const context = vm.createContext({
     $, element, document, window: { addEventListener() {} }, clock: String,
-    library: { saved: () => false, progress: () => ({ position: resume }), remember() {} },
+    library: { state: { speed: 1.5 }, write() {}, saved: () => false, progress: () => ({ position: resume }), remember() {} },
     setTimeout(fn, ms) { timers.set(fn, now + ms); return fn },
     clearInterval() {}, clearTimeout(fn) { timers.delete(fn) }, Date: { now: () => now },
   })
@@ -33,7 +33,7 @@ function openMovie(resume = 0) {
     now += ms
     for (const [fn, at] of Array.from(timers)) if (at <= now && timers.delete(fn)) fn()
   }
-  return { player, media, tick, retry: $('retry') }
+  return { player, get media() { return media }, tick, retry: $('retry'), pure: $('pure'), settings: context.library.state }
 }
 
 test('remote skips before metadata accumulate from resume, survive an early update and apply once', () => {
@@ -82,4 +82,66 @@ test('movie startup with no data times out and a started film cancels the timer'
   active.media.onplaying()
   active.tick(70000)
   assert.equal(active.retry.hidden, true)
+})
+
+test('Pure Audio restores the chosen speed after reconnect and leaves the playhead in place', () => {
+  const view = openMovie()
+  const first = view.media
+  first.duration = 200
+  first.onplaying()
+  first.currentTime = 81.25
+  assert.equal(first.playbackRate, 1.5)
+  view.pure.onclick()
+  assert.equal(first.playbackRate, 1)
+  assert.equal(view.settings.speed, 1.5)
+  first.error = { code: 2 }
+  first.onerror()
+  view.tick(1000)
+  assert.notEqual(view.media, first)
+  assert.equal(first.onerror, null)
+  view.media.duration = 200
+  view.media.onloadedmetadata()
+  view.media.onplaying()
+  assert.equal(view.media.playbackRate, 1)
+  view.pure.onclick()
+  assert.equal(view.media.playbackRate, 1.5)
+  assert.equal(view.media.currentTime, 81.25)
+  view.media.error = { code: 2 }
+  view.media.onerror()
+  view.tick(5000)
+  assert.equal(view.retry.hidden, false)
+  view.retry.onclick()
+  view.media.duration = 200
+  view.media.onloadedmetadata()
+  assert.equal(view.media.currentTime, 81.25)
+})
+
+test('a persistent mid-stream stall retries once, normal buffering and pauses cancel the timer', () => {
+  for (const event of ['onplaying', 'onpause', null]) {
+    const view = openMovie()
+    const first = view.media
+    first.onplaying()
+    first.onwaiting()
+    view.tick(14000)
+    first.onwaiting()
+    if (event) first[event]()
+    view.tick(1100)
+    view.tick(1000)
+    assert.equal(view.media === first, !!event)
+  }
+})
+
+test('Back, pause, and unsupported media never trigger automatic playback', () => {
+  for (const key of [461, 19, null]) {
+    const view = openMovie()
+    const first = view.media
+    first.onplaying()
+    first.error = { code: key ? 2 : 4 }
+    first.onerror()
+    if (key) view.player.key(key)
+    view.tick(2500)
+    assert.equal(view.media, first)
+    assert.equal(view.player.active(), key !== 461)
+    if (key !== 461) assert.equal(view.retry.hidden, false)
+  }
 })

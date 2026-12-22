@@ -77,16 +77,28 @@ function artwork(item, sample, eager = false) {
     image.loading = sample || eager ? 'eager' : 'lazy'
     if (sample) {
       image.crossOrigin = 'anonymous'
-      image.onload = () => sample(image)
+      // Some older titles return a 120px placeholder instead of a 404.
+      // Step down to a real thumbnail before giving up palette sampling.
+      const source = item.image.replace('/hqdefault.jpg', '/maxresdefault.jpg')
+      const fallback = source !== item.image ? [item.image.replace('/hqdefault.jpg', '/sddefault.jpg'), item.image] : []
+      image.onload = () => {
+        if (image.naturalWidth < 320 && fallback.length) image.src = fallback.shift()
+        else sample(image)
+      }
+      image.onerror = () => {
+        if (fallback.length) image.src = fallback.shift()
+        else {
+          image.removeAttribute('crossorigin')
+          image.onload = null
+          image.onerror = () => image.remove()
+          image.src = item.image
+        }
+      }
+      image.src = source
+    } else {
+      image.onerror = () => image.remove()
+      image.src = item.image
     }
-    image.onerror = () => {
-      if (image.crossOrigin) {
-        image.removeAttribute('crossorigin')
-        image.onload = null
-        image.src = item.image
-      } else image.remove()
-    }
-    image.src = sample ? item.image.replace('/hqdefault.jpg', '/maxresdefault.jpg') : item.image
     cover.append(image)
   }
   return cover
@@ -108,8 +120,15 @@ const library = (() => {
     if (previous && Array.isArray(previous.saved) && Array.isArray(previous.recent)) state = previous
   } catch (_) { /* Storage is optional on the TV. */ }
   for (const name of ['queue', 'reading', 'disabled', 'addons', 'novels', 'completed']) if (!Array.isArray(state[name])) state[name] = []
+  state.pureAudio = state.pureAudio === true
+  state.downloadFormat = state.downloadFormat === 'aac' ? 'aac' : 'source'
+  const speeds = [1, 1.25, 1.5, 1.75, 2, 0.75]
+  if (!speeds.includes(state.speed)) state.speed = 1
   function write() {
-    try { localStorage.setItem(key, JSON.stringify(state)) } catch (_) { /* session only */ }
+    try {
+      localStorage.setItem(key, JSON.stringify(state))
+      return true
+    } catch (_) { return false }
   }
   const same = (a, b) => a.kind === b.kind && a.id === b.id
   const saved = item => state.saved.some(entry => same(item, entry))
@@ -170,9 +189,10 @@ const library = (() => {
     else state.disabled = enabled(key) ? [...state.disabled, key] : state.disabled.filter(value => value !== key)
     shelves.clear()
     write()
+    if (key === 'podcast') document.dispatchEvent(new Event('podcastschange'))
   }
   return {
-    state, saved, progress, toggle, remember, setTheme, write, enabled, switchPlugin,
+    state, speeds, saved, progress, toggle, remember, setTheme, write, enabled, switchPlugin,
     bookmark, mark, queued, enqueue, dequeue,
     completed, finishWatching,
     clear() { state.recent = []; state.reading = []; state.completed = []; write() },

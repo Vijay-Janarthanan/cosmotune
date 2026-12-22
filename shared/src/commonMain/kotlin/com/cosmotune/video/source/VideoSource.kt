@@ -40,6 +40,9 @@ interface VideoSource {
     /** The watch page's data (spec 5.4): metadata, chapters, related, subtitles, storyboard and streams. */
     suspend fun details(videoId: String): VideoDetails
 
+    /** Drop a watch response whose stream addresses failed. Keep account and verification state intact. */
+    fun invalidateDetails(videoId: String) = Unit
+
     /**
      * The related videos of [videoId] (the watch page's "Up next", spec 5.4), for callers that need only the list. A source that has
      * a second way to ask for them when [details] holds none answers with that one; it throws a [VideoSourceError] when it cannot

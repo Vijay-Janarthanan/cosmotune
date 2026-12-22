@@ -715,6 +715,9 @@ fun SettingsScreen(
             }
         }
         SearchableSettingsGroup(search, category = SettingsCategory.PLAYBACK, header = SettingsText.GROUP_SOUND.text()) {
+            row(com.cosmotune.ui.settings.SoundExtrasText.PURE_AUDIO, "bypass", "dsp", "effects", "original", summary = com.cosmotune.ui.settings.SoundExtrasText.PURE_AUDIO_LINE) {
+                com.cosmotune.ui.settings.PureAudioRow()
+            }
             // The system panel is not listed here as well. A device with a
             // Dolby or Dirac panel has something Cosmotune cannot reproduce and
             // keeps its row — but one level in, at the foot of the equaliser
@@ -1095,6 +1098,12 @@ fun SettingsScreen(
                         subtitle = if (downloadsOnCard) "New downloads go to Music/Cosmotune on the card" else "New downloads stay on the phone",
                     )
                 }
+            }
+            row(com.cosmotune.ui.settings.AAC_DOWNLOADS_TITLE, "codec", "m4a", "opus", "format", summary = com.cosmotune.ui.settings.AAC_DOWNLOADS_LINE) {
+                com.cosmotune.ui.settings.AacDownloadsRow(com.cosmotune.ui.settings.cosmoLookSettings(cardContext), exportDownloads)
+            }
+            row(com.cosmotune.ui.settings.PLAYLIST_SCHEDULE_TITLE, "automatic", "keep downloaded", "liked music", "offline", summary = com.cosmotune.ui.settings.PLAYLIST_SCHEDULE_LINE) {
+                com.cosmotune.ui.settings.PlaylistDownloadScheduleRows(com.cosmotune.ui.settings.cosmoLookSettings(cardContext))
             }
             row(com.cosmotune.ui.settings.SMART_DOWNLOADS_TITLE, "most played", "offline", "automatic", summary = com.cosmotune.ui.settings.SMART_DOWNLOADS_LINE) {
                 val smartContext = androidx.compose.ui.platform.LocalContext.current

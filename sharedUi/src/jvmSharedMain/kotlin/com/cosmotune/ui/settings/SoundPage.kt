@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -111,6 +112,11 @@ private val CARD = RoundedCornerShape(22.dp)
 fun SoundCards(page: SoundPage, wide: Boolean, modifier: Modifier = Modifier) {
     val fonts = orbitFonts()
     val look = orbitLook()
+    val pure by com.cosmotune.settings.Extras.settings.pureAudio.collectAsState()
+    if (pure) {
+        QualityCard(page, fonts, look, modifier.fillMaxWidth().testTag("settings:sound"), pure = true)
+        return
+    }
     if (wide) Row(modifier.fillMaxWidth().testTag("settings:sound"), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         EqualiserCard(page, fonts, look, Modifier.weight(1.15f))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -145,14 +151,17 @@ private fun EqualiserCard(page: SoundPage, fonts: OrbitFonts, look: OrbitLook, m
 }
 
 @Composable
-private fun QualityCard(page: SoundPage, fonts: OrbitFonts, look: OrbitLook, modifier: Modifier) {
+private fun QualityCard(page: SoundPage, fonts: OrbitFonts, look: OrbitLook, modifier: Modifier, pure: Boolean = false) {
     Column(modifier.clip(CARD).background(nowRowFill(QUALITY_TINT, look)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         page.qualities.forEach { quality ->
             Choice(quality.title, if (quality.inUse) "In use" else null, fonts, look) {
                 CosmoSettingsSegmented(quality.options, quality.selected, quality.onSelect)
             }
         }
-        Choice("Loudness", if (page.evenLoudness) "Songs play at one level" else "Each song as it was made", fonts, look) {
+        if (pure) {
+            Text("Pure Audio is on. Your saved sound and transition settings will apply again when you turn it off.",
+                style = fonts.body, color = look.ink)
+        } else Choice("Loudness", if (page.evenLoudness) "Songs play at one level" else "Each song as it was made", fonts, look) {
             CosmoSettingsSegmented(listOf("As made", "Even"), if (page.evenLoudness) 1 else 0, { page.onEvenLoudness(it == 1) })
         }
     }

@@ -66,7 +66,7 @@ internal fun VideoLeadCard(
     val hover = rememberCardHover()
     PreResolveOnHover(hover, item)
     if (onWatchLater != null) {
-        VideoSpotlight(item, fill, progress, watchedFraction, inWatchLater, onWatchLater, onPlay, onChannel, onMore,
+        VideoSpotlight(item, fill, ink, progress, watchedFraction, inWatchLater, onWatchLater, onPlay, onChannel, onMore,
             with(hover) { modifier.track() })
         return
     }

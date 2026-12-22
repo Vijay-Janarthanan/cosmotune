@@ -79,10 +79,12 @@ class VideoHomeInteractionTest {
     @After fun stopPlayer() = playerScope.cancel()
 
     private fun showHome(cached: Boolean = true, downloads: DownloadController = FakeDownloadController(),
-        uploads: List<VideoItem> = emptyList(), groups: List<FeedChannelGroup> = emptyList()) {
+        uploads: List<VideoItem> = emptyList(), groups: List<FeedChannelGroup> = emptyList(),
+        coverFixture: Boolean = false) {
+        val kioskVideo = if (coverFixture) item.copy(thumbnailUrl = "file:///nonexistent-cosmotune-test-cover.jpg") else item
         val backing = FakeVideoSource()
         val source = object : VideoSource by backing {
-            override suspend fun kiosk(id: String, page: PageToken?) = Page(listOf(item), null)
+            override suspend fun kiosk(id: String, page: PageToken?) = Page(listOf(kioskVideo), null)
             override suspend fun related(videoId: String) = listOf(ListItem.Video(item.copy(id = "related", title = "Another video", durationSec = 90)))
                 .also { relatedRequests.incrementAndGet() }
             override fun cachedChapters(videoId: String) =
@@ -90,7 +92,9 @@ class VideoHomeInteractionTest {
 
             override suspend fun details(videoId: String) = backing.details(videoId).also { watchRequests.incrementAndGet() }
         }
-        val settings = FakeVideoSettingsRepository(VideoSettings(deArrowThumbnails = false, deArrowTitles = false, feedGroups = groups))
+        // The kiosk caches a region's first page between Home instances. Isolate the artwork fixture.
+        val settings = FakeVideoSettingsRepository(VideoSettings(deArrowThumbnails = false, deArrowTitles = false,
+            feedGroups = groups, region = if (coverFixture) "IN" else VideoSettings().region))
         val segments = FakeSegmentProvider(emptyList())
         val playback = VideoPlayerController(source, engine, library, settings, segments, StreamSelector(), SegmentPolicy,
             metered = { false }, scope = playerScope, clock = { FakeVideoSource.NOW_MS })
@@ -114,6 +118,24 @@ class VideoHomeInteractionTest {
             }
         }
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("video:lead-bookmark").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun featuredVideoKeepsItsOwnFullFrameAtPhoneAndDesktopWidths() {
+        showHome(coverFixture = true)
+        fun bounds(tag: String) = compose.onNodeWithTag("video:lead-$tag", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        fun checkFrame(sideBySide: Boolean) {
+            val art = bounds("art")
+            val details = bounds("details")
+            val w = art.right - art.left
+            val h = art.bottom - art.top
+            assertTrue(w > 200.dp && details.right - details.left > 200.dp, "$art, $details")
+            assertTrue(kotlin.math.abs(h.value - w.value * 9f / 16f) < 1.1f)
+            assertTrue(if (sideBySide) details.right <= art.left else art.bottom <= details.top, "$art, $details")
+        }
+        checkFrame(false)
+        compose.runOnIdle { width.value = 960.dp }
+        checkFrame(true)
     }
 
     @Test fun directionsAndTabCannotBookmarkBehindTheFirstRunNotice() {
