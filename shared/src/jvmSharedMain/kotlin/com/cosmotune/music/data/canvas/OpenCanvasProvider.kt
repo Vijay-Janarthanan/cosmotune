@@ -58,6 +58,10 @@ object OpenCanvasProvider {
 
     private const val TAG = "OpenCanvas"
     private val preview = ManualCanvasPreview()
+    private val songCopy = SongAudioCopy { query ->
+        com.cosmotune.music.data.YtMusicRepository.search(query, com.cosmotune.music.data.model.SearchFilter.SONGS).getOrThrow()
+            .mapNotNull { (it as? com.cosmotune.music.data.model.SearchResult.Track)?.song }
+    }
     @Volatile private var backend: CanvasStreamBackend? = null
     @Volatile private var maps: File? = null
     // Remember which in-memory engine response failed without retaining the media address.
@@ -126,13 +130,15 @@ object OpenCanvasProvider {
         val picked = CanvasVideoPicks.pick(title, artist)
         if (picked == CanvasVideoPicks.NO_VIDEO) return
         if (picked != null && preview.choice(trackVideoId)?.videoId == picked) return
+        // A catalogue song whose YouTube copy is not known yet is left to [search], which looks for it first.
+        val songId = songCopy.known(trackVideoId) ?: return
         OpenCanvas.prefetch(
             title = title,
             artist = artist,
             durationSec = durationSec,
             mode = OpenCanvasMode.FULL_SYNCED_VIDEO,
             resolution = OpenCanvasResolution.fromLabel(resolutionLabel),
-            trackVideoId = trackVideoId,
+            trackVideoId = songId,
             videoId = picked,
             album = album,
         )
@@ -141,8 +147,8 @@ object OpenCanvasProvider {
     /**
      * Searches for a synced music video for [title] and [artist].
      *
-     * [trackVideoId] is the YouTube (Music) id of the song being played: the map is measured between
-     * that audio and the video's, so without it nothing can be aligned and the answer is null.
+     * [trackVideoId] is the id of the song being played: the map is measured between its audio on YouTube (for a catalogue's song,
+     * its copy there: [SongAudioCopy]) and the video's, so without it nothing can be aligned and the answer is null.
      * [durationSec] (0 when unknown) helps tell the music video from clips and live takes.
      * [background] marks a lookup for a song that is not playing yet (the next in the queue): it waits while the
      * playing song is searching, and is promoted when the same song is asked for without it.
@@ -165,6 +171,7 @@ object OpenCanvasProvider {
         val resolution = OpenCanvasResolution.fromLabel(resolutionLabel)
         val began = System.currentTimeMillis()
         if (!background) report(title, artist, Lookup.SEARCHING)
+        val songId = songCopy.idFor(trackVideoId, title, artist, album, durationSec) ?: trackVideoId
         var candidate: OpenCanvasTrack? = null
         val approvedPreview = if (picked != null && !background) preview.take(trackVideoId, picked, resolution) else null
 
@@ -176,7 +183,7 @@ object OpenCanvasProvider {
                 durationSec = durationSec,
                 mode = OpenCanvasMode.FULL_SYNCED_VIDEO,
                 resolution = resolution,
-                trackVideoId = trackVideoId,
+                trackVideoId = songId,
                 videoId = picked,
                 album = query.album,
                 background = background,
@@ -193,7 +200,7 @@ object OpenCanvasProvider {
                 original.copy(videoStreamUrl = it.url, videoHeaders = it.headers)
             }
         } else original
-        val track = refreshed ?: selected?.track(trackVideoId, resolution, maps)
+        val track = refreshed ?: selected?.track(songId, resolution, maps)
         if (CanvasVideoPicks.pick(title, artist) != picked) return@withContext null
         if (!background && picked == null && CanvasVideoPicks.pick(title, artist) == null) {
             preview.offer(trackVideoId, candidate.takeIf { track == null })
