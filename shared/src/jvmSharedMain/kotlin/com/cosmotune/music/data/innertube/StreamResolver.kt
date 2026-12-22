@@ -1,5 +1,6 @@
 package com.cosmotune.music.data.innertube
 
+import com.cosmotune.music.data.YouTubeHttp3.asksYouTubeOverHttp3
 import com.cosmotune.music.data.MonotonicClock
 import com.cosmotune.music.data.TrackLog
 import com.cosmotune.music.data.Http
@@ -221,6 +222,7 @@ object StreamResolver {
     private val extractorClient by lazy {
         Http.client.newBuilder()
             .addInterceptor(YouTubeRequestPolicy)
+            .asksYouTubeOverHttp3(Http.client.proxySelector)
             // Short, because a connection this app is *not* using is a
             // connection going stale. The observed failure is a request that
             // gets no response at all and dies on the ceiling exactly — twelve

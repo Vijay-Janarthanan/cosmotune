@@ -174,6 +174,12 @@ and what a userspace USB DAC output would need is written down in `docs/PENDING_
 Video mode, the second mode of the profile drawer, reads a video site's public pages without an account and plays what it
 finds. It uses the libraries and the data below.
 
+### Flupke and Kwik
+
+The desktop app asks YouTube for videos over HTTP/3 with Flupke 0.9.6 (https://github.com/ptrd/flupke, `tech.kwik:flupke`), which runs on
+Kwik 0.12.3, Agent15 4.0 and QPACK 2.1, all by Peter Doornbosch, LGPL-3.0, unmodified. They bring HKDF by Patrick Favre-Bulle
+(`at.favre.lib:hkdf` 2.0.0, Apache-2.0) and SipHash by Isaac Whitfield (`com.io7m.repackage.io.whitfin` 2.0.1, MIT).
+
 ### NewPipeExtractor
 
 Video mode finds videos, channels, playlists, comments and streams with NewPipeExtractor

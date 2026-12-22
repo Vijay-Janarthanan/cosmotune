@@ -1,6 +1,7 @@
 package com.cosmotune.music.data.lyrics
 
 import com.cosmotune.music.data.Http
+import com.cosmotune.music.data.YouTubeHttp3.asksYouTubeOverHttp3
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
@@ -26,6 +27,8 @@ private val client by lazy {
     // Derived from the shared client, so the connection pool and DNS stay
     // common — only the deadline differs.
     Http.client.newBuilder()
+        // A music video's captions start with the same question a video does.
+        .asksYouTubeOverHttp3(Http.client.proxySelector)
         .callTimeout(LYRICS_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .connectTimeout(3, TimeUnit.SECONDS)
         .build()

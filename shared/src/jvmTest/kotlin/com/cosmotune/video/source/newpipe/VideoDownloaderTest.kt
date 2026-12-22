@@ -46,10 +46,10 @@ class VideoDownloaderTest {
         downloader.execute(Request.newBuilder().get(server.url(path).toString()).headers(headers).automaticLocalizationHeader(false).build())
 
     @Test
-    fun theClientHasNoCookieJarNoInterceptorsAndTheLimitsOfThePlan() {
+    fun theClientHasNoCookieJarOnlyTheHttp3StepAndTheLimitsOfThePlan() {
         val client = VideoDownloader.newClient()
         assertSame(CookieJar.NO_COOKIES, client.cookieJar)
-        assertTrue(client.interceptors.isEmpty())
+        assertEquals(1, client.interceptors.size, "only YouTubeHttp3: nothing of Music's")
         assertTrue(client.networkInterceptors.isEmpty())
         assertEquals(10_000, client.connectTimeoutMillis)
         assertEquals(30_000, client.readTimeoutMillis)

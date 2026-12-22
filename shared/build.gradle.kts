@@ -58,6 +58,9 @@ kotlin {
             implementation("org.xerial:sqlite-jdbc:3.47.1.0")
             // Android supplies ICU in the OS. Only desktop needs the Java implementation.
             implementation("com.ibm.icu:icu4j:76.1")
+            // HTTP/3 for the questions put to YouTube (YouTubeHttp3). Android 14 and later has its own.
+            implementation("tech.kwik:flupke:0.9.6")
+            implementation("tech.kwik:kwik:0.12.3")
         }
 
         commonMain.dependencies {

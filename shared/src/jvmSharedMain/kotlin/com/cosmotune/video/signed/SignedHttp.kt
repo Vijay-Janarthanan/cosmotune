@@ -1,6 +1,7 @@
 package com.cosmotune.video.signed
 
 import com.cosmotune.music.data.Http
+import com.cosmotune.music.data.YouTubeHttp3.asksYouTubeOverHttp3
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -24,10 +25,11 @@ internal fun interface SignedHttp {
  */
 internal object OkHttpSignedHttp : SignedHttp {
     private val JSON = "application/json".toMediaType()
+    private val client by lazy { Http.client.newBuilder().asksYouTubeOverHttp3(Http.client.proxySelector).build() }
 
     override suspend fun post(url: String, headers: Map<String, String>, body: String): SignedHttp.Answer = withContext(Dispatchers.IO) {
         val request = Request.Builder().url(url).post(body.toRequestBody(JSON)).apply { headers.forEach { (name, value) -> header(name, value) } }.build()
-        Http.client.newCall(request).execute().use { response ->
+        client.newCall(request).execute().use { response ->
             SignedHttp.Answer(response.code, response.headers("Set-Cookie"), response.body.string())
         }
     }

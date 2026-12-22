@@ -1,5 +1,6 @@
 package com.cosmotune.music.data.innertube
 
+import com.cosmotune.music.data.YouTubeHttp3.asksYouTubeOverHttp3
 import com.cosmotune.music.data.MonotonicClock
 import com.metrolist.innertubex.InnerTube
 import com.metrolist.innertubex.InnerTubeLogLevel
@@ -129,8 +130,12 @@ object InnerTubeXResolver {
     }
 
     private val http = playerHttp(Http.client)
-    private fun playerHttp(base: okhttp3.OkHttpClient) = HttpClient(OkHttp) {
-        engine { preconfigured = base.newBuilder().addInterceptor(YouTubeRequestPolicy).build() }
+    /** [http3] not on the IPv4 route: HTTP/3 looks its addresses up itself and could go out over IPv6. */
+    private fun playerHttp(base: okhttp3.OkHttpClient, http3: Boolean = true) = HttpClient(OkHttp) {
+        engine {
+            preconfigured = base.newBuilder().addInterceptor(YouTubeRequestPolicy)
+                .apply { if (http3) asksYouTubeOverHttp3(base.proxySelector) }.build()
+        }
         install(ContentNegotiation) {
             json(Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true })
         }
@@ -173,7 +178,7 @@ object InnerTubeXResolver {
     private val configParser = YtConfigParserImpl(http, innerTube, remoteStore, logger)
     private val extractor = extractorFor(innerTube)
     private val alternate by lazy {
-        val tube = InnerTube(playerHttp(PlaybackRoutes.ipv4), logger = logger)
+        val tube = InnerTube(playerHttp(PlaybackRoutes.ipv4, http3 = false), logger = logger)
         tube to extractorFor(tube)
     }
     private fun extractorFor(tube: InnerTube) = InnerTubeExtractor(

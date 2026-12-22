@@ -1,6 +1,7 @@
 package com.cosmotune.video.source.newpipe
 
 import com.cosmotune.music.data.TrackLog
+import com.cosmotune.music.data.YouTubeHttp3.asksYouTubeOverHttp3
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -15,7 +16,7 @@ import java.util.concurrent.TimeUnit
  *
  * Its own OkHttp client, built from `OkHttpClient.Builder()` and nothing else: no cookie jar (the default one stores no
  * cookie, so Video never carries a session and never reads the music account's), no interceptor of Music's (the WebDAV one
- * of `Http.client`), connect 10 s, read 30 s, and a call limit of 30 s, because a read limit alone is renewed by every few
+ * of `Http.client`) and only one of its own (a video is asked for over HTTP/3 where that works, `YouTubeHttp3`), connect 10 s, read 30 s, and a call limit of 30 s, because a read limit alone is renewed by every few
  * bytes a throttled response yields and a call could then never end. Request headers are copied as Music's downloader
  * copies them; HTTP 429 becomes NewPipe's `ReCaptchaException` (its own convention); the answer's body is read whole.
  *
@@ -78,9 +79,10 @@ internal class VideoDownloader(private val client: OkHttpClient = newClient()) :
          */
         const val DEFAULT_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0"
 
-        /** No cookie jar, no interceptors; 10 s to connect, 30 s to read, 30 s for a whole call. */
+        /** No cookie jar, no interceptor but [asksYouTubeOverHttp3]; 10 s to connect, 30 s to read, 30 s for a whole call. */
         fun newClient(): OkHttpClient = OkHttpClient.Builder()
             .proxySelector(com.cosmotune.video.source.VideoProxy.selector)
+            .asksYouTubeOverHttp3(com.cosmotune.video.source.VideoProxy.selector)
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .callTimeout(30, TimeUnit.SECONDS)

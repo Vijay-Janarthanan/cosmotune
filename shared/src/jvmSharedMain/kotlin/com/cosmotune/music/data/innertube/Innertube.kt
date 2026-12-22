@@ -1,5 +1,6 @@
 package com.cosmotune.music.data.innertube
 
+import com.cosmotune.music.data.YouTubeHttp3.asksYouTubeOverHttp3
 import com.cosmotune.music.auth.normalizeDataSyncId
 import com.cosmotune.music.data.DebugLog as Log
 import io.ktor.client.HttpClient
@@ -567,7 +568,8 @@ object Innertube {
 
     private val client = HttpClient(OkHttp) {
         // Same OkHttp instance ExoPlayer streams through — see Http.
-        engine { preconfigured = com.cosmotune.music.data.Http.client.newBuilder().addInterceptor(YouTubeRequestPolicy).build() }
+        engine { preconfigured = com.cosmotune.music.data.Http.client.newBuilder().addInterceptor(YouTubeRequestPolicy)
+            .asksYouTubeOverHttp3(com.cosmotune.music.data.Http.client.proxySelector).build() }
         install(ContentNegotiation) { json(json) }
         // Without this the only bound is OkHttp's own read timeout, and the
         // failure it raises reads as "Socket timeout has expired […]

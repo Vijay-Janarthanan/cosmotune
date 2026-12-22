@@ -22,6 +22,7 @@ object ExtrasStore {
     /** First thing at start, before any HTTP client is built, so every client after it follows the proxy. */
     fun install(context: Context) {
         NetworkPolicy.installAsDefault()
+        com.cosmotune.music.data.YouTubeHttp3.engine = com.cosmotune.music.data.AndroidHttp3Engine.orNull(context)
         Extras.install(Store(context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)))
         // Every mode's recent searches, kept beside the extras.
         com.cosmotune.ui.search.CosmoRecentSearches.install(Store(context.getSharedPreferences("cosmotune_search", Context.MODE_PRIVATE)))

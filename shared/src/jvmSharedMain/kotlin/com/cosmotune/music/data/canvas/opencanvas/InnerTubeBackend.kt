@@ -1,5 +1,6 @@
 package com.opencanvas.core.stream
 
+import com.cosmotune.music.data.YouTubeHttp3.asksYouTubeOverHttp3
 import com.opencanvas.core.models.OpenCanvasResolution
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -301,6 +302,7 @@ class InnerTubeBackend(
 
         /** A client with short timeouts suited to many small requests. */
         fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
+            .asksYouTubeOverHttp3()
             .connectTimeout(Duration.ofSeconds(8))
             .readTimeout(Duration.ofSeconds(15))
             .build()

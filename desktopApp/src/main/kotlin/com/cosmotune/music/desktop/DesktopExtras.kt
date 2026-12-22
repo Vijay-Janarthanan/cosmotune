@@ -31,6 +31,7 @@ internal object DesktopExtras {
     /** Before any client is built: the listener's proxy and offline mode. */
     fun install() {
         NetworkPolicy.installAsDefault()
+        com.cosmotune.music.data.YouTubeHttp3.engine = com.cosmotune.music.data.FlupkeHttp3Engine()
         Extras.install(Store(Preferences.userRoot().node("com.cosmotune.desktop").node("extras")))
         // Every mode's recent searches, under their own node.
         com.cosmotune.ui.search.CosmoRecentSearches.install(Store(Preferences.userRoot().node("com.cosmotune.desktop").node("search")))

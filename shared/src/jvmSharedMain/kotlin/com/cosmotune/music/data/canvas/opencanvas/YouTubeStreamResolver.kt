@@ -1,5 +1,6 @@
 package com.opencanvas.core.stream
 
+import com.cosmotune.music.data.YouTubeHttp3.asksYouTubeOverHttp3
 import com.opencanvas.core.heatmap.HeatmapParser
 import com.opencanvas.core.sync.CanvasSyncDefaults
 import com.opencanvas.core.sync.SyncMap
@@ -52,6 +53,7 @@ object YouTubeStreamResolver {
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
 
     private val client: OkHttpClient = OkHttpClient.Builder()
+        .asksYouTubeOverHttp3()
         .connectTimeout(Duration.ofSeconds(10))
         .readTimeout(Duration.ofSeconds(15))
         .build()
