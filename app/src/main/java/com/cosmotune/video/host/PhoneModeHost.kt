@@ -162,7 +162,15 @@ fun PhoneModeHost(windowWidth: Dp, windowHeight: Dp, music: @Composable () -> Un
     // Music sets its bars' glyphs itself (it knows when its player is up); every other mode draws them for its own ground, so a dark
     // mode is never left with the dark icons a light page before it asked for.
     val otherMode = shell != null && (mode == AppMode.MANGA || mode == AppMode.READ || mode == AppMode.PODIO || mode == AppMode.WATCH || videoShell != null)
-    if (otherMode) com.cosmotune.music.ui.theme.SystemBarGlyphsOn(com.cosmotune.ui.orbit.orbitLook().ground)
+    // Over a page's own picture (Watch's stage) the clock is light whatever the theme; when the picture leaves, the ground decides again.
+    if (otherMode) {
+        val ground = com.cosmotune.ui.orbit.orbitLook().ground
+        val pictured = com.cosmotune.music.ui.theme.PictureUnderStatusBar.shown
+        androidx.compose.runtime.key(pictured, ground) {
+            com.cosmotune.music.ui.theme.SystemBarGlyphsOn(ground)
+            if (pictured) com.cosmotune.music.ui.theme.StatusBarIcons(dark = false)
+        }
+    }
     // The room, around every mode: "Play in room" on any page, the room icon, the full-screen room and its video ([RoomVideo]).
     com.cosmotune.music.ui.room.PhoneRoomRoot(RoomVideo) {
     CompositionLocalProvider(com.cosmotune.ui.live.LocalLiveNow provides live, com.cosmotune.ui.live.LocalLiveNowInPage provides (live != null)) {

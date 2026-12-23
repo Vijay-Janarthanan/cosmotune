@@ -39,6 +39,7 @@ import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TimeText
+import androidx.wear.compose.navigation.currentBackStackEntryAsState
 import androidx.wear.compose.navigation.SwipeDismissableNavHost
 import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
@@ -72,8 +73,10 @@ fun WearApp(link: PhoneLink, openStandaloneRequest: Int = 0) {
         podioPlaces[id] = dest
         nav.navigate("$PODIO/$id")
     }
-    // No pill behind the clock: the disc and its orbit run right up to the bezel.
-    AppScaffold(timeText = { TimeText(backgroundColor = Color.Transparent) }) {
+    // On the player no pill behind the clock: the disc and its orbit run right up to the bezel. The lists scroll under it, so there it
+    // has its ground and the rows' words never run through the time.
+    val place by nav.currentBackStackEntryAsState()
+    AppScaffold(timeText = { if (place?.destination?.route == PLAYER) TimeText(backgroundColor = Color.Transparent) else TimeText() }) {
         // Kept composed under the ambient player so waking up lands exactly
         // where it was. Alpha 0 is skipped at draw time, so it costs nothing
         // while the always-on screen is up.

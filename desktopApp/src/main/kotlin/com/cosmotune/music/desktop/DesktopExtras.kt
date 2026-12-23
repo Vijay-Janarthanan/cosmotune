@@ -2,7 +2,7 @@ package com.cosmotune.music.desktop
 
 import com.cosmotune.music.data.NetworkPolicy
 import com.cosmotune.settings.Extras
-import com.cosmotune.settings.KeyValueStore
+import com.cosmotune.settings.PreferencesStore
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import kotlinx.coroutines.ensureActive
@@ -19,22 +19,14 @@ internal object DesktopExtras {
     /** The song a song menu asked to play on a DLNA renderer. */
     val castSong = MutableStateFlow<com.cosmotune.music.data.model.Song?>(null)
 
-    private class Store(private val node: Preferences) : KeyValueStore {
-        override fun getBoolean(key: String, default: Boolean) = node.getBoolean(key, default)
-        override fun putBoolean(key: String, value: Boolean) = node.putBoolean(key, value).also { runCatching { node.flush() } }
-        override fun getInt(key: String, default: Int) = node.getInt(key, default)
-        override fun putInt(key: String, value: Int) = node.putInt(key, value).also { runCatching { node.flush() } }
-        override fun getString(key: String, default: String) = node.get(key, default) ?: default
-        override fun putString(key: String, value: String) = node.put(key, value).also { runCatching { node.flush() } }
-    }
-
     /** Before any client is built: the listener's proxy and offline mode. */
     fun install() {
+        PreferencesStore.failures = DesktopTrackLog::log
         NetworkPolicy.installAsDefault()
         com.cosmotune.music.data.YouTubeHttp3.engine = com.cosmotune.music.data.FlupkeHttp3Engine()
-        Extras.install(Store(Preferences.userRoot().node("com.cosmotune.desktop").node("extras")))
+        Extras.install(PreferencesStore(Preferences.userRoot().node("com.cosmotune.desktop").node("extras")))
         // Every mode's recent searches, under their own node.
-        com.cosmotune.ui.search.CosmoRecentSearches.install(Store(Preferences.userRoot().node("com.cosmotune.desktop").node("search")))
+        com.cosmotune.ui.search.CosmoRecentSearches.install(PreferencesStore(Preferences.userRoot().node("com.cosmotune.desktop").node("search")))
         com.cosmotune.lyrics.autosync.LyricsAutoOffset.configure(DesktopMediaCache.directory.resolve("lyrics").toFile())
         com.cosmotune.music.data.recognition.SongRecognition.microphone = DesktopMicrophone
         com.cosmotune.music.data.recognition.SongRecognition.configureHistory(DesktopMediaCache.directory.resolveSibling("recognized-songs.json").toFile())

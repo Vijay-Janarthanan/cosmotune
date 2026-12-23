@@ -622,7 +622,7 @@ private fun LazyListScope.makeChips(onNewPlaylist: () -> Unit, onImportSpotifyPl
             }
             if (onImportSpotifyPlaylist != null) {
                 OrbitSelectChip(stringResource(Res.string.import_spotify), selected = false, fonts = page.fonts, look = page.look, onClick = onImportSpotifyPlaylist,
-                    painter = painterResource(Res.drawable.spotify_logo))
+                    painter = painterResource(Res.drawable.spotify_logo), painterTint = page.look.ink)
             }
         }
     }

@@ -71,9 +71,17 @@ fun OrbitBackHeader(kind: String, onBack: () -> Unit, modifier: Modifier = Modif
  * The boards' top wash as a brush: [color] at [darkAlpha] (dark) or [lightAlpha] (light) at the top, [tail] of that at 35 %, gone
  * by three quarters. Read's and Manga's pages, Watch's pages and the room each use it at their own strength.
  */
-fun orbitWash(color: Color, look: OrbitLook, darkAlpha: Float = 0.5f, lightAlpha: Float = 0.2f, tail: Float = 0.3f): Brush {
+fun orbitWash(color: Color, look: OrbitLook, darkAlpha: Float = 0.5f, lightAlpha: Float = 0.2f, tail: Float = 0.3f, endY: Float = Float.POSITIVE_INFINITY): Brush {
     val a = if (look.dark) darkAlpha else lightAlpha
-    return Brush.verticalGradient(0f to color.copy(alpha = a), 0.35f to color.copy(alpha = a * tail), 0.75f to Color.Transparent)
+    return Brush.verticalGradient(0f to color.copy(alpha = a), 0.35f to color.copy(alpha = a * tail), 0.75f to Color.Transparent, endY = endY)
+}
+
+/** The wash of the page on screen, for the band behind the clock ([OrbitStatusBarScrim]). A page gives back only its own claim. */
+object TintUnderStatusBar {
+    private var owner by androidx.compose.runtime.mutableStateOf<Pair<Any, OrbitWashSpec>?>(null)
+    val wash: OrbitWashSpec? get() = owner?.second
+    fun claim(token: Any, spec: OrbitWashSpec) { owner = token to spec }
+    fun release(token: Any) { if (owner?.first === token) owner = null }
 }
 
 /** The board's top wash: [color] strong at the top of the page, gone by three quarters of [height] ([orbitWash]). */
@@ -90,13 +98,18 @@ fun OrbitPageWash(
     // Inside a host that paints the wash across its whole window (the desktop's frame), the page hands it over: drawn here it
     // would start under the top bar and stop at the sidebar, a hard edge across the top of the page.
     val frame = LocalOrbitFrameWash.current
+    val spec = OrbitWashSpec(color, height, darkAlpha, lightAlpha, tail)
     if (frame != null) {
-        val spec = OrbitWashSpec(color, height, darkAlpha, lightAlpha, tail)
         androidx.compose.runtime.DisposableEffect(frame, spec) {
             frame.value = spec
             onDispose { if (frame.value == spec) frame.value = null }
         }
         return
+    }
+    val token = androidx.compose.runtime.remember { Any() }
+    androidx.compose.runtime.DisposableEffect(spec) {
+        TintUnderStatusBar.claim(token, spec)
+        onDispose { TintUnderStatusBar.release(token) }
     }
     Box(modifier.fillMaxWidth().height(height).background(orbitWash(color, look, darkAlpha, lightAlpha, tail)))
 }
@@ -252,7 +265,9 @@ fun OrbitStatusBarScrim(modifier: Modifier = Modifier) {
     val density = androidx.compose.ui.platform.LocalDensity.current
     val bar = androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(density)
     if (bar <= 0) return
-    Box(modifier.fillMaxWidth().height(with(density) { bar.toDp() }).then(Modifier.cosmoTopGround(shown = { 1f })))
+    val look = orbitLook()
+    val over = TintUnderStatusBar.wash?.let { orbitWash(it.color, look, it.darkAlpha, it.lightAlpha, it.tail, endY = with(density) { it.height.toPx() }) }
+    Box(modifier.fillMaxWidth().height(with(density) { bar.toDp() }).then(Modifier.cosmoTopGround(shown = { 1f }, over = over)))
 }
 
 /**

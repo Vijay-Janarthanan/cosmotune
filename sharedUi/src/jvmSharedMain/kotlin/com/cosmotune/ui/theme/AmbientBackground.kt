@@ -181,10 +181,11 @@ fun Modifier.cosmoPanelGround(alpha: Float = 0.82f): Modifier {
  * The page's own ground behind a bar at the top of the window (the phone's top bar, a status-bar band): the gradient and the cover's
  * wash exactly as [cosmoAmbientGround] paints them on the whole window, so at rest the bar cannot be told from the page, and content
  * scrolling under it goes under the ground instead of under the bar's words. [shown] (0 to 1, read only while drawing) fades it in
- * once something is under the bar; below its bounds the ground runs on for [fade], fading out, so the edge is soft.
+ * once something is under the bar; below its bounds the ground runs on for [fade], fading out, so the edge is soft. [over] is what the
+ * page paints on the ground from the top of the window (its wash), so a tinted page keeps its tint there.
  */
 @Composable
-fun Modifier.cosmoTopGround(shown: () -> Float, fade: Dp = 14.dp): Modifier {
+fun Modifier.cosmoTopGround(shown: () -> Float, fade: Dp = 14.dp, over: Brush? = null): Modifier {
     val colors = LocalCosmoColors.current
     val wash by animateFloatAsState(if (colors.palette.isFallback) 0f else 1f, tween(600), label = "topWash")
     val page = LocalWindowInfo.current.containerSize
@@ -205,6 +206,7 @@ fun Modifier.cosmoTopGround(shown: () -> Float, fade: Dp = 14.dp): Modifier {
                 clipRect(right = band.width, bottom = band.height) {
                     brushes.forEach { drawRect(it, size = band) }
                     withTransform({ translate(left = -at.x, top = -at.y) }) { with(sky) { paint() } }
+                    if (over != null) drawRect(over, size = band)
                 }
                 // Below the bar the ground fades out: the mask keeps the bar's own height whole.
                 drawRect(mask, topLeft = Offset(0f, size.height), size = Size(size.width, fadePx), blendMode = BlendMode.DstIn)

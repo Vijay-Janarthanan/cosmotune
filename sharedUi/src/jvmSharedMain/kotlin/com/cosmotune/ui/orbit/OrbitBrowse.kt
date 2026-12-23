@@ -153,6 +153,8 @@ fun OrbitSelectChip(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     painter: Painter? = null,
+    /** The colour of a one-colour [painter] (a white mark would vanish on a light chip); left out, it is drawn as it is. */
+    painterTint: Color = Color.Unspecified,
     haptic: Boolean = true,
     /** A count after the title in the mono face (a tab's "Songs 20"); left out when null. */
     count: Int? = null,
@@ -168,7 +170,7 @@ fun OrbitSelectChip(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) { Icon(icon, contentDescription = null, tint = if (selected) ink else look.accent, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
-        if (painter != null) { Icon(painter, contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
+        if (painter != null) { Icon(painter, contentDescription = null, tint = painterTint, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
         Text(title, style = fonts.chip, color = ink, maxLines = 1)
         if (count != null) {
             Spacer(Modifier.width(6.dp))

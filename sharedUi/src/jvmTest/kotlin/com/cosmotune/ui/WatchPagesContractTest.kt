@@ -73,6 +73,21 @@ class WatchPagesContractTest {
         assertFalse(bar.shown)
     }
 
+    @Test fun theClockStaysLightOverAPictureInEveryModeAndTheBandBehindItHasThePagesTint() {
+        // The phone's mode host colours the bars for the theme's ground; over a picture the clock is light whatever the theme.
+        val host = SourceContract.code(SourceContract.read("app/src/main/java/com/cosmotune/video/host/PhoneModeHost.kt"))
+        val at = host.indexOf("SystemBarGlyphsOn(")
+        assertTrue(at > 0 && "PictureUnderStatusBar.shown" in host.substring(maxOf(0, at - 400), at + 400), "the host asks whether a picture is there")
+        // The band behind the clock is painted with the wash of the page on screen, else it is a paler strip over a tinted page.
+        val tint = com.cosmotune.ui.orbit.TintUnderStatusBar
+        val spec = com.cosmotune.ui.orbit.OrbitWashSpec(androidx.compose.ui.graphics.Color.Red, androidx.compose.ui.unit.Dp(620f), 0.55f, 0.22f, 0.33f)
+        val first = Any(); val second = Any()
+        tint.claim(first, spec); tint.claim(second, spec.copy(tail = 0.3f)); tint.release(first)
+        assertEquals(0.3f, tint.wash?.tail, "a page fading out never clears the next one's")
+        tint.release(second)
+        assertEquals(null, tint.wash)
+    }
+
     @Test fun whatPlayWillDoIsSaidUnderTheTitle() {
         val series = WatchKey("s:tmdb:1")
         val first = com.cosmotune.watch.model.Episode(WatchKey("e:tmdb:1:1:1"), series, 1, 1, "Pilot")
