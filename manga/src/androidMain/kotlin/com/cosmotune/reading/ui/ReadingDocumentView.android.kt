@@ -63,7 +63,27 @@ private fun scriptResult(raw: String?): String? = runCatching {
     var loaded by remember(document) { mutableStateOf(false) }
     var matches by remember(document) { mutableStateOf(0) }
     val web = remember(document, context) {
-        WebView(context).apply {
+        object : WebView(context) {
+            // While a book is being read its page holds the keyboard, and a web page uses keys up before any key listener hears them:
+            // the reader's (Page Down, arrows, space, Enter and, when chosen, the volume keys) are taken here, ahead of it.
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                val dispatch = control?.onReaderKey
+                if (dispatch == null || event.isShiftPressed || event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) return super.dispatchKeyEvent(event)
+                val key = when (event.keyCode) {
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> ReaderKey.TOOLS
+                    KeyEvent.KEYCODE_DPAD_LEFT -> ReaderKey.PREVIOUS
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> ReaderKey.NEXT
+                    KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_PAGE_UP -> ReaderKey.UP
+                    KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_SPACE -> ReaderKey.DOWN
+                    KeyEvent.KEYCODE_VOLUME_DOWN -> ReaderKey.DOWN.takeIf { control.volumeKeys }
+                    KeyEvent.KEYCODE_VOLUME_UP -> ReaderKey.UP.takeIf { control.volumeKeys }
+                    else -> null
+                } ?: return super.dispatchKeyEvent(event)
+                // Enter waits for its release, so it cannot also press the toolbar button it moves to.
+                if (event.action == (if (key == ReaderKey.TOOLS) KeyEvent.ACTION_UP else KeyEvent.ACTION_DOWN)) dispatch(key)
+                return true
+            }
+        }.apply {
             settings.apply {
                 javaScriptEnabled = true // Only sanitized markup and app-authored evaluateJavascript; no JS interfaces.
                 allowFileAccess = false
@@ -110,20 +130,6 @@ private fun scriptResult(raw: String?): String? = runCatching {
             // Page-turn pedals and keyboards (Page Down, arrows, space) and, when chosen, the volume keys turn the page.
             setOnKeyListener { _, code, event ->
                 if (event.isShiftPressed || event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) return@setOnKeyListener false
-                control?.onReaderKey?.let { dispatch ->
-                    val key = when (code) {
-                        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> ReaderKey.TOOLS
-                        KeyEvent.KEYCODE_DPAD_LEFT -> ReaderKey.PREVIOUS
-                        KeyEvent.KEYCODE_DPAD_RIGHT -> ReaderKey.NEXT
-                        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_PAGE_UP -> ReaderKey.UP
-                        KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_SPACE -> ReaderKey.DOWN
-                        KeyEvent.KEYCODE_VOLUME_DOWN -> if (control.volumeKeys) ReaderKey.DOWN else return@setOnKeyListener false
-                        KeyEvent.KEYCODE_VOLUME_UP -> if (control.volumeKeys) ReaderKey.UP else return@setOnKeyListener false
-                        else -> return@setOnKeyListener false
-                    }
-                    if (event.action == (if (key == ReaderKey.TOOLS) KeyEvent.ACTION_UP else KeyEvent.ACTION_DOWN)) dispatch(key)
-                    return@setOnKeyListener true
-                }
                 if (event.action != android.view.KeyEvent.ACTION_DOWN) return@setOnKeyListener code in pageKeys || (control?.volumeKeys == true && code in volumeKeys)
                 val forward = when (code) {
                     android.view.KeyEvent.KEYCODE_PAGE_DOWN, android.view.KeyEvent.KEYCODE_DPAD_RIGHT, android.view.KeyEvent.KEYCODE_SPACE -> true
@@ -176,7 +182,8 @@ private fun scriptResult(raw: String?): String? = runCatching {
         control?.evaluator = { script -> if (!loaded) null else kotlinx.coroutines.suspendCancellableCoroutine { done ->
             web.evaluateJavascript(script) { raw -> if (done.isActive) done.resumeWith(Result.success(scriptResult(raw))) }
         } }
-        onDispose { control?.evaluator = null }
+        control?.takeFocus = { web.requestFocus() }
+        onDispose { control?.evaluator = null; control?.takeFocus = null }
     }
     LaunchedEffect(web, locator) {
         if (locator == lastEmitted) return@LaunchedEffect

@@ -266,13 +266,13 @@ fun BookReader(repository: ReadingRepository, document: ReadingDocument, onBack:
             }
         }
     }
-    LaunchedEffect(document, reading) {
+    LaunchedEffect(document, reading, page.takeFocus) {
         if (reading) {
             keyboardTools = false
-            documentFocus.requestFocus()
+            page.takeFocus?.invoke() ?: documentFocus.requestFocus()
         }
     }
-    val keys = if (!reading) Modifier else Modifier.focusRequester(documentFocus).onKeyEvent { event ->
+    val keys = if (!reading || page.takeFocus != null) Modifier else Modifier.focusRequester(documentFocus).onKeyEvent { event ->
         if (event.isCtrlPressed || event.isAltPressed || event.isMetaPressed || event.isShiftPressed) return@onKeyEvent false
         val key = readerKey(event.key, preferences.volumeKeys) ?: return@onKeyEvent false
         // Wait for Center's release so it cannot also click the newly focused toolbar button.

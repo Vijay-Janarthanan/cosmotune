@@ -71,6 +71,11 @@ class ReadingPageControl {
     var onBrightness: ((Float) -> Unit)? = null
     /** Turns a screen on or back from the platform page (keys, taps); also counts toward a refresh in e-ink mode. */
     var onTurn: ((Boolean) -> Unit)? = null
+    /**
+     * Gives the keyboard to the platform's own page where that page takes the reader's keys itself (the phone's); null where the reader
+     * holds them for it. Inside a focused holder a phone's page misses most long presses: a word there could rarely be selected.
+     */
+    internal var takeFocus by mutableStateOf<(() -> Unit)?>(null)
     /** Native WebView/WebKit can own keyboard focus separately from Compose. Only active while reading. */
     @Volatile internal var onReaderKey: ((ReaderKey) -> Unit)? = null
 }
