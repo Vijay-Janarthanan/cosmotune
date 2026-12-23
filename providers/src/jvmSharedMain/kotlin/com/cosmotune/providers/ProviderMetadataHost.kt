@@ -225,8 +225,8 @@ class ProviderMetadataHost(private val install: ProviderInstall, private val sto
                 JsonNull
             }
             "isRequestCancelled", "isDownloadCancelled" -> JsonPrimitive(network.isCancelled)
-            "appVersion" -> JsonPrimitive("1.0.58")
-            "appUserAgent" -> JsonPrimitive("Cosmotune/1.0.58")
+            "appVersion" -> JsonPrimitive("1.0.59")
+            "appUserAgent" -> JsonPrimitive("Cosmotune/1.0.59")
             // Spotify Web reads appServerConfig from the desktop site. The phone landing page
             // also returns HTTP 200, but has no client version for the provider to read.
             "randomUserAgent" -> JsonPrimitive(
