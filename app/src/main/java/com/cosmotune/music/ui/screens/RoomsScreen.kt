@@ -86,11 +86,9 @@ fun RoomsScreen(
             .verticalScroll(rememberScrollState())
             .padding(contentPadding),
     ) {
-        Text(
-            text = stringResource(R.string.listen_together),
-            style = MaterialTheme.typography.displayLarge,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 14.dp),
+        com.cosmotune.ui.orbit.OrbitPageHeading(
+            stringResource(R.string.listen_together), "", com.cosmotune.ui.orbit.orbitFonts(), com.cosmotune.ui.orbit.orbitLook(),
+            Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp),
         )
 
         val joined = code

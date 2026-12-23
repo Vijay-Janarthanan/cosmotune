@@ -55,13 +55,11 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.Upgrade
-import com.cosmotune.music.data.listentogether.ServerConnectionState
 import com.cosmotune.ui.bridge.DropdownMenu
 import com.cosmotune.ui.bridge.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -646,7 +644,6 @@ private fun CosmotuneApp(
     // suggestions, and pressing the button appeared to do nothing, because it
     // turned the party's setting on while the label already said so.
     val autoplayEnabled = autoplayEnabledFor(partyState, autoplay)
-    val partyServerStatus by ListenTogether.serverConnectionState.collectAsStateWithLifecycle()
     val listenBrainzToken by AppSettings.listenBrainzToken.collectAsStateWithLifecycle()
     // Set each time the search tab is tapped, which SearchScreen uses as a
     // signal to focus the input field.
@@ -1145,7 +1142,7 @@ private fun CosmotuneApp(
     // repeating it right above it. Each page starts from its top.
     val headingScroll = remember { com.cosmotune.ui.chrome.HeadingScroll() }
     val headingPast = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.toPx() }
-    LaunchedEffect(showSettings, settingsSubScreen, selectedMoodGenre, selectedTab) { headingScroll.reset() }
+    LaunchedEffect(showSettings, settingsSubScreen, selectedMoodGenre, selectedTab, showListenTogether) { headingScroll.reset() }
     // Read through derivedStateOf, so a scroll recomposes the shell only when the answer flips.
     val headingGone by remember(headingPast) { derivedStateOf { headingScroll.past(headingPast) } }
     val scrolled by remember(currentListState) {
@@ -4088,13 +4085,13 @@ private fun CosmotuneApp(
                     // Search has no large in-list header to hand the title back to â€”
                     // the field takes that space â€” so its bar title is always up.
                     scrolled = when {
-                        showAccountScrobbling || showSources || showListenTogether ||
+                        showAccountScrobbling || showSources ||
                             showEqualizer ||
                             showDiscord || showHistory ||
                             (libraryShowAll != null && detail == null) ||
                             (detail != null && detailActiveShelf != null) -> true
                         // Their big heading owns the title until it has gone under the bar.
-                        showSettings -> headingGone
+                        showSettings || showListenTogether -> headingGone
                         detail == null && !showReplay && selectedMoodGenre != null -> headingGone
                         // The page leads with its own large "Replay", so the bar
                         // stays out of the way until that has been scrolled off.
@@ -4129,65 +4126,6 @@ private fun CosmotuneApp(
                     },
                     modifier = Modifier.align(Alignment.TopCenter),
                     actions = {
-                        // This is intentionally scoped to Listen together: the
-                        // round-trip time is meaningful while coordinating a
-                        // party, but would be noise in the rest of the app.
-                        if (showListenTogether) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 8.dp),
-                            ) {
-                                when (val state = partyServerStatus) {
-                                    is ServerConnectionState.CustomFallback -> {
-                                        Icon(
-                                            Icons.Rounded.CloudOff,
-                                            contentDescription = stringResource(R.string.listen_together_top_bar_fallback, stringResource(R.string.listen_together_ping, state.latencyMs)),
-                                            tint = MaterialTheme.colorScheme.error,
-                                            modifier = Modifier.size(14.dp),
-                                        )
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(
-                                            text = stringResource(R.string.listen_together_ping, state.latencyMs),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.error,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                    is ServerConnectionState.CustomOnline -> {
-                                        Text(
-                                            text = stringResource(R.string.listen_together_ping, state.latencyMs),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                    is ServerConnectionState.DefaultOnline -> {
-                                        Text(
-                                            text = stringResource(R.string.listen_together_ping, state.latencyMs),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                    ServerConnectionState.Checking -> {
-                                        Text(
-                                            text = stringResource(R.string.listen_together_server_checking),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                    ServerConnectionState.Offline -> {
-                                        Text(
-                                            text = stringResource(R.string.listen_together_server_offline_dash),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.error,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                }
-                            }
-                        }
                         // Only worth surfacing where there's room for it and it won't
                         // be mistaken for a per-page action â€” Home, at rest.
                         if (!showSettings && !showAccountScrobbling && !showSources && !showListenTogether && !showEqualizer &&
