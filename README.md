@@ -28,7 +28,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-music-home-dark.webp">
   <source media="(prefers-color-scheme: light)" srcset="docs/images/phone-music-home-light.webp">
-  <img alt="Music's Home on a phone in the Orbit design: the Spotlight line at the top, a Late night greeting, a chart card with its round cover, mix chips, and the playing song at the foot with its progress drawn as an orbit round the disc" src="docs/images/phone-music-home-light.webp" width="300">
+  <img alt="Music's Home on a phone: a greeting, the playing cover as a large round disc with other covers circling it like moons, filters for mixes, country and language, Up next, and the player above the bar at the foot" src="docs/images/phone-music-home-light.webp" width="300">
 </picture>
 
 <sub>The pictures on this page are screenshots of Cosmotune on a phone, a desktop, a TV and a watch. The songs, videos, channels and logos in them belong to their owners.</sub>
@@ -43,13 +43,13 @@ Visit the [Cosmotune website](https://cosmotune.shutterisland.in/), [official do
 
 ## Screenshots
 
-### New in 1.0.34
+### Extras worth knowing
 
 <table>
   <tr>
-    <td align="center" width="33%"><img alt="Edit lyrics on a phone: Lines and Words, a Back 5 seconds button, pause, All timed and Undo, then each line with the time it starts, and Save and Edit the words" src="docs/images/phone-lyrics-editor-dark.webp" width="200"><br><sub>Write and time your own lyrics</sub></td>
-    <td align="center" width="33%"><img alt="Sound settings on a phone: Sound effects with 8D chosen and the line The song circles slowly around your head, chips for None, 3D room, Echo, Room, Concert hall, Chorus, Vocal remover and Night mode, and an Effect strength slider at 70%" src="docs/images/phone-sound-effects-dark.webp" width="200"><br><sub>Sound effects: 8D, 3D room, reverb, vocal remover</sub></td>
-    <td align="center" width="33%"><img alt="A public-domain novel open in Read on a phone, one phrase highlighted in yellow and a word selected, with highlight colours, underline, note, look up, copy and read aloud" src="docs/images/phone-book-reader-light.webp" width="200"><br><sub>Highlights, notes, look-ups and read aloud</sub></td>
+    <td align="center" width="33%"><img alt="Edit lyrics on a phone, under the song's lyrics: Lines and Words, a Back 5 seconds button, pause, All timed and Undo, then each line with the time it starts, and Save and Edit the words" src="docs/images/phone-lyrics-editor-dark.webp" width="200"><br><sub>Write and time your own lyrics</sub></td>
+    <td align="center" width="33%"><img alt="Sound settings on a phone: Sound effects with 8D chosen among None, 3D room, Echo, Room, Concert hall, Chorus, Vocal remover and Night mode, an Effect strength slider at 70%, Maximum volume and Volume boost" src="docs/images/phone-sound-effects-dark.webp" width="200"><br><sub>Sound effects: 8D, 3D room, reverb, vocal remover</sub></td>
+    <td align="center" width="33%"><img alt="A public-domain novel open in Read on a phone, one word highlighted in yellow and another selected, with highlight colours, underline, note, look up, copy and read aloud" src="docs/images/phone-book-reader-light.webp" width="200"><br><sub>Highlights, notes, look-ups and read aloud</sub></td>
   </tr>
 </table>
 
@@ -57,16 +57,16 @@ Visit the [Cosmotune website](https://cosmotune.shutterisland.in/), [official do
 
 <table>
   <tr>
-    <td align="center" width="25%"><img alt="Now Playing on a phone: the song's music video shown whole in a rounded frame, and below it the song card with the title, the seek bar, the controls and a round pause button, then Lyrics, Up next, Related and Best part" src="docs/images/phone-now-playing-video-dark.webp" width="180"><br><sub>The music video, shown whole</sub></td>
-    <td align="center" width="25%"><img alt="Synced lyrics on a phone, the current line lit in the cover's colour, with the lyrics source, translate buttons and the song card below" src="docs/images/phone-now-playing-lyrics-dark.webp" width="180"><br><sub>Lyrics that follow the song</sub></td>
-    <td align="center" width="25%"><img alt="Watch's Live TV page on a phone: 15,687 free channels, country, language and category filters, and a programme guide with each film channel's current and next programme" src="docs/images/phone-watch-live-tv-guide-dark.webp" width="180"><br><sub>Watch: live TV with a guide</sub></td>
-    <td align="center" width="25%"><img alt="The Spotlight sheet on a phone: Top, World, country and Football tabs, live football scores with the minute, a live Test match with runs and overs, and the world's top story with the outlets that carry it" src="docs/images/phone-live-now-sheet-dark.webp" width="180"><br><sub>Spotlight: live scores and the news</sub></td>
+    <td align="center" width="25%"><img alt="Now Playing on a phone: the song's music video shown whole in a rounded frame, then Best part, the title, the seek bar, the controls and a round pause button, and a row for lyrics, video, device, sleep timer and Up next" src="docs/images/phone-now-playing-video-dark.webp" width="180"><br><sub>The music video, shown whole</sub></td>
+    <td align="center" width="25%"><img alt="Synced lyrics on a phone as bubbles, the current line lit, with the lyrics source, the lyrics style, translate buttons and the controls below" src="docs/images/phone-now-playing-lyrics-dark.webp" width="180"><br><sub>Lyrics that follow the song</sub></td>
+    <td align="center" width="25%"><img alt="Watch's Live TV page on a phone: a channel search, filters, Watch again, 14,351 free channels and a programme guide with what is on now and next" src="docs/images/phone-watch-live-tv-guide-dark.webp" width="180"><br><sub>Watch: live TV with a guide</sub></td>
+    <td align="center" width="25%"><img alt="The Spotlight sheet on a phone: Top, World, country, Football and Cricket tabs, with Football open on the coming matches, each with a Remind button" src="docs/images/phone-live-now-sheet-dark.webp" width="180"><br><sub>Spotlight: matches and the news</sub></td>
   </tr>
   <tr>
-    <td align="center"><img alt="Video mode's Home on a phone: category chips, Continue watching with a music video and how far you got, then an Up next for you card" src="docs/images/phone-video-home-dark.webp" width="180"><br><sub>Video mode, no account needed</sub></td>
-    <td align="center"><img alt="Podio's Radio page on a phone: 2,997 stations worldwide, Globe, region and language filters and round station logos" src="docs/images/phone-podio-dark.webp" width="180"><br><sub>Podio: radio from anywhere</sub></td>
-    <td align="center"><img alt="Read's Browse page on a phone: Trending, Public domain, New Classics and Archive catalogues, and new public-domain books from Standard Ebooks" src="docs/images/phone-read-dark.webp" width="180"><br><sub>Read: books and manga</sub></td>
-    <td align="center"><img alt="The profile drawer on a phone: a Sign in card, a Light, Dark and System theme switch, the modes Music, Video, Watch, Podio, Read and Manga, then Your listening, Replay, Listen together, Downloads, Equalizer and Settings" src="docs/images/phone-profile-drawer-dark.webp" width="180"><br><sub>Every mode from one drawer</sub></td>
+    <td align="center"><img alt="Video mode's Home on a phone: topic chips, a large card for a half-watched video with Resume, then Continue watching" src="docs/images/phone-video-home-dark.webp" width="180"><br><sub>Video mode, no account needed</sub></td>
+    <td align="center"><img alt="Podio's Home on a phone: stations for you, then Discover with podcast topics, country and language filters and the most popular shows" src="docs/images/phone-podio-dark.webp" width="180"><br><sub>Podio: radio and podcasts</sub></td>
+    <td align="center"><img alt="Read's Home on a phone: the book being read with its cover and progress, this week's reading drawn as moons, and the year in reading" src="docs/images/phone-read-dark.webp" width="180"><br><sub>Read: your books</sub></td>
+    <td align="center"><img alt="The profile drawer on a phone: Sign in, a light, dark and system theme switch, the modes Music, Video, Watch, Podio, Read and Manga, then Your listening, Replay, Listen together, Downloads, Equaliser and Settings" src="docs/images/phone-profile-drawer-dark.webp" width="180"><br><sub>Every mode from one drawer</sub></td>
   </tr>
 </table>
 
@@ -74,12 +74,12 @@ Visit the [Cosmotune website](https://cosmotune.shutterisland.in/), [official do
 
 <table>
   <tr>
-    <td align="center" width="50%"><img alt="Music's Home on the desktop: a sidebar with the mode switcher and search, a Late night greeting, a chart card with its round cover, mix chips, India's trending charts, a Listen together card and the playing song at the foot" src="docs/images/desktop-music-home-dark.webp" width="420"><br><sub>Music on the desktop</sub></td>
-    <td align="center" width="50%"><img alt="Now Playing on the desktop: the music video shown whole on the left above the song card with its controls, a waveform seek line and the audio quality, and the Up next list on the right with drag handles" src="docs/images/desktop-now-playing-video-dark.webp" width="420"><br><sub>Now Playing with the video and Up next</sub></td>
+    <td align="center" width="50%"><img alt="Music's Home on the desktop: a sidebar with the six modes, search and pages, a greeting, a large card for the playing song with covers circling it, Up next, India's trending charts and the player at the foot" src="docs/images/desktop-music-home-dark.webp" width="420"><br><sub>Music on the desktop</sub></td>
+    <td align="center" width="50%"><img alt="Now Playing on the desktop: the music video shown whole on the left above the title, the seek bar and the controls, and the Up next list on the right with handles to move songs" src="docs/images/desktop-now-playing-video-dark.webp" width="420"><br><sub>Now Playing with the video and Up next</sub></td>
   </tr>
   <tr>
-    <td align="center"><img alt="Watch's Home on the desktop: a sidebar with Search, Home, Films, Series, Live TV, My list, Downloads, Plugins and Watch settings, a featured free film from YouTube, a Live now row of Indian news channels and free classic films" src="docs/images/desktop-watch-home-dark.webp" width="420"><br><sub>Watch on the desktop</sub></td>
-    <td align="center"><img alt="A live channel playing in Watch on the desktop: DD National from the iptv-org free channels, with Audio, Subtitles and Watch together" src="docs/images/desktop-watch-live-dark.webp" width="420"><br><sub>A DD channel, live</sub></td>
+    <td align="center"><img alt="Watch's Home on the desktop: a sidebar with Search, Home, Browse, Live TV, My list, Downloads and Sources, a large featured film with Choose source, and a row of free series" src="docs/images/desktop-watch-home-dark.webp" width="420"><br><sub>Watch on the desktop</sub></td>
+    <td align="center"><img alt="Live TV in Watch on the desktop: a channel search, country, language and category filters, and a guide with what is on now and next on Indian news channels" src="docs/images/desktop-watch-live-dark.webp" width="420"><br><sub>Live TV with a guide</sub></td>
   </tr>
 </table>
 
@@ -87,12 +87,12 @@ Visit the [Cosmotune website](https://cosmotune.shutterisland.in/), [official do
 
 <table>
   <tr>
-    <td align="center" width="50%"><img alt="Home on Android TV: a row of tabs with Home focused, a large card for the paused radio station with its round logo and play button, and round chart covers below" src="docs/images/tv-home.webp" width="420"><br><sub>Home on the TV</sub></td>
-    <td align="center" width="50%"><img alt="Watch on Android TV: Continue watching, then a focused featured free film from YouTube with its poster, My list, a dimmed Together and the play button" src="docs/images/tv-watch.webp" width="420"><br><sub>Watch on the TV</sub></td>
+    <td align="center" width="50%"><img alt="Home on Android TV: a row of tabs with Home focused, a large card for a daily mix with Play mix, filters, and a row of mixes below" src="docs/images/tv-home.webp" width="420"><br><sub>Home on the TV</sub></td>
+    <td align="center" width="50%"><img alt="Watch on Android TV: Home focused in the tabs, a large featured film with Choose source, and a row of free series" src="docs/images/tv-watch.webp" width="420"><br><sub>Watch on the TV</sub></td>
   </tr>
   <tr>
-    <td align="center"><img alt="Live TV on Android TV: 15,687 free channels, language and category chips with Films chosen, and a programme guide with a star to save each channel" src="docs/images/tv-live-tv.webp" width="420"><br><sub>Live TV with a guide</sub></td>
-    <td align="center"><img alt="Radio on Android TV: a station search and a grid of round station logos with one focused" src="docs/images/tv-radio.webp" width="420"><br><sub>Podio radio on the TV</sub></td>
+    <td align="center"><img alt="Live TV on Android TV: the channel search focused, country, language and category filters, 14,351 free channels and a guide with what is on now and next" src="docs/images/tv-live-tv.webp" width="420"><br><sub>Live TV with a guide</sub></td>
+    <td align="center"><img alt="Radio on Android TV: a large card for a station with Listen live, a station search, and filters for region, language, genre and directory" src="docs/images/tv-radio.webp" width="420"><br><sub>Podio radio on the TV</sub></td>
   </tr>
 </table>
 
@@ -112,7 +112,7 @@ Visit the [Cosmotune website](https://cosmotune.shutterisland.in/), [official do
     <td width="36%" align="center"><img alt="Replay in the light theme on a phone: This week, This month, This year and All time, a Minutes listened card with the top song's round cover, and colour cards for the top song and the top artist" src="docs/images/phone-replay-light.webp" width="230"></td>
     <td>
       <h3>Music</h3>
-      <p>Orbit, the new look in 1.0.17, draws covers as round discs, with the song's progress as an orbit round the disc. Each page
+      <p>Covers are drawn as round discs, with the song's progress as an orbit round the disc. Each page
       leads with a card in the cover's colour. Home previews upcoming songs. A language change can refresh recommendations
       while keeping the current song and tracks you queued yourself.</p>
       <p>The colours of the whole app follow the cover of the song that is playing, in the light and the dark theme. Home starts
@@ -152,10 +152,10 @@ Visit the [Cosmotune website](https://cosmotune.shutterisland.in/), [official do
       <p>The sleep timer shows as a pill with the time left in Now Playing, beside pills for the other features in use. It pauses on
       time with the screen off, and pauses casting, rooms, Video and Watch too.</p>
     </td>
-    <td width="36%" align="center"><img alt="Now Playing in the light theme on a phone: the music video shown whole above the song card, and a sleep timer pill with a moon and 7:45 left beside Lyrics, Up next and Related" src="docs/images/phone-now-playing-sleep-timer-light.webp" width="230"></td>
+    <td width="36%" align="center"><img alt="Now Playing on a phone: the music video shown whole, and a sleep timer pill with a moon and 41:02 left beside Best part" src="docs/images/phone-now-playing-sleep-timer-light.webp" width="230"></td>
   </tr>
   <tr>
-    <td align="center"><img alt="Video mode's Home in the light theme on a phone: category chips, an Up next for you card with a gaming video, its channel, Play, Watch later and Save buttons, then More for you and the dock at the foot" src="docs/images/phone-video-home-light.webp" width="230"></td>
+    <td align="center"><img alt="Video mode's Home in the light theme on a phone: topic chips with Music chosen, a large card for a music video with Play video, then Up next and the bar at the foot" src="docs/images/phone-video-home-light.webp" width="230"></td>
     <td>
       <h3>Video mode</h3>
       <p>Resume a featured video with its time remaining and current chapter when available, or save it to Watch later directly on Home.</p>
@@ -211,10 +211,10 @@ Visit the [Cosmotune website](https://cosmotune.shutterisland.in/), [official do
       sources.</p>
       <p>Film and series details come from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
     </td>
-    <td align="center"><img alt="Watch's Live TV page in the light theme on a phone: 15,687 free channels, country, language and category filters, the programme guide, and Home, Live TV, My list and Downloads in the dock" src="docs/images/phone-watch-live-tv-guide-light.webp" width="230"></td>
+    <td align="center"><img alt="Watch's Live TV page in the light theme on a phone: a channel search, filters, 14,351 free channels, the programme guide, and Home, Browse, Live TV and My list in the bar at the foot" src="docs/images/phone-watch-live-tv-guide-light.webp" width="230"></td>
   </tr>
   <tr>
-    <td align="center"><img alt="The Spotlight sheet in the light theme on a phone: six live, Top, World, country and Football tabs, live football scores and a live Test match, then the world's top story" src="docs/images/phone-live-now-sheet-light.webp" width="230"></td>
+    <td align="center"><img alt="The Spotlight sheet in the light theme on a phone: Top, World, country, Football and Cricket tabs, with Football open on the coming matches, each with a Remind button" src="docs/images/phone-live-now-sheet-light.webp" width="230"></td>
     <td>
       <h3>Spotlight</h3>
       <p>One line at the top of every mode shows what matters most right now: a live match you follow with its minute and latest
@@ -247,7 +247,7 @@ Visit the [Cosmotune website](https://cosmotune.shutterisland.in/), [official do
       reader. Cosmotune checks the selected catalogue and reads public chapters without installing third-party packages.
       Removing a provider keeps saved books, downloaded chapters and progress.</p>
     </td>
-    <td align="center"><img alt="A public-domain novel open in Read on a phone, one phrase highlighted in yellow and a word selected, with highlight colours, underline, note, look up, copy and read aloud" src="docs/images/phone-book-reader-light.webp" width="230"></td>
+    <td align="center"><img alt="A public-domain novel open in Read on a phone, one word highlighted in yellow and another selected, with highlight colours, underline, note, look up, copy and read aloud" src="docs/images/phone-book-reader-light.webp" width="230"></td>
   </tr>
   <tr>
     <td colspan="2">
