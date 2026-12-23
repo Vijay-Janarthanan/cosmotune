@@ -84,6 +84,34 @@ class ShortsStructureTest {
         assertTrue(feed.asked < 10, "asked ${feed.asked} times")
     }
 
+    /** A source that sends the given pages one after the other, and then says there is no more. */
+    private class PageByPage(private val pages: List<List<VideoItem>>) : ShortsFeed {
+        var asked = 0
+        private fun page(): ShortsPage = pages[asked++].let { ShortsPage(it, if (asked < pages.size) PageToken("p$asked") else null) }
+        override suspend fun start(origin: ShortsOrigin, seed: List<VideoItem>) = page()
+        override suspend fun more(origin: ShortsOrigin, token: PageToken) = page()
+    }
+
+    private val manyShorts = FakeShortsFeed().start().let { first -> (0 until 40).map { first.first().copy(id = "short%06d".format(it)) } }
+    private fun FakeShortsFeed.start(): List<VideoItem> = kotlinx.coroutines.runBlocking { start(ShortsOrigin.Subscriptions, emptyList()).items }
+
+    @Test fun aPageOfShortsAlreadyInTheQueueIsPassedOver() = runTest {
+        val feed = PageByPage(listOf(manyShorts.take(10), manyShorts.take(10), manyShorts.subList(10, 20)))
+        val queue = ShortsQueue(feed, ShortsOrigin.Subscriptions, emptyList())
+        queue.start()
+        queue.more()
+        assertEquals(manyShorts.take(20), queue.items)
+    }
+
+    @Test fun shortPagesAreFollowedUntilEnoughStandAhead() = runTest {
+        val feed = PageByPage(listOf(manyShorts.take(10), manyShorts.subList(10, 11), manyShorts.subList(11, 12), manyShorts.subList(12, 30), manyShorts.subList(30, 40)))
+        val queue = ShortsQueue(feed, ShortsOrigin.Subscriptions, emptyList())
+        queue.start()
+        queue.fill { 9 }
+        assertEquals(manyShorts.take(30), queue.items)
+        assertEquals(4, feed.asked, "and no further than it needs")
+    }
+
     // ---- Small pure pieces ----------------------------------------------------------------------------------------------------
 
     @Test fun pagingAndReturningFromTheBrowserDoNotRetryABlockedShort() {

@@ -893,6 +893,8 @@ internal object DesktopListenTogether {
             }
             response.status.isSuccess() && response.bodyAsText().contains(HEALTH_OK)
         }.getOrElse { failure ->
+            // A check that a newer one replaced says nothing about the server.
+            if (failure is kotlinx.coroutines.CancellationException && failure !is kotlinx.coroutines.TimeoutCancellationException) throw failure
             DesktopTrackLog.log("listen together: health check failed: ${redact(failure.message)}")
             false
         }

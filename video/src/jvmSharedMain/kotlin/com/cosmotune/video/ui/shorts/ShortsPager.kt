@@ -213,7 +213,15 @@ internal class ShortsQueue(private val feed: ShortsFeed, val origin: ShortsOrigi
             return
         }
         val token = next ?: return
-        load { feed.more(origin, token) }
+        load(passOverRepeats = true) { feed.more(origin, token) }
+    }
+
+    /**
+     * Loads until enough Shorts stand ahead of the pager's page ([current]). One page may bring only one or two, and the pager, which
+     * hears only a change of [wantsMore], would not ask again. It ends: each page adds a Short, or ends the queue, or fails.
+     */
+    suspend fun fill(current: () -> Int) {
+        while (wantsMore(current())) more()
     }
 
     /** "Try again": the page that failed, or the whole list again when it came back with nothing in it. */
@@ -225,9 +233,10 @@ internal class ShortsQueue(private val feed: ShortsFeed, val origin: ShortsOrigi
     /**
      * Loads one page and gives what the source sent. A page may hold no Short and still say there is more (the charts refused, nothing
      * watched yet). Nothing on screen changes with such a page, so nobody would ask again: the next one is loaded here, up to
-     * [EMPTY_PAGES] of them, and after those the queue has ended.
+     * [EMPTY_PAGES] of them, and after those the queue has ended. With [passOverRepeats] a page whose Shorts are all in the queue
+     * already counts as empty too.
      */
-    private suspend fun load(call: suspend () -> ShortsPage): List<VideoItem> {
+    private suspend fun load(passOverRepeats: Boolean = false, call: suspend () -> ShortsPage): List<VideoItem> {
         loading = true
         failed = false
         try {
@@ -235,7 +244,8 @@ internal class ShortsQueue(private val feed: ShortsFeed, val origin: ShortsOrigi
             var empty = 0
             while (true) {
                 val token = page.next
-                if (page.items.isNotEmpty() || token == null) break
+                val brings = if (passOverRepeats) page.items.any { new -> items.none { it.id == new.id } } else page.items.isNotEmpty()
+                if (brings || token == null) break
                 if (++empty > EMPTY_PAGES) {
                     page = ShortsPage(emptyList(), null)
                     break
@@ -519,7 +529,7 @@ internal fun DriveShorts(queue: ShortsQueue, pagerState: PagerState, controller:
         snapshotFlow { queue.wantsMore(pagerState.currentPage) }
             .distinctUntilChanged()
             .filter { it }
-            .collect { queue.more() }
+            .collect { queue.fill { pagerState.currentPage } }
     }
 }
 
