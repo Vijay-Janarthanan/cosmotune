@@ -50,18 +50,21 @@ fun wearListPadding(padding: PaddingValues): PaddingValues {
     )
 }
 
+internal const val WEAR_FADE_TOP = 0.19f
+internal const val WEAR_FADE_BOTTOM = 0.1f
+
+/** How much of a list is seen at each height of the screen: nothing down to the clock's lower edge, so no row runs through the time. */
+internal fun edgeFadeStops(top: Float, bottom: Float): List<Pair<Float, Float>> =
+    listOf(0f to 0f, top * 0.58f to 0f, top to 1f, 1f - bottom to 1f, 1f to 0f)
+
 /** Fades the top [top] and bottom [bottom] fractions of what is drawn here into transparency (the ground shows through). */
-fun Modifier.wearEdgeFade(top: Float = 0.16f, bottom: Float = 0.1f): Modifier = this
+fun Modifier.wearEdgeFade(top: Float = WEAR_FADE_TOP, bottom: Float = WEAR_FADE_BOTTOM): Modifier = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
         drawRect(
             Brush.verticalGradient(
-                0f to Color.Transparent,
-                top * 0.55f to Color.Black.copy(alpha = 0.35f),
-                top to Color.Black,
-                1f - bottom to Color.Black,
-                1f to Color.Transparent,
+                *edgeFadeStops(top, bottom).map { (at, alpha) -> at to Color.Black.copy(alpha = alpha) }.toTypedArray(),
             ),
             blendMode = BlendMode.DstIn,
         )
