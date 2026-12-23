@@ -59,3 +59,14 @@ object PictureUnderStatusBar {
     fun claim(token: Any) { owner = token }
     fun release(token: Any) { if (owner === token) owner = null }
 }
+
+/**
+ * The colour a page paints behind the clock when it is not the mode's own ground (a book's paper: white in a dark app, black in a
+ * light one), or null. Claimed and given back like [PictureUnderStatusBar].
+ */
+object GroundUnderStatusBar {
+    private var owner by mutableStateOf<Pair<Any, Color>?>(null)
+    val colour: Color? get() = owner?.second
+    fun claim(token: Any, colour: Color) { owner = token to colour }
+    fun release(token: Any) { if (owner?.first === token) owner = null }
+}

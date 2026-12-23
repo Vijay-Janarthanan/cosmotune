@@ -95,6 +95,17 @@ class WatchPagesContractTest {
         assertEquals(null, com.cosmotune.ui.watch.playLine(true, null, null, null, null))
     }
 
+    @Test fun aPageGivesBackOnlyItsOwnColourBehindTheClock() {
+        val ground = com.cosmotune.music.ui.theme.GroundUnderStatusBar
+        val first = Any(); val second = Any()
+        ground.claim(first, androidx.compose.ui.graphics.Color.White)
+        ground.claim(second, androidx.compose.ui.graphics.Color.Black)
+        ground.release(first)
+        assertEquals(androidx.compose.ui.graphics.Color.Black, ground.colour)
+        ground.release(second)
+        assertEquals(null, ground.colour)
+    }
+
     @Test fun aPagesTintRunsOnUnderTheClockWhereThePageStartsBelowIt() {
         assertEquals(120f, com.cosmotune.ui.orbit.washAbove(120f, 120), "a book's page starts under the clock")
         assertEquals(0f, com.cosmotune.ui.orbit.washAbove(0f, 120), "Watch's pages start at the window's top")

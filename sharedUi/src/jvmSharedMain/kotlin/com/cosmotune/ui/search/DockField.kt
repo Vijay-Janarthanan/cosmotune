@@ -66,12 +66,14 @@ internal fun rememberFieldInDock(
 
 /**
  * The words in a field whose owner answers a moment later: what is typed shows at once, and an answer that only repeats something
- * typed before never puts it back over newer words (a fast typist lost letters that way).
+ * typed before never puts it back over newer words (a fast typist lost letters that way), nor does one that is heard twice: the
+ * effect that brings the answers can run again with the same one.
  */
 internal class EchoText(first: String) {
     var text by mutableStateOf(first)
         private set
     private val sent = ArrayDeque<String>()
+    private var heard = first
 
     fun type(value: String) {
         text = value
@@ -80,6 +82,8 @@ internal class EchoText(first: String) {
     }
 
     fun answer(value: String) {
+        if (value == heard) return
+        heard = value
         val at = sent.indexOf(value)
         if (at >= 0) repeat(at + 1) { sent.removeFirst() } else { sent.clear(); text = value }
     }

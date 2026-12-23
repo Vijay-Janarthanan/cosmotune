@@ -282,11 +282,29 @@ fun BookReader(repository: ReadingRepository, document: ReadingDocument, onBack:
     fun dismissTools() { tools = false; keyboardTools = false; searching = false; search = "" }
     MangaBackHandler(true) { if (tools && keyboardTools) dismissTools() else onBack() }
     ReaderKeepScreenOn(preferences.keepScreenOn)
-    Box(modifier.fillMaxSize().background(look.ground).testTag("books:reader")) {
-        Column(Modifier.fillMaxSize()) {
+    // A book's page keeps its own colours (white, sepia, black…) whatever the app's theme: what stands round it is on the same paper,
+    // and the clock is drawn for that.
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val (paper, print) = remember(epub != null, preferences, systemDark, look.ground, look.dim) {
+        if (epub == null) look.ground to look.dim
+        else (if (preferences.eInk) "#ffffff" to "#000000" else ReadingEpubScripts.colours(preferences, systemDark)).let { (page, words) -> readingColour(page) to readingColour(words) }
+    }
+    val paperClaim = remember { Any() }
+    DisposableEffect(paper) {
+        com.cosmotune.music.ui.theme.GroundUnderStatusBar.claim(paperClaim, paper)
+        onDispose { com.cosmotune.music.ui.theme.GroundUnderStatusBar.release(paperClaim) }
+    }
+    // The page ends above the line at its foot, and starts under the clock: neither is ever printed over the text. The room is the
+    // same with the tools open, so the text does not move when they come and go.
+    val footLine = with(androidx.compose.ui.platform.LocalDensity.current) { orbitFonts().label.lineHeight.toDp() }
+    val foot = maxOf(footLine, if (readingCenterTap) 0.dp else 36.dp) + 24.dp + if (preferences.footerBar) 19.dp else 0.dp
+    val underClock = !preferences.showTitle && error == null && remote == null
+    Box(modifier.fillMaxSize().background(paper).testTag("books:reader")) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = foot)
+            .then(if (underClock) Modifier.windowInsetsPadding(WindowInsets.statusBars) else Modifier)) {
             error?.let { message -> ReadInlineBanner(message, Modifier.windowInsetsPadding(WindowInsets.statusBars), onDismiss = { error = null }) }
             if (preferences.showTitle) Text(listOf(book.title, epub?.spine?.getOrNull(section)?.title.orEmpty()).filter { it.isNotBlank() }.joinToString(", ").uppercase(),
-                style = orbitFonts().label, color = look.dim.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                style = orbitFonts().label, color = print.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 24.dp, vertical = 8.dp).testTag("books:title-line"))
             remote?.let { there ->
                 ReadInlineBanner("${there.device} is further on, at ${(there.percentage * 100).toInt()} %.", Modifier.windowInsetsPadding(WindowInsets.statusBars).testTag("books:remote"),
@@ -361,13 +379,13 @@ fun BookReader(repository: ReadingRepository, document: ReadingDocument, onBack:
             // A tap on the middle of the page shows the tools where the page can tell (the phone); the desktop keeps the button.
             if (aloud?.active == true || along?.active == true || autoScrolling || paragraph != null) Unit
             else if (!tools) Column(Modifier.fillMaxWidth()) {
-                if (preferences.footerBar) com.cosmotune.ui.orbit.OrbitProgressLine({ overall.toFloat() }, look.dim, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), moon = 3.dp)
+                if (preferences.footerBar) com.cosmotune.ui.orbit.OrbitProgressLine({ overall.toFloat() }, print, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), moon = 3.dp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, if (readingCenterTap) Alignment.CenterHorizontally else Alignment.End),
                     verticalAlignment = Alignment.CenterVertically) {
                     val chapterTitle = if (epub != null) epub.spine.getOrNull(section)?.title?.takeIf { it.isNotBlank() } ?: "Chapter ${section + 1} of ${epub.spine.size}" else "Page ${locator.page + 1}"
                     val line = ReadingProgressMath.footer(preferences.footer, chapterTitle, overall, chapterEnd, state.paces[book.id], now, battery = battery)
                     if (line.isNotBlank() || readingCenterTap) Text(line.ifBlank { bookReaderLabel(epub, section, locator) }.asLabel(), style = orbitFonts().label,
-                        color = look.dim.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).testTag("books:page-line"))
+                        color = print.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).testTag("books:page-line"))
                     if (!readingCenterTap) OrbitReaderButton(CosmoIcons.MoreVertical, "Show reading tools", ink, fill, { tools = true }, Modifier.background(fill, CircleShape).testTag("books:show-tools"))
                 }
             } else OrbitReaderCard(
@@ -740,3 +758,6 @@ private fun HexField(label: String, value: String, onChange: (String) -> Unit, m
             error = !text.matches(Regex("#[0-9a-fA-F]{6}")))
     }
 }
+
+/** A page colour as the reader keeps it ("#rrggbb"). */
+private fun readingColour(hex: String): Color = Color(0xFF000000 or hex.removePrefix("#").toLong(16))

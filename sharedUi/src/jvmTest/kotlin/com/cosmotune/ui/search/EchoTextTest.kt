@@ -14,6 +14,15 @@ class EchoTextTest {
         assertEquals("hel", words.text)
     }
 
+    @Test fun anAnswerHeardTwiceNeverTakesBackNewerLetters() {
+        val words = EchoText("")
+        words.type("h"); words.type("he")
+        words.answer("he")
+        words.type("hel")
+        words.answer("he")
+        assertEquals("hel", words.text)
+    }
+
     @Test fun aWordThePageChoseReplacesWhatWasTyped() {
         val words = EchoText("")
         words.type("hel")

@@ -164,7 +164,7 @@ fun PhoneModeHost(windowWidth: Dp, windowHeight: Dp, music: @Composable () -> Un
     val otherMode = shell != null && (mode == AppMode.MANGA || mode == AppMode.READ || mode == AppMode.PODIO || mode == AppMode.WATCH || videoShell != null)
     // Over a page's own picture (Watch's stage) the clock is light whatever the theme; when the picture leaves, the ground decides again.
     if (otherMode) {
-        val ground = com.cosmotune.ui.orbit.orbitLook().ground
+        val ground = com.cosmotune.music.ui.theme.GroundUnderStatusBar.colour ?: com.cosmotune.ui.orbit.orbitLook().ground
         val pictured = com.cosmotune.music.ui.theme.PictureUnderStatusBar.shown
         androidx.compose.runtime.key(pictured, ground) {
             com.cosmotune.music.ui.theme.SystemBarGlyphsOn(ground)

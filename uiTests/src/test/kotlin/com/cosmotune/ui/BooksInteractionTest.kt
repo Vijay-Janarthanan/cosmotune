@@ -72,6 +72,31 @@ class BooksInteractionTest {
         assertTrue(ReadingRepository(repository.root).state.value.finished.isEmpty())
     }
 
+    @Test fun theLineAtTheFootOfAPageStandsUnderItsTextNeverOnIt() {
+        for (scale in listOf(1f, 1.6f)) {
+            footScale.value = scale
+            if (scale == 1f) {
+                val repository = ReadingRepository(temporary.newFolder())
+                val notes = ReadingBook("notes", "Field notes", listOf("Ravi Patel"), ReadingFormat.PDF, File(repository.root, "notes.pdf").path)
+                compose.setContent {
+                    val colors = CosmoColors::class.java.getConstructor(CosmoPaletteState::class.java).newInstance(CosmoPaletteState(CosmoBrandPalettes.of(true), true))
+                    MaterialTheme(colorScheme = darkColorScheme()) {
+                        CompositionLocalProvider(LocalCosmoColors provides colors, LocalCosmoType provides rememberCosmoType(), LocalDensity provides Density(1f, footScale.value)) {
+                            Box(Modifier.width(400.dp).fillMaxHeight()) { com.cosmotune.reading.ui.BookReader(repository, ReadingDocument.Pdf(notes, File(notes.filePath)), onBack = {}) }
+                        }
+                    }
+                }
+            }
+            compose.waitForIdle()
+            val page = compose.onNodeWithTag("books:document").fetchSemanticsNode().boundsInRoot
+            for (tag in listOf("books:page-line", "books:show-tools")) {
+                val foot = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+                assertTrue(page.bottom <= foot.top, "$tag at ${foot.top} stands on the page, which ends at ${page.bottom} (text size $scale)")
+            }
+        }
+    }
+    private val footScale = androidx.compose.runtime.mutableStateOf(1f)
+
     @Test fun commercialSavedBookHasSourceDetailsWithoutAnInventedDownload() {
         val repository = library()
         compose.onNode(hasNavTab("Shelves")).performClick()
