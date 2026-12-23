@@ -250,7 +250,7 @@ fun WatchApp(
                 pages()
                 // The phone's pages scroll under the status bar: a solid band of the ground keeps the clock readable and keeps the titles
                 // from showing through under it; it fades out only below the bar.
-                if (!com.cosmotune.music.ui.theme.PictureUnderStatusBar.shown) WatchStatusBand(look, Modifier.align(Alignment.TopCenter))
+                if (!com.cosmotune.music.ui.theme.PictureUnderStatusBar.shown) com.cosmotune.ui.orbit.OrbitStatusBarScrim(Modifier.align(Alignment.TopCenter))
             }
         } else {
             pages()
@@ -465,20 +465,6 @@ private fun WatchProfileButton(fonts: OrbitFonts, look: OrbitLook) {
             ),
         )
     }
-}
-
-/**
- * The band behind the status bar: the app's own ground there ([com.cosmotune.ui.theme.cosmoTopGround], as the other modes' bars stand
- * on), solid over the bar itself so nothing scrolled under it shows through, then fading out over 14 dp below it. A flat band of
- * the theme's ground read as a black strip over the cover-tinted page.
- */
-@Composable
-@Suppress("UNUSED_PARAMETER")
-private fun WatchStatusBand(look: OrbitLook, modifier: Modifier = Modifier) {
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val bar = androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(density)
-    if (bar <= 0) return
-    Box(modifier.fillMaxWidth().height(with(density) { bar.toDp() }).then(Modifier.cosmoTopGround(shown = { 1f })))
 }
 
 /** The head of a page opened over a tab: the shared [com.cosmotune.ui.orbit.OrbitBackHeader], the round back button and the mono kind. */

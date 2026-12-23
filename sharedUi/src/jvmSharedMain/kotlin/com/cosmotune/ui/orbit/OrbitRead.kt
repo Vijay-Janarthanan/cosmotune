@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cosmotune.ui.components.CosmoIcons
+import com.cosmotune.ui.theme.cosmoTopGround
 
 /*
  * The Read and Manga pieces of the Orbit kit (Canvas repo, design/cosmotune/batch-be/board.html, section D). Books and manga are
@@ -241,21 +242,17 @@ fun OrbitRowCover(cover: Any?, key: String, width: Dp = 34.dp) {
 }
 
 /**
- * The status bar's ground for a page that scrolls under it (Watch's and Podio's tabs): the page's ground, whole behind the
- * clock and the icons and fading out just under them, so a title scrolling up goes under it instead of under the icons. Takes the
- * status bar's height and nothing where there is none (the desktop). Put it last in the page's box, aligned to the top.
+ * The status bar's ground for a page that scrolls under it (Podio's tabs): the page's own ground with its tint
+ * ([com.cosmotune.ui.theme.cosmoTopGround]), whole behind the clock and the icons and fading out just under them, so a title scrolling
+ * up goes under it and the bar never reads as a black strip over a tinted page. Takes the status bar's height and nothing where there
+ * is none (the desktop). Put it last in the page's box, aligned to the top.
  */
 @Composable
-fun OrbitStatusBarScrim(modifier: Modifier = Modifier, look: OrbitLook = orbitLook()) {
+fun OrbitStatusBarScrim(modifier: Modifier = Modifier) {
     val density = androidx.compose.ui.platform.LocalDensity.current
     val bar = androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(density)
     if (bar <= 0) return
-    val fade = with(density) { 14.dp.toPx() }
-    val ground = look.ground
-    Box(
-        modifier.fillMaxWidth().height(with(density) { (bar + fade).toDp() })
-            .background(Brush.verticalGradient(0f to ground, bar / (bar + fade) to ground.copy(alpha = 0.94f), 1f to Color.Transparent)),
-    )
+    Box(modifier.fillMaxWidth().height(with(density) { bar.toDp() }).then(Modifier.cosmoTopGround(shown = { 1f })))
 }
 
 /**

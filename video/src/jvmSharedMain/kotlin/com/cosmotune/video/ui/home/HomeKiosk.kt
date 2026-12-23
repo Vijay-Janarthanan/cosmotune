@@ -8,7 +8,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.cosmotune.video.model.Kiosk
 import com.cosmotune.video.model.ListItem
+import com.cosmotune.video.model.Page
 import com.cosmotune.video.model.PageToken
+import com.cosmotune.video.model.SearchFilter
 import com.cosmotune.video.model.VideoItem
 import com.cosmotune.video.source.VideoSource
 import com.cosmotune.video.source.VideoSourceError
@@ -33,7 +35,10 @@ internal class SavedKioskPage(val items: List<VideoItem>, val next: String? = nu
 internal enum class KioskPhase { LOADING, READY, FAILED }
 
 /** The pages of one kiosk that were loaded, when the first of them came, and the token of the next one (null: the end). */
-internal class KioskPages(val items: List<VideoItem>, val next: PageToken?, val loadedAtMs: Long, val consumed: Set<String> = emptySet())
+internal class KioskPages(val items: List<VideoItem>, val next: PageToken?, val loadedAtMs: Long, val consumed: Set<String> = emptySet()) {
+    /** The chart answered with nothing at all: no videos and no next page. */
+    val blank get() = items.isEmpty() && next == null
+}
 
 /**
  * What Home keeps while it is off screen (spec 5.2: the related lists are "fetched once per launch"): the offered kiosks, the pages
@@ -251,7 +256,7 @@ internal class HomeModel(
         cancelMore()
         selectedId = id
         initialError = false; moreError = false; repeatedPage = false; emptyPages = 0; consumed.clear()
-        val cached = cache.pages[id]?.takeUnless { fallback && it.items.isEmpty() && it.next == null }
+        val cached = cache.pages[id]?.takeUnless { it.blank && (fallback || id in TOPIC_SEARCHES) }
         if (cached != null) {
             items = cached.items
             next = cached.next
@@ -304,7 +309,7 @@ internal class HomeModel(
         val generation = ++moreGeneration
         moreJob = scope.launch {
             try {
-                val page = attempt { source.kiosk(id, token) }
+                val page = attempt { topicPage(id, token) }
                 if (page != null) {
                     if (generation != moreGeneration || id != selectedId) return@launch
                     val merged = (items + page.items).distinctBy { it.id }.take(MAX_ITEMS)
@@ -371,11 +376,19 @@ internal class HomeModel(
      * The first page of kiosk [id]. With [fallback], a kiosk that answers with no videos and no next page (the site stopped filling
      * that chart: YouTube's Music and Movies charts come back empty) hands over to the next offered kiosk, and the first one with
      * videos becomes the selected one, so Home never opens blank while another chart has videos. A failure stops there.
+     *
+     * A topic chosen by its chip has no other chart to give way to: when its chart is blank or refused (the charts service answers
+     * 403 to an app without an account), it is filled from a search for the topic ([TOPIC_SEARCHES]).
      */
     private suspend fun loadFirstPage(id: String, fallback: Boolean = false) {
         val candidates = if (fallback) listOf(id) + kiosks.orEmpty().map { it.id }.filter { it != id } else listOf(id)
         for ((index, candidate) in candidates.withIndex()) {
-            val page = attempt { source.kiosk(candidate, null) }
+            // A chart just seen to be blank is not asked again when its chip is tapped: the search answers for it.
+            val chart = if (!fallback && freshPages(candidate)?.blank == true) null else attempt { source.kiosk(candidate, null) }
+            val blank = chart == null || chart.items.isEmpty() && chart.next == null
+            // Cards of the chart that are on screen stay when it is refused later; only a list the search filled is searched again.
+            val keep = chart == null && items.isNotEmpty() && next?.value?.startsWith(SEARCH_TOKEN) != true
+            val page = if (blank && !fallback && !keep) attempt { topicSearch(candidate, null) } ?: chart else chart
             if (page == null) {
                 initialError = true
                 phase = if (items.isEmpty()) KioskPhase.FAILED else KioskPhase.READY
@@ -412,6 +425,18 @@ internal class HomeModel(
     }
 
     /** [block]'s answer, or null when the source failed; a cancellation goes on (a stale answer must not land). */
+    /** The page [token] of topic [id]: of its search when that is where the token came from, else of its chart. */
+    private suspend fun topicPage(id: String, token: PageToken): Page<VideoItem> =
+        if (token.value.startsWith(SEARCH_TOKEN)) topicSearch(id, PageToken(token.value.removePrefix(SEARCH_TOKEN))) ?: Page(emptyList(), null)
+        else source.kiosk(id, token)
+
+    /** A page of videos of a search for topic [id], or null for a topic without one. Its token says it belongs to the search. */
+    private suspend fun topicSearch(id: String, token: PageToken?): Page<VideoItem>? {
+        val query = TOPIC_SEARCHES[id] ?: return null
+        val page = source.search(query, SearchFilter.VIDEOS, token)
+        return Page(page.items.mapNotNull { (it as? ListItem.Video)?.item }, page.next?.let { PageToken(SEARCH_TOKEN + it.value) })
+    }
+
     private suspend fun <T> attempt(block: suspend () -> T): T? = resultOf(block).getOrNull()
 
     private suspend fun <T> resultOf(block: suspend () -> T): Result<T> = try {
@@ -423,5 +448,13 @@ internal class HomeModel(
         Result.failure(e)
     }
 
-    companion object { private const val MAX_ITEMS = 600 }
+    companion object {
+        private const val MAX_ITEMS = 600
+        private const val SEARCH_TOKEN = "search:"
+
+        /** What is searched for when a topic's chart has nothing to show. */
+        private val TOPIC_SEARCHES = mapOf(
+            "music" to "official music video", "gaming" to "gameplay", "movies" to "official trailer", "podcasts" to "podcast full episode",
+        )
+    }
 }

@@ -1,8 +1,10 @@
 package com.cosmotune.video.ui
 
 import com.cosmotune.video.model.Kiosk
+import com.cosmotune.video.model.ListItem
 import com.cosmotune.video.model.Page
 import com.cosmotune.video.model.PageToken
+import com.cosmotune.video.model.SearchFilter
 import com.cosmotune.video.model.VideoItem
 import com.cosmotune.video.source.FakeVideoSource
 import com.cosmotune.video.source.VideoSource
@@ -51,6 +53,10 @@ class HomeStructureTest {
             kioskCalls += "$id@${page?.value}"
             return kioskScript?.invoke(id, page) ?: inner.kiosk(id, page)
         }
+
+        var searchScript: (suspend (String, SearchFilter, PageToken?) -> Page<ListItem>)? = null
+        override suspend fun search(query: String, filter: SearchFilter, page: PageToken?): Page<ListItem> =
+            searchScript?.invoke(query, filter, page) ?: inner.search(query, filter, page)
     }
 
     private fun clockOf(now: LongArray): () -> Long = { now[0] }
@@ -220,7 +226,8 @@ class HomeStructureTest {
         assertTrue(model.items.isNotEmpty())
         assertFalse(model.empty)
         assertEquals(listOf("music@null", "gaming@null"), source.kioskCalls)
-        // A chip asks for its own chart only: Music stays empty and says so.
+        // A chip asks for its own chart only: Music stays empty and says so when a search has nothing either.
+        source.searchScript = { _, _, _ -> Page(emptyList(), null) }
         model.select("music")
         runCurrent()
         assertEquals("music", model.selectedId)
@@ -241,6 +248,41 @@ class HomeStructureTest {
         again.restore("|", "music", emptyList())
         assertEquals("gaming", again.selectedId)
         assertEquals(3, again.items.size)
+    }
+
+    @Test fun aTopicWhoseChartIsRefusedOrEmptyIsFilledFromASearch() = runTest {
+        for (refused in listOf(true, false)) {
+            val source = ScriptedSource()
+            // The charts service answers 403 to an app without an account, or a chart with nothing in it.
+            source.kioskScript = { id, page ->
+                if (id == "gaming") source.inner.kiosk(id, page)
+                else if (refused) throw VideoSourceError.Parsing("403", null)
+                else Page(emptyList(), null)
+            }
+            val asked = mutableListOf<String>()
+            val found = FakeVideoSource.videos.take(4)
+            source.searchScript = { query, filter, page ->
+                asked += "$query|$filter|${page?.value}"
+                if (page == null) Page(found.take(2).map { ListItem.Video(it) }, PageToken("more")) else Page(found.drop(2).map { ListItem.Video(it) }, null)
+            }
+            val model = HomeModel(source, backgroundScope, HomeCache(), clockOf(longArrayOf(1_000)))
+            model.start("|", "gaming")
+            runCurrent()
+            assertTrue(asked.isEmpty(), "a chart with videos needs no search")
+            model.select("music")
+            runCurrent()
+            assertEquals(KioskPhase.READY, model.phase)
+            assertEquals("music", model.selectedId)
+            assertEquals(found.take(2), model.items)
+            assertFalse(model.initialError)
+            // Its next page comes from the search too, never from the chart.
+            model.loadMore()
+            runCurrent()
+            assertEquals(found, model.items)
+            assertEquals(1, asked.map { it.substringBefore('|') }.toSet().size)
+            assertEquals(listOf("VIDEOS|null", "VIDEOS|more"), asked.map { it.substringAfter('|') })
+            assertEquals(1, source.kioskCalls.count { it.startsWith("music") })
+        }
     }
 
     @Test fun aFailedChartIsAnErrorNotAFallback() = runTest {

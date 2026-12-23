@@ -208,7 +208,7 @@ fun CosmoBottomChrome(
             .then(if (showTabs) Modifier.drawBehind {
                 val rise = 36.dp.toPx()
                 drawRect(
-                    androidx.compose.ui.graphics.Brush.verticalGradient(0f to ground.copy(alpha = 0f), 0.62f to ground.copy(alpha = 0.86f), 1f to ground, startY = -rise, endY = 22.dp.toPx()),
+                    androidx.compose.ui.graphics.Brush.verticalGradient(0f to ground.copy(alpha = 0f), 0.62f to ground.copy(alpha = 0.94f), 1f to ground, startY = -rise, endY = 22.dp.toPx()),
                     topLeft = androidx.compose.ui.geometry.Offset(-size.width, -rise), size = androidx.compose.ui.geometry.Size(size.width * 3, size.height + rise),
                 )
             } else Modifier)
