@@ -200,10 +200,9 @@ internal class ShortsQueue(private val feed: ShortsFeed, val origin: ShortsOrigi
         if (started || loading) return
         val keeps = origin == ShortsOrigin.Home && seed.isEmpty()
         if (keeps && items.isEmpty()) PageCache.shared.readSaved(SAVED_KEY, SAVED_CODEC)?.second?.let { saved -> if (items.isEmpty()) items = saved }
-        var fresh: List<VideoItem>? = null
-        load { feed.start(origin, seed).also { fresh = it.items } }
+        val fresh = load { feed.start(origin, seed) }
         // The source's own first page is kept for the next run, never the copy shown before it.
-        fresh?.takeIf { keeps && it.isNotEmpty() }?.let { PageCache.shared.writeSaved(SAVED_KEY, it.take(SAVED_ITEMS), SAVED_CODEC) }
+        fresh.takeIf { keeps && it.isNotEmpty() }?.let { PageCache.shared.writeSaved(SAVED_KEY, it.take(SAVED_ITEMS), SAVED_CODEC) }
     }
 
     /** Loads the next page (or the first, when it failed); "Try again" calls it too. */
@@ -223,20 +222,37 @@ internal class ShortsQueue(private val feed: ShortsFeed, val origin: ShortsOrigi
         more()
     }
 
-    private suspend fun load(call: suspend () -> ShortsPage) {
+    /**
+     * Loads one page and gives what the source sent. A page may hold no Short and still say there is more (the charts refused, nothing
+     * watched yet). Nothing on screen changes with such a page, so nobody would ask again: the next one is loaded here, up to
+     * [EMPTY_PAGES] of them, and after those the queue has ended.
+     */
+    private suspend fun load(call: suspend () -> ShortsPage): List<VideoItem> {
         loading = true
         failed = false
         try {
-            val page = call()
+            var page = call()
+            var empty = 0
+            while (true) {
+                val token = page.next
+                if (page.items.isNotEmpty() || token == null) break
+                if (++empty > EMPTY_PAGES) {
+                    page = ShortsPage(emptyList(), null)
+                    break
+                }
+                page = feed.more(origin, token)
+            }
             val known = items.mapTo(HashSet()) { it.id }
             val added = page.items.filter { known.add(it.id) }
             if (added.isNotEmpty()) items = items + added
             next = page.next
             started = true
+            return page.items
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             failed = true
+            return emptyList()
         } finally {
             loading = false
         }
@@ -244,6 +260,9 @@ internal class ShortsQueue(private val feed: ShortsFeed, val origin: ShortsOrigi
 
     companion object {
         const val END_KEY = "shorts-end"
+
+        /** How many empty pages in a row are passed over before the queue counts as ended. */
+        private const val EMPTY_PAGES = 6
         private const val SAVED_KEY = "video:shorts:home"
         private const val SAVED_ITEMS = 20
         private val SAVED_CODEC = CacheCodec.json(kotlinx.serialization.builtins.ListSerializer(VideoItem.serializer()))

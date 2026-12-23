@@ -59,6 +59,31 @@ class ShortsStructureTest {
         assertEquals(FakeShortsFeed.PAGE_SIZE, queue.items.size)
     }
 
+    /** A source whose first pages are empty but say there is more: the charts refused it and nothing was watched yet. */
+    private class EmptyAtFirst(private val empty: Int, private val shorts: List<VideoItem>) : ShortsFeed {
+        var asked = 0
+        private fun page(): ShortsPage = if (asked++ < empty) ShortsPage(emptyList(), PageToken("p$asked")) else ShortsPage(shorts, PageToken("p$asked"))
+        override suspend fun start(origin: ShortsOrigin, seed: List<VideoItem>): ShortsPage = page()
+        override suspend fun more(origin: ShortsOrigin, token: PageToken): ShortsPage = page()
+    }
+
+    @Test fun anEmptyFirstPageWithMoreToComeGoesOnToTheShorts() = runTest {
+        val shorts = FakeShortsFeed().start(ShortsOrigin.Subscriptions, emptyList()).items
+        val feed = EmptyAtFirst(2, shorts)
+        val queue = ShortsQueue(feed, ShortsOrigin.Subscriptions, emptyList())
+        queue.start()
+        assertEquals(shorts, queue.items, "nothing on screen changes with an empty page, so nobody else would ask again")
+        assertEquals(3, feed.asked, "and it stops at the first page that has Shorts")
+    }
+
+    @Test fun aSourceThatOnlyEverSendsEmptyPagesEndsInsteadOfLoadingForever() = runTest {
+        val feed = EmptyAtFirst(Int.MAX_VALUE, emptyList())
+        val queue = ShortsQueue(feed, ShortsOrigin.Subscriptions, emptyList())
+        queue.start()
+        assertTrue(queue.ended)
+        assertTrue(feed.asked < 10, "asked ${feed.asked} times")
+    }
+
     // ---- Small pure pieces ----------------------------------------------------------------------------------------------------
 
     @Test fun pagingAndReturningFromTheBrowserDoNotRetryABlockedShort() {
