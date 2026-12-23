@@ -449,15 +449,6 @@ private fun CosmotuneApp(
     viewModel: MainViewModel = viewModel(),
 ) {
     val cosmoShell = checkNotNull(com.cosmotune.ui.theme.LocalCosmoShell.current) { "CosmotuneApp is composed under CosmoLookTheme" }
-    // While a search's field stands in the dock the keyboard must not push the window up as well: the dock rides on it by itself.
-    val softInputWindow = (androidx.compose.ui.platform.LocalContext.current as? android.app.Activity)?.window
-    val fieldInDock = cosmoShell.dockFields.isNotEmpty()
-    DisposableEffect(softInputWindow, fieldInDock) {
-        val before = softInputWindow?.attributes?.softInputMode
-        @Suppress("DEPRECATION")
-        if (fieldInDock) softInputWindow?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        onDispose { if (fieldInDock && before != null) softInputWindow.setSoftInputMode(before) }
-    }
     // Drawn by the phone host as the common Settings over another mode: only Settings, opened at its section.
     val commonSettingsRequest = com.cosmotune.ui.settings.LocalCommonSettingsRequest.current
     val commonSettings = commonSettingsRequest?.category

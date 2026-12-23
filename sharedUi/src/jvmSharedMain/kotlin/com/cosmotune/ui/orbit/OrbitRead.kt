@@ -241,7 +241,7 @@ fun OrbitRowCover(cover: Any?, key: String, width: Dp = 34.dp) {
 }
 
 /**
- * The status bar's ground for a page that scrolls under it (Watch's and Podio's tabs): the page's ground, nearly whole behind the
+ * The status bar's ground for a page that scrolls under it (Watch's and Podio's tabs): the page's ground, whole behind the
  * clock and the icons and fading out just under them, so a title scrolling up goes under it instead of under the icons. Takes the
  * status bar's height and nothing where there is none (the desktop). Put it last in the page's box, aligned to the top.
  */
@@ -254,7 +254,7 @@ fun OrbitStatusBarScrim(modifier: Modifier = Modifier, look: OrbitLook = orbitLo
     val ground = look.ground
     Box(
         modifier.fillMaxWidth().height(with(density) { (bar + fade).toDp() })
-            .background(Brush.verticalGradient(0f to ground.copy(alpha = 0.94f), bar / (bar + fade) to ground.copy(alpha = 0.82f), 1f to Color.Transparent)),
+            .background(Brush.verticalGradient(0f to ground, bar / (bar + fade) to ground.copy(alpha = 0.94f), 1f to Color.Transparent)),
     )
 }
 

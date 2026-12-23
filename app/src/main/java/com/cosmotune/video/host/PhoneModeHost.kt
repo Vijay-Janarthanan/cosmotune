@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
-import android.view.WindowManager
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.ime
@@ -225,7 +224,7 @@ fun PhoneModeHost(windowWidth: Dp, windowHeight: Dp, music: @Composable () -> Un
             val request = MusicLink.pending.collectAsStateWithLifecycle()
             LaunchedEffect(request.value) { if (request.value != null) shell.settings.setMode(AppMode.MUSIC) }
             val watchContext = LocalContext.current
-            WatchSearchInputMode(watchContext)
+            WatchSearchInputMode()
             val repository = remember(watchContext) { com.cosmotune.music.watch.AndroidWatch.repository(watchContext).also(com.cosmotune.ui.watch.WatchBackend::install) }
             val playback = rememberPhoneWatchPlayback(watchContext)
             val downloads = remember(watchContext) { com.cosmotune.music.watch.AndroidWatch.downloads(watchContext) }
@@ -411,38 +410,13 @@ private fun OpenVideoFiles(shell: CosmoShellState?, asked: MutableState<PendingV
     }
 }
 
-/** Watch measures the IME itself. Android's default pan can move the entire rail and the newly
- * compacted field above the screen, especially when the keyboard opens in landscape. */
+/** Watch's search makes room for the keyboard itself: Android's push could move the whole rail and the newly compacted field above the
+ * screen, especially in landscape. */
 @Composable
-private fun WatchSearchInputMode(context: Context) {
+private fun WatchSearchInputMode() {
     val tab by com.cosmotune.ui.watch.WatchNav.tab.collectAsStateWithLifecycle()
-    if (tab != com.cosmotune.ui.watch.WatchTab.SEARCH) return
     val stack by com.cosmotune.ui.watch.WatchNav.stack.collectAsStateWithLifecycle()
-    if (stack.isNotEmpty()) return
-    val window = context.findComponentActivity()?.window ?: return
-    val previous = remember(window) { window.attributes.softInputMode }
-    val orientation = androidx.compose.ui.platform.LocalConfiguration.current.orientation
-    val editing = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(
-        androidx.compose.ui.platform.LocalDensity.current,
-    ) > 0
-    // A configuration change can restore the activity's default pan after composition.
-    LaunchedEffect(window, orientation, editing) {
-        // Before API 30, Compose needs adjustResize for the keyboard inset to be delivered.
-        @Suppress("DEPRECATION")
-        val adjust = if (android.os.Build.VERSION.SDK_INT >= 30) WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
-            else WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-        window.setSoftInputMode((previous and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or adjust)
-    }
-    DisposableEffect(window) {
-        onDispose {
-            // Passing zero to Window.setSoftInputMode alone leaves the last explicit adjustment
-            // in the attached view. This edge-to-edge Compose root normally resolves to pan.
-            if (previous and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST == 0) {
-                window.setSoftInputMode(previous or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN)
-            }
-            window.setSoftInputMode(previous)
-        }
-    }
+    com.cosmotune.ui.search.HoldWindowForKeyboard(tab == com.cosmotune.ui.watch.WatchTab.SEARCH && stack.isEmpty())
 }
 
 private tailrec fun Context.findComponentActivity(): ComponentActivity? = when (this) {

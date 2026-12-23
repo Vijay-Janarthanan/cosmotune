@@ -192,6 +192,7 @@ fun CosmoBottomChrome(
     // An open search's field takes the place of the tabs, and the dock rides on the keyboard with it.
     val field = if (showTabs && search?.selected == true) shell?.dockFields?.get(mode) else null
     val lift = if (field != null) com.cosmotune.ui.search.keyboardLift() else 0.dp
+    com.cosmotune.ui.search.HoldWindowForKeyboard(field != null)
     val moveSpec = remember(reduced) { moveSizeSpec(reduced) }
     val darkDock = rememberDarkChromeColors()
     // The same call tree either way: only the value of the local changes.
@@ -202,11 +203,12 @@ fun CosmoBottomChrome(
         modifier.padding(bottom = lift)
             // Before the padding, so the height reported is the whole of what the chrome takes from the bottom.
             .onSizeChanged { onHeightChanged(it.height); shell?.dockHeightPx = it.height }
-            // The page fades into its own ground behind the dock, from window edge to window edge however wide the dock is.
+            // The page fades into its own ground behind the dock, from window edge to window edge however wide the dock is. It is gone
+            // just under the dock's top edge, so no half-seen row stands behind or between the round buttons.
             .then(if (showTabs) Modifier.drawBehind {
                 val rise = 36.dp.toPx()
                 drawRect(
-                    androidx.compose.ui.graphics.Brush.verticalGradient(0f to ground.copy(alpha = 0f), 0.45f to ground.copy(alpha = 0.82f), 1f to ground, startY = -rise, endY = size.height),
+                    androidx.compose.ui.graphics.Brush.verticalGradient(0f to ground.copy(alpha = 0f), 0.62f to ground.copy(alpha = 0.86f), 1f to ground, startY = -rise, endY = 22.dp.toPx()),
                     topLeft = androidx.compose.ui.geometry.Offset(-size.width, -rise), size = androidx.compose.ui.geometry.Size(size.width * 3, size.height + rise),
                 )
             } else Modifier)

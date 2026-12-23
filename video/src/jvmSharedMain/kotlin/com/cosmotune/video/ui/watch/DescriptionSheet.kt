@@ -93,6 +93,8 @@ internal fun DescriptionSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     chapterIndex: Int = -1,
+    /** What the navigation bar takes at the foot: the sheet's ground runs on under it and only the text stops clear of it. */
+    bottom: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
     val look = orbitLook()
     val fonts = orbitFonts()
@@ -121,7 +123,7 @@ internal fun DescriptionSheet(
                 size = CLOSE_BUTTON,
             )
         }
-        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(top = BODY_GAP, bottom = SHEET_END)) {
+        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(top = BODY_GAP, bottom = SHEET_END + bottom)) {
             DescriptionBody(title, originalTitle, meta, description, onSeek)
             if (chapters.isNotEmpty()) {
                 OrbitGroupLabel(stringResource(Res.string.video_chapters))

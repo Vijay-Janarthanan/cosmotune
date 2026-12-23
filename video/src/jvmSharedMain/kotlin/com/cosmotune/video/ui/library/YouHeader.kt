@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
@@ -67,8 +68,11 @@ fun YouHeader(state: AccountState, onSignIn: () -> Unit, onAccount: () -> Unit, 
         }
         return
     }
-    Row(modifier.fillMaxWidth().padding(horizontal = CosmoSpacing.margin, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        ChannelAvatar(null, AVATAR, name = null)
+    Row(modifier.fillMaxWidth().padding(horizontal = CosmoSpacing.margin, vertical = 8.dp), verticalAlignment = Alignment.Top) {
+        Box(contentAlignment = Alignment.Center) {
+            ChannelAvatar(null, AVATAR, name = null)
+            Icon(CosmoIcons.User, contentDescription = null, tint = look.dim, modifier = Modifier.size(26.dp))
+        }
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(text = name, style = fonts.section, color = look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)

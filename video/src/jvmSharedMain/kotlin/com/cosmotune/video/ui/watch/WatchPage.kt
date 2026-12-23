@@ -519,7 +519,6 @@ private fun WatchPagePhone(
         // The sheets stand under the video, over the sheets' 40 % black scrim on the page (the
         // documented exception), so the page does not show through their glass; a tap on the scrim closes them.
         val top = statusTop + TOP_ROW + playerHeight
-        val panel = Modifier.padding(top = top, bottom = contentPadding.calculateBottomPadding())
         if (descriptionOpen && view.info != null) {
             Box(
                 Modifier
@@ -543,7 +542,8 @@ private fun WatchPagePhone(
                 chapterIndex = view.chapterIndex,
                 onSeek = callbacks.onSeek,
                 onDismiss = { descriptionOpen = false },
-                modifier = panel,
+                modifier = Modifier.padding(top = top),
+                bottom = contentPadding.calculateBottomPadding(),
             )
         }
         if (commentsOpen && view.commentsShown) {

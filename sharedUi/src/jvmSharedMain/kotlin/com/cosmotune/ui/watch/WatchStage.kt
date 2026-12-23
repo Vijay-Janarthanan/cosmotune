@@ -127,7 +127,9 @@ internal fun StageArt(url: Any?, key: String, wide: Boolean, modifier: Modifier 
             drawContent()
             val shade = ON_ART.ground
             drawRect(Brush.verticalGradient(
-                0f to shade.copy(alpha = 0.76f), 0.31f to shade.copy(alpha = if (largeText && !wide) 0.56f else 0.06f),
+                // On a phone the page's head and its chips stand on the picture's top third, where many posters carry their own title.
+                0f to shade.copy(alpha = if (wide) 0.76f else 0.90f), (if (wide) 0.02f else 0.20f) to shade.copy(alpha = if (wide) 0.73f else 0.72f),
+                0.31f to shade.copy(alpha = if (largeText && !wide) 0.56f else if (wide) 0.06f else 0.22f),
                 0.52f to shade.copy(alpha = if (wide) 0.17f else 0.60f),
                 0.85f to shade.copy(alpha = 0.93f), 1f to shade,
             ))

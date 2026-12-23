@@ -166,6 +166,8 @@ fun RoomScreen(
     val look = orbitLook()
     // The draft outlives the pager's pages (an off-screen page is disposed), so switching to People and back keeps a half-typed line.
     val draft = remember { mutableStateOf("") }
+    // The insets below already stand the chat box on the keyboard.
+    com.cosmotune.ui.search.HoldWindowForKeyboard()
     Box(modifier.fillMaxSize().background(look.ground).background(orbitRoomWash(look)).windowInsetsPadding(WindowInsets.safeDrawing)) {
         val room = state.room
         when {
