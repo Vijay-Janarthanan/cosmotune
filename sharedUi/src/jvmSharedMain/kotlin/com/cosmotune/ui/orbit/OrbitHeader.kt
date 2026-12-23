@@ -239,8 +239,10 @@ val LocalOrbitHeaderSlot = staticCompositionLocalOf<OrbitHeaderSlot?> { null }
 @Composable
 fun PublishCollapsedHeader(header: OrbitCollapsedHeader?) {
     val slot = LocalOrbitHeaderSlot.current ?: return
-    SideEffect { slot.header = header }
-    DisposableEffect(slot) { onDispose { if (slot.header === header) slot.header = null } }
+    // The page makes a new heading each time it is drawn (pressing Play is enough): what it takes back is the last one it gave.
+    val given = androidx.compose.runtime.remember(slot) { arrayOfNulls<OrbitCollapsedHeader>(1) }
+    SideEffect { slot.header = header; given[0] = header }
+    DisposableEffect(slot) { onDispose { if (slot.header === given[0]) slot.header = null } }
 }
 
 /**
