@@ -95,4 +95,10 @@ class WatchPagesContractTest {
         assertEquals(null, com.cosmotune.ui.watch.playLine(true, null, null, null, null))
     }
 
+    @Test fun aPagesTintRunsOnUnderTheClockWhereThePageStartsBelowIt() {
+        assertEquals(120f, com.cosmotune.ui.orbit.washAbove(120f, 120), "a book's page starts under the clock")
+        assertEquals(0f, com.cosmotune.ui.orbit.washAbove(0f, 120), "Watch's pages start at the window's top")
+        assertEquals(0f, com.cosmotune.ui.orbit.washAbove(400f, 120), "further down something else is above the page")
+        assertEquals(0f, com.cosmotune.ui.orbit.washAbove(-30f, 120))
+    }
 }

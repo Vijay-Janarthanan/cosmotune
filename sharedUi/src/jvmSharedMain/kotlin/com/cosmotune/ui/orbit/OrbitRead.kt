@@ -111,8 +111,19 @@ fun OrbitPageWash(
         TintUnderStatusBar.claim(token, spec)
         onDispose { TintUnderStatusBar.release(token) }
     }
-    Box(modifier.fillMaxWidth().height(height).background(orbitWash(color, look, darkAlpha, lightAlpha, tail)))
+    // A page that starts under the clock (a book's, a series') would show the wash's top as a hard line there: it runs on up to the
+    // window's own top. Read only while drawing, so a page that slides in does not recompose.
+    val bar = androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(androidx.compose.ui.platform.LocalDensity.current)
+    val brush = orbitWash(color, look, darkAlpha, lightAlpha, tail)
+    val top = androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    Box(modifier.fillMaxWidth().height(height).onGloballyPositioned { top.floatValue = it.positionInWindow().y }.drawBehind {
+        val above = washAbove(top.floatValue, bar)
+        drawRect(brush, topLeft = Offset(0f, -above), size = size.copy(height = size.height + above))
+    })
 }
+
+/** How far a page's wash runs on above the page, which starts [top] down the window: as far as the window's top, and never over more than the status bar ([bar]). */
+internal fun washAbove(top: Float, bar: Int): Float = if (top <= bar + 1f) top.coerceAtLeast(0f) else 0f
 
 /** An [OrbitPageWash] as a page hands it to the window's frame. */
 data class OrbitWashSpec(val color: Color, val height: Dp, val darkAlpha: Float, val lightAlpha: Float, val tail: Float)
