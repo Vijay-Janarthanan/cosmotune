@@ -475,8 +475,6 @@ fun CosmoSettingsRow(
                         text = subtitle,
                         style = fonts.rowSubtitle(),
                         color = look.dim,
-                        maxLines = 5,
-                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }
@@ -575,8 +573,6 @@ fun CosmoSettingsSubRow(
                     text = subtitle,
                     style = fonts.rowSubtitle(),
                     color = look.dim,
-                    maxLines = 5,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }

@@ -1,5 +1,6 @@
 package com.cosmotune.music.ui.player
 
+import androidx.compose.material.icons.rounded.Replay5
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -244,7 +245,7 @@ private fun TimingStep(
     }
     Spacer(Modifier.height(12.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        OrbitRoundButton(CosmoIcons.Replay10, "Back 5 seconds", look.ink, { onSeek((livePositionMs() - 5_000).coerceAtLeast(0)) }, size = 44.dp)
+        OrbitRoundButton(androidx.compose.material.icons.Icons.Rounded.Replay5, "Back 5 seconds", look.ink, { onSeek((livePositionMs() - 5_000).coerceAtLeast(0)) }, size = 44.dp)
         OrbitRoundButton(if (isPlaying) CosmoIcons.Pause else CosmoIcons.Play, if (isPlaying) "Pause" else "Play", look.ink, onPlayPause, size = 44.dp)
         OrbitActionPill(
             if (draft.finished) "All timed" else if (draft.mode == LyricsDraft.Mode.WORDS) "Tap for the word" else "Tap for the line",
