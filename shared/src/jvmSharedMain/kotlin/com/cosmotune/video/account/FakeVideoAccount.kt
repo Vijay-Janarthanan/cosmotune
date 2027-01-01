@@ -114,7 +114,7 @@ class FakeVideoAccount(signedIn: Boolean = true) : VideoAccount {
 
     override suspend fun postReply(params: String, text: String): Result<Comment> = guard { postedComment(text) }
 
-    override suspend fun rateComment(action: String): Result<Unit> = guard { Unit }
+    override suspend fun rateComment(action: String): Result<Unit> = guard { }
 
     private fun postedComment(text: String) = Comment(
         id = "fake-posted-${text.hashCode()}", authorName = "Asha Raman", authorChannelId = null, authorAvatarUrl = null, text = text,

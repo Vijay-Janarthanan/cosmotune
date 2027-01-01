@@ -47,8 +47,7 @@ import com.cosmotune.music.desktop.desktopCaptionClearance
  * window's own buttons, so, when the application draws its own window frame and there is no separate title bar, they lead
  * this bar instead (the rule of `DesktopTopBar`).
  *
- * While the mode is Video ([com.cosmotune.video.host.desktopVideoShown]) the bar is the same, but the back button follows Video's
- * pages (`VideoDesktopBack`) instead of [canGoBack] and [onBack], and the drawer lists Video's entries instead of [entries].
+ * The window routes Back to the visible page. Video supplies its own drawer entries.
  *
  * While a room is joined the room's icon stands before the profile button, in every mode, from the window's
  * [com.cosmotune.ui.room.LocalRoomLauncher].
@@ -62,14 +61,12 @@ internal fun CosmoDesktopTopBar(
     onOpenAccounts: () -> Unit,
     accountName: String? = null,
     entries: List<CosmoDrawerEntry> = emptyList(),
-    settingsOpen: Boolean = false,
+    onModeNavigate: () -> Unit = {},
 ) {
     val titleBarEnabled by DesktopTitleBarSetting.enabled.collectAsState()
     // The traffic lights start the bar on macOS; Windows' caption buttons stand over the bar's end ([desktopCaptionClearance]).
     val inlineCaption = compact && DesktopPlatform.isMac && DesktopPlatform.drawsOwnWindowFrame && !titleBarEnabled
     val video = com.cosmotune.video.host.desktopVideoShown()
-    val backEnabled = if (video && !settingsOpen) com.cosmotune.video.ui.desktop.VideoDesktopBack.canGoBack else canGoBack
-    val back: () -> Unit = if (video && !settingsOpen) ({ com.cosmotune.video.ui.desktop.VideoDesktopBack.goBack() }) else onBack
     DesktopTitleBarDragArea(Modifier.fillMaxWidth().height(TOP_BAR_HEIGHT)) {
         Row(Modifier.fillMaxSize().desktopCaptionClearance(), verticalAlignment = Alignment.CenterVertically) {
             if (inlineCaption) {
@@ -83,8 +80,8 @@ internal fun CosmoDesktopTopBar(
             ) {
                 com.cosmotune.ui.orbit.OrbitOverFramePicture {
                     CosmoIconButton(
-                        CosmoIcons.ChevronLeft, DesktopStrings["back", "Back"], back,
-                        style = CosmoIconButtonStyle.TONAL, size = 40.dp, enabled = backEnabled,
+                        CosmoIcons.ChevronLeft, DesktopStrings["back", "Back"], onBack,
+                        style = CosmoIconButtonStyle.TONAL, size = 40.dp, enabled = canGoBack,
                         shortcut = if (DesktopPlatform.isMac) "⌥←" else "Alt+Left",
                     )
                 }
@@ -103,7 +100,9 @@ internal fun CosmoDesktopTopBar(
                     avatarUrl = accountAvatar,
                     name = accountName?.takeIf { it.isNotBlank() } ?: DesktopStrings["accounts", "Accounts"],
                     subtitle = null,
-                    entries = if (video) com.cosmotune.video.ui.desktop.videoDesktopDrawerEntries() else entries,
+                    entries = if (video) com.cosmotune.video.ui.desktop.videoDesktopDrawerEntries().map { entry ->
+                        entry.copy(onClick = { onModeNavigate(); entry.onClick() })
+                    } else entries,
                     onAccount = onOpenAccounts,
                     size = AVATAR_SIZE,
                 )

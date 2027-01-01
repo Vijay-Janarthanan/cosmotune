@@ -9,6 +9,40 @@ import java.nio.file.Files
 import kotlin.test.*
 
 class FilmVideoMatchingTest {
+    @Test fun aShortPublisherTitleNeedsSeparateFilmArtistAndVideoCredits() {
+        val title = "Mazhai Nindra Pinbum"
+        val album = "Raman Thediya Seethai"
+        val artist = "Vidyasagar, Kalyani Pradeep"
+        val video = VideoCandidate("film", "$album - Mazhai Nindra Video | Vidyasagar", "SonyMusicSouthVEVO", 274, isVerifiedChannel = true)
+        fun matches(candidate: VideoCandidate, track: String = title) =
+            VideoMatcher.hasPublisherEvidence(candidate, track, artist, album) &&
+                VideoMatcher.rank(listOf(candidate), track, artist, 288, album = album).isNotEmpty()
+        assertTrue(matches(video))
+        assertFalse(VideoMatcher.namesSong(video, title))
+        assertFalse(matches(video.copy(isVerifiedChannel = false)))
+        assertFalse(matches(video.copy(title = "Mazhai Nindra Video | Vidyasagar")))
+        assertFalse(matches(video.copy(title = "$album - Mazhai Nindra Video | Another Artist")))
+        assertFalse(matches(video.copy(title = "$album - Mazhai Nindra Again Video | Vidyasagar")))
+        assertFalse(matches(video.copy(title = "$album - Mazhai Nindra Video | Vidyasagar | Reprise")))
+        assertFalse(matches(video.copy(title = "$album - Mazhai Nindra Video | Vidyasagar | Hindi")))
+        assertFalse(matches(video.copy(durationSec = 185)))
+        for (edition in listOf("Reprise", "Remix", "Female", "Tamil", "Acoustic")) {
+            assertFalse(matches(video, "Mazhai Nindra $edition"))
+        }
+    }
+
+    @Test fun aPublisherNamingTheFilmTakesPrecedenceOverUnrelatedSameTitleUploads() {
+        val film = VideoCandidate("film", "Dekho Na Song | Fanaa | Aamir Khan", "YRF", 185, isVerifiedChannel = true)
+        val other = VideoCandidate("other", "Dekho Na - Video Song | Udit Narayan | Swades", "Label Music", 226, isVerifiedChannel = true)
+        val unrelated = VideoCandidate("unrelated", "Dekho Na Dekho Na Zulfon Se (Official Video)", "Example Records", 347, true)
+        val sameSinger = VideoCandidate("shared", "Tumhi Dekho Naa Official Video | Sonu Nigam | KANK", "Sony Music", 300, true)
+        val artist = "Sonu Nigam, Sunidhi Chauhan"
+        fun ranked(rows: List<VideoCandidate>) = VideoMatcher.rank(rows, "Dekho Na", artist, 322, album = "Fanaa")
+        assertEquals(listOf(film), ranked(listOf(unrelated, other, sameSinger, film)))
+        assertEquals(listOf(unrelated), ranked(listOf(unrelated)))
+        assertEquals(listOf(unrelated), ranked(listOf(unrelated, film.copy(title = "Dekho Na Lyrics | Fanaa"))))
+    }
+
     @Test fun repriseAndSingerEditionsDoNotReplaceTheOriginalOrEachOther() {
         val video = VideoCandidate("film", "Song (Female Version) Official Video", "Singer", 250, true, true)
         assertTrue(VideoMatcher.rank(listOf(video), "Song", "Singer", 250).isEmpty())

@@ -34,6 +34,7 @@ data class ListeningTrack(
     val radio: String? = null, val setVideoId: String? = null,
     val hiRes: Boolean = false,
     val podcastChaptersUrl: String? = null,
+    val recordingIsrc: String? = null,
 ) {
     fun song(): Song = Song(
         videoId = id, title = title, artist = artist, thumbnailUrl = artwork, durationText = duration,
@@ -46,6 +47,7 @@ data class ListeningTrack(
         playbackSource = sourceTitle, playbackSourceType = PlaybackSourceType.entries.firstOrNull { it.name == sourceType },
         playbackSourceId = sourceId, radioName = radio, setVideoId = setVideoId,
         podcastChaptersUrl = podcastChaptersUrl,
+        recordingIsrc = com.cosmotune.music.data.sources.TrackMatcher.normalizeIsrc(recordingIsrc),
     )
 
     companion object {
@@ -56,6 +58,7 @@ data class ListeningTrack(
             song.isExplicit, song.downloadFormat, song.localDateModifiedSeconds,
             song.artists.map { ListeningArtist(it.name, it.browseId) }, song.queueEntryId,
             song.playbackSource, song.playbackSourceType?.name, song.playbackSourceId, song.radioName, song.setVideoId, song.sourceHiRes, song.podcastChaptersUrl,
+            song.recordingIsrc,
         )
     }
 }
@@ -224,8 +227,9 @@ class ListeningStore(private val file: File) {
         val next = validate(change(read()))
         val raw = json.encodeToString(next)
         require(raw.toByteArray(Charsets.UTF_8).size <= MAX_BYTES) { "Listening data is full. Remove an older saved session." }
-        file.parentFile?.mkdirs()
-        val temp = Files.createTempFile(file.absoluteFile.parentFile.toPath(), ".cosmotune-listening-", ".tmp")
+        val parent = requireNotNull(file.absoluteFile.parentFile)
+        parent.mkdirs()
+        val temp = Files.createTempFile(parent.toPath(), ".cosmotune-listening-", ".tmp")
         try {
             java.io.FileOutputStream(temp.toFile()).use { out -> out.write(raw.toByteArray(Charsets.UTF_8)); out.fd.sync() }
             try {

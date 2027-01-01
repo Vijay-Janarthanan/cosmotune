@@ -53,6 +53,22 @@ object StreamChoice {
 
     private val chosen = ConcurrentHashMap<String, Choice>()
 
+    // The cache asks for a key *before* the resolver knows which file won.
+    // Reserve the same key for preloading and playback, never for a later race
+    // that could return a different container for this catalogue id.
+    private val starterTags = LinkedHashMap<String, String>(64, 0.75f, true)
+
+    @Synchronized
+    internal fun starterTag(mediaId: String): String {
+        of(mediaId) // Expire the old tag alongside its signed URL.
+        return starterTags.getOrPut(mediaId) {
+            if (starterTags.size >= MAX_REMEMBERED * 2) {
+                starterTags.keys.firstOrNull { it !in chosen.keys }?.let(starterTags::remove)
+            }
+            "start-" + java.util.UUID.randomUUID()
+        }
+    }
+
     /**
      * The stream already serving [videoId], or null if this is the first read
      * for it — or the last one was long enough ago that its URL is no longer
@@ -61,7 +77,9 @@ object StreamChoice {
     fun of(videoId: String): SourceStream? {
         val choice = chosen[videoId] ?: return null
         if (SystemClock.elapsedRealtime() - choice.at > TTL_MS) {
-            chosen.remove(videoId)
+            synchronized(this) {
+                if (chosen.remove(videoId, choice)) starterTags.remove(videoId)
+            }
             return null
         }
         return choice.stream
@@ -76,6 +94,7 @@ object StreamChoice {
      *   unplayable has somewhere else to fall back to, and a YouTube stream
      *   that fails has not.
      */
+    @Synchronized
     fun remember(videoId: String, stream: SourceStream, substituted: Boolean) {
         if (chosen.size >= MAX_REMEMBERED) {
             // Drop what can no longer be honoured, and only then the oldest of
@@ -92,9 +111,9 @@ object StreamChoice {
             // pin, so a promise can outlive several other tracks' worth of
             // entries, and the blunt version became reachable.
             val now = SystemClock.elapsedRealtime()
-            chosen.entries.removeIf { now - it.value.at > TTL_MS }
+            chosen.entries.filter { now - it.value.at > TTL_MS }.forEach { forget(it.key) }
             if (chosen.size >= MAX_REMEMBERED) {
-                chosen.minByOrNull { it.value.at }?.let { chosen.remove(it.key) }
+                chosen.minByOrNull { it.value.at }?.let { forget(it.key) }
             }
         }
         chosen[videoId] = Choice(stream, SystemClock.elapsedRealtime(), substituted)
@@ -119,8 +138,10 @@ object StreamChoice {
      * read error, or [QualityUpgrade] replaced the whole stream with a better
      * one.
      */
+    @Synchronized
     fun forget(videoId: String) {
         chosen.remove(videoId)
+        starterTags.remove(videoId)
     }
 
     /**

@@ -156,7 +156,7 @@ internal fun WatchTitlePage(summary: TitleSummary, actions: WatchActions, fonts:
     }) else null
     var batchOpen by remember { mutableStateOf(false) }
     if (batchOpen && page != null && season.number != null) WatchBatchSheet(page, season.number, season.aired, actions, fonts, look) { batchOpen = false }
-    val more = if (page?.moreLikeThis.isNullOrEmpty()) rememberRelatedTitles(shown, actions) else page!!.moreLikeThis
+    val more = if (page?.moreLikeThis.isNullOrEmpty()) rememberRelatedTitles(shown, actions) else page.moreLikeThis
     val list = rememberLazyListState()
     val tv = LocalWatchTv.current
     StageUnderBars(list)
@@ -385,11 +385,7 @@ private fun TitleStage(
     WatchStage(
         height, frame,
         art = {
-            // Keep light-theme text legible as the image fades into the page.
-            Box(Modifier.fillMaxSize().background(ON_ART.ground)) {
-                StageArt(s.backdropUrl ?: s.posterUrl, s.key.value, frame.wide,
-                    modifier = if (frame.wide) Modifier else Modifier.heightIn(max = 392.dp))
-            }
+            StageArt(s.backdropUrl ?: s.posterUrl, s.key.value, frame.wide)
         },
         top = {
             Row(Modifier.fillMaxWidth().padding(horizontal = frame.side).padding(top = if (frame.wide) 16.dp else 10.dp)
@@ -402,7 +398,7 @@ private fun TitleStage(
             }
         },
     ) {
-        val top = if (frame.wide) 78.dp else (frame.height * 0.23f - frame.padding.calculateTopPadding()).coerceIn(130.dp, 204.dp)
+        val top = stagePictureRoom(frame)
         Column(Modifier.align(Alignment.BottomStart).padding(horizontal = frame.side)
             .padding(top = top, bottom = if (frame.wide) 29.dp else 18.dp).widthIn(max = if (tv) 450.dp else 535.dp),
             verticalArrangement = Arrangement.spacedBy(if (tv) 8.dp else 12.dp)) {
@@ -486,7 +482,7 @@ private fun TitleOverview(
                             style = fonts.title.copy(fontSize = 17.sp, lineHeight = 22.sp), color = look.ink)
                         Text("${best.watchAudio} · ${best.watchSize}", style = fonts.body.copy(fontSize = 15.sp), color = look.dim)
                     }
-                    if (best == null || sources?.done != true) Text(availabilityText(sources), style = fonts.body, color = look.dim)
+                    if (best == null || !sources.done) Text(availabilityText(sources), style = fonts.body, color = look.dim)
                 }
             }
             if (series || frame.wide) shown.overview?.takeIf { it.isNotBlank() }?.let {

@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
+import android.view.View
+import androidx.core.view.doOnPreDraw
 import com.cosmotune.music.BuildConfig
 import com.cosmotune.music.data.MonotonicClock
 import com.cosmotune.music.data.TrackLog
@@ -12,6 +14,7 @@ import com.cosmotune.music.data.innertube.potoken.PoTokenGenerator
 import com.cosmotune.music.data.innertube.potoken.PoTokenWebView
 import com.cosmotune.music.data.settings.AppSettings
 import com.cosmotune.music.data.sources.SourceResolver
+import kotlinx.coroutines.Job
 
 /**
  * The phone's answers to what the shared stream resolution asks of its
@@ -19,6 +22,21 @@ import com.cosmotune.music.data.sources.SourceResolver
  * ceiling, and InnerTubeX's config store and BotGuard minter.
  */
 object AndroidStreamHooks {
+    private val firstFrame = Job()
+    internal val windowReady: Job get() = firstFrame
+
+    // Prewarming can initialize WebView on the main thread. Post it after the first
+    // traversal, including on TV. A background service can still resolve directly.
+    fun onWindowReady(decor: View) {
+        if (firstFrame.isCompleted) return
+        val started = SystemClock.elapsedRealtime()
+        decor.doOnPreDraw { view ->
+            view.post {
+                com.cosmotune.music.logStartupTime("window-to-traversal", started)
+                firstFrame.complete()
+            }
+        }
+    }
 
     /** Before anything logs or resolves. */
     fun installEarly() {
@@ -45,6 +63,7 @@ object AndroidStreamHooks {
         }
         StreamResolver.maxKbps = { AppSettings.effectiveAudioQuality.maxKbps }
         InnerTubeXResolver.debugLogging = BuildConfig.DEBUG
+        InnerTubeXResolver.warmupAfter = firstFrame
     }
 
     /** What `InnerTubeXResolver.init(context)` did when it lived in the app. */

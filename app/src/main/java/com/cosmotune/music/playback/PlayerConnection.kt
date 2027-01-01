@@ -6,6 +6,9 @@ import android.os.Bundle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableLongStateOf
@@ -34,8 +37,12 @@ import com.cosmotune.music.data.sources.SourceRegistry
 import com.cosmotune.music.data.sources.SourceResolver
 import com.cosmotune.music.data.sources.TrackMatcher
 import com.cosmotune.music.download.Downloads
+import com.cosmotune.music.data.innertube.AndroidStreamHooks
+import com.cosmotune.music.holdPlaybackBinding
 import com.cosmotune.music.ui.rememberIsForeground
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.withContext
@@ -74,25 +81,34 @@ data class PlayerState(
     val isQualityUpgraded: Boolean = false,
 )
 
-/** Binds to [PlaybackService] for the lifetime of the composition. */
-@Composable
-fun rememberMediaController(): MediaController? {
-    val context = LocalContext.current
-    var controller by remember { mutableStateOf<MediaController?>(null) }
+// A connecting window owns a state whose value is null. Its pages must share that
+// connection even before Media3 delivers the controller.
+internal val LocalWindowController = compositionLocalOf<State<MediaController?>?> { null }
 
-    DisposableEffect(context) {
-        val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
-        val future = MediaController.Builder(context, token).buildAsync()
-        future.addListener(
-            { controller = runCatching { future.get() }.getOrNull() },
-            ContextCompat.getMainExecutor(context),
-        )
-        onDispose {
-            MediaController.releaseFuture(future)
-            controller = null
-        }
+@Composable
+internal fun rememberWindowController(): State<MediaController?> =
+    rememberControllerConnection(AndroidStreamHooks.windowReady)
+
+/** Standalone controls (lock screen, recognition tile) don't depend on a launcher window. */
+@Composable
+fun rememberMediaController(): MediaController? =
+    (LocalWindowController.current ?: rememberControllerConnection(null)).value
+
+@Composable
+private fun rememberControllerConnection(ready: Job?): State<MediaController?> {
+    val context = LocalContext.current
+    return produceState<MediaController?>(null, context, ready) {
+        value = null
+        holdPlaybackBinding(ready, open = {
+            val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+            val future = MediaController.Builder(context, token).buildAsync()
+            future.addListener(
+                { if (isActive) value = runCatching { future.get() }.getOrNull() },
+                ContextCompat.getMainExecutor(context),
+            )
+            future
+        }, release = { MediaController.releaseFuture(it) })
     }
-    return controller
 }
 
 /** Routes the player-screen AutoPlay button through the playback service. */

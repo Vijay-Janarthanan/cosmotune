@@ -79,6 +79,7 @@ fun PodioSettingsSection(storage: File, modifier: Modifier = Modifier,
         OrbitSwitchRow("Download new episodes", saved.autoDownloadNew, { on -> save { it.copy(autoDownloadNew = on) } },
             detail = "As the background check finds them, up to five at a time", enabled = saved.refreshInBackground, plain = true,
             switchModifier = Modifier.testTag("settings:podio:auto-download"))
+        EpisodeTypes("Automatic download types", saved.downloadTypes) { types -> save { it.copy(downloadTypes = types) } }
         Text("Latest episodes per show in Following", style = fonts.body, color = look.ink)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (limit in listOf(6, 12, 24)) OrbitSelectChip("$limit episodes", saved.inboxEpisodesPerShow == limit, fonts, look,

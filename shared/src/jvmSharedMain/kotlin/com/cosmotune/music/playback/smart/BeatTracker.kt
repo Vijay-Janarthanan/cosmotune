@@ -72,14 +72,15 @@ class BeatTracker(
 
     @Volatile private var session: OrtSession? = null
     @Volatile private var sessionThreads = 0
+    @Volatile private var sessionFile: File? = null
     private val lock = Any()
 
     /** Parsing the graph is far too expensive to repeat per track, so one session is kept. */
     private fun session(): OrtSession? {
         val threads = inferenceThreads()
-        session?.takeIf { sessionThreads == threads }?.let { return it }
+        session?.takeIf { sessionThreads == threads && sessionFile?.isFile == true }?.let { return it }
         synchronized(lock) {
-            session?.takeIf { sessionThreads == threads }?.let { return it }
+            session?.takeIf { sessionThreads == threads && sessionFile?.isFile == true }?.let { return it }
             runCatching { session?.close() }
             session = null
             return runCatching {
@@ -98,9 +99,10 @@ class BeatTracker(
                 OrtEnvironment.getEnvironment().createSession(file.absolutePath, options)
                     .also {
                         session = it
+                        sessionFile = file
                         sessionThreads = threads
                     }
-            }.onFailure { AnalysisLog.warn("Beat model unavailable; falling back to no grid", it) }
+            }.onFailure { if (it !is AudioModel.Unavailable) AnalysisLog.warn("Beat model unavailable; falling back to no grid", it) }
                 .getOrNull()
         }
     }

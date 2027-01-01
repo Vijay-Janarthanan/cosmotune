@@ -66,6 +66,8 @@ internal class DesktopRangeStream(
         val start = at
         val end = start + windowBytes - 1
         val request = Request.Builder().url(url).apply {
+            if (headers.keys.none { it.equals("User-Agent", true) } && !url.contains("googlevideo.com"))
+                header("User-Agent", "Cosmotune/1.0 (https://github.com/Vijay-Janarthanan/cosmotune; audio playback)")
             headers.forEach { (name, value) -> header(name, value) }
         }.header("Range", "bytes=$start-$end")
             .header("Accept-Encoding", "identity").build()

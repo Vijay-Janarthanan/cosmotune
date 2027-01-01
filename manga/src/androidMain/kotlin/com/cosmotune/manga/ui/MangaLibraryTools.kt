@@ -21,7 +21,16 @@ internal object AndroidMangaLibrary {
         // Archives go where file managers and other readers can see them: Android/data/<app>/files/Manga.
         com.cosmotune.manga.data.MangaCbz.defaultFolder = { app.getExternalFilesDir("Manga") }
         val store = MangaStore(File(app.filesDir, "manga"), platformMangaFileProtection())
-        MangaRepository(store) { config, parser -> com.cosmotune.manga.extensions.MangaExtensions(app, store, parser).source(config) }
+        MangaRepository(store) { config, parser -> com.cosmotune.manga.extensions.MangaExtensions(app, store, parser).source(config) }.also { repository ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            runCatching {
+                connectivity?.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: android.net.Network) {
+                        if (store.state.value.pendingTracks.isNotEmpty()) scope.launch { runCatching { repository.tracking.retry() } }
+                    }
+                })
+            }
+        }
     }.also { instance = it }
 }
 

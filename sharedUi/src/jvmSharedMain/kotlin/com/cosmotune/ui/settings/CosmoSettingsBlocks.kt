@@ -454,7 +454,7 @@ fun CosmoSettingsRow(
         Modifier
             .fillMaxWidth()
             // A search result that points at this row brings it into view and lights it (a page that provides a highlight).
-            .settingsHighlight(title)
+            .settingsHighlight(title.takeIf { onClick != null }, focus = onClick != null)
             .then(if (onClick != null) Modifier.tileClickable(onClick, enabled, Role.Button) else Modifier)
             .heightIn(min = ROW_MIN_HEIGHT)
             .padding(horizontal = ROW_PADDING_H, vertical = ROW_PADDING_V),
@@ -562,6 +562,7 @@ fun CosmoSettingsSubRow(
     Row(
         Modifier
             .fillMaxWidth()
+            .settingsHighlight(title, focus = true)
             .tileClickable({ onCheckedChange(!checked) }, enabled = true, role = Role.Switch)
             .padding(start = CosmoSettingsInsets.textStart, end = ROW_PADDING_H, top = 0.dp, bottom = SUB_ROW_BOTTOM),
         verticalAlignment = Alignment.CenterVertically,

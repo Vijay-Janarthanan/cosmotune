@@ -28,9 +28,18 @@ sealed interface DesktopDownloadState {
     data object Queued : DesktopDownloadState
 
     /** [fraction] is 0f until the length is known, which is the first thing asked for. */
-    data class Running(val fraction: Float) : DesktopDownloadState
+    data class Running(val fraction: Float, val bytes: Long = 0) : DesktopDownloadState
 
     data class Failed(val reason: String) : DesktopDownloadState
+}
+
+internal fun DesktopDownloadState.Running.progressLabel(): String = when {
+    fraction >= 1f -> "Finishing…"
+    fraction > 0f -> "${(fraction * 100).toInt()}%"
+    bytes >= 1_048_576 -> "${bytes / 1_048_576} MiB"
+    bytes >= 1024 -> "${bytes / 1024} KiB"
+    bytes > 0 -> "$bytes B"
+    else -> "Preparing…"
 }
 
 /** One row of the downloads manager. */
@@ -42,6 +51,30 @@ data class DesktopDownloadItem(
     val quality: String = "LOSSLESS",
 ) {
     val jobId: String get() = com.cosmotune.music.data.downloads.ProviderDownloadChoice.jobId(song.videoId, quality)
+}
+
+/** A track can have several renditions. A failed one must never mask a live transfer. */
+internal fun Collection<DesktopDownloadItem>.downloadsByTrack(): Map<String, DesktopDownloadItem> {
+    val result = mutableMapOf<String, DesktopDownloadItem>()
+    fun rank(item: DesktopDownloadItem) = when (item.state) {
+        is DesktopDownloadState.Running -> 2
+        DesktopDownloadState.Queued -> 1
+        is DesktopDownloadState.Failed -> 0
+    }
+    for (item in this) {
+        val id = item.song.videoId
+        val old = result[id]
+        if (old == null || rank(item) > rank(old) || (rank(item) == rank(old) && item.sequence > old.sequence)) {
+            result[id] = item
+        }
+    }
+    return result
+}
+
+internal fun downloadFailureMessage(reason: String): String = when (reason.trim()) {
+    "VERIFY_REQUIRED", "Provider sign-in or verification required" ->
+        "Verification needed. Reconnect in Settings → Sources, then retry."
+    else -> reason
 }
 
 /**
@@ -89,7 +122,8 @@ object DesktopDownloadQueue {
             scope.launch { saved.error.collect { mutableStorageError.value = it } }
             val recovered = saved.entries.value.map { entry ->
                 sequence.updateAndGet { maxOf(it, entry.sequence) }
-                DesktopDownloadItem(entry.track.song(), DesktopDownloadState.Failed(entry.error ?: "Interrupted download. Retry to resume."), entry.sequence, entry.quality)
+                val reason = entry.error?.let(::downloadFailureMessage) ?: "Interrupted download. Retry to resume."
+                DesktopDownloadItem(entry.track.song(), DesktopDownloadState.Failed(reason), entry.sequence, entry.quality)
             }
             _active.update { old -> recovered.associateBy { it.jobId } + old }
         }
@@ -162,7 +196,9 @@ object DesktopDownloadQueue {
     }
 
     fun cancelAll() = _active.value.keys.toList().forEach(::cancel)
-    fun cancelTrack(trackId: String) = _active.value.filterValues { it.song.videoId == trackId }.keys.toList().forEach(::cancel)
+    fun cancelTrack(trackId: String) = _active.value.filterValues {
+        it.song.videoId == trackId && it.state !is DesktopDownloadState.Failed
+    }.keys.toList().forEach(::cancel)
 
     /** Drops the finished and failed rows, leaving whatever is still going. */
     fun clearFinished() {
@@ -193,9 +229,12 @@ object DesktopDownloadQueue {
 
     /** Puts a failed track back at the end of the queue. */
     fun retry(videoId: String) {
-        val item = _active.value[videoId] ?: return
-        _active.update { it - videoId }
-        enqueue(item.song, item.quality)
+        synchronized(lock) {
+            val item = _active.value[videoId] ?: return
+            if (item.state !is DesktopDownloadState.Failed) return
+            // enqueue replaces the failed row. Never remove a fresh retry on a double tap.
+            enqueue(item.song, item.quality)
+        }
     }
 
     private fun ensureWorkers() {
@@ -229,7 +268,7 @@ object DesktopDownloadQueue {
                             // Only while it is still the running row: a cancel removes it, and
                             // putting it back here would resurrect a row nobody asked for.
                             if (current[id]?.sequence != item.sequence) current
-                            else current + (id to item.copy(state = DesktopDownloadState.Running(fraction)))
+                            else current + (id to item.copy(state = DesktopDownloadState.Running(fraction, downloaded)))
                         }
                     }
                     }
@@ -269,10 +308,13 @@ object DesktopDownloadQueue {
         val reason = when (cause) {
             is kotlinx.coroutines.TimeoutCancellationException -> "The download timed out. Retry to try again."
             is kotlinx.coroutines.CancellationException -> "Interrupted download. Retry to resume."
-            else -> cause.message?.takeIf(String::isNotBlank) ?: "The download did not finish"
+            else -> cause.message?.takeIf(String::isNotBlank)?.let(::downloadFailureMessage) ?: "The download did not finish"
         }
         journal?.phase(id, item.sequence, MusicDownloadPhase.FAILED, reason)
-        _active.update { it + (id to item.copy(state = DesktopDownloadState.Failed(reason))) }
+        _active.update { current ->
+            if (current[id]?.sequence != item.sequence) current
+            else current + (id to item.copy(state = DesktopDownloadState.Failed(reason)))
+        }
         DesktopTrackLog.log("download failed for '${item.song.title}' — $reason")
         keepInHistory(item, reason)
     }

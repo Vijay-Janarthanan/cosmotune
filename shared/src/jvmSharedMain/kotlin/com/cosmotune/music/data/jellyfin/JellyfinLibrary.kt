@@ -77,7 +77,7 @@ object JellyfinLibrary {
             Http.client.newCall(request).execute().use { response ->
                 if (response.code == 401) throw IOException("That user name and password were not accepted.")
                 if (!response.isSuccessful) throw IOException("The server said no (${response.code}). Is it a Jellyfin server?")
-                parseSignIn(base, response.body?.string().orEmpty()) ?: throw IOException("That address did not answer like a Jellyfin server.")
+                parseSignIn(base, response.body.string()) ?: throw IOException("That address did not answer like a Jellyfin server.")
             }
         }
     }
@@ -99,7 +99,7 @@ object JellyfinLibrary {
             Http.client.newCall(request).execute().use { response ->
                 if (response.code == 401) throw IOException("Sign in to your Jellyfin server again.")
                 if (!response.isSuccessful) throw IOException("The server said no (${response.code}).")
-                parseSongs(session, response.body?.string().orEmpty())
+                parseSongs(session, response.body.string())
             }
         }
     }

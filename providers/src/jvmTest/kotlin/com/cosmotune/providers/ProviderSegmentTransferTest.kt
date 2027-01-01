@@ -1,7 +1,9 @@
 package com.cosmotune.providers
 
 import java.io.File
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import okhttp3.mockwebserver.MockResponse
@@ -17,6 +19,70 @@ class ProviderSegmentTransferTest {
     private val permissions = ProviderPermissions(listOf("localhost"), storage = true, file = true, allowHttp = true)
     private fun network() = ProviderNetwork(permissions, true)
     private fun segments(server: MockWebServer, vararg paths: String) = buildJsonArray { paths.forEach { add(server.url(it).toString()) } }
+
+    @Test fun parallelMediaRequestsRemainOrderedAndRetriesDoNotDuplicateAudio() {
+        MockWebServer().use { server ->
+            val laterRequested = CountDownLatch(1)
+            val attempts = AtomicInteger()
+            server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+                override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse = when (request.path) {
+                    "/init" -> MockResponse().setBody("init")
+                    "/first" -> if (laterRequested.await(4, TimeUnit.SECONDS)) MockResponse().setBody("A")
+                        else MockResponse().setResponseCode(400)
+                    "/second" -> {
+                        laterRequested.countDown()
+                        if (attempts.incrementAndGet() == 1) MockResponse().setResponseCode(503) else MockResponse().setBody("B")
+                    }
+                    "/last" -> MockResponse().setBody("C")
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+            val directory = temporary.newFolder()
+            val owner = Thread.currentThread()
+            val files = ProviderFiles(directory, network(), segmentProgress = { _, _, _, _ -> assertSame(owner, Thread.currentThread()) })
+            fun download(max: Int) = files.call("downloadSegments", buildJsonArray {
+                add(segments(server, "/init", "/first", "/second", "/last"))
+                add("song")
+                addJsonObject { put("maxParallel", max); put("maxAttempts", 2) }
+            })
+            assertFailsWith<IllegalArgumentException> { download(5) }
+            assertEquals(0, server.requestCount)
+            download(2)
+            assertEquals("initABC", File(directory, "song").readText())
+            assertEquals(2, attempts.get())
+            assertEquals(5, server.requestCount)
+        }
+    }
+
+    @Test fun cancellingParallelReadAheadLeavesNoPartialFileOrBlockedProducer() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("init"))
+            repeat(2) { server.enqueue(MockResponse().setBody("x".repeat(512 * 1024))) }
+            val target = File(temporary.newFolder(), "song").apply { writeText("previous") }
+            val network = network()
+            assertFailsWith<IllegalStateException> {
+                ProviderSegmentTransfer(network, 2_000_000, 2).download(
+                    segments(server, "/init", "/a", "/b"), target, JsonObject(emptyMap()), 1
+                ) { bytes, _, _, _ -> if (bytes > 4) network.cancel() }
+            }
+            assertEquals("previous", target.readText())
+            assertEquals(listOf("song"), target.parentFile.list()!!.toList())
+        }
+    }
+
+    @Test fun readAheadHonoursCombinedFileLimitEvenWhenEachResponseFits() {
+        MockWebServer().use { server ->
+            repeat(3) { server.enqueue(MockResponse().setBody("012345")) }
+            val target = File(temporary.newFolder(), "song").apply { writeText("previous") }
+            assertFailsWith<IllegalArgumentException> {
+                ProviderSegmentTransfer(network(), 17, 2).download(
+                    segments(server, "/init", "/a", "/b"), target, JsonObject(emptyMap()), 1
+                ) { _, _, _, _ -> }
+            }
+            assertEquals("previous", target.readText())
+            assertEquals(listOf("song"), target.parentFile.list()!!.toList())
+        }
+    }
 
     @Test fun orderedChunkedSegmentsAndTheirHeadersReachOneAtomicOutput() {
         MockWebServer().use { server ->

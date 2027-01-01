@@ -3,6 +3,7 @@ package com.cosmotune.video.player.android.smooth
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor.AudioFormat
+import androidx.media3.common.audio.AudioProcessor.StreamMetadata
 import androidx.media3.common.audio.AudioProcessor.UnhandledAudioFormatException
 import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
@@ -52,7 +53,7 @@ internal class SoundMixProcessor : BaseAudioProcessor() {
         output.flip()
     }
 
-    override fun onFlush() { mixer?.reset() }
+    override fun onFlush(streamMetadata: StreamMetadata) { mixer?.reset() }
 
     override fun onReset() { mixer = null; channels = 0 }
 }

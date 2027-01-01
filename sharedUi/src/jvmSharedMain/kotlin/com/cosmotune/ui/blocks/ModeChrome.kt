@@ -25,6 +25,8 @@ object ModeNav {
     val podioSaved = kotlinx.coroutines.flow.MutableStateFlow(false)
     /** The open station page of Podio on the desktop; the bottom bar sets it when a radio station is clicked. */
     val podioDetail = kotlinx.coroutines.flow.MutableStateFlow(false)
+    /** Stays pending while the desktop switches into Podio and mounts its episode player. */
+    val podioOpenPlayer = kotlinx.coroutines.flow.MutableStateFlow(false)
     val mangaTab = kotlinx.coroutines.flow.MutableStateFlow("Home")
     /** Podio's Search row in the desktop sidebar and the page's search. */
     val podioSearch = ModeSearchNav()
@@ -39,6 +41,10 @@ object ModeNav {
 class ModeSearchNav {
     val open = kotlinx.coroutines.flow.MutableStateFlow(false)
     val taps = kotlinx.coroutines.flow.MutableStateFlow(0)
+    // Explicit clicks on the current tab do not change a StateFlow. Never replay them into a later visit.
+    val reselects = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 1)
+    val canGoBack = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val back = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     fun tap() { taps.value++ }
 }
 

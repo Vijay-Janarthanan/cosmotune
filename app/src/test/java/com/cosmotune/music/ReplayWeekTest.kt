@@ -7,6 +7,8 @@ import com.cosmotune.music.data.stats.NameEntry
 import com.cosmotune.music.data.stats.ReplayPeriod
 import com.cosmotune.music.data.stats.StoredBucket
 import com.cosmotune.music.data.stats.TrackEntry
+import com.cosmotune.listening.ListeningHistoryImport.Play
+import kotlinx.serialization.json.Json
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -59,6 +61,45 @@ class ReplayWeekTest {
         ),
         days = mapOf(26 to 300_000L, 27 to 60_000L, 29 to 120_000L),
     )
+
+    @Test fun historySurvivesRestartThenRestoreWithDifferentTimeZoneAndCatalogueIds() = runBlocking {
+        val a = Play(at("2026-10-01", 0).millis(), 60_000, true, "a")
+        val b = a.copy(atMs = a.atMs + 60_000, eventId = "b")
+        val original = song("old", "Ann")
+        ListeningStats.record(original, 2_000, false)
+        ListeningStats.flush() // Fire-and-forget sampler write must not undo this import.
+        ListeningStats.importPlays(listOf(original to listOf(a)))
+        ListeningStats.init(folder)
+        ListeningStats.importPlays(listOf(original to listOf(a)))
+        assertEquals(setOf("a"), ListeningStats.importedEvents())
+        val backup = ListeningStats.exportAll().single()
+        assertEquals(62_000L, backup.tracks.single().ms)
+        assertEquals(1, backup.tracks.single().plays)
+
+        val encoded = Json.encodeToString(StoredBucket.serializer(), backup)
+        ListeningStats.clock = ListeningStats.clock.withZone(ZoneOffset.ofHours(-5))
+        ListeningStats.init(File(folder, "second-device"))
+        ListeningStats.importAll(listOf(Json.decodeFromString(StoredBucket.serializer(), encoded)))
+        ListeningStats.importPlays(listOf(song("new", "Ann") to listOf(a, b, b)))
+        val restored = ListeningStats.summary(ReplayPeriod.ALL_TIME)
+        assertEquals(122_000L, restored.totalMs)
+        assertEquals(2, restored.songs.sumOf { it.plays })
+        assertEquals(setOf("a", "b"), ListeningStats.importedEvents())
+    }
+
+    @Test fun importedEventsStayWithTheirCountsBeyondTheRollingHistoryWindow() = runBlocking {
+        val plays = (1L..40L).map {
+            val time = LocalDate.of(2026, 10, 1).minusMonths(it).atStartOfDay().toInstant(ZoneOffset.UTC)
+            Play(time.toEpochMilli(), 30_000, true, "play-$it")
+        }
+        val history = listOf(song("a", "Ann") to plays)
+        ListeningStats.importPlays(history)
+        ListeningStats.init(folder)
+        ListeningStats.record(song("b", "Ben"), 1_000L, false)
+        ListeningStats.importPlays(history)
+        assertEquals(40, ListeningStats.importedEvents().size)
+        assertEquals(40, ListeningStats.summary(ReplayPeriod.ALL_TIME).songs.sumOf { it.plays })
+    }
 
     @Test fun aWeekThatStartsInTheMonthBeforeCountsOnlyItsOwnDays() = runBlocking {
         ListeningStats.importAll(listOf(september()))

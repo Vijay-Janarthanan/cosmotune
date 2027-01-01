@@ -6,7 +6,6 @@ import androidx.compose.runtime.remember
 import java.io.BufferedReader
 import java.io.File
 import java.util.Base64
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
@@ -106,7 +105,7 @@ private class DesktopReadingSpeech : ReadingSpeech {
         withContext(Dispatchers.IO) {
             val process = ProcessBuilder(command).redirectErrorStream(true).start()
             current = process
-            try { runInterruptible { while (!process.waitFor(200, TimeUnit.MILLISECONDS)) Unit } }
+            try { runInterruptible { process.waitFor() } }
             finally { if (process.isAlive) process.destroy(); current = null }
         }
     }

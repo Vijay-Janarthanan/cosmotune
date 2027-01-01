@@ -1,6 +1,9 @@
 package com.cosmotune.music.desktop
 
 import com.cosmotune.music.data.model.Song
+import com.cosmotune.listening.ListeningHistoryImport.Play
+import java.time.Instant
+import java.time.ZoneOffset
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -9,6 +12,26 @@ import kotlin.test.assertTrue
 
 /** Replay: what a period covers, what the charts say, and what the cards are dealt from. */
 class DesktopReplayTest {
+    @Test fun recordingIdentitySurvivesBothReplayAndQueueStorage() {
+        val original = song("record", "Song", "Artist")
+        val identified = original.copy(recordingIsrc = "IN-ABC-26-00001", durationText = "4:23", isExplicit = false, sourceHiRes = true)
+        with(DesktopListeningStats) {
+            val stored = encodeBuckets(listOf(bucket("2026-09", Triple(mergeSong(original, identified), 42_000L, 1))))
+            val restored = decodeBuckets(stored).single().tracks.getValue("record").song
+            assertEquals("INABC2600001", restored.recordingIsrc)
+            assertEquals("4:23", restored.durationText)
+            assertEquals(false, restored.isExplicit)
+            assertTrue(restored.sourceHiRes)
+        }
+        with(DesktopPersistence()) {
+            val encoded = encodeSong(identified)
+            assertEquals("INABC2600001", decodeSong(encoded)?.recordingIsrc)
+            val legacy = decodeSong(encoded.split('|').take(20).joinToString("|"))
+            assertEquals("Song", legacy?.title)
+            assertNull(legacy?.recordingIsrc)
+            assertEquals(false, legacy?.sourceHiRes)
+        }
+    }
 
     @Test fun `structured credits and punctuation names determine actual artist charts`() {
         val solo = Song("solo", "One", "Tyler, the Creator", null, artistId = "tyler")
@@ -21,6 +44,29 @@ class DesktopReplayTest {
         assertEquals("tyler", summary.artists.single().browseId)
         assertEquals(3_000L, summary.artists.single().ms)
         assertEquals(collaboration.artists, DesktopListeningStats.mergeSong(solo, collaboration).artists)
+    }
+
+    @Test fun importedEventsAndTotalsRoundTripTogetherAcrossLedgerChunks() {
+        val plays = (0..149).map { i ->
+            Play(Instant.parse("2026-10-01T00:00:00Z").toEpochMilli() + i * 60_000L, 60_000L, true, "event-$i")
+        }
+        val song = song("old", "Song", "Artist")
+        val buckets = linkedMapOf<String, DesktopListeningStats.Bucket>()
+        with(DesktopListeningStats) {
+            assertTrue(applyImport(buckets, listOf(song to plays), ZoneOffset.UTC))
+            val saved = encodeBuckets(buckets.values.toList())
+            val restored = decodeBuckets(saved).associateByTo(linkedMapOf()) { it.month }
+            assertEquals(150, restored.values.single().importedEvents.size)
+            val differentCatalogueId = song.copy(videoId = "new")
+            val zone = ZoneOffset.ofHours(-6)
+            assertEquals(false, applyImport(restored, listOf(differentCatalogueId to plays), zone))
+            val extra = plays.first().copy(eventId = "later", atMs = plays.last().atMs + 60_000L)
+            assertTrue(applyImport(restored, listOf(differentCatalogueId to plays + extra), zone))
+            val report = summarise(restored.values.toList(), DesktopReplayPeriod.ALL_TIME, today)
+            assertEquals(151, report.totalPlays)
+            assertEquals(151 * 60_000L, report.totalMs)
+            assertEquals(1, report.songs.single { it.song.videoId == "new" }.plays)
+        }
     }
 
     private fun song(id: String, title: String, artist: String, album: String? = null) =

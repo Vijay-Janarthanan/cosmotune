@@ -108,12 +108,16 @@ class PipContractTest {
     }
 
     @Test fun inPictureInPictureThePagesShowThePictureAlone() {
+        val watch = flat(watchPage)
+        assertTrue("val inPip = pipHandle?.active == true" in watch, "Watch needs an active PiP handle")
         assertTrue(
-            "inPip && pipHandle?.manual != true -> Box(Modifier.fillMaxSize().background(Color.Black)) { picture(Modifier.fillMaxSize(), 0.dp, view, 0.dp) }" in flat(watchPage),
+            "inPip && !pipHandle.manual -> Box(Modifier.fillMaxSize().background(Color.Black)) { picture(Modifier.fillMaxSize(), 0.dp, view, 0.dp) }" in watch,
             "Watch: the picture alone, with no card, rows, rounded corners or reserved transport space",
         )
         val np = flat(nowPlaying)
-        val alone = np.indexOf("if (pip.active && !pip.manual && musicVideo && canvas != null) { NowPlayingPipPicture(")
+        val guard = np.indexOf("val musicVideo = canvas != null && canvas.syncMap != null")
+        val alone = np.indexOf("if (pip.active && !pip.manual && musicVideo) { NowPlayingPipPicture(")
+        assertTrue(guard >= 0 && guard < alone, "Now Playing: the picture requires a canvas with a sync map")
         assertTrue(alone > 0 && alone < np.indexOf("CompositionLocalProvider(LocalCosmoColors provides colors"), "Now Playing: the video alone, before the page")
         assertTrue("glow = false" in flat(nowPlayingPip) && "view = VideoView.WHOLE" in flat(nowPlayingPip), "whole, nothing round it")
         assertTrue("androidx.compose.runtime.key(maxWidth, maxHeight) { playback.surface(scale, Modifier.fillMaxSize()) } } return }" in flat(tvPlayer),
@@ -122,7 +126,7 @@ class PipContractTest {
         assertTrue("val (aspectWidth, aspectHeight) = watchPipAspect(videoWidth, videoHeight)" in flat(watchPip), "the shape is the video's own")
         // the desktop's page stands aside while its small window holds the picture
         assertTrue("val wantVideo = musicVideo && !videoHidden && settled && !videoAway" in np, "the record while the window has the video")
-        assertTrue("if (inPip && pipHandle?.manual == true) { WatchPipStandIn(" in flat(watchPage), "Watch's stand-in while the window has the film")
+        assertTrue("if (inPip && pipHandle.manual) { WatchPipStandIn(" in watch, "Watch's stand-in while the window has the film")
     }
 
     @Test fun theButtonsAndWhatClosingDoes() {

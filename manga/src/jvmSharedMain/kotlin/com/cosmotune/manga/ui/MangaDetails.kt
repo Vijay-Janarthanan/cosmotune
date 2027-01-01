@@ -151,6 +151,11 @@ internal fun MangaDetails(scope: MangaScope, book: MangaBook, onRefresh: () -> U
         Spacer(Modifier.height(16.dp))
     }
     if (more) KitSheet(onDismiss = { more = false }, title = book.title) {
+        com.cosmotune.ui.orbit.OrbitSwitchRow("Private series", book.id in state.privateSeries, { on -> scope.action {
+            repository.store.update { old -> old.copy(privateSeries = if (on) old.privateSeries + book.id else old.privateSeries - book.id,
+                activeBookId = if (on) null else old.activeBookId, activeChapterId = if (on) null else old.activeChapterId) }
+        } }, detail = (if (state.incognito) "Incognito covers every series. " else "") +
+            "Pause saved places, history, read marks, statistics and tracker updates. Existing records and manual bookmarks stay.")
         ReadSheetRow(mangaText("Refresh chapters"), CosmoIcons.Replay, { more = false; onRefresh() })
         val website = book.parserData?.publicUrl?.takeIf { it.isNotBlank() } ?: book.url.takeIf { it.startsWith("http") }
         if (website != null) {
@@ -248,6 +253,7 @@ private fun SelectionBar(scope: MangaScope, book: MangaBook, listed: List<MangaC
  */
 private fun markWithUndo(scope: MangaScope, undo: OrbitUndoState?, book: MangaBook, chapters: List<MangaChapter>, read: Boolean, state: MangaLibraryState, words: String) {
     if (chapters.isEmpty()) return
+    if (state.isPrivate(book.id)) { scope.onError("Read marks are paused while reading privately."); return }
     val ids = chapters.map { it.id }.toSet()
     val wasRead = ids.filter { it in state.readChapters }.toSet()
     val wasNew = ids.filter { it in state.newChapters }.toSet()

@@ -6,6 +6,18 @@ import org.junit.Test
 import kotlin.test.*
 
 class ProviderScriptSessionTest {
+    @Test fun supplementaryCharactersAndQuotedTextSurviveTheScriptBoundary() = runBlocking<Unit> {
+        val code = """
+            registerExtension({searchTracks:() => [{title: 'Aria ' + String.fromCodePoint(0x1D11E) +
+                ' "live" ' + String.fromCodePoint(0x1F3B9), artist:'演奏'}]});
+        """.trimIndent()
+        createProviderScriptSession(code, config, host) {}.use {
+            val result = Json.parseToJsonElement(it.invoke("searchTracks", JsonArray(emptyList()))).jsonArray.single().jsonObject
+            assertEquals("Aria 𝄞 \"live\" 🎹", result.getValue("title").jsonPrimitive.content)
+            assertEquals("演奏", result.getValue("artist").jsonPrimitive.content)
+        }
+    }
+
     @Test fun anAlbumOnlyPackageCanPagePlaylistsAndRejectOversizedResponses() = runBlocking<Unit> {
         val code = """
             registerExtension({getAlbum(id) {

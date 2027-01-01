@@ -129,7 +129,11 @@ internal fun WatchTransportCard(
                 val size = if (wide) 22 else 21
                 Text(
                     title, style = fonts.heroTitle.copy(fontSize = size.sp, lineHeight = (size + 6).sp), color = ink,
-                    maxLines = if (wide) WIDE_TITLE_LINES else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() },
+                    maxLines = when {
+                        onTitle == null -> Int.MAX_VALUE
+                        wide -> WIDE_TITLE_LINES
+                        else -> 2
+                    }, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() },
                 )
                 if (wide && !descriptionPreview.isNullOrBlank()) {
                     Text(
@@ -139,6 +143,30 @@ internal fun WatchTransportCard(
                 }
             }
             WatchCardLabel(state, fonts, ink)
+            val navigator = com.cosmotune.video.ui.shell.LocalVideoNavigator.current
+            val transport = com.cosmotune.ui.modes.LocalSongVideoTransport.current
+            val session = navigator.songSession?.takeIf { it.videoId == key }
+            if (session != null && transport != null && transport.currentId() == session.songId) {
+                fun moment(): Long? = playback.positionMs().takeIf {
+                    state.error == null && state.item?.id == key && state.status == com.cosmotune.video.player.PlayerStatus.READY
+                }
+                val matched by androidx.compose.runtime.produceState(false, session, state.status, state.error) {
+                    while (true) {
+                        value = session.mappedSongMs(moment()) != null
+                        kotlinx.coroutines.delay(250)
+                    }
+                }
+                com.cosmotune.ui.orbit.WatchCardChip(
+                    if (matched) "Back to song" else "Back to song · Previous position", ink, fonts,
+                    onClick = {
+                        if (session.restore(transport, moment(), playback::stop)) {
+                            navigator.songSession = null
+                            navigator.pop()
+                        }
+                    },
+                    modifier = Modifier.padding(top = 8.dp).testTag("video:back-to-song"),
+                )
+            }
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 WatchCardButtons(playback, state, ink, fill, screen, wide, onDownload, downloaded, screenOpen = screenOpen, onScreenOpen = { screenOpen = it })

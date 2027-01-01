@@ -81,8 +81,9 @@ class ScrobbleQueue(private val file: File, private val maxItems: Int = 2_000) {
 
     private fun write(items: List<PendingScrobble>) {
         val raw = json.encodeToString(ScrobbleQueueFile(pending = items)).toByteArray(Charsets.UTF_8)
-        file.absoluteFile.parentFile.mkdirs()
-        val temp = Files.createTempFile(file.absoluteFile.parentFile.toPath(), ".cosmotune-scrobbles-", ".tmp")
+        val parent = requireNotNull(file.absoluteFile.parentFile)
+        parent.mkdirs()
+        val temp = Files.createTempFile(parent.toPath(), ".cosmotune-scrobbles-", ".tmp")
         try {
             java.io.FileOutputStream(temp.toFile()).use { it.write(raw); it.fd.sync() }
             try { Files.move(temp, file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE) }

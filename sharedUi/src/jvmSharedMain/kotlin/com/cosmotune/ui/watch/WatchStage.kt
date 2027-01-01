@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -42,7 +43,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -118,31 +118,32 @@ internal fun Modifier.bleed(padding: PaddingValues): Modifier = layout { measura
     layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(-start, -top) }
 }
 
-/** The picture itself: cut to fill, darkened where the clock and the words stand, gone at the foot. */
+/** Keep the original frame. The title sits to its left on wide pages and underneath it on phones. */
 @Composable
 internal fun StageArt(url: Any?, key: String, wide: Boolean, modifier: Modifier = Modifier, ground: Brush = pictureStandIn(key)) {
-    val largeText = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.12f
     Box(
         modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
             drawContent()
             val shade = ON_ART.ground
             drawRect(Brush.verticalGradient(
-                // On a phone the page's head and its chips stand on the picture's top third, where many posters carry their own title.
-                0f to shade.copy(alpha = if (wide) 0.76f else 0.94f), (if (wide) 0.02f else 0.22f) to shade.copy(alpha = if (wide) 0.73f else 0.84f),
-                (if (wide) 0.31f else 0.36f) to shade.copy(alpha = if (largeText && !wide) 0.56f else if (wide) 0.06f else 0.22f),
-                0.52f to shade.copy(alpha = if (wide) 0.17f else 0.60f),
-                0.85f to shade.copy(alpha = 0.93f), 1f to shade,
+                0f to shade.copy(alpha = if (wide) 0.88f else 0.65f),
+                (if (wide) 0.27f else 0.13f) to Color.Transparent,
+                (if (wide) 0.70f else 0.86f) to Color.Transparent, 1f to shade,
             ))
             if (wide) drawRect(Brush.horizontalGradient(
-                0f to shade, 0.32f to shade.copy(alpha = 0.78f), 0.56f to shade.copy(alpha = 0.56f), 0.86f to Color.Transparent,
+                0f to shade, 0.43f to shade.copy(alpha = 0.94f), 0.57f to shade.copy(alpha = 0.72f), 0.73f to Color.Transparent,
             ))
-            drawRect(Brush.verticalGradient(0.91f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+            else drawRect(Brush.horizontalGradient(0f to shade, 0.12f to Color.Transparent, 0.88f to Color.Transparent, 1f to shade))
         }.background(ground),
     ) {
-        if (url != null && (url !is String || url.isNotBlank())) AsyncImage(url, null, Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop, alignment = androidx.compose.ui.BiasAlignment(if (wide) 0f else 0.2f, -0.36f))
+        if (url != null && (url !is String || url.isNotBlank())) AsyncImage(url, null,
+            Modifier.align(Alignment.CenterEnd).fillMaxWidth(if (wide) 0.60f else 1f).fillMaxHeight(),
+            contentScale = ContentScale.Fit)
     }
 }
+
+internal fun stagePictureRoom(frame: WatchFrame): Dp =
+    if (frame.wide) 12.dp else (frame.height * 0.22f).coerceIn(130.dp, 220.dp)
 
 /** How tall a stage is: most of a phone's window and half a desktop's, never so tall that nothing shows under it. */
 internal fun stageHeight(frame: WatchFrame): Dp =
@@ -156,18 +157,28 @@ internal val STAGE_FOOT = 62.dp
 internal fun WatchStage(height: Dp, frame: WatchFrame, art: @Composable () -> Unit, modifier: Modifier = Modifier, top: (@Composable () -> Unit)? = null, content: @Composable BoxScope.() -> Unit) {
     // In the desktop window the frame draws the picture, under the top bar and the sidebar; the page keeps its room and says where it is.
     val host = LocalOrbitFramePicture.current.takeIf { !frame.chrome }
-    val shown by rememberUpdatedState(art)
+    val backdrop: @Composable () -> Unit = {
+        Box(Modifier.fillMaxSize().background(ON_ART.ground)) { if (frame.wide) art() }
+    }
+    val shown by rememberUpdatedState(backdrop)
     val picture = remember(host) { host?.let { OrbitFramePicture { shown() } } }
     if (host != null && picture != null) DisposableEffect(host, picture) {
         host.value = picture
         onDispose { if (host.value === picture) host.value = null }
     }
     Box(modifier.fillMaxWidth().heightIn(min = height)) {
-        if (picture == null) Box(Modifier.matchParentSize().bleed(frame.padding)) { art() }
+        if (picture == null) Box(Modifier.matchParentSize().bleed(frame.padding)) { backdrop() }
         else Box(Modifier.matchParentSize().onGloballyPositioned { picture.at(Rect(it.positionInWindow(), it.size.toSize())) })
         OnArt {
-            this@Box.content()
-            top?.invoke()
+            // Measure the header at the actual font scale. Filters, Back and title actions must
+            // never compete for the same vertical space, including after a desktop resize.
+            Column(Modifier.fillMaxWidth().heightIn(min = height), verticalArrangement = Arrangement.SpaceBetween) {
+                Box(Modifier.fillMaxWidth().testTag("watch:stage:header")) { top?.invoke() }
+                Box(Modifier.fillMaxWidth().testTag("watch:stage:body")) {
+                    if (!frame.wide) Box(Modifier.fillMaxWidth().height(stagePictureRoom(frame)).testTag("watch:stage:art")) { art() }
+                    content()
+                }
+            }
         }
     }
 }

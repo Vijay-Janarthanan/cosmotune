@@ -61,6 +61,7 @@ internal data class DesktopStream(
      * [DesktopRangeStream].
      */
     val windowedReads: Boolean = false,
+    val comparison: com.cosmotune.music.data.sources.AudioSourceComparisons.Ticket? = null,
 )
 
 data class DesktopStreamFormat(

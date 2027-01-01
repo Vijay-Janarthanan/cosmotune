@@ -24,6 +24,38 @@ test('TV does not accept arbitrary destinations, HTML pages or access prompts as
   assert.throws(() => chapter('novel-full', '<main>Sign in</main>'))
 })
 
+test('only slow series indexes use the extended timeout and finish before the LG bridge expires', async () => {
+  const vm = require('node:vm')
+  const script = require('node:fs').readFileSync(require.resolve('../app/data.js'), 'utf8')
+  let deadline
+  const request = vm.runInNewContext(script + '\nrequest', {
+    localStorage: { getItem() { return null } }, document: { body: { dataset: {} } },
+    setTimeout(fn, ms) { deadline = ms }, clearTimeout() {},
+    PalmServiceBridge: class {
+      call() { this.onservicecallback('{"returnValue":true}') }
+      cancel() {}
+    },
+  })
+  for (const [kind, id, path] of [
+    ['novel-hall', '', '/name-12/'],
+    ['novel-hall', '/name-12/', '/name-12/345.html'],
+    ['novel-full', '/sky.html', '/sky/chapter-1.html'],
+  ]) {
+    await request('browse', { kind, id })
+    await page(kind, id, async (url, stream, timeout) => {
+      assert.equal(url, 'https://' + sites[kind].host + (id || '/'))
+      if (kind === 'novel-hall' && id) {
+        assert.ok(timeout > 21000 && timeout + 2000 <= deadline)
+        assert.ok(deadline <= 29000)
+      } else {
+        assert.equal(timeout, undefined)
+        assert.equal(deadline, 21000)
+      }
+      return '<a href="' + path + '">Example</a>'
+    })
+  }
+})
+
 test('opt-in webOS public directory to a real text chapter', { skip: !process.env.COSMOTUNE_NOVELS_LIVE }, async () => {
   const jobs = Object.keys(sites).map(async key => {
     const books = await page(key)

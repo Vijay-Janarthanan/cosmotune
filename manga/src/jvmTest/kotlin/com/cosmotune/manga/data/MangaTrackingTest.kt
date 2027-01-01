@@ -12,6 +12,52 @@ import kotlin.test.*
 class MangaTrackingTest {
     @get:Rule val temporary = TemporaryFolder()
 
+    @Test fun privateSeriesAndGlobalPrivacyBlockProgressAndStatistics() = runBlocking {
+        val store = MangaStore(temporary.newFolder())
+        store.update { it.copy(privateSeries = setOf("b")) }
+        store.markRead(chapter(1f), true)
+        store.addReadingTime(45_000, "b")
+        store.progress(MangaProgress("b", "c1.0", 0, 1))
+        store.addReadingTime(1_000, "public")
+        store.update { it.copy(incognito = true) }
+        store.addReadingTime(1_000, "public")
+        assertTrue(store.state.value.readChapters.isEmpty())
+        assertTrue(store.state.value.progress.isEmpty())
+        assertEquals(1_000L, store.state.value.readingTime.values.sum())
+    }
+
+    @Test fun retryFinalChapterAfterRestartKeepsDayAndChecksForRemoteEdits() = runBlocking {
+        MockWebServer().use { server ->
+            val store = MangaStore(temporary.newFolder())
+            val service = MangaTrackers.MYANIMELIST
+            store.update { it.copy(books = listOf(book.copy(parserData = MangaParserBookData("", state = "FINISHED"))),
+                trackerAccounts = mapOf(service to MangaTrackerAccount(service, "reader", "token")),
+                tracks = mapOf(book.id to listOf(MangaTrack(service, "7", book.title)))) }
+            store.update { it.copy(readChapters = book.chapters.map { item -> item.id }.toSet()) }
+            val api = MangaListApi(OkHttpClient(), mal = server.url("/v2").toString())
+            server.enqueue(MockResponse().setResponseCode(503))
+            MangaTracking(store, OkHttpClient(), lists = api).retry()
+            server.takeRequest()
+            val queued = store.state.value.pendingTracks.single()
+            assertTrue(queued.failed)
+            val restored = MangaStore(store.root)
+            val tracking = MangaTracking(restored, OkHttpClient(), lists = api)
+            restored.update { it.copy(incognito = true) }
+            tracking.retry()
+            assertEquals(1, server.requestCount)
+            restored.update { it.copy(incognito = false) }
+            server.enqueue(MockResponse().setBody("""{"my_list_status":{"num_chapters_read":0}}"""))
+            server.enqueue(MockResponse().setBody("{}"))
+            tracking.retry()
+            tracking.retry()
+            server.takeRequest()
+            val body = server.takeRequest().body.readUtf8()
+            assertTrue("finish_date=${queued.day}" in body && "status=completed" in body)
+            assertTrue(restored.state.value.pendingTracks.isEmpty())
+            assertEquals(3, server.requestCount)
+        }
+    }
+
     private fun chapter(n: Float, id: String = "c$n") = MangaChapter(id, "b", "kotatsu:X", "Chapter $n", "/c/$n", number = n)
     private val book = MangaBook("b", "kotatsu:X", "Solo Leveling", chapters = listOf(chapter(1f), chapter(2f), chapter(2.5f), chapter(3f)))
 

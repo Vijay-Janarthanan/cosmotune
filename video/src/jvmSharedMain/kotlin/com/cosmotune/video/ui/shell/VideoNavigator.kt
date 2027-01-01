@@ -24,6 +24,7 @@ import com.cosmotune.video.nav.VideoTab
 class VideoNavigator(private val stack: VideoBackStack = VideoBackStack()) {
     /** Bumped by every change of [stack], which is not itself snapshot state; every reader reads it first. */
     private var revision by mutableIntStateOf(0)
+    internal var songSession by androidx.compose.runtime.mutableStateOf<com.cosmotune.ui.modes.SongVideoSession?>(null)
 
     /** The page on show. */
     val top: VideoRoute
@@ -48,12 +49,14 @@ class VideoNavigator(private val stack: VideoBackStack = VideoBackStack()) {
 
     /** Opens [route] on the current tab (the stack's rules: the same video or a second search replaces, a tab root shows the root). */
     fun push(route: VideoRoute) {
+        if (route is VideoRoute.Watch) songSession = null
         stack.push(route)
         revision++
     }
 
     /** Goes back one page; false at a tab root, where there is nowhere to go. */
     fun pop(): Boolean {
+        if (top is VideoRoute.Watch) songSession = null
         val popped = stack.pop()
         if (popped) revision++
         return popped

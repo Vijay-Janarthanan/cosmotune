@@ -23,7 +23,6 @@ internal class ProviderHostWork(private val cancelHost: () -> Unit) : AutoClosea
         val task = FutureTask<Unit> {
             try { work.completed.complete(operation()) }
             catch (error: Throwable) { work.completed.completeExceptionally(error) }
-            Unit
         }
         work.task = task; current = work
         try { workers.execute(task) } catch (error: Exception) { current = null; throw error }

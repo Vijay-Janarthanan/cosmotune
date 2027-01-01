@@ -75,6 +75,11 @@ object ProviderHub {
     fun knownSong(id: String): Song? = synchronized(knownSongs) { knownSongs[id] }
         ?: state.value.library?.state?.value?.let { library -> library.ratings[id]?.track?.song()
             ?: (library.collections + library.followed).asSequence().flatMap { it.songs.asSequence() }.find { it.id == id }?.song() }
+    internal fun knownRecordingCode(manager: ProviderManager, provider: String, target: com.cosmotune.music.data.sources.TrackMatcher.Target): String? {
+        if (state.value.manager !== manager || state.value.loading) return null
+        val songs = synchronized(knownSongs) { knownSongs.values.toList() }
+        return RecordingCodes.fromCatalogue(provider, target, songs)
+    }
     suspend fun rate(id: String, status: LikeStatus) {
         val library = requireNotNull(state.value.library) { "Source library is unavailable" }
         val song = requireNotNull(knownSong(id)) { "Open this source recording again before rating it" }

@@ -35,6 +35,7 @@ class ReadingRepository(val root: File, protection: MangaFileProtection = Unseal
     private val openStax = OpenStaxBookCatalogue(client)
     private val globalGrey = GlobalGreyBookCatalogue(client)
     val lookup = ReadingLookup(client)
+    private val fullBooks = FullBookCatalogue(client)
     /** Audiobooks for Listen: this device's, LibriVox's and the listener's Audiobookshelf's. */
     val audio = ReadingAudioLibrary(store, File(root, "audio"), client)
     private val fontFiles = File(root, "fonts").apply { mkdirs() }.also { ReadingFonts.directory = it; ReadingFonts.known = store.state.value.fonts }
@@ -101,6 +102,13 @@ class ReadingRepository(val root: File, protection: MangaFileProtection = Unseal
     }
     suspend fun clearLookups() = store.update { it.copy(lookups = emptyList()) }
 
+    suspend fun saveWord(word: String, language: String, bookId: String, locator: ReadingLocator, meaning: String) {
+        validateLocator(locator)
+        store.update { it.withWord(word, language, ReadingPassage(bookId, locator), meaning) }
+    }
+
+    suspend fun clearVocabulary() = store.update { it.copy(vocabulary = emptyList()) }
+
     suspend fun importFile(name: String, open: () -> InputStream): ReadingBook = imports.withLock {
         withContext(Dispatchers.IO) { importOwned(name, open, null) }
     }
@@ -145,7 +153,9 @@ class ReadingRepository(val root: File, protection: MangaFileProtection = Unseal
             }
             val parsed = if (extension == "epub") ReadingEpub.open(temporary, File(documents, id)) else null
             if (parsed == null) validatePdf(temporary)
+            val sourceUrl = source?.links?.firstOrNull { it.kind == ReadingLinkKind.DETAILS }?.url
             val book = previous?.copy(filePath = target.path, coverPath = parsed?.cover?.path, fileSha = fileSha,
+                sourceUrl = sourceUrl ?: previous.sourceUrl,
                 serverSource = server?.first ?: previous.serverSource, serverLink = server?.second ?: previous.serverLink,
                 acquisition = acquisition ?: previous.acquisition)
                 ?: ReadingBook(id, parsed?.title?.takeIf(String::isNotBlank) ?: source?.title?.takeIf(String::isNotBlank) ?: fallback,
@@ -153,7 +163,7 @@ class ReadingRepository(val root: File, protection: MangaFileProtection = Unseal
                 format = if (extension == "epub") ReadingFormat.EPUB else ReadingFormat.PDF, filePath = target.path,
                 coverPath = parsed?.cover?.path, language = parsed?.language ?: source?.languages?.firstOrNull().orEmpty(),
                 description = parsed?.description ?: source?.description.orEmpty(),
-                sourceUrl = source?.links?.firstOrNull { it.kind == ReadingLinkKind.DETAILS }?.url,
+                sourceUrl = sourceUrl,
                 originalFormat = convertKind?.let(ReadingConvert::label).orEmpty(), fileSha = fileSha, koreaderHash = koreaderHash,
                 serverSource = server?.first.orEmpty(), serverLink = server?.second.orEmpty(),
                 series = parsed?.series.orEmpty(), seriesIndex = parsed?.seriesIndex, subjects = parsed?.subjects.orEmpty(),
@@ -216,7 +226,7 @@ class ReadingRepository(val root: File, protection: MangaFileProtection = Unseal
         if (ms <= 0 || ms > 30 * 60_000) return
         val day = ReadingStatistics.dayKey(System.currentTimeMillis())
         store.update { old ->
-            if (old.books.none { it.id == bookId }) return@update old
+            if (!old.countReadingTime || old.books.none { it.id == bookId }) return@update old
             val pace = old.paces[bookId] ?: ReadingPace()
             val steady = covered in 0.0..0.05
             old.copy(readingMs = old.readingMs + (bookId to (old.readingMs[bookId] ?: 0L) + ms),
@@ -608,17 +618,63 @@ class ReadingRepository(val root: File, protection: MangaFileProtection = Unseal
     }
     suspend fun search(query: String, offset: Int = 0, author: Boolean = false, language: String? = null) = metadata.search(query, offset, author, language)
     suspend fun trending(offset: Int = 0) = metadata.trending(offset)
+    /** Local title, format and access checks can remove a whole provider page. Keep the provider's offsets. */
+    private suspend fun ReadingSearchPage.skipEmptyPages(offset: Int, fetch: suspend (Int) -> ReadingSearchPage): ReadingSearchPage {
+        var current = this
+        var previous = offset
+        // Bound the work for a single search. The user can continue from the remaining offset.
+        repeat(2) {
+            if (current.publications.isNotEmpty()) return current
+            val next = current.nextOffset?.takeIf { it > previous } ?: return current
+            current = fetch(next)
+            previous = next
+        }
+        return current
+    }
+
+    /** Only a title search without a match falls through. A chosen catalogue keeps its own paging. */
+    suspend fun freeBooks(query: String = "", offset: Int = 0, language: String? = null, official: Boolean = false,
+        includeCommunity: Boolean = true): ReadingSearchPage {
+        val fallback = !official && includeCommunity && offset == 0 && query.trim().length >= 2 && language == null
+        val page = try {
+            val first = if (official) fullBooks.officialPage(query, offset) else fullBooks.gutenberg(query, offset, language)
+            first.skipEmptyPages(offset) { next ->
+                // Gutendex may have failed over to the official OPDS feed with a different page size.
+                if (first.sourceId == "gutenberg") fullBooks.officialPage(query, next)
+                else fullBooks.gutenberg(query, next, language)
+            }
+        }
+        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (error: java.io.IOException) {
+            if (!fallback) throw error
+            return communityBooks(query)
+        }
+        if (!fallback || page.publications.isNotEmpty()) return page
+        val alternative = communityBooks(query)
+        return if (alternative.publications.isEmpty() && page.nextOffset != null) page else alternative
+    }
+    suspend fun communityBooks(query: String, offset: Int = 0, language: String? = null) =
+        archive.community(query, offset, language).skipEmptyPages(offset) { archive.community(query, it, language) }
+    internal suspend fun communityEditions(book: ReadingPublication): ReadingSearchPage {
+        suspend fun page(offset: Int): ReadingSearchPage {
+            val result = archive.community(book.title, offset, preferredAuthors = book.authors)
+            return result.copy(publications = result.publications.filterNot { it.id == book.id })
+        }
+        return page(0).skipEmptyPages(0, ::page)
+    }
+    suspend fun freeTamilBooks(query: String = "", offset: Int = 0) = fullBooks.tamil(query, offset)
     suspend fun editions(publication: ReadingPublication, offset: Int = 0) = metadata.editions(publication, offset)
     suspend fun gutenberg(query: String = "", page: Int = 1) = GutenbergBookCatalogue(client).browse(query, page)
     suspend fun standardEbooks() = StandardEbooksCatalogue(client).browse()
-    suspend fun archiveBooks(query: String, offset: Int) = archive.browse(query, offset)
+    suspend fun archiveBooks(query: String, offset: Int) =
+        archive.browse(query, offset).skipEmptyPages(offset) { archive.browse(query, it) }
     suspend fun tamilBooks(query: String, offset: Int) = madurai.browse(query, offset)
     suspend fun spanishBooks(address: String?, query: String?) = textos.browse(address, query)
     suspend fun textbooks(query: String, offset: Int) = openStax.browse(query, offset)
     suspend fun globalGreyBooks() = globalGrey.browse()
     suspend fun details(publication: ReadingPublication): ReadingPublication = when (publication.sourceId) {
         "gutenberg" -> GutenbergBookCatalogue(client).details(publication)
-        ArchiveBookCatalogue.ID -> archive.details(publication)
+        ArchiveBookCatalogue.ID, ArchiveBookCatalogue.COMMUNITY -> archive.details(publication)
         GlobalGreyBookCatalogue.ID -> globalGrey.details(publication)
         else -> publication
     }
@@ -650,13 +706,15 @@ class ReadingRepository(val root: File, protection: MangaFileProtection = Unseal
         val original = requireNotNull(book.acquisitionLink()) { "Import the original file from your device." }
         val type = if (book.format == ReadingFormat.PDF) "application/pdf" else "application/epub+zip"
         val link = ReadingLink(book.title, original.address, type, kind = ReadingLinkKind.ACQUIRE)
-        return download(ReadingPublication(original.publicationId, book.title, book.authors, links = listOf(link), sourceId = original.sourceId), link)
+        val details = book.sourceUrl?.let { ReadingLink("", it, kind = ReadingLinkKind.DETAILS) }
+        return download(ReadingPublication(original.publicationId, book.title, book.authors,
+            links = listOfNotNull(link, details), sourceId = original.sourceId), link)
     }
 
     suspend fun download(publication: ReadingPublication, link: ReadingLink, onProgress: (Long, Long?) -> Unit = { _, _ -> }): ReadingBook = imports.withLock {
         withContext(Dispatchers.IO) {
             require(link in publication.links && link.kind == ReadingLinkKind.ACQUIRE) { "Open borrowing, purchase and sample links on their source." }
-            val format = link.downloadFormat?.name?.lowercase() ?: error("Only full EPUB or PDF files can be downloaded here.")
+            val format = link.downloadFormat?.name?.lowercase() ?: error("Only EPUB or PDF files can be downloaded here.")
             val url = link.url.toHttpUrl()
             require(url.username.isEmpty() && url.password.isEmpty() && url.fragment == null)
             val source = state.value.sources.find { it.id == publication.sourceId }
@@ -667,15 +725,24 @@ class ReadingRepository(val root: File, protection: MangaFileProtection = Unseal
             } else {
                 val allowed = when (publication.sourceId) {
                     "gutenberg" -> url.isHttps && url.host in setOf("www.gutenberg.org", "gutenberg.org")
+                    FullBookCatalogue.TAMIL -> FullBookCatalogue.isTamilDownload(url, format)
                     StandardEbooksCatalogue.ID -> format == "epub" && StandardEbooksCatalogue.isEditionUrl(url)
-                    ArchiveBookCatalogue.ID -> ArchiveBookCatalogue.itemId(publication)?.let { ArchiveBookCatalogue.isEdition(url, it) } == true
+                    ArchiveBookCatalogue.ID, ArchiveBookCatalogue.COMMUNITY -> ArchiveBookCatalogue.itemId(publication)?.let { id ->
+                        ArchiveBookCatalogue.isEdition(url, id) && archive.details(publication).links.any { current ->
+                            current.kind == ReadingLinkKind.ACQUIRE && current.url == link.url && current.mediaType == link.mediaType
+                        }
+                    } == true
                     MaduraiBookCatalogue.ID -> format == "pdf" && MaduraiBookCatalogue.isEdition(url)
                     TextosBookCatalogue.ID -> TextosBookCatalogue.isEdition(url, format)
                     OpenStaxBookCatalogue.ID -> format == "pdf" && OpenStaxBookCatalogue.isEdition(url)
                     GlobalGreyBookCatalogue.ID -> GlobalGreyBookCatalogue.isEdition(url, format)
                     else -> false
                 }
-                require(allowed) { "Connect this publication's library before downloading it." }
+                require(allowed) {
+                    if (publication.sourceId in setOf(ArchiveBookCatalogue.ID, ArchiveBookCatalogue.COMMUNITY))
+                        "Internet Archive no longer lists this file for download. Check the edition at the source."
+                    else "Connect this publication's library before downloading it."
+                }
             }
             val http = client.newBuilder().followRedirects(false).followSslRedirects(false).callTimeout(5, TimeUnit.MINUTES).apply {
                 // Textos prepares the edition before sending headers, often longer than OkHttp's 10-second read timeout.
@@ -695,7 +762,8 @@ class ReadingRepository(val root: File, protection: MangaFileProtection = Unseal
                         val address = response.header("Location")?.let { response.request.url.resolve(it) } ?: error("The download redirect has no valid target.")
                         val sameOrigin = address.scheme == url.scheme && address.host == url.host && address.port == url.port
                         val allowedRedirect = if (source != null) sameOrigin else when (publication.sourceId) {
-                            ArchiveBookCatalogue.ID -> ArchiveBookCatalogue.isRedirect(url, address)
+                            ArchiveBookCatalogue.ID, ArchiveBookCatalogue.COMMUNITY -> ArchiveBookCatalogue.isRedirect(url, address)
+                            FullBookCatalogue.TAMIL -> FullBookCatalogue.isTamilRedirect(publication.id, response.request.url, address, format)
                             MaduraiBookCatalogue.ID -> MaduraiBookCatalogue.isEdition(address) && address.encodedPath == url.encodedPath
                             TextosBookCatalogue.ID -> TextosBookCatalogue.isEdition(address, format) && address.encodedPath == url.encodedPath
                             OpenStaxBookCatalogue.ID -> OpenStaxBookCatalogue.isEdition(address) && address.encodedPath == url.encodedPath
@@ -705,8 +773,11 @@ class ReadingRepository(val root: File, protection: MangaFileProtection = Unseal
                         require(allowedRedirect && address.username.isEmpty() && address.password.isEmpty() && address.fragment == null) {
                             "The download redirected outside its authorized source."
                         }
-                        if (publication.sourceId == StandardEbooksCatalogue.ID) require(StandardEbooksCatalogue.isEditionUrl(address) && address.encodedPath == url.encodedPath) {
-                            "The download redirected away from the advertised edition."
+                        if (publication.sourceId == StandardEbooksCatalogue.ID) {
+                            if (source == null && address.encodedPath == "/human-verifications/new") throw StandardEbooksCatalogue.VerificationRequired()
+                            require(StandardEbooksCatalogue.isEditionUrl(address) && address.encodedPath == url.encodedPath) {
+                                "The download redirected away from the advertised edition."
+                            }
                         }
                         return@awaitReading address
                     }
@@ -748,7 +819,9 @@ class ReadingRepository(val root: File, protection: MangaFileProtection = Unseal
                     }.build()
                     ReadingAcquisition(publication.sourceId, publication.id, address.toString())
                 }
-                importOwned("${publication.title}.$format", { download.inputStream() }, publication, source?.let { it.id to link.url }, acquisition)
+                val selected = if (publication.sourceId == ArchiveBookCatalogue.COMMUNITY && link.title.isNotBlank())
+                    publication.copy(title = link.title) else publication
+                importOwned("${selected.title}.$format", { download.inputStream() }, selected, source?.let { it.id to link.url }, acquisition)
             } finally { download.delete() }
         }
     }

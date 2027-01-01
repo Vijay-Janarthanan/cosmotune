@@ -11,6 +11,11 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+@kotlinx.serialization.Serializable
+data class PodioFeedCheck(val successMs: Long = 0, val failed: Boolean = false)
 
 /**
  * The refresh of followed shows that runs in the background (Android's scheduled work, the desktop while it is open) and from
@@ -61,28 +66,60 @@ object PodioRefresh {
             show.id to (newestFirst(episodes).map { it.item().id } + known.getValue(show.id)).distinct().take(KNOWN_PER_SHOW)
         }
 
-    /**
-     * Reads every followed show of [library] (up to 60, four at a time), records what it found, and returns the new episodes
-     * (newest first). [force] refreshes even when [PodioSaved.refreshInBackground] is off.
-     */
+    // Inbox and background checks together never use more than four connections.
+    private val permits = Semaphore(4)
+
+    fun rotation(shows: List<PodcastShow>, cursor: String?, count: Int): List<PodcastShow> {
+        val start = shows.indexOfFirst { it.id == cursor }.coerceAtLeast(0)
+        return List(minOf(shows.size, count)) { shows[(start + it) % shows.size] }
+    }
+
+    /** The cursor is the next show id, so inserting a new subscription does not reset the rotation. */
+    suspend fun refreshBatch(library: PodioLibrary, catalogue: PodioCatalogue, shows: List<PodcastShow>, inbox: Boolean,
+        nowMs: Long = System.currentTimeMillis()): List<Found> = withContext(Dispatchers.IO) {
+        if (shows.isEmpty()) return@withContext emptyList()
+        val saved = library.state.value
+        val batch = rotation(shows, if (inbox) saved.inboxCursor else saved.backgroundCursor, if (inbox) 40 else 60)
+        val next = shows[(shows.indexOf(batch.last()) + 1) % shows.size].id
+        val fetched = coroutineScope {
+            batch.map { show -> async { permits.withPermit {
+                try {
+                    val feed = catalogue.feed(show.feed)
+                    val episodes = newestFirst(feed.episodes).take(KNOWN_PER_SHOW).map {
+                        if (it.artwork.isEmpty()) it.copy(artwork = feed.show.artwork) else it
+                    }
+                    library.saveFeed(show, episodes)
+                    show to episodes
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { null }
+            } } }.awaitAll()
+        }
+        val feeds = fetched.filterNotNull()
+        var found = emptyList<Found>()
+        library.update { old ->
+            val checks = old.feedChecks.toMutableMap()
+            batch.forEachIndexed { index, show ->
+                checks[show.id] = if (fetched[index] == null) PodioFeedCheck(old.feedChecks[show.id]?.successMs ?: 0, failed = true)
+                    else PodioFeedCheck(nowMs)
+            }
+            val result = if (inbox) Result(emptyList(), learn(old.knownEpisodes, feeds.map { (show, episodes) ->
+                show to episodes.take(old.showSettings[show.id]?.inboxEpisodes ?: old.inboxEpisodesPerShow)
+            })) else diff(old.knownEpisodes, feeds.filter { pair -> old.shows.any { it.id == pair.first.id } })
+            found = result.found
+            old.copy(knownEpisodes = result.known, feedChecks = checks,
+                inboxCursor = if (inbox) next else old.inboxCursor,
+                backgroundCursor = if (!inbox) next else old.backgroundCursor,
+                lastRefreshMs = if (feeds.isEmpty()) old.lastRefreshMs else nowMs)
+        }
+        // The worker retries an outage. No ids were learned, so recovery produces exactly one alert.
+        if (feeds.isEmpty()) throw java.io.IOException("Every followed show failed")
+        found.sortedByDescending { publishedAt(it.episode.published) ?: Long.MIN_VALUE }
+    }
+
     suspend fun run(library: PodioLibrary, catalogue: PodioCatalogue, nowMs: Long = System.currentTimeMillis(), force: Boolean = false): List<Found> {
         val saved = library.state.value
         if (saved.shows.isEmpty() || !force && !saved.refreshInBackground) return emptyList()
-        val permits = Semaphore(4)
-        val feeds = coroutineScope {
-            saved.shows.take(60).map { show -> async { permits.withPermit {
-                try { show to catalogue.feed(show.feed).episodes }
-                catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: Exception) { null }
-            } } }.awaitAll().filterNotNull()
-        }
-        if (feeds.isEmpty()) return emptyList()
-        var result = Result(emptyList(), emptyMap())
-        library.update { old ->
-            result = diff(old.knownEpisodes, feeds)
-            old.copy(knownEpisodes = result.known, lastRefreshMs = nowMs)
-        }
-        return result.found.sortedByDescending { publishedAt(it.episode.published) ?: Long.MIN_VALUE }
+        return refreshBatch(library, catalogue, saved.shows, inbox = false, nowMs = nowMs)
     }
 
     /** "3 new episodes" and the lines under it ("Show · Episode"), for the notification. */

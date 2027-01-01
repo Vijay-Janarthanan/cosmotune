@@ -245,7 +245,6 @@ class InnerTubeVideoAccount internal constructor(
     override suspend fun rateComment(action: String): Result<Unit> = attempt {
         requireSession()
         write("comment/perform_comment_action") { putJsonArray("actions") { add(action) } }
-        Unit
     }
 
     /** The comment a post's answer holds; one made from what was sent when its shape cannot be read, because the post did succeed. */

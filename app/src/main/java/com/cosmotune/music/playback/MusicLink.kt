@@ -109,8 +109,9 @@ object MusicLink {
      * next one, which is the shared song starting over on the first
      * configuration change.
      */
-    fun handled() {
-        _pending.value = null
+    fun handled(request: LinkRequest) {
+        // A lookup may finish after the user has opened a different link.
+        _pending.compareAndSet(request, null)
     }
 
     /** A request from inside the app, served the same way: a YouTube link pasted into Search. */

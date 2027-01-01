@@ -31,4 +31,5 @@ class VideoHostLinks(
  * local player.
  */
 @Immutable
-data class PendingVideo(val videoId: String, val startMs: Long?, val localSource: String? = null, val localName: String? = null)
+data class PendingVideo(val videoId: String, val startMs: Long?, val localSource: String? = null, val localName: String? = null,
+    val song: com.cosmotune.ui.modes.SongVideoSession? = null)

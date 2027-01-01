@@ -19,7 +19,9 @@ import com.cosmotune.cache.SLOW_FRESH_MS
 import com.cosmotune.manga.data.*
 import com.cosmotune.manga.ui.MangaApp
 import com.cosmotune.reading.data.*
+import com.cosmotune.reading.ui.LocalReadingAudio
 import com.cosmotune.reading.ui.ReadApp
+import com.cosmotune.reading.ui.ReadingAudioHost
 import com.cosmotune.ui.theme.*
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
@@ -49,6 +51,51 @@ class ReadHomeInteractionTest {
                 }
             }
         }
+    }
+
+    @Test fun failedRecordingCanOpenAndPlayAnotherReadingAtItsOwnPlace() {
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val req = chain.request()
+            val body = if (req.url.queryParameter("q").orEmpty().contains("librivoxaudio"))
+                """{"response":{"docs":[
+                    {"identifier":"one","title":"Moon Stories (Version 1)","creator":"A. Writer"},
+                    {"identifier":"two","title":"Moon Stories (Version 2)","creator":"A. Writer"},
+                    {"identifier":"three","title":"Moon Stories Part 3","creator":"A. Writer"}]}}"""
+            else """{"docs":[],"numFound":0}"""
+            Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(body.toResponseBody()).build()
+        }.build()
+        val repo = ReadingRepository(temporary.newFolder(), client = client)
+        val one = ReadingAudiobook("librivox:one", "Moon Stories (Version 1)", author = "A. Writer", remoteId = "one",
+            source = ReadingAudioSource.LIBRIVOX, tracks = listOf(ReadingAudioTrack("one", durationMs = 600_000)), positionMs = 90_000)
+        val two = one.copy(id = "librivox:two", remoteId = "two", title = "Moon Stories (Version 2)", positionMs = 25_000,
+            tracks = listOf(ReadingAudioTrack("two", durationMs = 600_000)))
+        runBlocking { repo.store.update { it.copy(audiobooks = listOf(one, two)) } }
+        val plays = java.util.concurrent.CopyOnWriteArrayList<Pair<String, Long>>()
+        val host = ReadingAudioHost({ queue, index, place ->
+            plays += queue[index].id to place
+            if (plays.size == 1) error("Playback failed")
+        }, {}, {}, {})
+        show { CompositionLocalProvider(LocalReadingAudio provides host) { ReadApp(repo) } }
+        compose.onNodeWithTag("books:home").performScrollToNode(hasTestTag("books:home:Listen"))
+        // A lazy list can compose the row under the floating dock. Activate the focused row with Enter.
+        compose.onNodeWithTag("books:home:Listen").performScrollTo().requestFocus().performKeyInput { pressKey(Key.Enter) }
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("books:listen").fetchSemanticsNodes().isNotEmpty() }
+        val original = "books:listen:book:librivox:one"
+        compose.onNodeWithTag("books:listen").performScrollToNode(hasTestTag(original))
+        compose.onNodeWithTag(original).performScrollTo().requestFocus().performKeyInput { pressKey(Key.Enter) }
+        compose.onNodeWithTag("books:audiobook:play").performScrollTo().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("books:audiobook:stalled").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("books:audiobook:alternatives").performScrollTo().performClick()
+        val choice = "books:audiobook:choice:librivox:two"
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag(choice).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("books:audiobook:choice:librivox:three").assertDoesNotExist()
+        compose.onNodeWithTag(choice).performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("books:audiobook:choices").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithTag("books:audiobook:stalled").assertDoesNotExist()
+        compose.onNodeWithTag("books:audiobook:play").performScrollTo().performClick()
+        compose.waitUntil(5_000) { plays.size == 2 }
+        assertEquals(listOf(ReadingAudioHost.itemId(one.id, 0) to 90_000L, ReadingAudioHost.itemId(two.id, 0) to 25_000L), plays.toList())
+        assertEquals(listOf(one, two), repo.state.value.audiobooks)
     }
 
     @Test fun downFromTheReadingCardOpensOnlyThisChaptersNotes() {
@@ -118,6 +165,120 @@ class ReadHomeInteractionTest {
         compose.onNodeWithText("Import books").performScrollTo().requestFocus().performKeyInput { pressKey(Key.DirectionRight) }
         compose.onNodeWithText("Browse books").assertIsFocused().performKeyInput { pressKey(Key.Enter) }
         compose.onNodeWithTag("books:discover").assertExists()
+    }
+
+    private fun completeBooksClient() = OkHttpClient.Builder().addInterceptor { chain ->
+        val url = chain.request().url
+        val second = url.queryParameter("page") == "2"
+        val id = if (second) 42 else 41
+        val title = if (second) "Island Two" else "Island One"
+        val body = if (url.host == "gutendex.com")
+            """{"count":33,"next":${if (second) "null" else "\"https://gutendex.com/books/?page=2\""},"results":[
+               {"id":$id,"title":"$title","media_type":"Text","copyright":false,"authors":[{"name":"A Writer"}],
+                "formats":{"application/epub+zip":"https://www.gutenberg.org/ebooks/$id.epub3.images"}},
+               {"id":50,"title":"No full file","media_type":"Text","copyright":false,"formats":{}}]}"""
+        else """{"docs":[]}"""
+        Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(body.toResponseBody()).build()
+    }.build()
+
+    @Test fun freeShelfOffersTheFullEpubAndKeepsTheAudiobookLookup() {
+        val library = ReadingRepository(temporary.newFolder(), client = completeBooksClient())
+        show { ReadApp(library) }
+        val cover = "books:shelf-book:gutenberg:41"
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag(cover).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("No full file").assertDoesNotExist()
+        compose.onNodeWithTag(cover).requestFocus().performKeyInput { pressKey(Key.Enter) }
+        compose.onNodeWithTag("books:details").performScrollToNode(hasText("Download EPUB"))
+        compose.onNodeWithText("Download EPUB").assertExists()
+        compose.onNodeWithTag("books:details").performScrollToNode(hasTestTag("books:find:librivox"))
+        compose.onNodeWithTag("books:find:librivox").assertExists()
+        compose.onNodeWithContentDescription("Back to books").performScrollTo().performClick()
+        compose.onNodeWithText("Show all").performClick()
+        compose.onNodeWithTag("books:discover").assertExists()
+        compose.waitUntil(8_000) { compose.onAllNodesWithText("Island One").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Load more books").performScrollTo().performClick()
+        compose.waitUntil(8_000) { compose.onAllNodesWithText("Island Two").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Island One").assertExists()
+    }
+
+    @Test fun defaultSearchReturnsDownloadableEditionsAndLoadsTheNextPage() {
+        val library = ReadingRepository(temporary.newFolder(), client = completeBooksClient())
+        show { ReadApp(library) }
+        compose.runOnIdle { com.cosmotune.ui.blocks.ModeNav.mangaSearch.tap() }
+        compose.onNode(hasSetTextAction()).performTextInput("Island")
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("books:more-results").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Island One").assertExists()
+        compose.onNodeWithText("No full file").assertDoesNotExist()
+        compose.onNodeWithTag("books:more-results").performScrollTo().performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Island Two").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Island One").assertExists()
+        compose.onNodeWithTag("books:more-results").assertDoesNotExist()
+    }
+
+    @Test fun publisherCheckOffersTheOriginalBookLinkWithoutImportingTheVerificationPage() {
+        val edition = "https://standardebooks.org/ebooks/author/coast/downloads/coast.epub"
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val result = Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+            when {
+                request.url.toString() == edition -> result.code(302).message("Found")
+                    .header("Location", "/human-verifications/new?redirect=fixture").body("".toResponseBody())
+                request.url.host == "standardebooks.org" -> result.code(200).message("OK").body("""
+                    <feed xmlns="http://www.w3.org/2005/Atom"><entry><id>coast</id><title>The coast</title>
+                    <link rel="enclosure" type="application/epub+zip" href="$edition"/></entry></feed>
+                """.trimIndent().toResponseBody("application/atom+xml".toMediaType()))
+                else -> result.code(200).message("OK").body("""{"docs":[]}""".toResponseBody())
+            }.build()
+        }.build()
+        val library = ReadingRepository(temporary.newFolder(), client = client)
+        var opened: String? = null
+        val handler = object : androidx.compose.ui.platform.UriHandler {
+            override fun openUri(uri: String) { opened = uri }
+        }
+        show { CompositionLocalProvider(androidx.compose.ui.platform.LocalUriHandler provides handler) { ReadApp(library) } }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("The coast").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("The coast").performScrollTo().performClick()
+        val details = compose.onNodeWithTag("books:details")
+        details.performScrollToNode(hasText("Download EPUB", substring = true))
+        compose.onNodeWithText("Download EPUB", substring = true).performScrollTo().performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Open Standard Ebooks").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Open Standard Ebooks").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(edition, opened)
+            assertEquals(0, library.state.value.books.size)
+        }
+    }
+
+    @Test fun choosingAnAlternateEditionAndUsingSidebarSearchLeavesNoDetailAboveResults() {
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val response = when (chain.request().url.host) {
+                "standardebooks.org" -> """<feed xmlns="http://www.w3.org/2005/Atom">
+                    <entry><id>coast</id><title>The coast</title>
+                    <link rel="enclosure" type="application/epub+zip" href="https://standardebooks.org/ebooks/author/coast/downloads/coast.epub"/></entry>
+                    </feed>""".toResponseBody("application/atom+xml".toMediaType())
+                else -> """{"numFound":1,"docs":[{"key":"/works/OL42W","title":"The coast illustrated","author_name":["An Author"]}]}"""
+                    .toResponseBody("application/json".toMediaType())
+            }
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(response).build()
+        }.build()
+        val library = ReadingRepository(temporary.newFolder(), client = client)
+        show { ReadApp(library) }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("The coast").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("The coast").performScrollTo().performClick()
+        compose.onNodeWithTag("books:details").performScrollToNode(hasTestTag("books:find:openlibrary"))
+        compose.onNodeWithTag("books:find:openlibrary").performScrollTo().performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("The coast illustrated").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("The coast illustrated").performScrollTo().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("books:details").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("books:details").performScrollToNode(hasTestTag("books:editions"))
+        compose.onNodeWithTag("books:editions").assertExists()
+        val nav = com.cosmotune.ui.blocks.ModeNav.mangaSearch
+        compose.runOnIdle { nav.back.tryEmit(Unit) }
+        compose.onNodeWithTag("books:details").performScrollToNode(hasTestTag("books:find:openlibrary"))
+        compose.onNodeWithTag("books:find:openlibrary").performScrollTo().assertExists()
+        compose.runOnIdle { nav.tap() }
+        compose.onNodeWithTag("books:details").assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).assertIsDisplayed()
     }
 
     private fun mangaLibrary(): MangaRepository {

@@ -537,7 +537,7 @@ class DesktopVideoEngine internal constructor(
     /** The height of the picture [request] plays, when the request says it (a stream from the source); 0 when it does not. */
     private fun pictureHeight(request: PlaybackRequest): Int = when (val input = request.input) {
         is MediaInput.Progressive -> input.video?.height ?: 0
-        is MediaInput.Dash -> input.video?.height ?: 0
+        is MediaInput.Dash -> input.video.height
         else -> 0
     }
 

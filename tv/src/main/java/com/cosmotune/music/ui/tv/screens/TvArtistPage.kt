@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -123,6 +124,8 @@ internal fun TvArtistContent(
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val heroHeight = maxHeight * 0.68f
+        val fallback = (page?.thumbnailUrl ?: artworkUrl).artworkAt(1280)
+        var failedPhoto by remember(appleArt?.heroUrl) { mutableStateOf(false) }
         ProvideTvComfortScrolling(top = 38.dp, bottom = 77.dp) {
             LazyColumn(
                 state = listState,
@@ -133,7 +136,8 @@ internal fun TvArtistContent(
                 item(key = "hero", contentType = "hero") {
                     TvArtistHero(
                         name = page?.title ?: title,
-                        heroUrl = appleArt?.heroUrl ?: (page?.thumbnailUrl ?: artworkUrl).artworkAt(1280),
+                        heroUrl = appleArt?.heroUrl?.takeUnless { failedPhoto || it.isBlank() } ?: fallback,
+                        onPhotoError = { failedPhoto = true },
                         appleArt = appleArt,
                         stats = listOfNotNull(page?.monthlyListenerCount, page?.subscriberCountText).joinToString(", "),
                         height = heroHeight,
@@ -250,17 +254,15 @@ internal fun TvArtistContent(
     }
 }
 
-/**
- * The photo across the top, fading into the page at its foot, with the name —
- * Apple's title logo when there is one — counts and the actions laid over it.
- */
+/** The logo, name, counts and actions share the header with the full artist photo. */
 @Composable
 private fun TvArtistHero(
     name: String,
     heroUrl: String?,
+    onPhotoError: () -> Unit,
     appleArt: AppleArtistArt?,
     stats: String,
-    height: androidx.compose.ui.unit.Dp,
+    height: Dp,
     canPlay: Boolean,
     subscribed: Boolean?,
     onPlay: () -> Unit,
@@ -268,26 +270,27 @@ private fun TvArtistHero(
     onToggleSubscription: () -> Unit,
     onActionsFocused: () -> Unit,
 ) {
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .height(height),
+            .heightIn(min = height),
     ) {
+        val copyWidth = tvArtistCopyWidth(maxWidth)
         if (!heroUrl.isNullOrBlank()) {
             AsyncImage(
                 model = heroUrl,
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
-                alignment = Alignment.TopCenter,
-                // Faded out to transparent rather than to a colour, so the photo
-                // melts into whatever canvas is behind it with no seam. The
-                // photo doesn't change, so the layer is drawn once and reused.
+                onError = { onPhotoError() },
+                contentScale = ContentScale.Fit,
+                // Square portraits and landscape banners both fit below the tabs.
+                // Only fade the outer edges, leaving the centre of the subject clear.
                 modifier = Modifier
-                    .fillMaxSize()
+                    .matchParentSize()
+                    .padding(start = copyWidth, top = TvDimensions.ContentTop)
                     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                     .drawWithContent {
                         drawContent()
-                        drawRect(HeroSide)
+                        drawRect(HeroSide, blendMode = BlendMode.DstIn)
                         drawRect(HeroFoot, blendMode = BlendMode.DstIn)
                     },
             )
@@ -295,35 +298,38 @@ private fun TvArtistHero(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = TvDimensions.SafeMarginHorizontal, end = TvDimensions.SafeMarginHorizontal, bottom = 8.dp),
+                .width(copyWidth)
+                .padding(start = TvDimensions.SafeMarginHorizontal, top = TvDimensions.ContentTop, end = 8.dp, bottom = 8.dp),
         ) {
             val logo = appleArt?.logoUrl
             var logoShown by remember(logo) { mutableStateOf(false) }
-            if (logo != null) {
-                val aspect = appleArt.logoAspect.coerceIn(0.4f, 6f)
-                AsyncImage(
-                    model = logo,
-                    contentDescription = name,
-                    contentScale = ContentScale.Fit,
-                    onSuccess = { logoShown = true },
-                    modifier = Modifier
-                        .height(67.dp)
-                        .widthIn(max = 368.dp)
-                        .aspectRatio(aspect),
-                )
-            }
-            if (!logoShown) {
-                Text(
-                    text = name,
-                    style = TvType.LargeTitle.copy(fontSize = 39.sp, lineHeight = 44.sp, fontWeight = FontWeight.W800),
-                    color = TvGlass.Ink,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            // The fallback title and loading logo share a slot. They must never
+            // stack and push the artist's actions out of view.
+            Box(contentAlignment = Alignment.BottomStart) {
+                if (logo != null) {
+                    val aspect = appleArt.logoAspect.coerceIn(0.4f, 6f)
+                    AsyncImage(
+                        model = logo,
+                        contentDescription = name,
+                        contentScale = ContentScale.Fit,
+                        onSuccess = { logoShown = true },
+                        modifier = Modifier.height(67.dp).widthIn(max = 368.dp).aspectRatio(aspect),
+                    )
+                }
+                if (!logoShown) {
+                    Text(
+                        text = name,
+                        style = TvType.LargeTitle.copy(fontSize = 39.sp, lineHeight = 44.sp, fontWeight = FontWeight.W800),
+                        color = TvGlass.Ink,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             if (stats.isNotBlank()) {
                 Spacer(Modifier.height(5.dp))
-                Text(text = stats, style = TvType.Callout, color = TvGlass.Ink.copy(alpha = 0.72f), maxLines = 1)
+                Text(text = stats, style = TvType.Callout, color = TvGlass.Ink.copy(alpha = 0.72f),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(16.dp))
             TvActionRow(
@@ -338,14 +344,18 @@ private fun TvArtistHero(
     }
 }
 
+/** Leave room for the three actions plus overscan, even on narrow TV windows. */
+internal fun tvArtistCopyWidth(width: Dp): Dp =
+    (width * 0.43f).coerceIn(260.dp, 480.dp).coerceAtMost(width)
+
 private val HeroFoot = Brush.verticalGradient(
-    0.45f to Color.Black,
+    0.88f to Color.Black,
     1f to Color.Transparent,
 )
 
 private val HeroSide = Brush.horizontalGradient(
-    0f to Color.Black.copy(alpha = 0.45f),
-    0.55f to Color.Transparent,
+    0f to Color.Transparent,
+    0.08f to Color.Black,
 )
 
 /** The newest release, as a wide card: its cover and what it is. */

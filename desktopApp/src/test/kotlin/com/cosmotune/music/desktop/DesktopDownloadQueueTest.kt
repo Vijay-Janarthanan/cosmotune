@@ -43,6 +43,45 @@ class DesktopDownloadQueueTest {
     private fun journalFile(): java.io.File =
         kotlin.io.path.createTempDirectory("cosmotune-queue-").toFile().also { it.deleteOnExit() }.resolve("queue.json")
 
+    @Test fun `a saved verification failure is retryable and is never shown as a live transfer`() = runBlocking {
+        val file = journalFile()
+        val track = song("example_123")
+        com.cosmotune.music.data.downloads.MusicDownloadJournal(file).use { old ->
+            old.enqueue(track, 55, "LOSSLESS")
+            old.phase(track.videoId, 55, com.cosmotune.music.data.downloads.MusicDownloadPhase.FAILED, "VERIFY_REQUIRED")
+            old.flush()
+        }
+        DesktopDownloadQueue.restore(file)
+        fun action() = DesktopDownloadQueue.active.value.values.downloadsByTrack().getValue(track.videoId)
+        assertTrue((action().state as DesktopDownloadState.Failed).reason.contains("Settings"))
+        val started = CompletableDeferred<String>()
+        val release = CompletableDeferred<Unit>()
+        DesktopDownloadQueue.transfer = { saved, quality, progress ->
+            progress(20_480, null)
+            started.complete(quality)
+            release.await()
+            Result.success(saved)
+        }
+        val id = action().jobId
+        DesktopDownloadQueue.retry(id)
+        assertEquals("LOSSLESS", withTimeout(5_000) { started.await() })
+        DesktopDownloadQueue.retry(id)
+        assertEquals("20 KiB", (action().state as DesktopDownloadState.Running).progressLabel())
+        release.complete(Unit)
+        withTimeout(5_000) { DesktopDownloadQueue.awaitIdle() }
+        assertTrue(DesktopDownloadQueue.active.value.isEmpty())
+    }
+
+    @Test fun `a failed edition cannot hide a running rendition in the song menu`() {
+        val track = song("src:sflx-fixture::alternate")
+        val running = DesktopDownloadItem(track, DesktopDownloadState.Running(.5f), 1)
+        val failed = DesktopDownloadItem(track, DesktopDownloadState.Failed("Disk full"), 3)
+        val queued = DesktopDownloadItem(track, DesktopDownloadState.Queued, 2)
+        assertEquals(running, listOf(queued, running, failed).downloadsByTrack()[track.videoId])
+        assertEquals(queued, listOf(failed, queued).downloadsByTrack()[track.videoId])
+        assertEquals("50%", (running.state as DesktopDownloadState.Running).progressLabel())
+    }
+
     @Test fun `manifest choices create independent jobs while a repeated tap stays duplicate safe`() = runBlocking {
         val release = CompletableDeferred<Unit>()
         val started = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()

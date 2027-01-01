@@ -24,7 +24,6 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,21 +66,15 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun TvDetailScreen(
-    browseId: String,
-    initialTitle: String,
-    initialSubtitle: String,
-    initialThumbnailUrl: String?,
-    type: BrowseType,
+    page: DetailPage,
     viewModel: MainViewModel,
     mediaController: MediaController?,
     playerState: PlayerState,
     onNavigateToDetail: (browseId: String, title: String, subtitle: String, thumbnailUrl: String?, type: BrowseType) -> Unit,
     onNavigateToNowPlaying: () -> Unit,
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val detailStack by viewModel.detailStack.collectAsState()
-    val page = detailStack.lastOrNull { it.browseId == browseId }
+    val browseId = page.browseId
     val scope = rememberCoroutineScope()
     var menuSong by remember { mutableStateOf<Song?>(null) }
 
@@ -90,12 +83,16 @@ fun TvDetailScreen(
     } else {
         arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
     }
-    val reopen = { viewModel.openDetail(browseId, initialTitle, initialSubtitle, initialThumbnailUrl, type) }
+    val reopen = {
+        // Permission results can arrive after the user switched pages. Retry in place.
+        if (viewModel.detailStack.value.lastOrNull()?.browseId == browseId) {
+            viewModel.closeDetail()
+            viewModel.openDetail(browseId, page.title, page.subtitle, page.thumbnailUrl, page.type)
+        }
+    }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         reopen()
     }
-
-    LaunchedEffect(browseId) { if (page == null) reopen() }
 
     val play: (List<Song>, Int) -> Unit = { songs, index ->
         scope.launch { mediaController?.playSongs(songs, index) }
@@ -103,11 +100,11 @@ fun TvDetailScreen(
     }
     val shuffle: (List<Song>) -> Unit = { songs -> if (songs.isNotEmpty()) play(songs.shuffled(), 0) }
 
-    if ((page?.type ?: type) == BrowseType.ARTIST) {
+    if (page.type == BrowseType.ARTIST) {
         TvArtistContent(
             page = page,
-            title = page?.title ?: initialTitle,
-            artworkUrl = page?.thumbnailUrl ?: initialThumbnailUrl,
+            title = page.title,
+            artworkUrl = page.thumbnailUrl,
             playingId = playerState.song?.videoId,
             isPlaying = playerState.isPlaying,
             onPlay = play,
@@ -121,10 +118,10 @@ fun TvDetailScreen(
     } else {
         TvReleaseContent(
             page = page,
-            title = page?.title ?: initialTitle,
-            subtitle = page?.subtitle ?: initialSubtitle,
-            artworkUrl = page?.thumbnailUrl ?: initialThumbnailUrl,
-            type = page?.type ?: type,
+            title = page.title,
+            subtitle = page.subtitle,
+            artworkUrl = page.thumbnailUrl,
+            type = page.type,
             playingId = playerState.song?.videoId,
             isPlaying = playerState.isPlaying,
             onPlay = play,

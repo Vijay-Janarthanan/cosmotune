@@ -33,6 +33,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
@@ -77,6 +79,7 @@ private val SearchFilters = listOf(
 fun TvSearchScreen(
     viewModel: MainViewModel,
     mediaController: MediaController?,
+    searchRequest: Int,
     onNavigateToDetail: (browseId: String, title: String, subtitle: String, thumbnailUrl: String?, type: BrowseType) -> Unit,
     onNavigateToNowPlaying: () -> Unit,
     modifier: Modifier = Modifier,
@@ -119,6 +122,22 @@ fun TvSearchScreen(
 
     val listState = rememberLazyListState()
     TvChromeScrollEffect(listState)
+    val fieldFocus = remember { FocusRequester() }
+    // Only an explicit Search request takes focus. Back from an artist restores
+    // the card and scroll position instead of reopening the keyboard.
+    LaunchedEffect(searchRequest) {
+        listState.scrollToItem(0)
+        androidx.compose.runtime.withFrameNanos { }
+        runCatching { fieldFocus.requestFocus() }
+    }
+    fun searchFor(term: String) {
+        keyboard?.hide()
+        viewModel.searchFor(term)
+        scope.launch {
+            listState.scrollToItem(0)
+            runCatching { fieldFocus.requestFocus() }
+        }
+    }
 
     val playSong: (Song) -> Unit = { song ->
         scope.launch { mediaController?.playSongs(listOf(song), 0) }
@@ -189,7 +208,7 @@ fun TvSearchScreen(
                         keyboard?.hide()
                         viewModel.submitSearch()
                     },
-                    modifier = Modifier.widthIn(max = 576.dp),
+                    modifier = Modifier.widthIn(max = 576.dp).focusRequester(fieldFocus),
                 )
                 if (hasMic) TvButton("Recognize music", { keyboard?.hide(); recognitionOpen = true }, Modifier.padding(top = 10.dp))
                 if (resultsState != null) {
@@ -213,10 +232,7 @@ fun TvSearchScreen(
                             leadingIcon = Icons.Rounded.Search,
                             resting = androidx.compose.ui.graphics.Color.Transparent,
                             modifier = Modifier.widthIn(max = 576.dp),
-                            onClick = {
-                                keyboard?.hide()
-                                viewModel.searchFor(suggestion)
-                            },
+                            onClick = { searchFor(suggestion) },
                         )
                     }
                 }
@@ -232,9 +248,9 @@ fun TvSearchScreen(
                             else -> BrowseType.OTHER
                         }
                         when {
-                            type != null -> onNavigateToDetail(entity.id, entity.title, entity.subtitle, entity.artworkUrl, type)
                             // A typed query with nothing behind it: run it again.
-                            entity.id.startsWith("q:") || entity.id.isBlank() -> viewModel.searchFor(entity.title)
+                            entity.id.startsWith("q:") || entity.id.isBlank() -> searchFor(entity.title)
+                            type != null -> onNavigateToDetail(entity.id, entity.title, entity.subtitle, entity.artworkUrl, type)
                             else -> playSong(
                                 Song(
                                     videoId = entity.id,

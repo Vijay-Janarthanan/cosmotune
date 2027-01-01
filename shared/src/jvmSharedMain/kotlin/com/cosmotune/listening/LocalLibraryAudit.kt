@@ -16,6 +16,8 @@ import java.security.MessageDigest
 import java.text.Normalizer
 import java.util.Locale
 
+private val reportJson = Json { prettyPrint = true }
+
 enum class LibraryFileState { READABLE, EMPTY, MISSING, ACCESS_REQUIRED, UNSUPPORTED, CHANGED, FAILED }
 enum class LibraryDuplicateKind { SAME_FILE, IDENTICAL_BYTES, METADATA_CANDIDATES }
 
@@ -91,7 +93,7 @@ data class LibraryAuditReport(
             }
             require(estimatedBytes <= 16 * 1024 * 1024) { "The review report exceeds 16 MB. Export a smaller library selection." }
         }
-        return Json { prettyPrint = true }.encodeToString(JsonObject.serializer(), buildJsonObject {
+        return reportJson.encodeToString(JsonObject.serializer(), buildJsonObject {
         put("version", 1); put("hashedBytes", hashedBytes); put("hashBudgetReached", hashBudgetReached)
         putJsonArray("files") { entries.forEach { entry -> add(buildJsonObject {
             put("id", entry.song.videoId.take(4096)); put("title", entry.song.title.take(1000))

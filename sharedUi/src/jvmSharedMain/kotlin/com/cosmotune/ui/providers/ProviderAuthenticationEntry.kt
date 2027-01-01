@@ -64,6 +64,17 @@ fun ProviderAuthenticationEntry(manager: ProviderManager, installed: ProviderIns
         catch (_: Exception) { error = true }
         finally { busy = false }
     } }
+    fun beginVerification() {
+        if (busy) return
+        busy = true
+        error = false
+        scope.launch {
+            try { if (!manager.verifyProviderAccess(installed.manifest.name)) open = true }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { error = true }
+            finally { busy = false }
+        }
+    }
     if (signedProvider) {
         val operator = runCatching { java.net.URI(installed.manifest.signedSession?.get("baseUrl")?.jsonPrimitive?.content).host }.getOrNull()
         ProviderNote("Verification service: ${operator ?: "Configured provider"}")
@@ -91,16 +102,16 @@ fun ProviderAuthenticationEntry(manager: ProviderManager, installed: ProviderIns
             else -> "Verify provider access"
         },
             enabled = !busy && installed.enabled && installed.manifest.permissions.storage,
-            onClick = { scope.launch {
-                busy = true; error = false
-                try { if (!manager.verifyProviderAccess(installed.manifest.name)) open = true }
-                catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: Exception) { error = true }
-                finally { busy = false }
-            } })
+            onClick = ::beginVerification)
     }
     if (pending != null && !expired && (pending["completed"] as? JsonPrimitive)?.booleanOrNull != true) {
-        ProviderButton("Continue provider sign-in", { open = true }, enabled = !busy && installed.enabled && installed.manifest.permissions.storage)
+        ProviderButton("Continue provider sign-in", {
+            // A playback lookup can leave an individual challenge. Let the native
+            // action try the operator's verified device before opening it.
+            if (installed.manifest.signedSession?.get("sharedDeviceVerification") == JsonPrimitive(true) &&
+                pending["deviceKey"] == null) beginVerification()
+            else open = true
+        }, enabled = !busy && installed.enabled && installed.manifest.permissions.storage)
     } else if (pending != null && !expired) ProviderNote(if (pending["kind"] == JsonPrimitive("signed-grant"))
         "Verification received. Finish provider verification to establish the session."
         else "Authorization code received. Use this provider’s sign-in or check action to finish.")

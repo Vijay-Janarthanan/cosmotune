@@ -118,9 +118,10 @@ object PodioQueueOrder {
  */
 class PodioQueue(private val file: File) {
     companion object {
+        private val json = Json { ignoreUnknownKeys = true }
         private class Store(file: File) {
             val lock = Any()
-            val state = MutableStateFlow(runCatching { Json { ignoreUnknownKeys = true }.decodeFromString<PodioQueueState>(file.readText()) }.getOrDefault(PodioQueueState()))
+            val state = MutableStateFlow(runCatching { json.decodeFromString<PodioQueueState>(file.readText()) }.getOrDefault(PodioQueueState()))
         }
         private val stores = java.util.concurrent.ConcurrentHashMap<String, java.lang.ref.WeakReference<Store>>()
         private fun sharedStore(file: File): Store = synchronized(stores) {
@@ -135,7 +136,6 @@ class PodioQueue(private val file: File) {
         fun besides(library: File): PodioQueue = PodioQueue(File(library.parentFile ?: File("."), "queue.json"))
     }
 
-    private val json = Json { ignoreUnknownKeys = true }
     private val store = sharedStore(file)
     val state: StateFlow<PodioQueueState> = store.state
 

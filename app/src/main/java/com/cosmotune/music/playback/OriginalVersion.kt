@@ -39,6 +39,7 @@ object OriginalVersion {
 
     /** Which tracks are pinned, for a menu that has to offer the right row. */
     val pinned: StateFlow<Set<String>> = _pinned.asStateFlow()
+    init { com.cosmotune.music.data.sources.AudioSourceComparisons.originalPinned = ::isPinned }
 
     fun init(context: Context) {
         prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

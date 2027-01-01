@@ -28,6 +28,15 @@ class ProviderMetadataHost(private val install: ProviderInstall, private val sto
         private set
     @Volatile internal var lastFailureKind: String? = null
         private set
+    // Some packages flatten a signed service outage into api_error without a status.
+    @Volatile internal var lastUnavailableStatus: Int? = null
+        private set
+    @Volatile internal var retrySeconds: Long = 0L
+        private set
+    // Some packages turn the host's structured challenge into [] or a plain JS exception.
+    // Keep the signal for this operation only. A successful fallback remains usable.
+    @Volatile internal var verificationRequested = false
+        private set
     @Volatile private var workApi: String? = null
     private fun report(value: ProviderWorkProgress, force: Boolean = false) = synchronized(progressLock) {
         val now = System.nanoTime()
@@ -43,11 +52,30 @@ class ProviderMetadataHost(private val install: ProviderInstall, private val sto
     internal val mediaProcessing by lazy { ProviderMediaProcessing(files, mediaTools) { network.isCancelled } }
     fun cancel() { network.cancel(); work.close(); mutableProgress.value = null }
     private val auth by lazy { ProviderAuth(install, store, network) }
-    private val session by lazy { ProviderSignedSession(install, store, network) }
+    private val session by lazy {
+        ProviderSignedSession(install, store, network).also {
+            it.onRetry = { status, seconds ->
+                lastUnavailableStatus = status
+                retrySeconds = seconds
+            }
+        }
+    }
     @Volatile private var started = System.nanoTime()
     @Volatile private var operationTimeoutMs = 30_000L
     internal fun allowPreparedMedia() { operationTimeoutMs = 120_000 }
-    fun beginOperation() { check(!network.isCancelled); started = System.nanoTime(); operationTimeoutMs = 30_000; lastFailedApi = null; lastFailureKind = null; workApi = null; synchronized(progressLock) { lastProgress = 0; mutableProgress.value = null }; status = "Working with provider" }
+    fun beginOperation() {
+        check(!network.isCancelled)
+        started = System.nanoTime()
+        operationTimeoutMs = 30_000
+        verificationRequested = false
+        lastFailedApi = null
+        lastFailureKind = null
+        lastUnavailableStatus = null
+        retrySeconds = 0L
+        workApi = null
+        synchronized(progressLock) { lastProgress = 0; mutableProgress.value = null }
+        status = "Working with provider"
+    }
 
     fun bridge(method: String, encoded: String): String {
         return try {
@@ -85,6 +113,17 @@ class ProviderMetadataHost(private val install: ProviderInstall, private val sto
         }
     }
 
+    // Qobuz's gateway can signal an upstream failure with HTTP 400. Keep ordinary
+    // client errors distinct, and never forward the operator response to the UI.
+    private fun upstreamFailure(response: JsonObject?): Boolean {
+        val body = (response?.get("body") as? JsonPrimitive)?.contentOrNull?.takeIf { it.length <= 8192 } ?: return false
+        val error = runCatching { Json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return false
+        return listOf("error", "code", "message").any { key ->
+            val text = (error[key] as? JsonPrimitive)?.contentOrNull?.lowercase(Locale.ROOT).orEmpty()
+            "upstream" in text && ("failed" in text || "failure" in text || "unavailable" in text)
+        }
+    }
+
     private fun call(method: String, args: JsonArray): JsonElement {
         fun text(index: Int) = (args.getOrNull(index) as? JsonPrimitive)?.contentOrNull.orEmpty()
         val group = method.substringBefore('.')
@@ -101,7 +140,19 @@ class ProviderMetadataHost(private val install: ProviderInstall, private val sto
             }
             "storage", "credentials" -> storage(group, action, args)
             "auth" -> auth.call(action, args)
-            "session" -> session.call(action, args)
+            "session" -> session.call(action, args).also { answer ->
+                if (action == "signedFetch") {
+                    val response = answer as? JsonObject
+                    if (response?.get("needsVerification") == JsonPrimitive(true)) verificationRequested = true
+                    val status = (response?.get("status") as? JsonPrimitive)?.intOrNull
+                    lastUnavailableStatus = when {
+                        status == 400 && upstreamFailure(response) -> 400
+                        status == 408 || status == 429 || status != null && status in 500..599 -> status
+                        else -> null
+                    }
+                    retrySeconds = (response?.get("retryAfterSeconds") as? JsonPrimitive)?.longOrNull ?: 0L
+                }
+            }
             "ffmpeg" -> {
                 require(install.manifest.permissions.file) { "Provider file permission denied" }
                 mediaProcessing.call(action, args)
@@ -110,6 +161,10 @@ class ProviderMetadataHost(private val install: ProviderInstall, private val sto
                 require(install.manifest.permissions.file) { "Provider file permission denied" }
                 try { files.call(action, args) }
                 catch (error: Exception) {
+                    if (action == "download" || action == "downloadSegments") {
+                        lastFailedApi = method
+                        lastFailureKind = error.javaClass.simpleName.takeIf { it.matches(Regex("[A-Za-z]{1,80}")) }
+                    }
                     if (action == "exists") JsonPrimitive(false)
                     else buildJsonObject { put("success", false); put("error", safeError(error)); put("error_message", safeError(error)) }
                 }
@@ -225,8 +280,8 @@ class ProviderMetadataHost(private val install: ProviderInstall, private val sto
                 JsonNull
             }
             "isRequestCancelled", "isDownloadCancelled" -> JsonPrimitive(network.isCancelled)
-            "appVersion" -> JsonPrimitive("1.0.59")
-            "appUserAgent" -> JsonPrimitive("Cosmotune/1.0.59")
+            "appVersion" -> JsonPrimitive("1.0.60")
+            "appUserAgent" -> JsonPrimitive("Cosmotune/1.0.60")
             // Spotify Web reads appServerConfig from the desktop site. The phone landing page
             // also returns HTTP 200, but has no client version for the provider to read.
             "randomUserAgent" -> JsonPrimitive(

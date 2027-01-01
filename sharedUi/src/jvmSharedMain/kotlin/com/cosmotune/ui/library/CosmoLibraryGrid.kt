@@ -79,7 +79,8 @@ fun CosmoLibraryGrid(
     // A playlist with a cover the person picked shows it on its card.
     val shown = com.cosmotune.ui.covers.rememberShelfWithCovers(shelf)
     val items = remember(shown, pinnedPlaylists, librarySort) {
-        LibrarySegments.sorted(LibrarySegments.pinnedFirst(shown.items, pinnedPlaylists), librarySort)
+        if (shown.ranked || shown.sectionId != null) shown.items
+        else LibrarySegments.sorted(LibrarySegments.pinnedFirst(shown.items, pinnedPlaylists), librarySort)
     }
     val fonts = orbitFonts()
     val look = orbitLook()

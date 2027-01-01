@@ -96,8 +96,8 @@ class RtdbRest(
         currentCoroutineContext().job.invokeOnCompletion { call.cancel() }
         val response = withContext(Dispatchers.IO) { call.execute() }
         response.use { answer ->
-            if (!answer.isSuccessful) throw failure(answer.body?.string().orEmpty(), answer.code)
-            val source = answer.body!!.source()
+            if (!answer.isSuccessful) throw failure(answer.body.string(), answer.code)
+            val source = answer.body.source()
             val parser = SseParser()
             var tree: JsonElement = JsonNull
             while (true) {

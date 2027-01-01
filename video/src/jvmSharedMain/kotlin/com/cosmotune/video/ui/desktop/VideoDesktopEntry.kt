@@ -186,13 +186,22 @@ private fun VideoDesktopPageBody(contentPadding: PaddingValues, host: VideoHostL
  * a caption in it the panel keeps its width, so [canFold] is false.
  */
 @Composable
-fun VideoDesktopSidebar(focusSearch: Boolean, onSearchFocused: () -> Unit, head: @Composable () -> Unit = {}, canFold: Boolean = true) {
-    VideoDesktopSidebarContent(focusSearch, onSearchFocused, head, canFold)
+fun VideoDesktopSidebar(
+    focusSearch: Boolean,
+    onSearchFocused: () -> Unit,
+    head: @Composable () -> Unit = {},
+    canFold: Boolean = true,
+    onNavigate: () -> Unit = {},
+) {
+    VideoDesktopSidebarContent(focusSearch, onSearchFocused, head, canFold, onNavigate)
 }
 
 /** The rows the profile drawer lists below the modes while the mode is Video: History, Downloads, Video settings and Import. */
 @Composable
 fun videoDesktopDrawerEntries(): List<CosmoDrawerEntry> = videoDrawerEntries(DesktopVideoState.navigator)
+
+/** Used when a common overlay owns focus and the video header cannot receive the search shortcut. */
+fun openDesktopVideoSearch() = tapSidebarSearch(DesktopVideoState.navigator)
 
 /**
  * The desktop's Back (mouse button 4, Alt and Left) inside Video: [canGoBack] is whether there is a page to go back to (it is read

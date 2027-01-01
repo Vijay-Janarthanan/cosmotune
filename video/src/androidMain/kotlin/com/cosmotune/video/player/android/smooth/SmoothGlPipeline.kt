@@ -615,19 +615,20 @@ internal class SmoothGlPipeline(private val hub: SmoothingHub, private val liste
         if (closing || failed) return
         val begun = System.nanoTime()
         val settings = hub.settings
-        val period = DisplayRates.periodNanos(hub.currentHz())
+        val refreshHz = hub.currentHz()
+        val period = DisplayRates.periodNanos(refreshHz)
         val target = SmoothSchedule.displayTime(frameTimeNanos, period)
-        publishReadout(begun, sourceMeter.fps(begun), SmoothPolicy.outputFps(settings, DisplayRates.displayHzFor(settings, hub.currentHz(), hub.ceilingHz())), force = false)
+        publishReadout(begun, sourceMeter.fps(begun), SmoothPolicy.outputFps(settings, DisplayRates.displayHzFor(settings, refreshHz, hub.ceilingHz())), force = false)
         if (mode == SmoothMode.OFF || window == null) return
         val shown = planner.select(target) ?: return
         val interval = sourceMeter.intervalNanos(target)
-        val index = SmoothPolicy.outputIndex(frameTimeNanos, settings.targetFps)
+        val index = SmoothPolicy.outputIndex(frameTimeNanos, settings.targetFps, refreshHz)
         if (index != lastOutputIndex) {
             lastOutputIndex = index
             drawPair(shown, target, interval, settings.strength)
             if (swap(0L)) {
                 presentMeter.tick(System.nanoTime(), renderedOlder, renderedNewer, renderedPhase)
-                val budgetMs = 1000.0 / SmoothPolicy.outputFps(settings, hub.currentHz()).coerceAtLeast(1f) * 0.8
+                val budgetMs = 1000.0 / SmoothPolicy.outputFps(settings, refreshHz).coerceAtLeast(1f) * 0.8
                 if (hub.governor.report((System.nanoTime() - begun) / 1e6, budgetMs)) hub.recompute()
             }
         }

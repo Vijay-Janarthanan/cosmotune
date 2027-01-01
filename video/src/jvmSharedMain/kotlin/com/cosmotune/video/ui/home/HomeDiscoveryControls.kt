@@ -51,7 +51,7 @@ internal fun HomeDiscoveryControls(region: String?, language: String?, feedbackC
     onPreferences: () -> Unit, onRefresh: () -> Unit, onReset: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     val preferences = stringResource(Res.string.video_home_preferences,
-        region?.let { Locale("", it).getDisplayCountry(Locale.getDefault()) } ?: stringResource(Res.string.video_set_device),
+        region?.let { Locale.forLanguageTag("und-$it").getDisplayCountry(Locale.getDefault()) } ?: stringResource(Res.string.video_set_device),
         language?.let { Locale.forLanguageTag(it).getDisplayLanguage(Locale.getDefault()) } ?: stringResource(Res.string.video_set_device))
     OrbitRoundButton(CosmoIcons.Settings, preferences, orbitLook().ink, { open = true })
     if (open) {

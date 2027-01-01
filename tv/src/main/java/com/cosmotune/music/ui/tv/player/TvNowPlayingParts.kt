@@ -180,6 +180,7 @@ internal fun TvNowPlayingStage(
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
     lyricStyle: LyricStyle = LyricStyle.ORBIT_READ,
+    onWatchVideo: ((com.cosmotune.ui.modes.SongVideoSession) -> Unit)? = null,
 ) {
     // Orbital, Stretch and Poster take the whole screen (Orbital draws the disc itself, in the middle); the rest sit beside the disc.
     if (showLyrics && LyricStyles.fullScreenOnTv(lyricStyle)) {
@@ -201,6 +202,13 @@ internal fun TvNowPlayingStage(
     val side by animateFloatAsState(if (showLyrics) 1f else 0f, tween(520), label = "discToSide")
     // The playhead run on between Media3 readings, so the ring and moon glide; read only while the ring draws.
     val head = rememberLivePlayhead(position, isPlaying)
+    val timings by com.cosmotune.settings.Extras.settings.videoTimings.collectAsState()
+    val clipId = canvas?.videoId
+    val adjusted = remember(canvas, timings) {
+        canvas?.syncMap?.let { map ->
+            com.cosmotune.listening.VideoTimings.apply(map, clipId?.let { timings[it] } ?: 0L)
+        }
+    }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         // The disc at its full size, the card down; every other state is a scale of it.
@@ -240,8 +248,8 @@ internal fun TvNowPlayingStage(
                 TvArtwork(url = song.thumbnailUrl, px = 720, shape = CircleShape, modifier = Modifier.fillMaxSize())
                 canvas?.let { clip ->
                     // TV has its own playhead outside the phone player's CanvasSyncSource.
-                    val sync = remember(clip, head, position) {
-                        clip.syncMap?.let { map ->
+                    val sync = remember(clip, head, position, adjusted) {
+                        adjusted?.let { map ->
                             CanvasSyncSpec(map, clip.videoDurationMs, head::positionMs) { position.seeks.toLong() }
                         }
                     }
@@ -264,6 +272,13 @@ internal fun TvNowPlayingStage(
                 moon = 8.dp,
                 moonColor = TvGlass.Peach,
             )
+        }
+
+        if (controlsVisible && !showLyrics && onWatchVideo != null && adjusted != null && clipId != null) {
+            com.cosmotune.music.ui.tv.components.TvButton("Watch music video", onClick = {
+                onWatchVideo(com.cosmotune.ui.modes.SongVideoSession(song.videoId, clipId, adjusted,
+                    canvas?.videoDurationMs ?: 0L, head.positionMs(), isPlaying))
+            }, modifier = Modifier.align(Alignment.TopEnd).padding(top = 24.dp, end = 40.dp))
         }
 
         // With the card away, the song is named under the disc, riding the same glide to the side.
@@ -465,6 +480,7 @@ internal fun TvTransport(
     onSleepTimer: () -> Unit = {},
     lyricStyle: LyricStyle? = null,
     onNextLyricStyle: () -> Unit = {},
+    onPractice: (() -> Unit)? = null,
 ) {
     val showStats by AppSettings.showNerdStats.collectAsState()
     val sleep = com.cosmotune.ui.sleep.rememberSleepTimer()
@@ -522,6 +538,7 @@ internal fun TvTransport(
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(start = 20.dp)) {
                         TvCardButton(if (isLiked) CosmoIcons.HeartFill else CosmoIcons.Heart, if (isLiked) "Unlove" else "Love", ink, on = isLiked, onClick = onToggleLike)
                         TvCardButton(CosmoIcons.Lyrics, "Lyrics", ink, on = lyricsOn, enabled = lyricsAvailable, onClick = onToggleLyrics)
+                        if (onPractice != null && lyricsOn) TvCardButton(CosmoIcons.Repeat, "Practice these lines", ink, onClick = onPractice)
                         if (lyricStyle != null) {
                             TvCardButton(CosmoIcons.Waveform, "Lyric style: " + lyricStyle.title, ink, enabled = lyricsOn, onClick = onNextLyricStyle)
                         }
@@ -832,6 +849,9 @@ internal fun TvUpNext(
                 modifier = Modifier.weight(1f),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (currentIndex in queue.indices && upcoming.isNotEmpty()) {
+                    com.cosmotune.ui.nowplaying.TransitionPreviewEntry(queue[currentIndex], upcoming.first())
+                }
                 TvCardButton(CosmoIcons.Shuffle, "Shuffle", TvGlass.Ink, on = shuffle, size = 38.dp, onClick = onToggleShuffle)
                 TvCardButton(
                     if (repeatMode == Player.REPEAT_MODE_ONE) CosmoIcons.RepeatOne else CosmoIcons.Repeat,

@@ -184,11 +184,12 @@ object Innertube {
      */
     suspend fun ensureVisitorData(refresh: Boolean = false): String? {
         if (!refresh && visitorData != null) return visitorData
+        val generation = session.generation
         runCatching { fetchVisitorData() }
             .onFailure { Log.w(TAG, "could not mint a visitor id: ${it.message}") }
             .getOrNull()
             ?.let {
-                if (refresh || !visitorDataIsSessionBound) {
+                if (generation == session.generation && (refresh || !visitorDataIsSessionBound)) {
                     visitorData = it
                     visitorDataIsSessionBound = false
                 }
@@ -254,6 +255,7 @@ object Innertube {
         val pageId: String?,
         val authUser: String,
         val clientVersion: String?,
+        val signedVisitor: String? = null,
     )
 
     @Volatile
@@ -432,6 +434,12 @@ object Innertube {
                         Log.d(TAG, "discarding a session scope from an account that is no longer active")
                         return@let
                     }
+                    // Install the visitor only after checking the generation above.
+                    // A warm-up started under a previous login can finish late.
+                    fresh.signedVisitor?.let {
+                        visitorData = it
+                        visitorDataIsSessionBound = true
+                    }
                     scope = fresh
                     // A scope read again (a day on, or under a recovered jar)
                     // that names another identity: the PoToken binding and the
@@ -543,14 +551,8 @@ object Innertube {
         // pings are attributed against the visitor the player response was
         // issued to, so a signed-in play reported under an anonymous id is a
         // play reported about nobody.
-        CONFIG_VISITOR_DATA.find(html)?.groupValues?.get(1)
-            ?.takeIf { it.isNotBlank() }
-            ?.let {
-                visitorData = it
-                visitorDataIsSessionBound = true
-            }
-
-        return SessionScope(dataSyncId, pageId, authUser ?: "0", clientVersion)
+        val signedVisitor = CONFIG_VISITOR_DATA.find(html)?.groupValues?.get(1)?.takeIf { it.isNotBlank() }
+        return SessionScope(dataSyncId, pageId, authUser ?: "0", clientVersion, signedVisitor)
     }
 
     private val CONFIG_LOGGED_IN = Regex(""""LOGGED_IN"\s*:\s*(true|false)""")

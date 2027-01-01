@@ -11,6 +11,7 @@ import kotlinx.serialization.json.contentOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** A scheduled programme has a broadcaster-supplied end. A stream title alone never implies one. */
+@kotlinx.serialization.Serializable
 data class PodioProgramme(val title: String, val startMs: Long, val endMs: Long) {
     fun timeRange(zone: ZoneId = ZoneId.systemDefault()): String =
         "${clock(startMs, zone)} – ${clock(endMs, zone)}"
@@ -18,6 +19,13 @@ data class PodioProgramme(val title: String, val startMs: Long, val endMs: Long)
     fun until(zone: ZoneId = ZoneId.systemDefault()): String = "Until " + clock(endMs, zone)
 
     private fun clock(ms: Long, zone: ZoneId) = DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(ms).atZone(zone))
+}
+
+@kotlinx.serialization.Serializable
+data class PodioReminder(val station: RadioStation, val programme: PodioProgramme, val tuned: Boolean = false,
+    val resume: PodioQueueEntry? = null, val positionMs: Long = 0) {
+    fun live(rows: List<PodioProgramme>, nowMs: Long): Boolean =
+        nowMs >= programme.startMs && nowMs < programme.endMs && programme in rows
 }
 
 data class PodioGuide(val now: PodioProgramme?, val next: PodioProgramme?) {

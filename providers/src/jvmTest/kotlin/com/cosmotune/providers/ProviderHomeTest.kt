@@ -28,10 +28,15 @@ class ProviderHomeTest {
     private fun archive(name: String, fail: Boolean = false): ByteArray = ByteArrayOutputStream().use { out ->
         val manifest = """{"name":"$name","displayName":"$name music","version":"1.0.0","type":["metadata_provider"],"permissions":{"network":[],"storage":true},"capabilities":{"homeFeed":true,"homeFeedRegionSetting":"country"},"settings":[{"key":"country","default":"IN"},{"key":"lang","default":"ta"}]}"""
         val script = """
-          registerExtension({getHomeFeed:function(){
+          registerExtension({getHomeFeed:function(options){
             if($fail)throw Error('Unavailable');
             storage.set('calls',storage.get('calls',0)+1);
-            return {sections:[{id:'new',title:settings.country+' '+settings.lang,items:[
+            if (options && options.section === 'full') {
+              var items = [];
+              for (var i = 1; i <= 65; i++) items.push({id:String(i),name:settings.country + i,item_type:'track',artist:'Singer'});
+              return {sections:[{id:'new',ranked:true,items:items}]};
+            }
+            return {sections:[{id:'new',ranked:true,more:'full',title:settings.country+' '+settings.lang,items:[
               {id:'recording',name:'A song',item_type:'track',artists:[{id:'artist',name:'AC/DC'}],album:{id:'album',name:'A release'},duration_ms:125000,quality:'FLAC'},
               {id:'album',name:'A release',item_type:'album'}]}]};
           }});
@@ -39,6 +44,20 @@ class ProviderHomeTest {
         ZipOutputStream(out).use { zip -> listOf("manifest.json" to manifest, "index.js" to script).forEach { (path, text) ->
             zip.putNextEntry(ZipEntry(path)); zip.write(text.toByteArray()); zip.closeEntry()
         } }; out.toByteArray()
+    }
+
+    @Test fun expansionIsRegionalAndDoesNotOverwriteTheFirstPage() = runBlocking<Unit> {
+        ProviderManager(ProviderStore(temporary.newFolder(), UnsealedProviderFiles)).use { manager ->
+            manager.trust(manager.inspect { archive("fixture").inputStream() })
+            for (country in listOf("IN", "GB")) {
+                val preview = ProviderHome.shelves("Demo", manager.home("fixture", country, "en"),
+                    manager.store.state.value.installed.single().sha256, country, "en").single()
+                assertTrue(preview.ranked)
+                assertEquals(country + "51", ProviderHome.expand(preview, manager).items[50].title)
+                assertEquals(1, manager.home("fixture", country, "en").single().tracks.size)
+                assertEquals(preview, ProviderHome.expanded(preview, emptyList()))
+            }
+        }
     }
 
     @Test fun configuredRegionalShelvesPreserveRecordingMetadataAndCacheUntilForced() = runBlocking<Unit> {

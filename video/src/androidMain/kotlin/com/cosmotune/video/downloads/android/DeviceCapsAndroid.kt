@@ -31,7 +31,7 @@ object DeviceCapsAndroid {
             val usable = all.filter(::isHardware).ifEmpty { if (codec == VideoCodec.H264) all else emptyList() }
             val rung = usable.mapNotNull { rungOf(it, mime, software = !isHardware(it)) }.maxWithOrNull(compareBy({ it.first }, { it.second })) ?: continue
             codecs += codec
-            if (best == null || compareValuesBy(rung, best!!, { it.first }, { it.second }) > 0) best = rung
+            if (best == null || compareValuesBy(rung, best, { it.first }, { it.second }) > 0) best = rung
         }
         val (height, fps) = best ?: return null
         return DeviceCaps(maxHeight = height, maxFps = fps, codecs = codecs)

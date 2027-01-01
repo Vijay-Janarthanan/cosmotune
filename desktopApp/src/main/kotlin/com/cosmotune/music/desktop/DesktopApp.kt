@@ -12,7 +12,7 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.SurroundSound
-import androidx.compose.material.icons.outlined.VolumeOff
+import androidx.compose.material.icons.automirrored.outlined.VolumeOff
 import androidx.compose.material.icons.outlined.WebAsset
 import com.cosmotune.ui.browse.musicRadio
 import androidx.compose.ui.draw.clipToBounds
@@ -425,18 +425,6 @@ private fun desktopMusicTabs(): List<com.cosmotune.ui.shell.CosmoTab> {
     )
 }
 
-private enum class DesktopDestination(val id: String, val label: String) {
-    LISTEN_NOW("listen-now", "Home"),
-    EXPLORE("explore", "Explore"),
-    LIBRARY("library", "Library"),
-    SEARCH("search", "Search"),
-    HISTORY("history", "History"),
-    DOWNLOADS("downloads", "Downloads"),
-    LOCAL_MUSIC("local-music", "Local Music"),
-    SETTINGS("settings", "Settings"),
-    RELEASES("releases", "Releases"),
-}
-
 private enum class DesktopRepeatMode {
     OFF,
     ALL,
@@ -504,7 +492,11 @@ fun CosmotuneDesktopApp() {
     LaunchedEffect(Unit) {
         DesktopWindowVisibility.visible.collect { shown -> if (shown) updates.refresh(com.cosmotune.update.UpdateTrigger.RETURNED) }
     }
-    var destination by remember { mutableStateOf(DesktopDestination.LISTEN_NOW) }
+    val overlays = remember { DesktopOverlays() }
+    val navigation = remember { DesktopNavigation(overlays) }
+    val searchRequest = remember { DesktopLatestRequest() }
+    val destination by navigation.destination
+    var makingRadio by navigation.makingRadio
     var query by remember { mutableStateOf("") }
     var searchFilter by remember { mutableStateOf(SearchFilter.ALL) }
     var searchRows by remember { mutableStateOf<List<SearchResult>>(emptyList()) }
@@ -514,7 +506,7 @@ fun CosmotuneDesktopApp() {
     // page shows recent searches rather than a result set.
     var searchCommitted by remember { mutableStateOf(false) }
     var searchScrollReset by remember { mutableStateOf(0) }
-    var searchFocusRequested by remember { mutableStateOf(false) }
+    var searchFocusRequested by navigation.searchFocus
     var searchSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
     // Playable rows for the half-typed query, shown under the text completions.
     var searchTypeahead by remember { mutableStateOf<List<SearchResult>>(emptyList()) }
@@ -551,7 +543,7 @@ fun CosmotuneDesktopApp() {
     val libraryListState = rememberLazyListState()
     val libraryGridState = rememberLazyGridState()
     /** A Library shelf's "Show all", open as a grid in place of the page. */
-    var libraryShowAll by remember { mutableStateOf<HomeShelf?>(null) }
+    var libraryShowAll by navigation.showAll
     /** What the Spotify grid is waiting on, or why it is empty; null once its playlists are in. */
     var spotifyLibraryStatus by remember { mutableStateOf<String?>(null) }
     var spotifyImportOpen by remember { mutableStateOf(false) }
@@ -571,7 +563,7 @@ fun CosmotuneDesktopApp() {
     var exploreState by remember { mutableStateOf<UiState<List<MoodGenreSection>>>(UiState.Loading) }
     /** Home's last refresh failed while it kept the last run's shelves on screen: the page notes "Couldn't refresh". */
     var homeRefreshFailed by remember { mutableStateOf(false) }
-    var selectedMoodGenre by remember { mutableStateOf<MoodGenre?>(null) }
+    var selectedMoodGenre by navigation.mood
     // Bumped by a retry so the loaders below re-run without the state they are keyed on having to
     // change to something and back again.
     var exploreReloads by remember { mutableStateOf(0) }
@@ -601,11 +593,11 @@ fun CosmotuneDesktopApp() {
     // In-flight tail of the Liked Music chain; replaced whenever the library is fetched again.
     var likedSyncJob by remember { mutableStateOf<Job?>(null) }
     var dislikedIds by remember { mutableStateOf(persistence.dislikedIds()) }
-    val overlays = remember { DesktopOverlays() }
     var downloads by remember { mutableStateOf(persistence.downloads()) }
     var localSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
     val downloadQueue by DesktopDownloadQueue.active.collectAsState()
-    val downloadInProgress = downloadQueue.values.mapTo(HashSet()) { it.song.videoId }
+    val downloadsByTrack = remember(downloadQueue) { downloadQueue.values.downloadsByTrack() }
+    val downloadInProgress = downloadsByTrack.filterValues { it.state !is DesktopDownloadState.Failed }.keys
     var playlists by remember { mutableStateOf(persistence.playlists()) }
     // Cloud sync runs on its own scope: started once here, nudged when the playlists change, and the list read again
     // whenever the sync wrote into the store (a playlist edited on another device).
@@ -820,7 +812,7 @@ fun CosmotuneDesktopApp() {
     val sleepRemainingMs = remember(sleepTimerMinutes, sleepTimerTick) {
         DesktopSleepTimer.remainingMs()
     }
-    var openedCollection by remember { mutableStateOf<DesktopCollection?>(null) }
+    var openedCollection by navigation.collection
     // Computer playlists switched to Keep in sync with YouTube Music follow their playlists there, and the other way round.
     // The edit time of a tied playlist is when this noticed it change (edits are made in many places).
     val mirrorSeen = remember { mutableMapOf<String, Pair<List<Any?>, Long>>() }
@@ -862,7 +854,7 @@ fun CosmotuneDesktopApp() {
     var collectionError by remember { mutableStateOf<String?>(null) }
     var collectionReloads by remember { mutableStateOf(0) }
     // The artist page is its own destination rather than a collection with a different header.
-    var openedArtist by remember { mutableStateOf<DesktopArtistTarget?>(null) }
+    var openedArtist by navigation.artist
     var artistState by remember { mutableStateOf<UiState<ArtistPage>>(UiState.Loading) }
     var artistReloads by remember { mutableStateOf(0) }
     // Artist, album and playlist pages opened lately, as they were last shown: opening one again shows it at once while it is
@@ -1219,15 +1211,22 @@ fun CosmotuneDesktopApp() {
         }
     }
 
+    /** A Music destination can also be chosen from another mode's drawer or player. */
+    fun showInMusic() {
+        val look = DesktopRoomVideo.look ?: return
+        if (look.mode.value != AppMode.MUSIC) look.setMode(AppMode.MUSIC)
+    }
+
     /**
      * Opens an album or playlist in place of whatever page was open. The page it replaces is kept
      * in the history, not underneath: an artist page left standing under an album would be drawn
      * over it, which is how an album opened from an artist once went nowhere.
      */
     fun showCollection(collection: DesktopCollection) {
+        showInMusic()
+        navigation.revealPage()
         openedArtist = null
         overlays.replay = false
-        overlays.settingsPage = null
         collectionError = null
         openedCollection = collection
     }
@@ -1369,13 +1368,15 @@ fun CosmotuneDesktopApp() {
         DesktopDownloadQueue.enqueue(song, choice?.encode())
     }
     fun downloadSong(song: Song) {
-        if (song.localPath == null && pickDownloadQuality(song)) return
-        // A second tap on something already queued or running calls it off.
-        if (song.videoId in downloadInProgress) {
-            DesktopDownloadQueue.cancelTrack(song.videoId)
+        // Handle a queued rendition before invoking the quality picker. A retry keeps its exact choice.
+        val item = downloadsByTrack[song.videoId]
+        if (item != null) {
+            if (item.state is DesktopDownloadState.Failed) DesktopDownloadQueue.retry(item.jobId)
+            else DesktopDownloadQueue.cancelTrack(song.videoId)
             return
         }
         if (song.videoId in downloads.map(Song::videoId) || song.localPath != null) return
+        if (pickDownloadQuality(song)) return
         DesktopDownloadQueue.enqueue(song)
     }
 
@@ -2622,10 +2623,11 @@ fun CosmotuneDesktopApp() {
     /** Opens an artist's page, from a card, a search row or the player's credit. */
     fun openArtist(browseId: String, name: String) {
         val target = DesktopArtistTarget(browseId, name)
-        if (openedArtist == target && artistState is UiState.Success) return
+        showInMusic()
+        navigation.revealPage()
         openedCollection = null
         overlays.replay = false
-        overlays.settingsPage = null
+        if (openedArtist == target && artistState is UiState.Success) return
         openedArtist = target
         // An artist opened lately shows as it was while the page is fetched again.
         val remembered = recentArtists[browseId]
@@ -2650,7 +2652,7 @@ fun CosmotuneDesktopApp() {
         signedIn = youtubeSignedIn,
         disliked = song.videoId in dislikedIds,
         downloaded = downloads.any { it.videoId == song.videoId },
-        downloadInProgress = song.videoId in downloadInProgress,
+        downloadState = downloadsByTrack[song.videoId]?.state,
         sleepTimerMinutes = sleepTimerMinutes,
         sleepAfterTrack = sleepAfterTrack,
         onToggleDislike = ::toggleDislike,
@@ -2682,9 +2684,8 @@ fun CosmotuneDesktopApp() {
 
     /** Replay counts artists by name, so the page has to be found from the name alone. */
     fun openArtistByName(name: String) {
-        scope.launch {
-            val id = YtMusicRepository.findArtistPageId(name).getOrNull() ?: return@launch
-            openArtist(id, name)
+        navigation.pendingLink.start(scope, { YtMusicRepository.findArtistPageId(name).getOrNull() }) { id ->
+            if (id != null) openArtist(id, name)
         }
     }
 
@@ -2793,28 +2794,41 @@ fun CosmotuneDesktopApp() {
         ),
     )
 
-    /** Typing, from the page's field or the sidebar's: the typeahead follows, and an empty field goes back to recents. */
+    /** Start a new request even if the previous provider is still working. */
+    fun resetSearch() {
+        searchRequest.cancel()
+        searchLoading = false
+        searchCommitted = false
+        searchRows = emptyList()
+        searchError = null
+        addonSearchSession.cancel()
+        addonResults = null
+    }
+
+    /** Both fields share this route, including when a result is covering the Search tab. */
     fun editQuery(text: String) {
+        navigation.showRoot(DesktopDestination.SEARCH)
+        if (text == query) return
+        resetSearch()
         query = text
-        searchTyping = true
-        if (text.isBlank()) {
-            searchCommitted = false
-            searchRows = emptyList()
-            searchError = null
-            addonSearchSession.cancel()
-            addonResults = null
-        }
+        searchTyping = text.isNotBlank()
+        searchSuggestions = emptyList()
+        searchTypeahead = emptyList()
     }
 
     fun search() {
-        if (query.isBlank() || searchLoading) return
+        navigation.showRoot(DesktopDestination.SEARCH)
+        val text = query.trim()
+        val filter = searchFilter
+        resetSearch()
+        if (text.isEmpty()) return
+        searchTyping = false
+        searchSuggestions = emptyList()
         // A pasted YouTube or YouTube Music link plays the song or opens the page instead of searching for the address.
-        if (!searchAddons) when (val link = com.cosmotune.music.data.YouTubeLinks.parse(query)) {
+        if (!searchAddons) when (val link = com.cosmotune.music.data.YouTubeLinks.parse(text)) {
             is com.cosmotune.music.data.YouTubeLink.Song -> {
-                searchTyping = false
-                searchSuggestions = emptyList()
-                scope.launch {
-                    DesktopSearchClient.trackLinks(link.videoId).fold(
+                navigation.pendingLink.start(scope, { DesktopSearchClient.trackLinks(link.videoId) }) { result ->
+                    result.fold(
                         onSuccess = { playSong(it, source = DesktopQueueSource(DesktopStrings["search", "Search"], PlaybackSourceType.SHARED_LINK)) },
                         onFailure = { searchError = "Couldn't open that link" },
                     )
@@ -2822,20 +2836,13 @@ fun CosmotuneDesktopApp() {
                 return
             }
             is com.cosmotune.music.data.YouTubeLink.Page -> {
-                searchTyping = false
-                searchSuggestions = emptyList()
                 if (link.isArtist) openArtist(link.browseId, "") else openCollection(link.browseId)
                 return
             }
             null -> Unit
         }
-        overlays.settingsPage = null
-        destination = DesktopDestination.SEARCH
-        searchTyping = false
-        searchSuggestions = emptyList()
         if (searchAddons) {
             // Never YouTube Music for this source: the add-ons' own search calls, on submit only (see AddonSearch).
-            val text = query.trim()
             if (!AddonSearch.shouldSearch(text, submitted = true)) return
             DesktopAddonSearchHistory.record(text)
             searchScrollReset++
@@ -2863,32 +2870,23 @@ fun CosmotuneDesktopApp() {
         searchCommitted = true
         searchScrollReset++
         searchLoading = true
-        searchError = null
-        scope.launch {
-            try {
-                DesktopMusicSources.search(query, searchFilter).fold(
-                    onSuccess = { rows ->
-                        searchRows = rows
-                        if (typedHit == null) {
-                            rows.firstNotNullOfOrNull { row ->
-                                when (row) {
-                                    is SearchResult.TopTrack -> row.song
-                                    is SearchResult.Track -> row.song
-                                    else -> null
-                                }
-                            }?.let(::recordSongSearch)
-                        }
-                    },
-                    onFailure = { searchError = it.message ?: "Search failed" },
-                )
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Throwable) {
-                searchError = failure.message ?: "Search failed"
-            } finally {
-                // OBS and other desktop capture tools can briefly interrupt focus/coroutines.
-                searchLoading = false
-            }
+        searchRequest.start(scope, { runCatching { DesktopMusicSources.search(text, filter).getOrThrow() } }) { result ->
+            searchLoading = false
+            result.fold(
+                onSuccess = { rows ->
+                    searchRows = rows
+                    if (typedHit == null) {
+                        rows.firstNotNullOfOrNull { row ->
+                            when (row) {
+                                is SearchResult.TopTrack -> row.song
+                                is SearchResult.Track -> row.song
+                                else -> null
+                            }
+                        }?.let(::recordSongSearch)
+                    }
+                },
+                onFailure = { searchError = it.message ?: "Search failed" },
+            )
         }
     }
 
@@ -2899,10 +2897,10 @@ fun CosmotuneDesktopApp() {
             searchSuggestions = emptyList()
             return@LaunchedEffect
         }
+        val term = query
         delay(SUGGESTION_DEBOUNCE_MS)
-        DesktopSearchClient.searchSuggestions(query)
-            .onSuccess { if (searchTyping) searchSuggestions = it }
-            .onFailure { searchSuggestions = emptyList() }
+        val suggestions = DesktopSearchClient.searchSuggestions(term).getOrNull().orEmpty()
+        if (isActive && searchTyping && !searchAddons && query == term) searchSuggestions = suggestions
     }
 
     // Its own pass, on its own delay: a search costs far more than a completion, so it waits for a
@@ -2912,10 +2910,10 @@ fun CosmotuneDesktopApp() {
             searchTypeahead = emptyList()
             return@LaunchedEffect
         }
+        val term = query
         delay(TYPEAHEAD_MEDIA_DEBOUNCE_MS)
-        DesktopSearchClient.searchTypeahead(query)
-            .onSuccess { if (searchTyping) searchTypeahead = it.take(TYPEAHEAD_MEDIA_LIMIT) }
-            .onFailure { searchTypeahead = emptyList() }
+        val matches = DesktopSearchClient.searchTypeahead(term).getOrNull().orEmpty()
+        if (isActive && searchTyping && !searchAddons && query == term) searchTypeahead = matches.take(TYPEAHEAD_MEDIA_LIMIT)
     }
 
     fun runSearch(term: String) {
@@ -2927,10 +2925,9 @@ fun CosmotuneDesktopApp() {
     }
 
     fun selectDestination(next: DesktopDestination) {
+        showInMusic()
         // The page already open, with nothing over it: a tap on its tab goes back to its top (upstream 1.10).
-        val atRoot = !overlays.roomView && openedArtist == null && openedCollection == null && !overlays.replay &&
-            overlays.settingsPage == null && selectedMoodGenre == null && libraryShowAll == null
-        if (next != DesktopDestination.SEARCH && com.cosmotune.ui.shell.isTabReselect(next.ordinal, destination.ordinal, atRoot)) {
+        if (next != DesktopDestination.SEARCH && com.cosmotune.ui.shell.isTabReselect(next.ordinal, destination.ordinal, navigation.atRoot)) {
             val page = when (next) {
                 DesktopDestination.LISTEN_NOW -> homeListState
                 DesktopDestination.EXPLORE -> exploreListState
@@ -2940,19 +2937,28 @@ fun CosmotuneDesktopApp() {
             }
             page?.let { state -> scope.launch { com.cosmotune.ui.shell.scrollToTopGently(state) } }
         }
-        overlays.roomView = false
         if (next == DesktopDestination.LIBRARY && libraryStale) {
             libraryStale = false
             reloadLibrary()
         }
-        openedArtist = null
-        openedCollection = null
-        overlays.replay = false
-        overlays.settingsPage = null
-        selectedMoodGenre = null
-        libraryShowAll = null
-        if (next == DesktopDestination.SEARCH) searchFocusRequested = true
-        destination = next
+        navigation.showRoot(next, focusSearch = true)
+    }
+
+    fun openReplay() {
+        showInMusic()
+        navigation.revealPage()
+        overlays.replay = true
+    }
+
+    fun searchCurrentMode(mode: AppMode) {
+        navigation.revealPage()
+        when (mode) {
+            AppMode.VIDEO -> com.cosmotune.video.ui.desktop.openDesktopVideoSearch()
+            AppMode.PODIO -> com.cosmotune.ui.blocks.ModeNav.podioSearch.tap()
+            AppMode.MANGA, AppMode.READ -> com.cosmotune.ui.blocks.ModeNav.mangaSearch.tap()
+            AppMode.WATCH -> com.cosmotune.ui.watch.WatchNav.tapSearch()
+            else -> selectDestination(DesktopDestination.SEARCH)
+        }
     }
 
     // Settings' search and scroll outlive a visit to one of its pages, and start over each time
@@ -2960,22 +2966,14 @@ fun CosmotuneDesktopApp() {
     var settingsSession by remember { mutableStateOf(0) }
     var settingsInitialCategory by remember { mutableStateOf(com.cosmotune.ui.settings.SettingsCategory.ALL) }
     var settingsQuery by remember(settingsSession) { mutableStateOf("") }
+    var videoSearch by remember(settingsSession) { mutableStateOf("") }
+    var videoResult by remember(settingsSession) { mutableStateOf<String?>(null) }
     var settingsCategory by remember(settingsSession) { mutableStateOf(settingsInitialCategory) }
     val settingsListState = remember(settingsSession) { LazyListState() }
 
-    /**
-     * Settings, Replay, Downloads, the Equalizer and Listen together are Music's pages: Podio, Manga, Read and Watch draw their own
-     * page in their place, so from one of them these open in Music (as on the phone), not unseen behind the mode.
-     */
-    fun showInMusic() {
-        val look = DesktopRoomVideo.look ?: return
-        val mode = look.mode.value
-        if (mode == com.cosmotune.design.AppMode.PODIO || mode == com.cosmotune.design.AppMode.MANGA ||
-            mode == com.cosmotune.design.AppMode.READ || mode == com.cosmotune.design.AppMode.WATCH) look.setMode(com.cosmotune.design.AppMode.MUSIC)
-    }
-
     /** Settings in place of the page — from the sidebar, the account switcher or the tray. */
     fun openSettingsAt(category: com.cosmotune.ui.settings.SettingsCategory) {
+        navigation.pendingLink.cancel()
         overlays.nowPlaying = false
         overlays.roomView = false
         if (overlays.settingsPage == null) {
@@ -2994,13 +2992,13 @@ fun CosmotuneDesktopApp() {
 
     /** Listen together in place of the page: where a room is made or joined, and the room itself, drawn wide, once in one. */
     fun openRoomPage() {
+        navigation.pendingLink.cancel()
         overlays.nowPlaying = false
         overlays.listenTogether = false
         if (DesktopRooms.joined.value) {
             overlays.roomView = true
             return
         }
-        showInMusic()
         overlays.settingsPage = DesktopSettingsPage.LISTEN_TOGETHER
     }
 
@@ -3009,6 +3007,7 @@ fun CosmotuneDesktopApp() {
      * yet the make-or-join panel over the page, which becomes the room once one is made or joined.
      */
     fun openRoom() {
+        navigation.pendingLink.cancel()
         overlays.nowPlaying = false
         if (DesktopRooms.joined.value) {
             overlays.listenTogether = false
@@ -3117,6 +3116,33 @@ fun CosmotuneDesktopApp() {
         }
     }
 
+    /** A player's origin can be an artist, a local list or a tab as well as a remote album. */
+    fun openPlaybackSource(song: Song) {
+        overlays.nowPlaying = false
+        val id = song.playbackSourceId
+        when (song.playbackSourceType) {
+            PlaybackSourceType.HOME -> selectDestination(DesktopDestination.LISTEN_NOW)
+            PlaybackSourceType.EXPLORE -> selectDestination(DesktopDestination.EXPLORE)
+            PlaybackSourceType.SEARCH -> selectDestination(DesktopDestination.SEARCH)
+            PlaybackSourceType.HISTORY -> selectDestination(DesktopDestination.HISTORY)
+            PlaybackSourceType.REPLAY -> openReplay()
+            PlaybackSourceType.BROWSE -> if (id != null) {
+                val local = playlists.firstOrNull { it.id == id }
+                when {
+                    id == ADDON_SEARCH_ID -> selectDestination(DesktopDestination.SEARCH)
+                    id == LOCAL_DOWNLOADS_ID -> selectDestination(DesktopDestination.DOWNLOADS)
+                    id == LOCAL_MUSIC_ID -> selectDestination(DesktopDestination.LOCAL_MUSIC)
+                    id == LIBRARY_SONGS_ID -> selectDestination(DesktopDestination.LIBRARY)
+                    id == PROVIDER_SONGS_ID -> openSettingsAt(com.cosmotune.ui.settings.SettingsCategory.SOURCES)
+                    local != null -> openPlaylist(local)
+                    browseTypeOf(id) == BrowseType.ARTIST -> openArtist(id, song.playbackSource ?: song.artist)
+                    else -> openCollection(id)
+                }
+            }
+            else -> Unit
+        }
+    }
+
     /**
      * Adds shelves to the page as they arrive, skipping any heading already on it and any shelf
      * that repeats one's releases — the phone's `publishHomeShelves`. Recently Played is
@@ -3139,10 +3165,10 @@ fun CosmotuneDesktopApp() {
     fun publishProviderHomeShelves(shelves: List<HomeShelf>) {
         if (homeStage.hold { publishProviderHomeShelves(shelves) }) return
         val (kept, removed) = com.cosmotune.providers.ProviderHome.replacing((homeState as? UiState.Success)?.data.orEmpty(), shelves)
-        removed.forEach { homeSeenTitles.remove(it.title.lowercase()) }
-        homeState = UiState.Success(kept)
-        publishHomeShelves(shelves)
-        homeState = UiState.Success(com.cosmotune.music.data.recommendations.DiscoveryFeed.order((homeState as? UiState.Success)?.data.orEmpty()))
+        removed.forEach { homeSeenTitles.remove(it.preferenceKey.lowercase()) }
+        val unique = shelves.distinctBy { it.preferenceKey }
+        homeSeenTitles.addAll(unique.map { it.preferenceKey.lowercase() })
+        homeState = UiState.Success(com.cosmotune.music.data.recommendations.DiscoveryFeed.order(kept + unique))
     }
 
     /**
@@ -3257,6 +3283,30 @@ fun CosmotuneDesktopApp() {
         }
     }
 
+    /** The tray and both sizes of the window must open the same player for this item. */
+    fun expandCurrentPlayer() {
+        val id = playbackEngine.state.value.song?.videoId ?: selectedSong?.videoId ?: return
+        val target = DesktopPlayerTarget.of(id)
+        val look = DesktopRoomVideo.look
+        navigation.pendingLink.cancel()
+        if (target != DesktopPlayerTarget.MUSIC && look != null && AppModes.available(AppMode.PODIO)) {
+            navigation.revealPage()
+            val station = target == DesktopPlayerTarget.STATION
+            val nav = com.cosmotune.ui.blocks.ModeNav
+            nav.podioSearch.open.value = false
+            if (station) {
+                nav.podioTab.value = "Radio"
+                nav.podioSaved.value = false
+            }
+            nav.podioDetail.value = station
+            nav.podioOpenPlayer.value = target == DesktopPlayerTarget.EPISODE
+            look.setMode(AppMode.PODIO)
+        } else {
+            showInMusic()
+            overlays.nowPlaying = true
+        }
+    }
+
     // The tray icon speaks StatusNotifierItem rather than going through AWT, which only implements
     // the XEmbed tray a Wayland session does not have.
     val tray = remember {
@@ -3265,7 +3315,7 @@ fun CosmotuneDesktopApp() {
             // so it has to raise the window before it does anything inside it.
             onActivate = {
                 DesktopWindowVisibility.show()
-                overlays.nowPlaying = true
+                expandCurrentPlayer()
             },
             onPlayPause = { if (selectedSong != null) togglePlayPauseFromUser() },
         )
@@ -3302,7 +3352,7 @@ fun CosmotuneDesktopApp() {
             onPrevious = { if (DesktopTrayVideo.active(musicOn())) DesktopTrayVideo.previous() else playPrevious() },
             onOpenPlayer = {
                 DesktopWindowVisibility.show()
-                overlays.nowPlaying = true
+                expandCurrentPlayer()
             },
             onOpenSettings = {
                 DesktopWindowVisibility.show()
@@ -3724,25 +3774,19 @@ fun CosmotuneDesktopApp() {
         youtubeSignedIn = DesktopYouTubeAuth.isSignedIn
     }
 
-    fun here() = DesktopNavEntry(
-        destination = destination,
-        artist = openedArtist,
-        collection = openedCollection,
-        mood = selectedMoodGenre,
-        showAll = libraryShowAll,
-        replay = overlays.replay,
-        settings = overlays.settingsPage,
-    )
-
     // Every move between places is a visit, however it was made — the sidebar, a card, a search
     // hit, the player's credits. The place left is what back returns to.
     LaunchedEffect(Unit) {
         var last: DesktopNavEntry? = null
-        snapshotFlow { here() }.collect { now ->
+        snapshotFlow { navigation.snapshot() }.collect { now ->
             val before = last
             if (before != null && before.key != now.key) {
                 if (navRestoring[0]) {
                     navRestoring[0] = false
+                } else if (before.settings != null && now.settings == null && before.copy(settings = null).key == now.key) {
+                    // A different mode's sidebar dismissed common Settings and exposed the page beneath it.
+                    while (navHistory.lastOrNull()?.settings != null) navHistory.removeLastOrNull()
+                    if (navHistory.lastOrNull()?.key == now.key) navHistory.removeLastOrNull()
                 } else {
                     navHistory.add(before)
                     if (navHistory.size > NAV_HISTORY_LIMIT) navHistory.removeAt(0)
@@ -3756,14 +3800,33 @@ fun CosmotuneDesktopApp() {
 
     /** Back to the place before this one — the top bar's arrow, the mouse's back button, Alt+Left. */
     fun goBack() {
+        navigation.pendingLink.cancel()
+        searchFocusRequested = false
+        if (overlays.nowPlaying) {
+            if (!PlayerBack.dispatch()) overlays.nowPlaying = false
+            return
+        }
         // The room drawn over the page goes first: back is the page it was opened over.
         if (overlays.roomView) {
             overlays.roomView = false
             return
         }
+        if (overlays.settingsPage == null) when (DesktopRoomVideo.look?.mode?.value) {
+            AppMode.VIDEO -> return com.cosmotune.video.ui.desktop.VideoDesktopBack.goBack()
+            AppMode.WATCH -> { com.cosmotune.ui.watch.WatchNav.back(); return }
+            AppMode.PODIO -> { com.cosmotune.ui.blocks.ModeNav.podioSearch.back.tryEmit(Unit); return }
+            AppMode.READ, AppMode.MANGA -> { com.cosmotune.ui.blocks.ModeNav.mangaSearch.back.tryEmit(Unit); return }
+            else -> Unit
+        }
         if (overlays.settingsPage == DesktopSettingsPage.MAIN) {
             if (settingsQuery.isNotBlank()) {
                 settingsQuery = ""
+                videoResult = null
+                return
+            }
+            if (videoSearch.isNotBlank() && settingsCategory == com.cosmotune.ui.settings.SettingsCategory.VIDEO) {
+                settingsQuery = videoSearch
+                videoSearch = ""
                 return
             }
             if (navHistory.lastOrNull()?.settings == null && navHistory.isNotEmpty()) {
@@ -3774,25 +3837,15 @@ fun CosmotuneDesktopApp() {
             return
         }
         val entry = navHistory.removeLastOrNull() ?: return
-        if (entry.key == here().key) return
+        if (entry.key == navigation.snapshot().key) return
         navRestoring[0] = true
-        destination = entry.destination
-        overlays.replay = entry.replay
-        overlays.settingsPage = entry.settings
         collectionError = null
-        openedCollection = entry.collection
-        libraryShowAll = entry.showAll
-        if (entry.mood != selectedMoodGenre) {
-            selectedMoodGenre = entry.mood
-            moodGenreShelves = UiState.Loading
+        if (entry.mood != selectedMoodGenre) moodGenreShelves = UiState.Loading
+        if (entry.artist != null && entry.artist != openedArtist) {
+            artistState = UiState.Loading
+            artistReloads++
         }
-        if (entry.artist != openedArtist) {
-            openedArtist = entry.artist
-            if (entry.artist != null) {
-                artistState = UiState.Loading
-                artistReloads++
-            }
-        }
+        navigation.restore(entry)
     }
 
     fun openMoodGenre(item: MoodGenre) {
@@ -3823,7 +3876,7 @@ fun CosmotuneDesktopApp() {
         signedIn = youtubeSignedIn,
         disliked = song.videoId in dislikedIds,
         downloaded = downloads.any { it.videoId == song.videoId },
-        downloadInProgress = song.videoId in downloadInProgress,
+        downloadState = downloadsByTrack[song.videoId]?.state,
         sleepTimerMinutes = sleepTimerMinutes,
         sleepAfterTrack = sleepAfterTrack,
         onToggleDislike = ::toggleDislike,
@@ -4120,6 +4173,18 @@ fun CosmotuneDesktopApp() {
             )
         }
         val cosmoShell = com.cosmotune.ui.theme.LocalCosmoShell.current
+        val desktopMode = cosmoShell?.settings?.mode?.collectAsState()?.value ?: AppMode.MUSIC
+        LaunchedEffect(cosmoShell?.settings) {
+            cosmoShell?.settings?.mode?.drop(1)?.collect { mode ->
+                navigation.pendingLink.cancel()
+                overlays.settingsPage = null
+                overlays.roomView = false
+                if (mode != AppMode.MUSIC) {
+                    overlays.nowPlaying = false
+                    searchFocusRequested = false
+                }
+            }
+        }
         cosmoShell?.FollowCover(selectedSong, liveQueue.songs.getOrNull(liveQueue.index + 1))
         val sharedPlaylistLink by desktopSharedPlaylist.collectAsState()
         LaunchedEffect(sharedPlaylistLink) {
@@ -4170,15 +4235,19 @@ fun CosmotuneDesktopApp() {
                 )
             }
         }
+        // The frame reserves space from the same signal as the bars. Podio still receives the real playback below.
+        val currentPlayback = playback.song ?: selectedSong
+        val shellSong = selectedSong.takeIf {
+            DesktopPlayerTarget.of(currentPlayback?.videoId).usesMusicBar(
+                desktopMode, pageCovered = overlays.settingsPage != null || (overlays.roomView && roomJoined),
+            )
+        }
         // Music's small player for the dock of a mode that plays nothing of its own (Read and Manga, in a narrow window): what plays on
         // under them keeps its control. A tap opens the player where it lives: Podio's for an episode or a station, else Music's.
         val musicMini = com.cosmotune.ui.shell.CosmoMusicMini(
-            song = selectedSong, isPlaying = playback.isPlaying, isLoading = playback.isLoading, position = playerPosition,
+            song = shellSong, isPlaying = playback.isPlaying, isLoading = playback.isLoading, position = playerPosition,
             durationMs = playback.durationMs, onPlayPause = { if (selectedSong != null) togglePlayPauseFromUser() }, onNext = { playNext() },
-            onExpand = {
-                if (selectedSong?.videoId?.startsWith("podio:") == true) cosmoShell?.settings?.setMode(com.cosmotune.design.AppMode.PODIO)
-                else { cosmoShell?.settings?.setMode(com.cosmotune.design.AppMode.MUSIC); overlays.nowPlaying = true }
-            },
+            onExpand = ::expandCurrentPlayer,
         )
         CompositionLocalProvider(
             com.cosmotune.ui.shell.LocalCosmoMusicMini provides musicMini,
@@ -4202,11 +4271,22 @@ fun CosmotuneDesktopApp() {
             // White on the dark theme; the light theme keeps the look's own ink.
             LocalContentColor provides (if (desktopDark) Color.White else LocalContentColor.current),
             LocalDesktopSongContextMenu provides rememberDesktopSongAction(::openMenu),
-            LocalNowPlaying provides selectedSong,
+            LocalNowPlaying provides shellSong,
             com.cosmotune.desktop.LocalCosmoPlaying provides playback.isPlaying,
             com.cosmotune.desktop.LocalCosmoPlayPause provides com.cosmotune.desktop.rememberStableAction(::togglePlayPauseFromUser),
             com.cosmotune.video.host.LocalDesktopPlaySong provides com.cosmotune.video.host.rememberStableSongAction { playSong(it) },
             com.cosmotune.ui.modes.LocalModeLinks provides com.cosmotune.video.host.rememberDesktopModeLinks(),
+            com.cosmotune.ui.modes.LocalSongVideoTransport provides remember(playbackEngine) {
+                com.cosmotune.ui.modes.SongVideoTransport(
+                    currentId = { playbackEngine.state.value.song?.videoId },
+                    pause = { playbackEngine.pause() },
+                    resume = { ms, play ->
+                        playbackEngine.seekTo(ms)
+                        DesktopRoomVideo.look?.setMode(AppMode.MUSIC)
+                        if (play) playbackEngine.play()
+                    },
+                )
+            },
             com.cosmotune.ui.settings.LocalOpenCommonSettings provides ::openSettingsAt,
             // Up next marks the liked and downloaded songs.
             com.cosmotune.ui.orbit.LocalQueueMarks provides remember(likedIds, downloads) {
@@ -4305,7 +4385,14 @@ fun CosmotuneDesktopApp() {
                 },
                 // The look's ambient ground, under the chrome and the page.
                 backdrop = { com.cosmotune.ui.theme.AmbientBackground(Modifier.fillMaxSize()) },
-                modifier = Modifier.onKeyEvent { event ->
+                modifier = Modifier.pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            if (event.type == PointerEventType.Press && event.buttons.isBackPressed) goBack()
+                        }
+                    }
+                }.onKeyEvent { event ->
                     // Ctrl (Command on a Mac) with Left or Right: the previous or the next song. Asked after the focused control, so a
                     // text field still moves its cursor a word at a time and only a key nothing else wanted changes the song.
                     if (event.type != KeyEventType.KeyDown || event.isShiftPressed || event.isAltPressed) return@onKeyEvent false
@@ -4317,8 +4404,21 @@ fun CosmotuneDesktopApp() {
                         else -> false
                     }
                 }.onPreviewKeyEvent { event ->
-                    if (com.cosmotune.video.host.DesktopModeHost.active.or(com.cosmotune.video.host.DesktopModeHost.mangaActive).or(com.cosmotune.video.host.DesktopModeHost.podioActive).or(com.cosmotune.video.host.DesktopModeHost.watchActive)) return@onPreviewKeyEvent false
+                    val searchShortcut = if (DesktopPlatform.isMac) event.isMetaPressed && (event.key == Key.F || event.key == Key.K)
+                        else event.isCtrlPressed && event.key == Key.K
+                    if (event.type == KeyEventType.KeyDown && searchShortcut && !event.isAltPressed && !event.isShiftPressed) {
+                        searchCurrentMode(desktopMode)
+                        return@onPreviewKeyEvent true
+                    }
+                    if (event.key == Key.DirectionLeft && event.isAltPressed) {
+                        if (event.type == KeyEventType.KeyDown) goBack()
+                        return@onPreviewKeyEvent true
+                    }
                     if (event.type != KeyEventType.KeyUp) return@onPreviewKeyEvent false
+                    if (desktopMode != AppMode.MUSIC &&
+                        !(event.key == Key.Escape && (overlays.roomView || overlays.settingsPage != null || overlays.nowPlaying))) {
+                        return@onPreviewKeyEvent false
+                    }
                     when {
                         event.key == Key.MediaPlayPause -> {
                             if (selectedSong != null) togglePlayPauseFromUser()
@@ -4342,21 +4442,8 @@ fun CosmotuneDesktopApp() {
                             DesktopFloatingLyrics.toggle()
                             true
                         }
-                        event.key == Key.DirectionLeft && event.isAltPressed && !overlays.nowPlaying -> {
-                            goBack()
-                            true
-                        }
                         DesktopPlatform.isMac && event.isMetaPressed && event.key == Key.Comma -> {
                             openSettings()
-                            true
-                        }
-                        DesktopPlatform.isMac && event.isMetaPressed && event.key == Key.F -> {
-                            searchFocusRequested = true
-                            true
-                        }
-                        // Ctrl K: the shortcut the search field shows on its key cap (macOS has Command F above).
-                        !DesktopPlatform.isMac && event.isCtrlPressed && event.key == Key.K -> {
-                            searchFocusRequested = true
                             true
                         }
                         DesktopPlatform.isMac && event.isMetaPressed && event.key == Key.W -> {
@@ -4399,23 +4486,31 @@ fun CosmotuneDesktopApp() {
                     }
                 },
                 topBar = { compact ->
+                    val modeCanGoBack = when (desktopMode) {
+                        AppMode.VIDEO -> com.cosmotune.video.ui.desktop.VideoDesktopBack.canGoBack
+                        AppMode.WATCH -> com.cosmotune.ui.watch.WatchNav.stack.collectAsState().value.isNotEmpty() ||
+                            com.cosmotune.ui.watch.WatchNav.tab.collectAsState().value != com.cosmotune.ui.watch.WatchTab.HOME
+                        AppMode.PODIO -> com.cosmotune.ui.blocks.ModeNav.podioSearch.canGoBack.collectAsState().value
+                        AppMode.READ, AppMode.MANGA -> com.cosmotune.ui.blocks.ModeNav.mangaSearch.canGoBack.collectAsState().value
+                        else -> navHistory.isNotEmpty()
+                    }
                     com.cosmotune.desktop.CosmoDesktopTopBar(
                         compact,
-                        navHistory.isNotEmpty() || overlays.roomView || overlays.settingsPage != null,
+                        modeCanGoBack || overlays.roomView || overlays.settingsPage != null,
                         ::goBack,
                         activeAccount.shownAvatar(activeProfileId),
                         { DesktopTrackLog.log("accounts: opening the switcher"); overlays.accounts = true },
                         accountName = activeAccount.shownName(activeProfileId),
-                        settingsOpen = overlays.settingsPage != null,
+                        onModeNavigate = navigation::revealPage,
                         // The profile drawer's entries. Settings and Replay stand in place of the page, so they leave each other first.
                         entries = listOf(
                             com.cosmotune.ui.chrome.CosmoDrawerEntry(com.cosmotune.ui.components.CosmoIcons.Clock, "Your listening", onClick = { listeningToolsOpen = true }),
-                            com.cosmotune.ui.chrome.CosmoDrawerEntry(com.cosmotune.ui.components.CosmoIcons.Replay, DesktopStrings["replay", "Replay"], onClick = { showInMusic(); overlays.settingsPage = null; overlays.replay = true }),
+                            com.cosmotune.ui.chrome.CosmoDrawerEntry(com.cosmotune.ui.components.CosmoIcons.Replay, DesktopStrings["replay", "Replay"], onClick = ::openReplay),
                             com.cosmotune.ui.chrome.CosmoDrawerEntry(com.cosmotune.ui.components.CosmoIcons.Together, DesktopStrings["listen_together", "Listen together"], onClick = ::openRoomPage),
                             // History's only other way in is the sidebar, which a narrow window does not draw.
-                            com.cosmotune.ui.chrome.CosmoDrawerEntry(com.cosmotune.ui.components.CosmoIcons.Clock, DesktopStrings["history", "History"], onClick = { showInMusic(); selectDestination(DesktopDestination.HISTORY) }),
-                            com.cosmotune.ui.chrome.CosmoDrawerEntry(com.cosmotune.ui.components.CosmoIcons.Download, DesktopStrings["downloads", "Downloads"], onClick = { showInMusic(); selectDestination(DesktopDestination.DOWNLOADS) }),
-                            com.cosmotune.ui.chrome.CosmoDrawerEntry(com.cosmotune.ui.components.CosmoIcons.Equaliser, DesktopStrings["equalizer", "Equaliser"], onClick = { showInMusic(); overlays.settingsPage = DesktopSettingsPage.EQUALIZER }),
+                            com.cosmotune.ui.chrome.CosmoDrawerEntry(com.cosmotune.ui.components.CosmoIcons.Clock, DesktopStrings["history", "History"], onClick = { selectDestination(DesktopDestination.HISTORY) }),
+                            com.cosmotune.ui.chrome.CosmoDrawerEntry(com.cosmotune.ui.components.CosmoIcons.Download, DesktopStrings["downloads", "Downloads"], onClick = { selectDestination(DesktopDestination.DOWNLOADS) }),
+                            com.cosmotune.ui.chrome.CosmoDrawerEntry(com.cosmotune.ui.components.CosmoIcons.Equaliser, DesktopStrings["equalizer", "Equaliser"], onClick = { navigation.revealPage(); overlays.settingsPage = DesktopSettingsPage.EQUALIZER }),
                             com.cosmotune.ui.chrome.CosmoDrawerEntry(com.cosmotune.ui.components.CosmoIcons.Settings, DesktopStrings["settings", "Settings"], onClick = { openSettings() }),
                         ),
                     )
@@ -4432,12 +4527,8 @@ fun CosmotuneDesktopApp() {
                         localPlaylists = playlists,
                         openedCollectionId = openedCollection?.browseId,
                         query = query,
-                        onQueryChange = { text ->
-                            editQuery(text)
-                            if (destination != DesktopDestination.SEARCH || overlays.settingsPage != null) {
-                                selectDestination(DesktopDestination.SEARCH)
-                            }
-                        },
+                        onQueryChange = ::editQuery,
+                        onModeNavigate = navigation::revealPage,
                         onSearch = ::search,
                         onDestinationSelected = ::selectDestination,
                         onOpenAccountPlaylist = { openShelfItem(it, PLAYLISTS_SHELF) },
@@ -4456,8 +4547,8 @@ fun CosmotuneDesktopApp() {
                         onTabSelected = { index -> selectDestination(MUSIC_DOCK[index]) },
                         modifier = Modifier.fillMaxHeight(),
                         search = com.cosmotune.ui.shell.CosmoNavSearch(
-                            DesktopStrings["search", "Search"], selected = destination == DesktopDestination.SEARCH && overlays.settingsPage == null,
-                            onClick = { selectDestination(DesktopDestination.SEARCH); searchFocusRequested = true },
+                            DesktopStrings["search", "Search"], selected = destination == DesktopDestination.SEARCH && navigation.atRoot,
+                            onClick = { selectDestination(DesktopDestination.SEARCH) },
                         ),
                         footer = {
                             com.cosmotune.ui.orbit.OrbitRoundButton(
@@ -4474,24 +4565,17 @@ fun CosmotuneDesktopApp() {
                         onTabSelected = { index -> selectDestination(MUSIC_DOCK[index]) },
                         showTabs = showTabs,
                         search = com.cosmotune.ui.shell.CosmoNavSearch(
-                            DesktopStrings["search", "Search"], selected = destination == DesktopDestination.SEARCH && overlays.settingsPage == null,
-                            onClick = { selectDestination(DesktopDestination.SEARCH); searchFocusRequested = true },
+                            DesktopStrings["search", "Search"], selected = destination == DesktopDestination.SEARCH && navigation.atRoot,
+                            onClick = { selectDestination(DesktopDestination.SEARCH) },
                         ),
-                        song = selectedSong,
+                        song = shellSong,
                         isPlaying = playback.isPlaying,
                         isLoading = playback.isLoading,
                         position = playerPosition,
                         durationMs = playback.durationMs,
                         onPlayPause = { if (selectedSong != null) togglePlayPauseFromUser() },
                         onNext = ::playNext,
-                        onExpand = {
-                            // A live station opens its own page (the map held on its place) in Podio, not the music player.
-                            if (selectedSong?.videoId?.startsWith("podio:radio:") == true) {
-                                com.cosmotune.ui.blocks.ModeNav.podioTab.value = "Radio"; com.cosmotune.ui.blocks.ModeNav.podioSaved.value = false
-                                com.cosmotune.ui.blocks.ModeNav.podioDetail.value = true
-                                cosmoShell?.settings?.setMode(com.cosmotune.design.AppMode.PODIO)
-                            } else overlays.nowPlaying = true
-                        },
+                        onExpand = ::expandCurrentPlayer,
                         controlsLocked = partyState.controlsLocked,
                         onBlockedControl = {},
                         hazeState = LocalDesktopHaze.current,
@@ -4500,7 +4584,7 @@ fun CosmotuneDesktopApp() {
                     )
                 },
                 trailing = {
-                    val current = selectedSong
+                    val current = shellSong
                     DesktopSidePanelColumn(
                         panel = overlays.sidePanel.takeIf { current != null },
                         onClose = { overlays.sidePanel = null },
@@ -4542,7 +4626,7 @@ fun CosmotuneDesktopApp() {
                 overlay = {
                     // The floating player bar: before the sheet, so the player (which grows out of it) is drawn over it.
                     com.cosmotune.desktop.CosmoDesktopPlayerBarHost(overlays.sidePanel != null) { m ->
-                        selectedSong?.let { current ->
+                        shellSong?.let { current ->
                             com.cosmotune.ui.shell.CosmoPlayerBar(
                                 song = current,
                                 isPlaying = playback.isPlaying,
@@ -4576,18 +4660,7 @@ fun CosmotuneDesktopApp() {
                                 onLyrics = { overlays.toggleSidePanel(DesktopSidePanel.LYRICS) },
                                 onQueue = { overlays.toggleSidePanel(DesktopSidePanel.QUEUE) },
                                 onOutput = { overlays.audioOutput = true },
-                                onExpand = {
-                            // A live station opens its own page (the map held on its place) in Podio, not the music player.
-                            if (selectedSong?.videoId?.startsWith("podio:radio:") == true) {
-                                com.cosmotune.ui.blocks.ModeNav.podioTab.value = "Radio"; com.cosmotune.ui.blocks.ModeNav.podioSaved.value = false
-                                com.cosmotune.ui.blocks.ModeNav.podioDetail.value = true
-                                cosmoShell?.settings?.setMode(com.cosmotune.design.AppMode.PODIO)
-                            } else {
-                                // Under Read, Manga and Video's pages the bar is Music's: its player opens in Music.
-                                if (cosmoShell?.settings?.mode?.value.let { it == com.cosmotune.design.AppMode.READ || it == com.cosmotune.design.AppMode.MANGA || it == com.cosmotune.design.AppMode.VIDEO }) cosmoShell?.settings?.setMode(com.cosmotune.design.AppMode.MUSIC)
-                                overlays.nowPlaying = true
-                            }
-                        },
+                                onExpand = ::expandCurrentPlayer,
                                 onBlockedControl = {},
                                 hazeState = LocalDesktopHaze.current,
                                 modifier = m,
@@ -4695,22 +4768,9 @@ fun CosmotuneDesktopApp() {
                             // rather than White 2115.
                             onOpenArtist = { id, name ->
                                 overlays.nowPlaying = false
-                                if (id != null) {
-                                    openArtist(id, name)
-                                } else {
-                                    scope.launch {
-                                        YtMusicRepository.findArtistPageId(name).getOrNull()
-                                            ?.let { found -> openArtist(found, name) }
-                                    }
-                                }
+                                if (id != null) openArtist(id, name) else openArtistByName(name)
                             },
-                            onOpenPlaybackSource = {
-                                val id = playerSong.playbackSourceId
-                                overlays.nowPlaying = false
-                                if (playerSong.playbackSourceType == PlaybackSourceType.BROWSE && id != null) {
-                                    openAlbum(id)
-                                }
-                            },
+                            onOpenPlaybackSource = { openPlaybackSource(playerSong) },
                             onListenTogether = ::openRoomPage,
                             lyrics = sharedLyrics,
                             lyricsSource = sharedLyricsSource,
@@ -5009,8 +5069,16 @@ fun CosmotuneDesktopApp() {
                     val readToggle = rememberUpdatedState { togglePlayPauseFromUser() }
                     val readAudio = remember { com.cosmotune.reading.ui.ReadingAudioHost({ a, b, c -> readPlay.value(a, b, c) }, { readToggle.value() },
                         { playbackEngine.seekTo(it) }, { playbackEngine.setPlaybackSpeed(it) }) }
-                    SideEffect { readAudio.update(playback.song?.videoId, playback.isPlaying, playback.isLoading, playback.positionMs, playback.durationMs, playbackEngine.playbackRate) }
-                    return@modePage CompositionLocalProvider(com.cosmotune.reading.ui.LocalReadingAudio provides readAudio) {
+                    LaunchedEffect(readAudio, playbackEngine) {
+                        playbackEngine.state.collect { current ->
+                            readAudio.update(current.song?.videoId, current.isPlaying, current.isLoading || current.awaitingAudio,
+                                current.positionMs, current.durationMs, playbackEngine.playbackRate, failed = current.error != null)
+                        }
+                    }
+                    return@modePage CompositionLocalProvider(
+                        com.cosmotune.reading.ui.LocalReadingAudio provides readAudio,
+                        com.cosmotune.reading.ui.LocalReadingDownloads provides { com.cosmotune.desktop.DesktopWatch.downloads },
+                    ) {
                         com.cosmotune.video.host.DesktopMangaPage(contentPadding)
                     }
                 }
@@ -5025,7 +5093,7 @@ fun CosmotuneDesktopApp() {
                     val podioCompact = !com.cosmotune.video.host.LocalDesktopSidebarShown.current
                     com.cosmotune.podio.ui.PodioApp(
                         storage = com.cosmotune.podio.PodioLibrary.desktopFile(),
-                        playback = com.cosmotune.podio.ui.PodioPlayback(playback.song?.videoId, playback.song?.title.orEmpty(), playback.song?.artist.orEmpty(),
+                        playback = com.cosmotune.podio.ui.PodioPlayback(currentPlayback?.videoId, currentPlayback?.title.orEmpty(), currentPlayback?.artist.orEmpty(),
                             playback.isPlaying, playback.isLoading, playback.positionMs, playback.durationMs, playback.error, rate = playbackEngine.playbackRate),
                         onPlay = { item, position ->
                             if (!partyTrackChangeBlocked()) {
@@ -5131,14 +5199,6 @@ fun CosmotuneDesktopApp() {
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .pointerInput(Unit) {
-                            awaitPointerEventScope {
-                                while (true) {
-                                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                                    if (event.type == PointerEventType.Press && event.buttons.isBackPressed) goBack()
-                                }
-                            }
-                        }
                         .padding(horizontal = pageInset.dp),
                 ) {
                     when {
@@ -5160,11 +5220,14 @@ fun CosmotuneDesktopApp() {
                                     accountName = activeAccount.shownName(activeProfileId),
                                     accountAvatar = activeAccount.shownAvatar(activeProfileId),
                                     onOpenAccounts = { overlays.accounts = true },
-                                    onPlayProviderSongs = { songs, index -> playSongs(songs, index, DesktopQueueSource("Provider", PlaybackSourceType.BROWSE)) },
+                                    onPlayProviderSongs = { songs, index -> playSongs(songs, index, DesktopQueueSource("Provider", PlaybackSourceType.BROWSE, PROVIDER_SONGS_ID)) },
                                     query = settingsQuery,
-                                    onQueryChange = { settingsQuery = it },
+                                    onQueryChange = { settingsQuery = it; if (it.isNotBlank()) { videoResult = null; videoSearch = "" } },
+                                    videoResult = videoResult,
+                                    rememberVideoResult = { id -> videoSearch = settingsQuery; videoResult = id },
+                                    returnToSearch = { if (videoSearch.isNotBlank()) goBack() else settingsCategory = com.cosmotune.ui.settings.SettingsCategory.ALL },
                                     selectedCategory = settingsCategory,
-                                    onCategoryChange = { settingsCategory = it },
+                                    onCategoryChange = { settingsCategory = it; videoSearch = ""; videoResult = null },
                                     listState = settingsListState,
                                     autoplay = autoplay,
                                     onAutoplayChange = ::setAutoplay,
@@ -5501,7 +5564,6 @@ fun CosmotuneDesktopApp() {
                                                 DesktopPlayerHost.showMessage("Saved to YouTube Music, and kept in sync")
                                             }
                                         }
-                                        Unit
                                     }
                                 },
                                 keepInSync = openedLocalPlaylist?.link?.takeIf { youtubeSignedIn }?.enabled,
@@ -5646,7 +5708,6 @@ fun CosmotuneDesktopApp() {
                         }
                         destination == DesktopDestination.EXPLORE -> {
                             // Radio (upstream 1.10): the signed-in listener's mixes over the moods and genres.
-                            var makingRadio by remember { mutableStateOf(false) }
                             val radio = com.cosmotune.ui.browse.rememberMusicRadio(exploreReloads)
                             val radioFonts = com.cosmotune.ui.orbit.orbitFonts()
                             val radioLook = com.cosmotune.ui.orbit.orbitLook()
@@ -5656,8 +5717,8 @@ fun CosmotuneDesktopApp() {
                                     onPlayRadio = { songs, name -> playSongs(songs, 0, DesktopQueueSource(name, PlaybackSourceType.EXPLORE)) })
                             }
                             if (makingRadio) com.cosmotune.ui.browse.MakeRadioPage(
-                                onBack = { makingRadio = false },
-                                onStart = { songs, name -> makingRadio = false; playSongs(songs, 0, DesktopQueueSource(name, PlaybackSourceType.EXPLORE)) },
+                                onBack = ::goBack,
+                                onStart = { songs, name -> goBack(); playSongs(songs, 0, DesktopQueueSource(name, PlaybackSourceType.EXPLORE)) },
                                 contentPadding = sharedPagePadding,
                             ) else androidx.compose.runtime.CompositionLocalProvider(
                                 com.cosmotune.ui.browse.LocalExploreRadio provides radioRows,
@@ -5737,9 +5798,8 @@ fun CosmotuneDesktopApp() {
                             onLoadMore = {},
                             listState = searchListState,
                             scrollResetTrigger = searchScrollReset,
-                            // The sidebar's field answers Ctrl K and the destination's focus request; the page's pill
-                            // takes the focus only when clicked, so typing in the sidebar is never interrupted.
-                            focusRequested = false,
+                            // A compact window has no sidebar. Its page field must receive the shortcut.
+                            focusRequested = searchFocusRequested && !com.cosmotune.video.host.LocalDesktopSidebarShown.current,
                             onFocusHandled = { searchFocusRequested = false },
                             onSongClick = { songs, index ->
                                 songs.getOrNull(index)?.let { song ->
@@ -5839,7 +5899,7 @@ fun CosmotuneDesktopApp() {
                             onAddonHistoryClear = DesktopAddonSearchHistory::clear,
                             onAddonSongClick = { songs, index ->
                                 // The add-on's own stream for the row, the other results queued behind it.
-                                playSongs(songs, index, source = DesktopQueueSource(DesktopStrings["search_source_addons", "Addons"], PlaybackSourceType.BROWSE, "addons:search"))
+                                playSongs(songs, index, source = DesktopQueueSource(DesktopStrings["search_source_addons", "Addons"], PlaybackSourceType.BROWSE, ADDON_SEARCH_ID))
                             },
                             // "Search in": All, YouTube Music and every installed source, remembered between launches.
                             searchIn = com.cosmotune.ui.search.rememberSearchInState(
@@ -5921,7 +5981,7 @@ fun CosmotuneDesktopApp() {
                                     ) {
                                         items(cards, key = { it.label }) { card ->
                                             // Orbit colour cards: the figure, what it is, the artwork as the disc.
-                                            com.cosmotune.ui.orbit.OrbitReplayCard(card.label, card.value, card.detail, card.artworkUrl, onClick = { overlays.replay = true })
+                                            com.cosmotune.ui.orbit.OrbitReplayCard(card.label, card.value, card.detail, card.artworkUrl, onClick = ::openReplay)
                                         }
                                     }
                                 }
@@ -5938,7 +5998,7 @@ fun CosmotuneDesktopApp() {
                             // Orbit's Songs chip and the Liked card's Play.
                             currentSong = playback.song,
                             isPlaying = playback.isPlaying,
-                            onSongClick = { songs, index -> playSongs(songs, index, source = DesktopQueueSource(DesktopStrings["library", "Library"], PlaybackSourceType.BROWSE)) },
+                            onSongClick = { songs, index -> playSongs(songs, index, source = DesktopQueueSource(DesktopStrings["library", "Library"], PlaybackSourceType.BROWSE, LIBRARY_SONGS_ID)) },
                             onSongLongPress = ::openMenu,
                             onHistory = { selectDestination(DesktopDestination.HISTORY) },
                         )
@@ -5963,7 +6023,7 @@ fun CosmotuneDesktopApp() {
                                 songs = downloads,
                                 isDownloads = true,
                                 persistenceKey = "downloaded",
-                                onSongClick = { songs, index -> playSongs(songs, index, source = DesktopQueueSource(DesktopStrings["downloads", "Downloads"], PlaybackSourceType.BROWSE)) },
+                                onSongClick = { songs, index -> playSongs(songs, index, source = DesktopQueueSource(DesktopStrings["downloads", "Downloads"], PlaybackSourceType.BROWSE, LOCAL_DOWNLOADS_ID)) },
                                 onSongLongPress = ::openMenu,
                                 onSongSwipe = { song -> if (DesktopAppUiHost.swipeToPlayNext.value) playNext(song) else addToQueue(song) },
                                 onFindMusic = { selectDestination(DesktopDestination.SEARCH) },
@@ -5973,9 +6033,13 @@ fun CosmotuneDesktopApp() {
                             )
                             // While there is a queue to look at, or a history of earlier downloads.
                             val downloadHistory by com.cosmotune.settings.Extras.settings.downloadHistory.collectAsState()
-                            if (downloadInProgress.isNotEmpty() || downloadHistory.isNotEmpty()) {
+                            if (downloadQueue.isNotEmpty() || downloadHistory.isNotEmpty()) {
                                 DesktopActionButton(
-                                    if (downloadInProgress.isNotEmpty()) "Queue, ${downloadInProgress.size}" else "Download history",
+                                    when {
+                                        downloadInProgress.isNotEmpty() -> "Queue, ${downloadInProgress.size}"
+                                        downloadQueue.isNotEmpty() -> "Failed downloads, ${downloadQueue.size}"
+                                        else -> "Download history"
+                                    },
                                     CosmotuneIcons.Download,
                                     onClick = { overlays.downloadManager = true },
                                     modifier = Modifier
@@ -5989,7 +6053,7 @@ fun CosmotuneDesktopApp() {
                             songs = localSongs,
                             isDownloads = false,
                             persistenceKey = "local",
-                            onSongClick = { songs, index -> playSongs(songs, index, source = DesktopQueueSource(DesktopStrings["local_music", "Local Music"], PlaybackSourceType.BROWSE)) },
+                            onSongClick = { songs, index -> playSongs(songs, index, source = DesktopQueueSource(DesktopStrings["local_music", "Local Music"], PlaybackSourceType.BROWSE, LOCAL_MUSIC_ID)) },
                             onSongLongPress = ::openMenu,
                             onSongSwipe = { song -> if (DesktopAppUiHost.swipeToPlayNext.value) playNext(song) else addToQueue(song) },
                             onFindMusic = null,
@@ -6028,6 +6092,7 @@ private fun DesktopSidebar(
     onDestinationSelected: (DesktopDestination) -> Unit,
     onOpenAccountPlaylist: (ShelfItem) -> Unit,
     onOpenLocalPlaylist: (DesktopPlaylist) -> Unit,
+    onModeNavigate: () -> Unit,
     onOpenSettings: () -> Unit,
     /** Search was picked: the sidebar's box is the page's field, so it takes the focus. */
     focusSearch: Boolean,
@@ -6051,6 +6116,7 @@ private fun DesktopSidebar(
         onSearch = onSearch,
         focusSearch = focusSearch,
         onSearchFocused = onSearchFocused,
+        onModeNavigate = onModeNavigate,
     )
 }
 
@@ -6287,6 +6353,9 @@ private const val MESH_SOURCE_PX = 120
 private const val LOCAL_DOWNLOADS_ID = "local:downloads"
 private const val LOCAL_MUSIC_ID = "local:all"
 private const val LOCAL_PLAYLIST_PREFIX = "desktop-playlist:"
+private const val ADDON_SEARCH_ID = "addons:search"
+private const val LIBRARY_SONGS_ID = "local:library"
+private const val PROVIDER_SONGS_ID = "local:providers"
 
 
 
@@ -6351,23 +6420,6 @@ private fun Song.withSource(source: DesktopQueueSource?): Song = when {
         playbackSourceType = source.type,
         playbackSourceId = source.id,
     )
-}
-
-private data class DesktopArtistTarget(val browseId: String, val name: String)
-
-/** One place the window has been: which page, and whatever was open on it. */
-private data class DesktopNavEntry(
-    val destination: DesktopDestination,
-    val artist: DesktopArtistTarget?,
-    val collection: DesktopCollection?,
-    val mood: MoodGenre?,
-    val showAll: HomeShelf?,
-    val replay: Boolean,
-    val settings: DesktopSettingsPage?,
-) {
-    /** What makes two entries the same place: an album that paged in more tracks has not moved. */
-    val key: List<Any?>
-        get() = listOf(destination, artist?.browseId, collection?.browseId, mood?.browseId, mood?.params, showAll?.title, replay, settings)
 }
 
 /** Deep enough for any way back anyone takes; the oldest fall off. */
@@ -6498,6 +6550,9 @@ private fun DesktopSettingsScreen(
     onPlayProviderSongs: (List<Song>, Int) -> Unit,
     query: String,
     onQueryChange: (String) -> Unit,
+    videoResult: String?,
+    rememberVideoResult: (String) -> Unit,
+    returnToSearch: () -> Unit,
     selectedCategory: com.cosmotune.ui.settings.SettingsCategory,
     onCategoryChange: (com.cosmotune.ui.settings.SettingsCategory) -> Unit,
     listState: LazyListState,
@@ -6596,7 +6651,7 @@ private fun DesktopSettingsScreen(
     }
     val settingsQuery = query
     val searching = settingsQuery.isNotBlank()
-    val settingsVersion = remember { System.getProperty("cosmotune.version") ?: "1.0.59" }
+    val settingsVersion = remember { System.getProperty("cosmotune.version") ?: "1.0.60" }
     val highlight = remember { com.cosmotune.ui.settings.SettingsHighlight() }
     // The pages the desktop has: a category with none of its settings here (backup is the phone's) is left out of the list.
     val pages = remember {
@@ -6702,6 +6757,14 @@ private fun DesktopSettingsScreen(
                                 Text(phraseBarsDetail(automixPhraseBars), color = DesktopSecondary, style = MaterialTheme.typography.bodySmall)
                             }
                         }
+                    }
+                    if (settingsRowVisible("Audio models", "Automix offline beat detection")) {
+                        var audioModelsOpen by remember { mutableStateOf(false) }
+                        com.cosmotune.ui.orbit.OrbitSheetButton("Audio models", { audioModelsOpen = true },
+                            Modifier.padding(horizontal = settingsInset, vertical = 8.dp))
+                        if (audioModelsOpen) com.cosmotune.ui.nowplaying.AudioModelsDialog(
+                            DesktopAnalysisRuntime.analysisHome(), bundled = { DesktopAnalysisRuntime::class.java.getResourceAsStream("/models/$it") },
+                            onDismiss = { audioModelsOpen = false })
                     }
                     if (settingsRowVisible(DesktopStrings["automix_performance", "Automix performance"], DesktopStrings["automix_performance_subtitle", "Sets how much CPU background analysis may use"])) {
                         Column(Modifier.fillMaxWidth().padding(horizontal = settingsInset, vertical = 12.dp)) {
@@ -7206,7 +7269,7 @@ private fun DesktopSettingsScreen(
                     )
                     val hideVolumeBar by DesktopAppearanceSettings.hideVolumeBar.collectAsState()
                     SettingsToggle(
-                        Icons.Outlined.VolumeOff,
+                        Icons.AutoMirrored.Outlined.VolumeOff,
                         DesktopStrings["hide_volume_bar", "Hide volume bar"],
                         DesktopStrings["hide_volume_bar_subtitle", "Removes the volume slider from the main player"],
                         hideVolumeBar,
@@ -7700,7 +7763,9 @@ private fun DesktopSettingsScreen(
                 }
             }
             DesktopSettingsSection.VIDEO -> {
-                if (settingsRowVisible(section.category.title(), "youtube sponsorblock captions dearrow quality download smoothing autoplay backup import")) {
+                val collector = com.cosmotune.ui.settings.LocalSettingsCollector.current
+                if (collector != null) com.cosmotune.video.ui.settings.videoSettingsItems().forEach(collector::add)
+                if (settingsRowVisible(section.category.title(), "youtube smoothing")) {
                     val graph = remember { com.cosmotune.video.graph.desktopVideoGraph() }
                     if (graph != null) com.cosmotune.video.ui.settings.VideoCommonSettings(graph, wide = true)
                 }
@@ -7887,8 +7952,10 @@ private fun DesktopSettingsScreen(
                                     com.cosmotune.ui.settings.SettingsSearchResults(
                                         results = results,
                                         query = settingsQuery,
+                                        restoreFocusId = videoResult,
                                         onPick = { item ->
                                             onCategoryChange(item.category)
+                                            if (item.id.startsWith("VIDEO|")) rememberVideoResult(item.id)
                                             onQueryChange("")
                                             val section = DesktopSettingsSection.entries.firstOrNull { it.name == item.id.substringBefore('|') }
                                             if (section != null) {
@@ -7929,7 +7996,7 @@ private fun DesktopSettingsScreen(
                                     item(key = "header") {
                                         com.cosmotune.ui.settings.SettingsPageHeader(
                                             title = current.title(),
-                                            onBack = { onCategoryChange(com.cosmotune.ui.settings.SettingsCategory.ALL) },
+                                            onBack = returnToSearch,
                                             subtitle = current.blurb(),
                                             modifier = Modifier.padding(bottom = 6.dp),
                                         )
@@ -7991,7 +8058,7 @@ private fun DesktopSettingsScreen(
 /** The line at the foot of the settings sheet, as Android has it. */
 @Composable
 private fun DesktopSettingsFooter(onLicenses: () -> Unit) {
-    val version = remember { System.getProperty("cosmotune.version") ?: "1.0.59" }
+    val version = remember { System.getProperty("cosmotune.version") ?: "1.0.60" }
     val linkStyles = TextLinkStyles(
         style = SpanStyle(color = DesktopAccent, textDecoration = TextDecoration.Underline),
     )

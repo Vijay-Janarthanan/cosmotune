@@ -39,7 +39,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.concurrent.thread
 
 class CosmotuneApplication : Application(), SingletonImageLoader.Factory, androidx.work.Configuration.Provider {
     override val workManagerConfiguration: androidx.work.Configuration
@@ -51,6 +50,7 @@ class CosmotuneApplication : Application(), SingletonImageLoader.Factory, androi
         CoroutineScope(Dispatchers.Main).launch {
             val app = this@CosmotuneApplication
             withContext(Dispatchers.IO) {
+                com.cosmotune.music.auth.YouTubeSessionWorker.schedule(app)
                 com.cosmotune.video.background.VideoBackgroundWorker.schedule(app)
                 runCatching { com.cosmotune.music.providers.ProviderUpdateWorker.schedule(app) }
                     .onFailure { android.util.Log.w("Cosmotune", "Provider update scheduling failed", it) }
@@ -92,6 +92,7 @@ class CosmotuneApplication : Application(), SingletonImageLoader.Factory, androi
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
+        val started = android.os.SystemClock.elapsedRealtime()
         com.cosmotune.diagnostics.CrashNotes.configure(filesDir)
         com.cosmotune.podio.PodioFeedLogins.install(java.io.File(filesDir, "podio/library.json"))
         // A client id typed in Watch settings serves Manga's AniList and MyAnimeList sign-in too, before Watch is opened.
@@ -114,6 +115,12 @@ class CosmotuneApplication : Application(), SingletonImageLoader.Factory, androi
         }
         // First, before any store is opened: copies what was kept under the names before the rename.
         LegacyDataMigration.run(this)
+        // Only this store may create the shared master key first. Overlap its
+        // open and legacy session read with the independent UI and cache setup.
+        val accounts = StartupWork("startup-accounts") {
+            val store = AuthStore(this)
+            store to store.activeSession
+        }
         CoroutineScope(Dispatchers.IO).launch {
             runCatching { com.cosmotune.music.data.LocalFileRatings(java.io.File(filesDir, "local-file-ratings.json")).read() }
                 .getOrNull()?.forEach { (id, status) -> com.cosmotune.music.data.LikeState.rememberStated(id, status) }
@@ -180,7 +187,8 @@ class CosmotuneApplication : Application(), SingletonImageLoader.Factory, androi
         com.cosmotune.providers.ProviderAutoUpdates.configureLog { android.util.Log.i("Cosmotune", it) }
         // PlaybackService shares this process, so seeding the cookie here means
         // stream resolution is authenticated from the first play onwards.
-        authStore = AuthStore(this)
+        val (openedStore, restoredSession) = measureStartup("account-wait") { accounts.join() }
+        authStore = openedStore
         // Opened off the main thread, alongside everything below: none of these
         // reads a setting or the session, and between them they are the slowest
         // opens at startup — SourceRegistry's encrypted store most of all.
@@ -188,7 +196,7 @@ class CosmotuneApplication : Application(), SingletonImageLoader.Factory, androi
         // share one keystore master key and a first launch must not have two
         // threads racing to create it. Joined before onCreate returns, so
         // nothing that runs after startup can see any of them half open.
-        val backgroundInit = thread(name = "startup-init") {
+        val backgroundInit = StartupWork("startup-init") {
             SourceRegistry.init(this)
             AndroidStreamHooks.initInnerTubeX(this)
             // Its own directory: canvas clips are looping video, not audio, and
@@ -201,15 +209,12 @@ class CosmotuneApplication : Application(), SingletonImageLoader.Factory, androi
             // seen before starts at once.
             OpenCanvasProvider.configure(java.io.File(filesDir, "opencanvas"))
         }
-        // Migration-safe: an old single cookie becomes the first encrypted
-        // session, while newer installs restore the profile the listener chose.
-        val restoredSession = authStore.activeSession
         if (restoredSession != null && authStore.activeAccountId == null) {
             authStore.select(restoredSession.accountId, restoredSession.activeProfileId)
         }
         authStore.cookie = restoredSession?.cookie
         // Where a renewed session is kept, and when it is renewed: see AndroidYouTubeSession.
-        com.cosmotune.music.auth.AndroidYouTubeSession.install(this, authStore)
+        com.cosmotune.music.auth.AndroidYouTubeSession.install(authStore)
         Innertube.cookie = restoredSession?.cookie
         com.cosmotune.youtube.account.YouTubeSession.shared.installGoogle(restoredSession?.googleCookie)
         // Which account that cookie actually acts as. Read here rather than on
@@ -225,7 +230,7 @@ class CosmotuneApplication : Application(), SingletonImageLoader.Factory, androi
                 ?.let { Innertube.selectChannel(it.pageId, it.dataSyncId, it.authUser) }
             CoroutineScope(Dispatchers.IO).launch { Innertube.ensureSessionScope() }
         }
-        AppSettings.init(this, authStore)
+        measureStartup("settings") { AppSettings.init(this, authStore) }
         // The sleep timer is watched for the whole process, not by the music
         // service alone: Video and Watch play on a service of their own.
         com.cosmotune.music.playback.SleepTimerWatcher.start(this)
@@ -245,7 +250,7 @@ class CosmotuneApplication : Application(), SingletonImageLoader.Factory, androi
         // The audio cache's index is read from disk when it opens, which grows with the cache and was the longest single wait on the
         // main thread here. It needs the settings (its size limit) and nothing below needs it, so it opens beside them and is joined
         // before the first thing that uses it, the version-update wipe.
-        val audioCacheOpen = openInBackground("startup-audio-cache") { AudioCache.init(this) }
+        val audioCacheOpen = StartupWork("startup-audio-cache") { AudioCache.init(this) }
         // Restores a party this device is still a member of, so a process death
         // mid-session is something the rest of the party never sees. The socket
         // and the clock offset are not restored — both are re-established on
@@ -265,7 +270,7 @@ class CosmotuneApplication : Application(), SingletonImageLoader.Factory, androi
         OriginalVersion.init(this)
         // What's already saved to Downloads, so the song menu can say so
         // without a media-store query per row.
-        Downloads.init(this)
+        measureStartup("downloads") { Downloads.init(this) }
         // The device's own listening record. Opened here rather than in
         // PlaybackService because the Replay page reads it from the UI side and
         // both live in this process — one owner, one directory.
@@ -281,7 +286,7 @@ class CosmotuneApplication : Application(), SingletonImageLoader.Factory, androi
         SpotifyToken.init(this)
         // One cache directory can only be opened once per process, and PlaybackService shares this one, so it is opened here, not
         // there; the open started above is finished before anything touches the cache.
-        audioCacheOpen.join()
+        measureStartup("audio-cache-wait") { audioCacheOpen.join() }
         // A sideloaded update is just a new APK over the old one, so app data —
         // including whatever the old build left in these caches — survives it
         // untouched. Wipe both on the first launch of a higher versionCode so a
@@ -313,8 +318,9 @@ class CosmotuneApplication : Application(), SingletonImageLoader.Factory, androi
         }
         // The public "apps open right now" count; see Presence.
         com.cosmotune.music.data.presence.AndroidPresence.install(this)
-        backgroundInit.join()
+        measureStartup("source-wait") { backgroundInit.join() }
         scheduleMaintenance()
+        logStartupTime("application", started)
     }
 
     /**
@@ -368,23 +374,6 @@ class CosmotuneApplication : Application(), SingletonImageLoader.Factory, androi
             secret = secret,
             sessionKey = sessionKey,
         )
-    }
-
-    /**
-     * Runs [work] on its own thread and hands back a handle whose [Joiner.join] waits for it, and throws what it threw: the work was
-     * on the main thread before, where a failure ended the process, and moving it must not turn that into a silent half-started app.
-     */
-    private fun openInBackground(name: String, work: () -> Unit): Joiner {
-        var failure: Throwable? = null
-        val thread = thread(name = name) { try { work() } catch (e: Throwable) { failure = e } }
-        return Joiner {
-            thread.join()
-            failure?.let { throw it }
-        }
-    }
-
-    private fun interface Joiner {
-        fun join()
     }
 
     companion object {

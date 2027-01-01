@@ -115,7 +115,7 @@ internal fun VideoSpotlight(
                     else -> 22.sp
                 }
                 Text(item.title, style = fonts.heroTitle.copy(fontSize = size, lineHeight = size * 1.19f),
-                    color = ink, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+                    color = ink, modifier = Modifier.semantics { heading() })
                 val duration = item.durationSec?.takeIf { it > 0 } ?: progress?.durationMs?.div(1_000)
                 val badge = when {
                     item.isLive -> stringResource(Res.string.video_badge_live)

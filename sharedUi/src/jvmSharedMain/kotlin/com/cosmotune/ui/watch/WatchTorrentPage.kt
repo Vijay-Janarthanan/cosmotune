@@ -86,6 +86,11 @@ internal fun WatchTorrentPage(route: WatchRoute.Torrent, actions: WatchActions, 
                                     onClick = { playTorrentFile(listing, first) }, solid = true, onSolid = look.ground, icon = CosmoIcons.Play)
                             }
                             val downloads = actions.downloads
+                            if (downloads?.canTorrent == true && listing.videos.isEmpty() && listing.files.size > 1) {
+                                val allSelected = chosen.size == listing.files.size
+                                WatchCardChip(if (allSelected) "Clear selection" else "Select all", look.ink, fonts,
+                                    onClick = { chosen = if (allSelected) emptySet() else listing.files.map { it.index }.toSet() })
+                            }
                             if (downloads != null && downloads.canTorrent) WatchCardChip("Download ${chosen.size} of ${listing.files.size}", look.ink, fonts, enabled = chosen.isNotEmpty(),
                                 icon = CosmoIcons.Download, onClick = {
                                     message = if (downloads.startTorrent(listing, chosen.toList()) != null) "Downloading. Follow it in Downloads." else "This torrent could not be downloaded here."

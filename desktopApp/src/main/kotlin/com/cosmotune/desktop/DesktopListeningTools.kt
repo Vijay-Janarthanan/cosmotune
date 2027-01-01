@@ -56,7 +56,7 @@ fun DesktopListeningTools(
         pickBackupFile = {
             chooseCosmotuneFile("", saving = false, title = "Choose the other app's backup")?.let { file -> withContext(Dispatchers.IO) {
                 require(file.length() <= 512L * 1024 * 1024) { "Choose a backup smaller than 512 MB." }
-                file.readBytes()
+                file.inputStream().use { com.cosmotune.listening.ListeningHistoryImport.readBounded(it) }
             } }
         },
         openSqlite = com.cosmotune.media.sqlite.TempFileSqliteOpener(
@@ -65,6 +65,7 @@ fun DesktopListeningTools(
         likeSongs = likeSongs,
         addHistory = addHistory,
         recordHistory = { plays -> withContext(Dispatchers.IO) { com.cosmotune.music.desktop.DesktopListeningStats.importPlays(plays) } },
+        importedHistoryIds = { withContext(Dispatchers.IO) { com.cosmotune.music.desktop.DesktopListeningStats.importedEvents() } },
         importPlaylistFile = {
             chooseCosmotuneFile("", saving = false, title = "Import music playlist")?.let { selected -> withContext(Dispatchers.IO) {
                 val file = selected.canonicalFile

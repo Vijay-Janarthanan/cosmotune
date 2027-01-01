@@ -108,9 +108,10 @@ internal fun CosmoDesktopSidebar(
     onSearch: () -> Unit,
     focusSearch: Boolean,
     onSearchFocused: () -> Unit,
+    onModeNavigate: () -> Unit = {},
 ) {
-    if (com.cosmotune.video.host.desktopVideoShown()) return VideoSidebar(focusSearch = focusSearch, onSearchFocused = onSearchFocused)
-    if (com.cosmotune.video.host.desktopWatchShown()) return WatchSidebar()
+    if (com.cosmotune.video.host.desktopVideoShown()) return VideoSidebar(focusSearch, onSearchFocused, onModeNavigate)
+    if (com.cosmotune.video.host.desktopWatchShown()) return WatchSidebar(onModeNavigate)
     if (com.cosmotune.video.host.desktopMangaShown() || com.cosmotune.video.host.desktopPodioShown()) {
         // Podio, Read and Manga keep the shape of Music's and Video's sidebar: the window caption, the mode chip, then rows.
         val podio = com.cosmotune.video.host.desktopPodioShown()
@@ -122,11 +123,18 @@ internal fun CosmoDesktopSidebar(
         val searchOpen by searchNav.open.collectAsState()
         OrbitSidebar(head = { SidebarHead() }) {
             Column(verticalArrangement = Arrangement.spacedBy(NAV_LIST_GAP)) {
-                OrbitNavRow(CosmoIcons.Search, DesktopStrings["search", "Search"], null, searchOpen) { searchNav.tap() }
+                OrbitNavRow(CosmoIcons.Search, DesktopStrings["search", "Search"], null, searchOpen) {
+                    onModeNavigate()
+                    searchNav.tap()
+                }
                 if (podio) {
                     fun go(tab: String, saved: Boolean) {
+                        onModeNavigate()
                         searchNav.open.value = false
-                        com.cosmotune.ui.blocks.ModeNav.podioTab.value = tab; com.cosmotune.ui.blocks.ModeNav.podioSaved.value = saved
+                        com.cosmotune.ui.blocks.ModeNav.podioDetail.value = false
+                        if (podioTab == tab && podioSaved == saved) searchNav.reselects.tryEmit(tab)
+                        com.cosmotune.ui.blocks.ModeNav.podioTab.value = tab
+                        com.cosmotune.ui.blocks.ModeNav.podioSaved.value = saved
                     }
                     // Podio's five sections: Home, Radio, the Globe, Shows and Saved. The older names still light their rows.
                     val lit = when {
@@ -144,7 +152,12 @@ internal fun CosmoDesktopSidebar(
                 } else {
                     // Manga's pages and Read's as the sidebar's rows; the page listens to the same channel.
                     val read = com.cosmotune.ui.theme.LocalCosmoShell.current?.settings?.mode?.collectAsState()?.value == com.cosmotune.design.AppMode.READ
-                    fun go(tab: String) { searchNav.open.value = false; com.cosmotune.ui.blocks.ModeNav.mangaTab.value = tab }
+                    fun go(tab: String) {
+                        onModeNavigate()
+                        searchNav.open.value = false
+                        if (mangaTab == tab) searchNav.reselects.tryEmit(tab)
+                        com.cosmotune.ui.blocks.ModeNav.mangaTab.value = tab
+                    }
                     val lit = if (searchOpen) "" else mangaTab
                     OrbitNavRow(com.cosmotune.ui.components.CosmoIcons.Home, "Home", null, lit == "Home") { go("Home") }
                     if (read) {
@@ -250,7 +263,7 @@ internal fun CosmoDesktopSidebar(
  * and under "Sources" the Plugins chip with how many are on. The page listens to [com.cosmotune.ui.watch.WatchNav].
  */
 @Composable
-private fun WatchSidebar() {
+private fun WatchSidebar(onModeNavigate: () -> Unit) {
     val tab by com.cosmotune.ui.watch.WatchNav.tab.collectAsState()
     val stack by com.cosmotune.ui.watch.WatchNav.stack.collectAsState()
     val repository = com.cosmotune.ui.watch.LocalWatchRepository.current ?: androidx.compose.runtime.remember { DesktopWatch.repository.also(com.cosmotune.ui.watch.WatchBackend::install) }
@@ -260,9 +273,15 @@ private fun WatchSidebar() {
         ?.let { if (it == com.cosmotune.watch.model.TitleType.SERIES) com.cosmotune.ui.watch.WatchTab.SERIES else com.cosmotune.ui.watch.WatchTab.FILMS } ?: tab
     OrbitSidebar(head = { SidebarHead() }) {
         Column(verticalArrangement = Arrangement.spacedBy(NAV_LIST_GAP)) {
-            fun go(t: com.cosmotune.ui.watch.WatchTab) = com.cosmotune.ui.watch.WatchNav.go(t)
+            fun go(t: com.cosmotune.ui.watch.WatchTab) {
+                onModeNavigate()
+                com.cosmotune.ui.watch.WatchNav.go(t)
+            }
             val icons = androidx.compose.material.icons.Icons.Outlined
-            OrbitNavRow(CosmoIcons.Search, "Search", null, lit == com.cosmotune.ui.watch.WatchTab.SEARCH) { com.cosmotune.ui.watch.WatchNav.tapSearch() }
+            OrbitNavRow(CosmoIcons.Search, "Search", null, lit == com.cosmotune.ui.watch.WatchTab.SEARCH) {
+                onModeNavigate()
+                com.cosmotune.ui.watch.WatchNav.tapSearch()
+            }
             OrbitNavRow(CosmoIcons.Home, "Home", null, lit == com.cosmotune.ui.watch.WatchTab.HOME) { go(com.cosmotune.ui.watch.WatchTab.HOME) }
             OrbitNavRow(CosmoIcons.Grid, "Browse", null,
                 lit == com.cosmotune.ui.watch.WatchTab.FILMS || lit == com.cosmotune.ui.watch.WatchTab.SERIES) {
@@ -333,9 +352,10 @@ internal fun CosmotuneMark() {
  * buttons and the drag area need the width.
  */
 @Composable
-private fun VideoSidebar(focusSearch: Boolean, onSearchFocused: () -> Unit) {
+private fun VideoSidebar(focusSearch: Boolean, onSearchFocused: () -> Unit, onModeNavigate: () -> Unit) {
     val titleBarEnabled by DesktopTitleBarSetting.enabled.collectAsState()
     com.cosmotune.video.ui.desktop.VideoDesktopSidebar(
+        onNavigate = onModeNavigate,
         focusSearch = focusSearch,
         onSearchFocused = onSearchFocused,
         head = HEAD,

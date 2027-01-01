@@ -184,7 +184,7 @@ class StremioPlugin(
             val video = ref.copy(type = type, videoId = v.str("id"))
             rememberVideo(key, video, v)
             Episode(key, series, season, n, v.str("title") ?: v.str("name") ?: "Episode $n",
-                v.str("overview") ?: v.str("description"), v.str("thumbnail"), v.str("released")?.take(10),
+                v.str("overview") ?: v.str("description"), v.str("thumbnail"), v.str("released")?.trim(),
                 providerRefs = listOf(video))
         }.distinctBy { it.key }.sortedBy { it.number }
     }

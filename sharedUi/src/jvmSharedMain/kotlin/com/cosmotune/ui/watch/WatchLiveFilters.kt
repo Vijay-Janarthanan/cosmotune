@@ -55,13 +55,13 @@ private fun flag(id: String): String {
 }
 
 internal fun languageName(id: String, fallback: String = id): String {
-    val language = Locale(LanguageCodes.normalise(id))
+    val language = Locale.forLanguageTag(LanguageCodes.normalise(id))
     return language.getDisplayLanguage(Locale.ENGLISH).takeUnless { it.isBlank() || it == language.language } ?: fallback
 }
 
 private fun Facet.label(panel: LivePanel) = when (panel) {
     LivePanel.Language -> {
-        val locale = Locale(LanguageCodes.normalise(id))
+        val locale = Locale.forLanguageTag(LanguageCodes.normalise(id))
         val english = languageName(id, name)
         val native = locale.getDisplayLanguage(locale)
         if (native.isBlank() || native == locale.language || native.equals(english, true)) english else "$english · $native"

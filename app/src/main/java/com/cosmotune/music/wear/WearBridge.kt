@@ -502,7 +502,8 @@ object WearBridge {
                 map.putInt(P.KEY_VOLUME_MAX, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC))
             }
         }
-        put(app, request)
+        // An asynchronous cover fetch may have outlived the last queue entry.
+        if (last === now) put(app, request)
     }
 
     private fun put(app: Context, request: PutDataMapRequest) {

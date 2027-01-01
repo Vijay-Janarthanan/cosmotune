@@ -103,7 +103,16 @@ fun TvNowPlayingScreen(
     val position = playerState.position
     val durationMs = playerState.durationMs
 
-    val lyrics by viewModel.lyrics.collectAsState()
+    val remoteLyrics by viewModel.lyrics.collectAsState()
+    val lyrics = com.cosmotune.music.ui.player.rememberOwnLyricsLines(song.videoId) ?: remoteLyrics
+    val lyricsOffset by AppSettings.lyricsOffsetMs.collectAsState()
+    var practice by remember(song.videoId) { mutableStateOf(false) }
+    val canPractice = durationMs > 0 && com.cosmotune.settings.SongPlaybackMemory.isMusic(song.videoId) &&
+        com.cosmotune.lyrics.SungFraction.isSynced(lyrics.orEmpty())
+    if (practice && canPractice) com.cosmotune.ui.nowplaying.LyricPracticeDialog(
+        song.videoId, lyrics.orEmpty(), emptySet(), position.positionMs, durationMs, lyricsOffset,
+        onStart = { mediaController?.seekTo(it); mediaController?.play() }, onDismiss = { practice = false },
+    )
     val lyricsChecked by viewModel.lyricsChecked.collectAsState()
     val likeOverrides by LikeState.overrides.collectAsState()
     val isLiked = likeOverrides[song.videoId] == LikeStatus.LIKE
@@ -289,6 +298,17 @@ fun TvNowPlayingScreen(
             onSeek = { mediaController?.seekTo(it) },
             modifier = Modifier.graphicsLayer { alpha = dim },
             lyricStyle = styleChoice.style,
+            onWatchVideo = mediaController?.let { controller ->
+                { session ->
+                    if (controller.currentMediaItem?.mediaId == session.songId &&
+                        !com.cosmotune.music.data.listentogether.ListenTogether.state.value.inParty) {
+                        controller.pause()
+                        com.cosmotune.video.host.RoomVideo.opening.value = com.cosmotune.video.ui.PendingVideo(
+                            session.videoId, session.startMs, song = session,
+                        )
+                    }
+                }
+            },
         )
 
         AnimatedVisibility(
@@ -324,6 +344,7 @@ fun TvNowPlayingScreen(
                 onSleepTimer = { sheet = PlayerSheet.Sleep },
                 lyricStyle = if (hasLyrics) styleChoice.style else null,
                 onNextLyricStyle = nextLyricStyle,
+                onPractice = if (canPractice) ({ practice = true }) else null,
                 upNext = {
                     TvUpNext(
                         queue = playerState.queue,

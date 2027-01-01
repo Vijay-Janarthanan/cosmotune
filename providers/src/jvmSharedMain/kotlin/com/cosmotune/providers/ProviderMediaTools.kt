@@ -36,7 +36,11 @@ internal class ProviderMediaProcessing(private val files: ProviderFiles, private
     val available: Boolean get() = tools != null
     private fun ready() { check(!cancelled() && !Thread.currentThread().isInterrupted) { "Provider media processing cancelled" } }
     private fun input(path: String) = files.path(path).also { require(it.isFile && it.length() in 1..MAX_BYTES); ready() }
-    fun probe(path: String): ProviderMediaInfo = requireNotNull(tools) { "Native audio processing is unavailable" }.probe(input(path), cancelled)
+    fun probe(path: String): ProviderMediaInfo {
+        ready()
+        files.streaming(files.path(path))?.let { return it.info }
+        return requireNotNull(tools) { "Native audio processing is unavailable" }.probe(input(path), cancelled)
+    }
 
     fun call(action: String, args: JsonArray): JsonElement {
         fun text(i: Int) = (args.getOrNull(i) as? JsonPrimitive)?.contentOrNull.orEmpty()

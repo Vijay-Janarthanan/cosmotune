@@ -91,7 +91,13 @@ import androidx.compose.runtime.setValue
  * ([VideoDesktopHeader]); a request for it ([focusSearch], then [onSearchFocused]) is passed on through [DesktopVideoState].
  */
 @Composable
-internal fun VideoDesktopSidebarContent(focusSearch: Boolean, onSearchFocused: () -> Unit, head: @Composable () -> Unit, canFold: Boolean) {
+internal fun VideoDesktopSidebarContent(
+    focusSearch: Boolean,
+    onSearchFocused: () -> Unit,
+    head: @Composable () -> Unit,
+    canFold: Boolean,
+    onNavigate: () -> Unit = {},
+) {
     val navigator = DesktopVideoState.navigator
     val route = navigator.top
     val commonSettings = com.cosmotune.ui.settings.LocalOpenCommonSettings.current
@@ -123,11 +129,14 @@ internal fun VideoDesktopSidebarContent(focusSearch: Boolean, onSearchFocused: (
         (subscriptions + remote).distinctBy { it.channelId }.sortedWith(compareByDescending<Subscription> { it.lastUploadMs ?: Long.MIN_VALUE }.thenBy { it.name.lowercase() })
     }
     val shownChannels = if (showAll) channels else channels.take(COLLAPSED_CHANNELS)
-    val nav = sidebarNav(navigator, route)
+    val nav = sidebarNav(navigator, route).map { item ->
+        item.copy(onClick = { onNavigate(); item.onClick() })
+    }
+    val openSearch: () -> Unit = { onNavigate(); tapSidebarSearch(navigator) }
 
     com.cosmotune.ui.orbit.OrbitSidebar(head = { if (!collapsed) head() }, modifier = Modifier.clipToBounds(), width = width, modes = !collapsed) {
         if (collapsed) {
-            SidebarRail(nav, route, navigator, Modifier.padding(top = 14.dp))
+            SidebarRail(nav, route, navigator, Modifier.padding(top = 14.dp), openSearch, onNavigate)
         } else {
             // A focused row's ring lies outside it: the list is wider than its column by the room the ring needs, and its content is inset by the same.
             LazyColumn(
@@ -136,7 +145,7 @@ internal fun VideoDesktopSidebarContent(focusSearch: Boolean, onSearchFocused: (
                 verticalArrangement = Arrangement.spacedBy(NAV_LIST_GAP),
             ) {
                 // Search is the first row under the mode chip, in every mode; the header's field is its box.
-                item(key = "nav:search") { SidebarNavRow(CosmoIcons.Search, stringResource(Res.string.video_search), navigator.searching) { tapSidebarSearch(navigator) } }
+                item(key = "nav:search") { SidebarNavRow(CosmoIcons.Search, stringResource(Res.string.video_search), navigator.searching, openSearch) }
                 items(nav.take(PRIMARY_ROWS), key = { "nav:${it.label}" }) { item -> SidebarNavRow(if (item.selected) item.selectedIcon else item.icon, item.label, item.selected, item.onClick) }
                 item(key = "divider-you") { Spacer(Modifier.height(10.dp)) }
                 item(key = "heading-you") { SidebarHeading(stringResource(SharedRes.string.library)) }
@@ -155,6 +164,7 @@ internal fun VideoDesktopSidebarContent(focusSearch: Boolean, onSearchFocused: (
                 } else {
                     items(shownChannels, key = { it.channelId }) { channel ->
                         SidebarChannelRow(channel, selected = route is VideoRoute.Channel && route.channelId == channel.channelId) {
+                            onNavigate()
                             navigator.push(VideoRoute.Channel(channel.channelId))
                         }
                     }
@@ -186,14 +196,21 @@ internal fun VideoDesktopSidebarContent(focusSearch: Boolean, onSearchFocused: (
 
 /** The folded guide: Home, Shorts, Subscriptions and You (the library page), each an icon with its name in 10 sp under it. */
 @Composable
-private fun SidebarRail(nav: List<SidebarNavItem>, route: VideoRoute, navigator: VideoNavigator, modifier: Modifier) {
+private fun SidebarRail(
+    nav: List<SidebarNavItem>,
+    route: VideoRoute,
+    navigator: VideoNavigator,
+    modifier: Modifier,
+    openSearch: () -> Unit,
+    onNavigate: () -> Unit,
+) {
     val you = stringResource(SharedRes.string.library)
     val yourPages = route == VideoRoute.Library || route == VideoRoute.History || route == VideoRoute.WatchLater || route == VideoRoute.Liked ||
         route == VideoRoute.SavedPlaylists || route == VideoRoute.Downloads || route is VideoRoute.LocalPlaylist
     Column(modifier.fillMaxSize().padding(horizontal = 2.dp), verticalArrangement = Arrangement.spacedBy(NAV_LIST_GAP)) {
-        RailItem(CosmoIcons.Search, stringResource(Res.string.video_search), navigator.searching) { tapSidebarSearch(navigator) }
+        RailItem(CosmoIcons.Search, stringResource(Res.string.video_search), navigator.searching, openSearch)
         for (item in nav.take(PRIMARY_ROWS)) RailItem(if (item.selected) item.selectedIcon else item.icon, item.label, item.selected, item.onClick)
-        RailItem(CosmoIcons.Library, you, yourPages) { navigator.push(VideoRoute.Library) }
+        RailItem(CosmoIcons.Library, you, yourPages) { onNavigate(); navigator.push(VideoRoute.Library) }
     }
 }
 

@@ -238,13 +238,40 @@ internal object ReadingEpubScripts {
         }
         val move = if (fragment.isNotBlank()) "var e=document.getElementById(${quote(fragment)});if(e)e.scrollIntoView();"
         else "var d=document.documentElement,p=${locator.progression.coerceIn(0.0, 1.0)};if(d.getAttribute('data-cosmo-columns')){var w=Math.max(0,d.scrollWidth-window.innerWidth)*p;window.scrollTo(Math.round(w/window.innerWidth)*window.innerWidth,0);}else window.scrollTo(0,Math.max(0,d.scrollHeight-window.innerHeight)*p);"
-        return "(function(){$anchor window.__cosmoAnchor=null;$move})()"
+        val offset = locator.textOffset?.takeIf { it >= 0 && fragment.isEmpty() }
+        val text = if (offset == null) "" else """$NODES
+            var nodes=cosmoNodes(),left=$offset;
+            for(var i=0;i<nodes.length;i++){
+                var node=nodes[i],len=node.nodeValue.length;
+                if(left>=len){left-=len;continue;}
+                var r=document.createRange();r.setStart(node,left);r.setEnd(node,left+1);
+                var rect=r.getBoundingClientRect();
+                if(!rect.height)break;
+                var w=Math.max(1,window.innerWidth);
+                if(document.documentElement.getAttribute('data-cosmo-columns'))window.scrollTo(Math.floor((window.scrollX+rect.left)/w)*w,0);
+                else window.scrollTo(0,Math.max(0,window.scrollY+rect.top-12));
+                return;
+            }"""
+        return "(function(){$anchor window.__cosmoAnchor=null;$text $move})()"
     }
-    val position = """JSON.stringify((function(){
+    val position get() = """JSON.stringify((function(){$NODES
         var d=document.documentElement,c=d.getAttribute('data-cosmo-columns'),a=window.__cosmoAnchor;
         if(a && (Math.abs(a.x-window.scrollX)>1 || Math.abs(a.y-window.scrollY)>1))a=window.__cosmoAnchor=null;
         var offset=c?Math.abs(window.scrollX):Math.max(0,window.scrollY);
-        return {highlightId:a?a.id:null,progression:offset/Math.max(1,c?d.scrollWidth-window.innerWidth:d.scrollHeight-window.innerHeight),scrollOffset:offset};
+        var place=null,cached=window.__cosmoPosition;
+        if(cached&&cached.offset===offset&&cached.width===d.scrollWidth&&cached.height===d.scrollHeight)place=cached.place;
+        else if(document.caretRangeFromPoint){
+            var point=document.caretRangeFromPoint(Math.floor(window.innerWidth*.18),24);
+            if(point&&point.startContainer.nodeType===3){
+                var nodes=cosmoNodes(),sum=0;
+                for(var i=0;i<nodes.length;i++){
+                    if(nodes[i]===point.startContainer){place=sum+point.startOffset;break;}
+                    sum+=nodes[i].nodeValue.length;
+                }
+            }
+            window.__cosmoPosition={offset:offset,width:d.scrollWidth,height:d.scrollHeight,place:place};
+        }
+        return {textOffset:place,highlightId:a?a.id:null,progression:offset/Math.max(1,c?d.scrollWidth-window.innerWidth:d.scrollHeight-window.innerHeight),scrollOffset:offset};
         })())"""
     fun search(query: String): String = """(function(){
         var old=document.querySelectorAll('mark.cosmotune-match');for(var i=0;i<old.length;i++){var p=old[i].parentNode;p.replaceChild(document.createTextNode(old[i].textContent),old[i]);p.normalize();}

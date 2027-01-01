@@ -19,6 +19,7 @@ internal object DesktopOriginalVersion {
         @Suppress("UNUSED_EXPRESSION") revision
         return videoId.isNotBlank() && videoId in pinned
     }
+    init { com.cosmotune.music.data.sources.AudioSourceComparisons.originalPinned = ::isPinned }
 
     /** Keeps [videoId] on YouTube's own upload until it is cleared. */
     fun pin(videoId: String) {

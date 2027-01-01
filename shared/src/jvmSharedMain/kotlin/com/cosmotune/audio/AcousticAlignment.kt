@@ -10,13 +10,8 @@ object AcousticAlignment {
     const val MARGIN_MS = 500L
 
     /**
-     * Whether a better-stream handover may move its seek by a measured offset.
-     *
-     * Off. The comparison itself is covered by synthetic fixtures, but no real pair of renditions
-     * has been measured on either platform, and a wrong answer is audible: the song jumps by up to
-     * half a second at the moment it changes quality. Until real recordings show it helping, the
-     * phone does not decode for it and the desktop neither meters nor pre-rolls the new copy, so
-     * the handover is exactly what it was before this was added.
+     * Android's optional extra analysis decoder remains off. Desktop compares
+     * the decoder envelopes already available during the handover instead.
      */
     val applyToUpgrades: Boolean = false
 

@@ -14,8 +14,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** What playback got to start with, and what is still being looked for. */
 internal class DesktopLiveResolution(
@@ -160,14 +162,24 @@ internal object DesktopSourceRegistry {
     fun subsonicFor(sourceId: String): com.cosmotune.providers.SubsonicCatalogue? =
         configs().firstOrNull { it.id == sourceId && it.kind == DesktopSourceKind.SUBSONIC }?.let(::subsonic)
 
-    private class PackageAdapter(private val install: com.cosmotune.providers.ProviderInstall) : SourceAdapter {
+    private class PackageAdapter(
+        private val install: com.cosmotune.providers.ProviderInstall,
+        private val forDownload: Boolean = false,
+    ) : SourceAdapter {
+        fun checkAutomaticAccess(song: Song) {
+            val id = com.cosmotune.music.data.sources.SourceTrackKeys.parse(song.videoId)?.second
+            com.cosmotune.providers.ProviderHub.state.value.manager?.checkAutomaticAccess(install.manifest.name, id)
+        }
         override val config = DesktopSourceConfig("sflx-${install.manifest.name}", DesktopSourceKind.ADDON, install.manifest.title)
         override val descriptor = DesktopSourceDescriptor(config.id, config.label, "Provider package", config.kind, true, true, true)
         override fun owns(song: Song) = com.cosmotune.music.data.sources.SourceTrackKeys.parse(song.videoId)?.first == config.id
         override suspend fun resolve(song: Song, quality: String?): Result<DesktopStream?> = runCatching {
             val id = com.cosmotune.music.data.sources.SourceTrackKeys.parse(song.videoId)?.takeIf { it.first == config.id }?.second ?: return@runCatching null
-            val policy = providerRequest(quality, false)
-            val stream = com.cosmotune.providers.ProviderHub.state.value.manager?.stream(install.manifest.name, id, policy.first, policy.second) ?: return@runCatching null
+            val policy = providerRequest(quality, forDownload)
+            if (!forDownload) com.cosmotune.audio.reportPlaybackMatch(song.sourceHiRes)
+            val stream = com.cosmotune.providers.ProviderHub.state.value.manager?.stream(
+                install.manifest.name, id, policy.first, policy.second, forDownload = forDownload,
+            ) ?: return@runCatching null
             DesktopStream(stream.url, DesktopStreamFormat(stream.codec, stream.kbps, stream.sampleRateHz, stream.bitDepth),
                 sourceId = config.id, durationSec = stream.durationMs?.div(1000)?.toInt())
         }
@@ -187,6 +199,7 @@ internal object DesktopSourceRegistry {
             if (song.title.isBlank()) return skipped("the song has no title")
             if (song.isVideo) return skipped("the queue's copy is a video upload, not a song")
             val manager = com.cosmotune.providers.ProviderHub.state.value.manager ?: return skipped("provider packages are not loaded yet")
+            manager.checkAutomaticAccess(install.manifest.name)
             // The packages' own host app never searches a download catalogue for a song: it finds the recording's ISRC on a
             // catalogue that searches well and asks this one for that recording. Some catalogues (Amazon Music from India)
             // refuse every search anyway, so asking first saves a wasted search; a search still follows when no ISRC is known.
@@ -238,28 +251,25 @@ internal object DesktopSourceRegistry {
             val name = install.manifest.name
             val isrc = song.recordingIsrc?.let(com.cosmotune.music.data.sources.TrackMatcher::normalizeIsrc)
                 ?: com.cosmotune.providers.RecordingCodes.shared.isrcFor(codeKey(song)) { recordingIsrcOf(song, except = name) }
-            if (isrc == null) {
-                if (explain) DesktopTrackLog.log("  ${config.label}: not asked by ISRC — no other source matched the song with one")
-                return null
-            }
-            val found = manager.byIsrc(name, isrc, song.title, song.artist,
-                song.durationMillis().takeIf { it > 0L }, song.albumName)?.song()
+            val target = com.cosmotune.music.data.sources.TrackMatcher.targetOf(song).copy(recordingIsrc = isrc)
+            val found = manager.recording(name, target)?.song()
             if (found == null) {
-                if (explain) DesktopTrackLog.log("  ${config.label}: has no recording with ISRC $isrc")
+                if (explain) DesktopTrackLog.log("  ${config.label}: no match by recording code or album")
                 return null
             }
             if (found.durationText != null && !DesktopTrackMatcher.withinSeconds(found, song, withinSec)) {
-                if (explain) DesktopTrackLog.log("  ${config.label}: ISRC $isrc is ${found.durationText} long, not the song's ${song.durationText}")
+                if (explain) DesktopTrackLog.log("  ${config.label}: recording is ${found.durationText} long, not the song's ${song.durationText}")
                 return null
             }
-            if (explain) DesktopTrackLog.log("  ${config.label}: found by ISRC $isrc")
+            if (explain) DesktopTrackLog.log("  ${config.label}: matched by recording code or album")
             return found
         }
     }
 
     /** One song's key in [com.cosmotune.providers.RecordingCodes]. */
     private fun codeKey(song: Song): String =
-        com.cosmotune.providers.RecordingCodes.key(song.title, song.artist, song.durationMillis().takeIf { it > 0L }?.div(1000)?.toInt())
+        com.cosmotune.providers.RecordingCodes.key(song.title, song.artist,
+            song.durationMillis().takeIf { it > 0L }?.div(1000)?.toInt(), song.albumName)
 
     /**
      * [song]'s ISRC from the first package (other than [except]) whose search strictly matches it with a row that carries one.
@@ -377,6 +387,7 @@ internal object DesktopSourceRegistry {
      * `worthPrefetching`.
      */
     fun mayServeFromAddon(song: Song): Boolean {
+        if (song.videoId.startsWith("read:audio:")) return false
         val addons = playbackAdapters(null).filterIsInstance<AddonAdapter>()
         if (addons.isEmpty()) return false
         if (DesktopAddonSource.parseTrack(song.videoId) != null) return true
@@ -433,7 +444,7 @@ internal object DesktopSourceRegistry {
                     DesktopSourceKind.YOUTUBE -> YouTubeAdapter(config, forDownload)
                 }
             }.plus(com.cosmotune.providers.ProviderHub.state.value.manager?.store?.state?.value?.installed.orEmpty()
-                .filter { it.enabled && "download_provider" in it.manifest.type }.map(::PackageAdapter))
+                .filter { it.enabled && "download_provider" in it.manifest.type }.map { PackageAdapter(it, forDownload) })
                 .sortedBy { it.config.kind.rank }
 
     fun descriptors(): List<DesktopSourceDescriptor> = configs()
@@ -488,6 +499,43 @@ internal object DesktopSourceRegistry {
             } +
             providers
 
+    /**
+     * Only automatic alternatives have a lookup budget. An unavailable operator must not strand
+     * the queue before it reaches the original recording. Never time out the file transfer here.
+     */
+    internal suspend fun <T> firstDownloadOffer(
+        sources: List<T>,
+        perSourceMs: Long = SUBSTITUTE_TIMEOUT_MS,
+        totalMs: Long = 60_000L,
+        offer: suspend (T) -> DesktopStream?,
+    ): DesktopStream? = withTimeoutOrNull(totalMs) {
+        sources.firstNotNullOfOrNull { source ->
+            currentCoroutineContext().ensureActive()
+            try {
+                withTimeoutOrNull(perSourceMs) { offer(source) }
+            } catch (timeout: kotlinx.coroutines.TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                null
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                // Lookup or verification failed for just this optional source.
+                currentCoroutineContext().ensureActive()
+                DesktopTrackLog.log("Optional download source unavailable: ${failure.javaClass.simpleName}")
+                null
+            }
+        }
+    }
+
+    private suspend fun preferredAlternative(
+        sources: List<SourceAdapter>, song: Song, quality: String?, forDownload: Boolean,
+    ): DesktopStream? = if (forDownload) {
+        // Background downloads must not overwrite the active player's comparison or source status.
+        firstDownloadOffer(sources) { openBestUnreported(it, song, quality, ticket = null) {} }
+    } else {
+        sources.firstNotNullOfOrNull { openBest(it, song, quality) }
+    }
+
     suspend fun resolve(
         song: Song,
         quality: String?,
@@ -497,6 +545,15 @@ internal object DesktopSourceRegistry {
     ): Result<DesktopStream> = runCatching {
         // A song from the listener's WebDAV or SMB share plays from there.
         if (DesktopNetworkShares.owns(song)) return@runCatching DesktopNetworkShares.stream(song)
+        // Read has already selected this exact narration. Never substitute a song with a similar name.
+        if (song.videoId.startsWith("read:audio:")) {
+            check(!forDownload) { "Use Read to manage audiobook downloads." }
+            check(excludedSourceId?.startsWith("read:") != true) { "This audiobook stream could not be played." }
+            val url = requireNotNull(song.localUri) { "This audiobook track has no source." }
+            val address = java.net.URI(url)
+            require(address.scheme in setOf("http", "https") && address.host != null && address.userInfo == null)
+            return@runCatching DesktopStream(url, sourceId = "read:audio")
+        }
         if (song.videoId.startsWith("podio:")) {
             check(excludedSourceId?.startsWith("podio:") != true) { "This Podio stream could not be played" }
             com.cosmotune.podio.YouTubePodcasts.videoId(song.videoId)?.let { videoId ->
@@ -552,10 +609,16 @@ internal object DesktopSourceRegistry {
         // A row from an addon that is out of the walk only for policy — a download from one whose
         // manifest says `allowDownloads: 0` — is looked up elsewhere, like any other track, rather
         // than refused the way a disabled source's row is.
-        val heldBack = addonReference != null && owned == null &&
+        val heldBack = forDownload && addonReference != null && owned == null &&
             configs().any { it.id == addonReference.sourceId && it.enabled && it.isComplete }
         if (!heldBack && (addonReference != null || moduleReference != null || song.videoId.startsWith("jiosaavn:"))) {
             if (owned == null) error("The source for this track is disabled or no longer configured")
+            // An explicit add-on row keeps its provider and mix even when it is cooling down.
+            if (addonReference != null && !forDownload) {
+                check(owned.config.id != excludedSourceId) { "The selected add-on already failed for this recording" }
+                return@runCatching openBest(owned, song, quality, selectedByUser = true)
+                    ?: error("The selected add-on could not play this recording")
+            }
             // This path has nothing to race.
             DesktopTrackLog.log(
                 "resolving '${song.title}' — this row belongs to ${owned.descriptor.name}" +
@@ -576,36 +639,23 @@ internal object DesktopSourceRegistry {
             // Android walks on to other active sources when the pinned source cannot produce a
             // stream.
             // Never YouTube under an addon's own row: its Opus is not the copy that was picked.
-            for (fallback in available.filter {
+            val alternatives = available.filter {
                 it !== owned && it.config.id != excludedSourceId &&
                     !(addonReference != null && it.config.kind == DesktopSourceKind.YOUTUBE)
-            }) {
-                val matched = fallback.match(song) ?: continue
-                fallback.resolve(matched, quality).getOrNull()
-                    ?.takeIf { playableHere(fallback, it) }
-                    ?.let {
-                        DesktopTrackLog.log(
-                            "  fell through to ${fallback.descriptor.name} at " +
-                                it.format.summary.ifBlank { "an unstated format" },
-                        )
-                        return@runCatching it
-                    }
             }
+            preferredAlternative(alternatives, song, quality, forDownload)?.let { return@runCatching it }
             error("${owned.descriptor.name} did not return an audio stream")
         }
 
         // A normal YouTube row is offered to every higher-priority source first so a configured
         // FLAC/module or JioSaavn copy is used when available.
-        for (source in available.filter {
+        val alternatives = available.filter {
             it.config.kind != DesktopSourceKind.YOUTUBE &&
+                !(forDownload && quality.equals("STANDARD", ignoreCase = true)) &&
                 it.config.id != excludedSourceId &&
                 !DesktopOriginalVersion.isPinned(song.videoId)
-        }) {
-            val matched = source.match(song) ?: continue
-            source.resolve(matched, quality).getOrNull()
-                ?.takeIf { playableHere(source, it) }
-                ?.let { return@runCatching it }
         }
+        preferredAlternative(alternatives, song, quality, forDownload)?.let { return@runCatching it }
         val youtube = available.firstOrNull {
             it.config.kind == DesktopSourceKind.YOUTUBE && it.config.id != excludedSourceId
         }
@@ -629,30 +679,105 @@ internal object DesktopSourceRegistry {
      * Resolves a track for immediate playback, racing the sources ranked above YouTube against
      * YouTube itself.
      */
+    private fun SourceAdapter.quickSource() = config.kind == DesktopSourceKind.YOUTUBE ||
+        config.kind == DesktopSourceKind.JIOSAAVN
+
+    /** Resolve a cheap queue starter without fetching an entire second lossless file. */
+    suspend fun previewNext(song: Song, quality: String?): DesktopStream? {
+        if (song.videoId.startsWith("read:audio:")) return null
+        if (song.isVideo || DesktopOriginalVersion.isPinned(song.videoId) ||
+            startPolicySource() != com.cosmotune.audio.PlaybackStartPolicy.FAST_START) return null
+        val candidates = playbackAdapters(quality)
+        val quick = candidates.filter { it.quickSource() }
+        val own = quick.firstOrNull { it.owns(song) || it.config.kind == DesktopSourceKind.YOUTUBE && hasYouTubeOriginal(song) }
+        if (own == null && (!song.videoId.startsWith("src:sflx-") || candidates.none { it.owns(song) })) return null
+        if (song.title.isBlank() || song.artist.isBlank() || song.durationMillis() <= 0)
+            return own?.resolveOwned(song, quality)?.getOrNull()
+        val starters = quick.map { source ->
+            suspend {
+                if (source === own) source.resolveOwned(song, quality).getOrThrow()
+                else openBest(source, song, quality)
+            }
+        }
+        return com.cosmotune.audio.startPlaybackRace(scope, starters, emptyList(),
+            final = { true }, timeoutMs = com.cosmotune.audio.STARTER_PRELOAD_TIMEOUT_MS)?.first
+    }
+
     suspend fun resolveLive(
         song: Song,
         quality: String?,
         excludedSourceId: String? = null,
     ): Result<DesktopLiveResolution> = runCatching {
-        if (song.videoId.startsWith("podio:")) return@runCatching DesktopLiveResolution(resolve(song, quality, excludedSourceId).getOrThrow())
+        if (song.videoId.startsWith("podio:") || song.videoId.startsWith("read:audio:"))
+            return@runCatching DesktopLiveResolution(resolve(song, quality, excludedSourceId).getOrThrow())
         val available = playbackAdapters(quality)
+        // A catalogue identity is not a request to wait for that provider's file.
+        // Add-on mix picks, pinned versions and direct library files stay explicit.
+        val packageOrJio = song.videoId.startsWith("src:sflx-") || song.videoId.startsWith("jiosaavn:")
+        val ytOriginal = !packageOrJio && hasYouTubeOriginal(song)
+        if (startPolicySource() == com.cosmotune.audio.PlaybackStartPolicy.FAST_START &&
+            ceiling(quality) == DesktopAudioQuality.LOSSLESS && !song.isVideo &&
+            song.title.isNotBlank() && song.artist.isNotBlank() && song.durationMillis() > 0 &&
+            !DesktopOriginalVersion.isPinned(song.videoId) && (packageOrJio || ytOriginal) &&
+            (!ytOriginal || !unavailableCopies.isGone(song.videoId)) &&
+            (!packageOrJio || available.any { it.owns(song) })) {
+            val eligible = available.filter { it.config.id != excludedSourceId }
+            val (quick, preferred) = eligible.partition { it.quickSource() }
+            if (quick.isNotEmpty() && preferred.isNotEmpty()) {
+                val youtubeError = java.util.concurrent.atomic.AtomicReference<Throwable?>()
+                fun request(source: SourceAdapter): suspend () -> DesktopStream? = {
+                    when {
+                        ytOriginal && source.config.kind == DesktopSourceKind.YOUTUBE ->
+                            source.resolve(song, quality).onFailure {
+                                youtubeError.set(it)
+                                if (it !is kotlinx.coroutines.CancellationException)
+                                    DesktopTrackLog.log("YouTube starter unavailable: ${it.javaClass.simpleName}")
+                            }.getOrThrow()
+                        source.owns(song) -> openBest(source, song, quality, selectedByUser = true)
+                        else -> openBest(source, song, quality)
+                    }
+                }
+                val answer = com.cosmotune.audio.startPlaybackRace(scope, quick.map(::request), preferred.map(::request),
+                    { it.format.isLossless || it.format.isDolbyAtmos }, UPGRADE_TIMEOUT_MS,
+                    losslessDepth = { stream -> stream.format.takeIf { it.isLossless }?.bitDepth })
+                if (answer != null) return@runCatching DesktopLiveResolution(answer.first, answer.upgrade)
+                if (ytOriginal) return@runCatching DesktopLiveResolution(orStandIn(song, quality, excludedSourceId, youtubeError.get(), false))
+                error("No enabled source returned a playable copy of this recording")
+            }
+        }
         val owned = song.videoId.startsWith("src:sflx-") || subsonicOwnerOf(song) != null || available.any { it.owns(song) } ||
+            DesktopAddonSource.parseTrack(song.videoId) != null ||
             DesktopModuleSource.parseTrack(song.videoId) != null ||
             song.videoId.startsWith("jiosaavn:")
         if (owned) {
             val direct = resolve(song, quality, excludedSourceId)
             direct.getOrNull()?.let { return@runCatching DesktopLiveResolution(it) }
             val failure = direct.exceptionOrNull() ?: error("No stream")
-            // A row from a provider package is played by that package alone, and a package whose own service
-            // is down (YouTube Music's answers api_error for every recording) would leave the song silent
-            // although other sources hold the same recording. The song is looked up by title and artist on
-            // the sources that are left, the failed package excluded.
+            if (failure is kotlinx.coroutines.CancellationException) throw failure
+            // Keep the selected provider's failure on the original recording, even if the
+            // alternate recording has a different catalogue ID.
             val failedPackage = com.cosmotune.music.data.sources.SourceTrackKeys.parse(song.videoId)?.first?.takeIf { it.startsWith("sflx-") }
                 ?: throw failure
-            DesktopTrackLog.log("'${song.title}' could not be played by ${com.cosmotune.providers.ProviderHub.sourceName(failedPackage) ?: failedPackage}: ${failure.message}; looking for it elsewhere")
-            val stand = available.firstOrNull { it.config.kind == DesktopSourceKind.YOUTUBE }?.match(song)
+            val providerName = com.cosmotune.providers.ProviderHub.sourceName(failedPackage) ?: failedPackage
+            val reports = com.cosmotune.music.data.sources.AudioSourceComparisons
+            val target = com.cosmotune.music.data.sources.TrackMatcher.targetOf(song)
+            reports.failed(reports.start(target, failedPackage, providerName, selectedByUser = true), failure)
+            if (target.isVideo || target.title.isBlank() || target.artist.isBlank()) throw failure
+            DesktopTrackLog.log("'${song.title}' could not be played by $providerName: ${failure.javaClass.simpleName}; looking for it elsewhere")
+            val others = available.filter { it.config.id != failedPackage && it.config.id != excludedSourceId }
+            val stand = others.firstOrNull { it.config.kind == DesktopSourceKind.YOUTUBE }?.match(song)
+            if (stand != null) {
+                if (excludedSourceId == null || excludedSourceId == failedPackage) {
+                    return@runCatching resolveLive(stand, quality, failedPackage).getOrThrow()
+                }
+                // A second exclusion is active. Don't send it back through the single-exclusion race.
+                val original = others.first { it.config.kind == DesktopSourceKind.YOUTUBE }.resolve(stand, quality)
+                original.getOrNull()?.let { return@runCatching DesktopLiveResolution(it) }
+                (original.exceptionOrNull() as? kotlinx.coroutines.CancellationException)?.let { throw it }
+            }
+            val alternate = firstSubstitute(others.filter { it.config.kind != DesktopSourceKind.YOUTUBE }, song, quality)
                 ?: throw failure
-            return@runCatching resolveLive(stand, quality, failedPackage).getOrThrow()
+            return@runCatching DesktopLiveResolution(alternate)
         }
 
         // An upload already found gone: the copy that stood in for it, or the search for one, comes before the dead
@@ -767,7 +892,7 @@ internal object DesktopSourceRegistry {
      * rules; else another YouTube upload of the song. The log says which one played.
      */
     private suspend fun standIn(song: Song, quality: String?, excludedSourceId: String?): DesktopStream? {
-        if (song.isVideo || song.title.isBlank()) return null
+        if (song.isVideo || song.title.isBlank() || DesktopOriginalVersion.isPinned(song.videoId)) return null
         unavailableCopies.standInFor(song.videoId)?.let { copy ->
             resolve(copy, quality, excludedSourceId).getOrNull()?.let { stream ->
                 DesktopTrackLog.log("'${song.title}' is gone from YouTube; playing the copy that stood in last time ('${copy.title}' by '${copy.artist}' on ${sourceNameFor(stream)})")
@@ -846,9 +971,14 @@ internal object DesktopSourceRegistry {
         requests = sources.map { source -> suspend { openBest(source, song, quality) } },
         timeoutMs = timeoutMs,
         better = { previous, next -> betterOf(previous, next) },
+        upgrading = playing != null && ceiling(quality) == DesktopAudioQuality.LOSSLESS,
         ready = { offer ->
             if (waitForBest) false
-            else if (playing != null) worthSwapping(offer.format, playing)
+            else if (playing != null) worthSwapping(offer.format, playing).also { worth ->
+                if (!worth) com.cosmotune.music.data.sources.AudioSourceComparisons.explain(
+                    com.cosmotune.music.data.sources.TrackMatcher.targetOf(song), offer.sourceId,
+                    com.cosmotune.music.data.sources.AudioSourceComparisons.Decision.QUALITY, ticket = offer.comparison)
+            }
             else true // The initial race starts playback; the patient retry requires an actual upgrade.
         },
     )
@@ -873,6 +1003,7 @@ internal object DesktopSourceRegistry {
         playing: DesktopStream?,
         quality: String? = null,
     ): DesktopStream? {
+        if (song.videoId.startsWith("read:audio:")) return null
         // This is an explicit second look. Empty catalogue answers and failed/expired stream URLs
         // from the first pass must not make the retry a cache hit.
         DesktopAddonSource.clearCompletedTrackCalls()
@@ -886,7 +1017,11 @@ internal object DesktopSourceRegistry {
             "asking ${better.joinToString { it.descriptor.name }} again for a better copy of " +
                 "'${song.title}'",
         )
-        return firstSubstitute(better, song, quality, playing?.format, UPGRADE_TIMEOUT_MS)
+        return com.cosmotune.music.data.sources.AudioSourceComparisons.upgradeWhenAvailable(
+            com.cosmotune.music.data.sources.TrackMatcher.targetOf(song), better, { it.config.id },
+        ) { available ->
+            firstSubstitute(available, song, quality, playing?.format, UPGRADE_TIMEOUT_MS)
+        }
     }
 
     /** Whether a stream a source handed back can actually be played here. */
@@ -896,18 +1031,19 @@ internal object DesktopSourceRegistry {
      * More than one row is opened, because a catalogue that holds a track can still fail on the
      * particular row matched first — and rows advertising the tier being asked for go first.
      */
-    private suspend fun openBest(source: SourceAdapter, song: Song, quality: String?): DesktopStream? {
+    private suspend fun openBest(source: SourceAdapter, song: Song, quality: String?, selectedByUser: Boolean = false): DesktopStream? {
         val ticket = com.cosmotune.music.data.sources.AudioSourceComparisons.start(
-            com.cosmotune.music.data.sources.TrackMatcher.targetOf(song), source.config.id, source.descriptor.name)
+            com.cosmotune.music.data.sources.TrackMatcher.targetOf(song), source.config.id, source.descriptor.name, selectedByUser)
         try {
-            var hadMatches = false
-            val result = openBestUnreported(source, song, quality, ticket) { hadMatches = true }
+            var hadMatches = selectedByUser
+            val result = if (selectedByUser) source.resolveOwned(song, quality).getOrThrow()?.takeIf { playableHere(source, it) }
+                else openBestUnreported(source, song, quality, ticket) { hadMatches = true }
             val format = result?.format?.let { com.cosmotune.music.data.sources.StreamFormat(it.codec, it.kbps, it.sampleRateHz, it.bitDepth) }
             com.cosmotune.music.data.sources.AudioSourceComparisons.finish(ticket,
                 if (result != null) com.cosmotune.music.data.sources.AudioSourceComparisons.Status.AVAILABLE
                 else if (hadMatches) com.cosmotune.music.data.sources.AudioSourceComparisons.Status.UNAVAILABLE
                 else com.cosmotune.music.data.sources.AudioSourceComparisons.Status.NO_MATCH, listOfNotNull(format))
-            return result
+            return result?.copy(comparison = ticket)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             com.cosmotune.music.data.sources.AudioSourceComparisons.finish(ticket,
                 if (cancelled is kotlinx.coroutines.TimeoutCancellationException) com.cosmotune.music.data.sources.AudioSourceComparisons.Status.TIMEOUT
@@ -923,10 +1059,12 @@ internal object DesktopSourceRegistry {
         source: SourceAdapter,
         song: Song,
         quality: String?,
-        ticket: com.cosmotune.music.data.sources.AudioSourceComparisons.Ticket,
+        ticket: com.cosmotune.music.data.sources.AudioSourceComparisons.Ticket?,
         onMatched: () -> Unit,
     ): DesktopStream? {
-        val matches = source.matches(song)
+        val matches = if (source is AddonAdapter) DesktopAddonSource.matches(
+            source.config, song, explainAs = source.config.label, comparison = ticket)
+            else source.matches(song)
         if (matches.isEmpty()) {
             // A leg cancelled by a sibling winning the race has not missed anything.
             if (currentCoroutineContext().isActive) {
@@ -935,21 +1073,21 @@ internal object DesktopSourceRegistry {
             return null
         }
         onMatched()
-        val wantsLossless = ceiling(quality) == DesktopAudioQuality.LOSSLESS
+        // Do not open more lossy listings once a starter has a playable match.
+        val wantsLossless = ceiling(quality) == DesktopAudioQuality.LOSSLESS &&
+            !(ticket != null && source.quickSource() && startPolicySource().allowsAutomaticUpgrade)
         var settleFor: DesktopStream? = null
         for (match in preferred(matches, song, wantsLossless).take(STREAM_ATTEMPTS)) {
+            if (source is PackageAdapter) source.checkAutomaticAccess(match)
             val stream = source.resolve(match, quality).onFailure { error ->
                 if (error is kotlinx.coroutines.CancellationException) throw error
-                com.cosmotune.music.data.sources.AudioSourceComparisons.failed(ticket, error)
+                if (ticket != null) com.cosmotune.music.data.sources.AudioSourceComparisons.failed(ticket, error)
                 val status = Regex("(?i)\\bHTTP\\s+(\\d{3})\\b").find(error.message.orEmpty())?.groupValues?.get(1)
                 DesktopTrackLog.log("${source.descriptor.name} stream failed for '${match.title}': ${error.javaClass.simpleName}" +
                     (status?.let { ", HTTP $it" } ?: "") +
                     ((error as? com.cosmotune.providers.ProviderResolutionException)
                         ?.let { listOfNotNull(it.errorType, it.hostApi, it.hostFailureKind) }?.takeIf { it.isNotEmpty() }
-                        ?.joinToString(", ", prefix = " (", postfix = ")") ?: "") +
-                    // Anything the provider runtime did not classify says what it is only in its message and stack.
-                    (if (error is com.cosmotune.providers.ProviderResolutionException) "" else
-                        error.message?.lineSequence()?.firstOrNull()?.take(200)?.let { ": $it" }.orEmpty()))
+                        ?.joinToString(", ", prefix = " (", postfix = ")") ?: ""))
                 if (error !is com.cosmotune.providers.ProviderResolutionException && error !is com.cosmotune.providers.ProviderBackoffException) {
                     error.stackTrace.take(10).forEach { DesktopTrackLog.log("    at $it") }
                 }
@@ -982,7 +1120,8 @@ internal object DesktopSourceRegistry {
         val eligible = sameLength.ifEmpty { matches }
         if (!wantsLossless) return eligible
         // Stable, so the confidence order the matcher produced survives inside each tier.
-        return eligible.sortedByDescending { it.sourceQuality == DesktopModuleSource.LOSSLESS }
+        return eligible.sortedWith(compareByDescending<Song> { it.sourceQuality == DesktopModuleSource.LOSSLESS }
+            .thenByDescending { it.sourceQuality == DesktopModuleSource.LOSSLESS && it.sourceHiRes })
     }
 
     /** Which of two renditions of the same recording is the better one. */
@@ -1018,6 +1157,7 @@ internal object DesktopSourceRegistry {
 
     /** Whether this row has a YouTube upload behind it to go back to. */
     fun hasYouTubeOriginal(song: Song): Boolean =
+        !song.videoId.startsWith("read:audio:") &&
         subsonicOwnerOf(song) == null &&
         DesktopAddonSource.parseTrack(song.videoId) == null &&
             DesktopModuleSource.parseTrack(song.videoId) == null &&
@@ -1026,10 +1166,12 @@ internal object DesktopSourceRegistry {
             song.videoId.isNotBlank()
 
     /** The configured source a stream came from, for a log line. */
-    internal fun sourceNameFor(stream: DesktopStream): String =
-        stream.sourceId?.takeIf { it.startsWith("podio:") }?.let { com.cosmotune.podio.podioSourceName(it) }
+    internal fun sourceNameFor(stream: DesktopStream): String = when (stream.sourceId) {
+        "read:audio" -> "Audiobook"
+        else -> stream.sourceId?.takeIf { it.startsWith("podio:") }?.let { com.cosmotune.podio.podioSourceName(it) }
             ?: configs().firstOrNull { it.id == stream.sourceId }?.displayName
             ?: com.cosmotune.providers.ProviderHub.sourceName(stream.sourceId) ?: "a configured source"
+    }
 
     internal fun providerRequest(quality: String?, forDownload: Boolean): Pair<Int?, Boolean> {
         if (forDownload) return when ((quality ?: DesktopPersistence().string("download_quality", "LOSSLESS")).uppercase()) {

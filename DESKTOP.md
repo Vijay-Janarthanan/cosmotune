@@ -27,14 +27,13 @@ running `gradlew.bat :desktopApp:run`.
 
 ## Installing a release
 
-Every download on the [releases page](https://github.com/Vijay-Janarthanan/cosmotune/releases) carries its own Java
-runtime, the FFmpeg and ONNX natives, the Automix analyser and its models.
-Nothing else has to be installed first — no JDK, no codec pack.
+The desktop downloads on the [releases page](https://github.com/Vijay-Janarthanan/cosmotune/releases) include a Java
+runtime, native FFmpeg and ONNX libraries and the Automix analyser. From 1.0.60 the default package leaves the
+optional [audio models](docs/audio-tools.md) out of the installer. Regular playback needs no extra model, JDK or codec pack.
 
 | Platform | Download | Notes |
 |---|---|---|
 | macOS | `Cosmotune-<version>-macos-arm64.dmg` | For Apple Silicon Macs (M1/M2/M3/M4/later). Drag to Applications. |
-| macOS | `Cosmotune-<version>-macos-x64.dmg` | For Intel Macs. Drag to Applications. |
 | Linux | `Cosmotune-<version>-linux-x86_64.AppImage` | `chmod +x` it and run. No install, works on any distribution. |
 | Windows | `Cosmotune-<version>-windows-x64-setup.exe` | The ordinary installer. Installs for all users into the folder you choose (Program Files suggested), with a Start menu entry and a desktop shortcut. Windows asks for permission. |
 

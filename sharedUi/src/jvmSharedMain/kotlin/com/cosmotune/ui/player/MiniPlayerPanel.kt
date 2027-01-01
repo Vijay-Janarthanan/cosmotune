@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -88,7 +88,7 @@ fun MiniPlayerPanel(
                         OrbitPlayButton(playing, onPlayPause, look, Modifier.testTag("mini:playpause"), size = 42.dp)
                         OrbitRoundButton(CosmoIcons.Next, "Next", look.ink, onNext, Modifier.testTag("mini:next"), size = 36.dp)
                         Spacer(Modifier.weight(1f))
-                        OrbitRoundButton(Icons.Rounded.OpenInNew, "Open Cosmotune", look.dim, onOpen, Modifier.testTag("mini:open"), size = 36.dp)
+                        OrbitRoundButton(Icons.AutoMirrored.Rounded.OpenInNew, "Open Cosmotune", look.dim, onOpen, Modifier.testTag("mini:open"), size = 36.dp)
                     }
                 }
             }

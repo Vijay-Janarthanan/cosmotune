@@ -247,7 +247,7 @@ class LegalTextsTest {
         "desktopApp/src/main/kotlin/com/cosmotune/music/desktop/DesktopApp.kt" to
             "if (videoShowing) return@modePage com.cosmotune.video.host.DesktopVideoPage(contentPadding)",
         "desktopApp/src/main/kotlin/com/cosmotune/music/desktop/DesktopApp.kt" to
-            "if (com.cosmotune.video.host.DesktopModeHost.active.or(com.cosmotune.video.host.DesktopModeHost.mangaActive).or(com.cosmotune.video.host.DesktopModeHost.podioActive).or(com.cosmotune.video.host.DesktopModeHost.watchActive)) return@onPreviewKeyEvent false",
+            "if (com.cosmotune.video.host.DesktopModeHost.active.or(com.cosmotune.video.host.DesktopModeHost.mangaActive).or(com.cosmotune.video.host.DesktopModeHost.podioActive).or(com.cosmotune.video.host.DesktopModeHost.watchActive)) return@onKeyEvent false",
     )
 
     @Test fun theHookTableQuotesEveryHookAsTheSourceHasItToday() {

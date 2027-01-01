@@ -12,11 +12,12 @@ internal object TvWatchResume {
 
     /** True when [intent] is such a card's link (and is now pending). */
     fun consume(intent: Intent?): Boolean {
-        if (intent?.action != Intent.ACTION_VIEW) return false
+        if (intent?.action != Intent.ACTION_VIEW || intent.getBooleanExtra(CONSUMED, false)) return false
         val key = WatchNextPlan.resumeKey(intent.dataString) ?: return false
+        intent.putExtra(CONSUMED, true)
         pending.value = key
         return true
     }
 
-    fun handled() { pending.value = null }
+    private const val CONSUMED = "cosmotune.watchNextConsumed"
 }

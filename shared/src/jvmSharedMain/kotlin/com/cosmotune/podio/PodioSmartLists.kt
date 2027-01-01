@@ -23,7 +23,16 @@ import kotlinx.serialization.Serializable
      * Words the episode's title or notes must have, gPodder's episode query in plain words: "interview" keeps the episodes that say
      * it, "-trailer" leaves out those that do, a phrase in quotes is kept as one. Empty for any.
      */
-    val words: String = "")
+    val words: String = "",
+    val episodeTypes: Set<String> = emptySet())
+
+object PodioEpisodeTypes {
+    val labels = mapOf("full" to "Full episodes", "trailer" to "Trailers", "bonus" to "Bonuses")
+    fun accepts(episode: PodcastEpisode, allowed: Set<String>): Boolean {
+        val type = episode.episodeType ?: return true
+        return allowed.isEmpty() || type !in labels || type in allowed
+    }
+}
 
 object PodioSmartLists {
     const val MAX = 20
@@ -39,6 +48,7 @@ object PodioSmartLists {
             val published = PodioRefresh.publishedAt(episode.published)
             (!list.unplayed || !heard) && (!list.started || begun) && (!list.downloaded || id in downloaded) &&
                 (list.shows.isEmpty() || show.id in list.shows) &&
+                PodioEpisodeTypes.accepts(episode, saved.showSettings[show.id]?.episodeTypes ?: list.episodeTypes) &&
                 (list.maxMinutes <= 0 || episode.durationSeconds in 1..list.maxMinutes * 60L) &&
                 (list.withinDays <= 0 || published != null && nowMs - published <= list.withinDays * 86_400_000L) &&
                 matchesWords(list.words, episode.title + " " + episode.description)
@@ -74,6 +84,7 @@ object PodioSmartLists {
     fun describe(list: PodioSmartList, showCount: Int = list.shows.size): String = listOfNotNull(
         "Unplayed".takeIf { list.unplayed }, "Started".takeIf { list.started }, "Downloaded".takeIf { list.downloaded },
         list.maxMinutes.takeIf { it > 0 }?.let { "$it min or less" },
+        list.episodeTypes.mapNotNull { PodioEpisodeTypes.labels[it] }.joinToString().takeIf { it.isNotBlank() },
         when (list.withinDays) { 0 -> null; 1 -> "Today"; 7 -> "This week"; 30 -> "This month"; else -> "Last ${list.withinDays} days" },
         showCount.takeIf { it > 0 }?.let { if (it == 1) "1 show" else "$it shows" },
         list.words.trim().takeIf { it.isNotEmpty() }?.let { "“${it.take(40)}”" },

@@ -1,6 +1,8 @@
 package com.cosmotune.video.ui
 
 import com.cosmotune.ui.modes.ModeLinks
+import com.cosmotune.ui.modes.SongVideoSession
+import com.cosmotune.ui.modes.SongVideoTransport
 import com.cosmotune.ui.modes.musicVideoLink
 import com.cosmotune.ui.modes.musicVideoMomentMs
 import com.cosmotune.music.data.canvas.CanvasArtwork
@@ -20,6 +22,11 @@ class MusicLinkContractTest {
 
     /** A recorder of what the hosts are asked. */
     private class Recorder : ModeLinks {
+        var session: SongVideoSession? = null
+        override fun watchSongVideo(session: SongVideoSession, title: String, artist: String) {
+            this.session = session
+            super.watchSongVideo(session, title, artist)
+        }
         val asked = ArrayList<List<Any?>>()
         override fun watchMusicVideo(videoId: String, title: String, artist: String, atVideoMs: Long?) {
             asked += listOf(videoId, title, artist, atVideoMs)
@@ -55,6 +62,28 @@ class MusicLinkContractTest {
         songMs = 199_000L
         action()
         assertEquals(listOf<Any?>("dQw4w9WgXcQ", "Song", "Artist", null), links.asked.last(), "past the video's end: no moment, the video opens as it was left")
+    }
+
+    @Test fun adjustedRoundTripPreservesRecordingAndStopsTheVideoBeforeMusic() {
+        for (timing in listOf(-300L, 300L)) {
+            val actions = mutableListOf<String>()
+            val links = Recorder()
+            var id = "original"
+            val transport = SongVideoTransport({ id }, { actions.add("pause") }, { ms, play -> actions.add("$id $ms $play") })
+            val map = SyncMap(listOf(SyncSegment(0, 30_000, 4_000), SyncSegment(40_000, 80_000, 9_000, rate = 1.25)))
+            assertNotNull(musicVideoLink(links, synced.copy(syncMap = map), "Song", "Artist", id, timing, true, transport) { 20_000 })()
+            val session = assertNotNull(links.session)
+            assertEquals(24_000L + timing, session.startMs)
+            assertEquals(50_000L, session.mappedSongMs(61_500L + timing))
+            assertNull(session.mappedSongMs(1_000L))
+            assertNull(session.mappedSongMs(40_000L))
+            session.restore(transport, 61_500L + timing) { actions.add("stop video") }
+            assertEquals(listOf("pause", "stop video", "original 50000 true"), actions)
+            session.restore(transport, null) { actions.add("unavailable") }
+            assertEquals("original 20000 true", actions.last())
+            id = "other"
+            assertEquals(false, session.restore(transport, 12_000L) { error("queue changed") })
+        }
     }
 
     @Test fun theMomentIsThePolicysTargetAndNullOutsideTheVideo() {

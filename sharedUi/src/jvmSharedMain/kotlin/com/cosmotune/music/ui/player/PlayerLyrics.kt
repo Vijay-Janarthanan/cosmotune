@@ -471,8 +471,6 @@ internal sealed interface LyricsTranslationUiState {
     data object SameLanguage : LyricsTranslationUiState
 }
 
-internal enum class LyricsDisplayMode { Original, Romanized, Translated }
-
 private const val TRANSLATION_MOTION_MS = 540
 private const val PARTICLES_PER_VOICE = 18
 
@@ -2981,11 +2979,8 @@ internal fun rememberLyricsTranslation(
     var romanizationState by remember(trackId, translationLanguage, lyrics) {
         mutableStateOf<LyricsTranslationUiState>(LyricsTranslationUiState.Idle)
     }
-    var lyricsDisplayMode by remember(trackId, translationLanguage, lyrics) {
-        mutableStateOf(LyricsDisplayMode.Original)
-    }
-    val showingTranslation = lyricsDisplayMode == LyricsDisplayMode.Translated
-    val showingRomanization = lyricsDisplayMode == LyricsDisplayMode.Romanized
+    var showingTranslation by remember(trackId, translationLanguage, lyrics) { mutableStateOf(false) }
+    var showingRomanization by remember(trackId, translationLanguage, lyrics) { mutableStateOf(false) }
     var translationTransition by remember(trackId) { mutableIntStateOf(0) }
     var translationJob by remember(trackId, translationLanguage, lyrics) {
         mutableStateOf<Job?>(null)
@@ -2999,31 +2994,17 @@ internal fun rememberLyricsTranslation(
             romanizationJob?.cancel()
         }
     }
-    val displayedLyrics = when (lyricsDisplayMode) {
-        LyricsDisplayMode.Translated ->
-            (translationState as? LyricsTranslationUiState.Ready)?.lines ?: lyrics.orEmpty()
-        LyricsDisplayMode.Romanized ->
-            (romanizationState as? LyricsTranslationUiState.Ready)?.lines ?: lyrics.orEmpty()
-        LyricsDisplayMode.Original -> lyrics.orEmpty()
-    }
-    // What the panel draws in small type under each original line, Apple
-    // Music style. The panel itself always keeps the original words; only the
-    // one-line strip over the scrubber swaps to [displayedLyrics]. One mode at
-    // a time by construction — [lyricsDisplayMode] holds a single value.
-    val lyricsSubLines = when (lyricsDisplayMode) {
-        LyricsDisplayMode.Translated -> (translationState as? LyricsTranslationUiState.Ready)?.lines
-        LyricsDisplayMode.Romanized -> (romanizationState as? LyricsTranslationUiState.Ready)?.lines
-        LyricsDisplayMode.Original -> null
+    val translated = (translationState as? LyricsTranslationUiState.Ready)?.lines?.takeIf { showingTranslation }
+    val romanized = (romanizationState as? LyricsTranslationUiState.Ready)?.lines?.takeIf { showingRomanization }
+    val displayedLyrics = translated ?: romanized ?: lyrics.orEmpty()
+    val lyricsSubLines = remember(lyrics, romanized, translated) {
+        com.cosmotune.lyrics.LyricPractice.subtitles(lyrics.orEmpty(), romanized, translated)
     }
     val translationScope = rememberCoroutineScope()
     val toggleTranslation: () -> Unit = toggleTranslation@{
         when (val state = translationState) {
             is LyricsTranslationUiState.Ready -> {
-                lyricsDisplayMode = if (showingTranslation) {
-                    LyricsDisplayMode.Original
-                } else {
-                    LyricsDisplayMode.Translated
-                }
+                showingTranslation = !showingTranslation
                 translationTransition++
                 haptics.play(Haptic.Select)
             }
@@ -3037,10 +3018,6 @@ internal fun rememberLyricsTranslation(
                 if (source.isEmpty()) return@toggleTranslation
                 haptics.play(Haptic.Tap)
                 translationState = LyricsTranslationUiState.Loading
-                romanizationJob?.cancel()
-                if (romanizationState is LyricsTranslationUiState.Loading) {
-                    romanizationState = LyricsTranslationUiState.Idle
-                }
                 translationJob?.cancel()
                 translationJob = translationScope.launch {
                     when (
@@ -3052,7 +3029,7 @@ internal fun rememberLyricsTranslation(
                     ) {
                         is LyricsTranslationResult.Translated -> {
                             translationState = LyricsTranslationUiState.Ready(result.lines)
-                            lyricsDisplayMode = LyricsDisplayMode.Translated
+                            showingTranslation = true
                             translationTransition++
                             haptics.play(Haptic.ToggleOn)
                         }
@@ -3072,11 +3049,7 @@ internal fun rememberLyricsTranslation(
     val toggleRomanization: () -> Unit = toggleRomanization@{
         when (val state = romanizationState) {
             is LyricsTranslationUiState.Ready -> {
-                lyricsDisplayMode = if (showingRomanization) {
-                    LyricsDisplayMode.Original
-                } else {
-                    LyricsDisplayMode.Romanized
-                }
+                showingRomanization = !showingRomanization
                 translationTransition++
                 haptics.play(Haptic.Select)
             }
@@ -3090,10 +3063,6 @@ internal fun rememberLyricsTranslation(
                 if (source.isEmpty()) return@toggleRomanization
                 haptics.play(Haptic.Tap)
                 romanizationState = LyricsTranslationUiState.Loading
-                translationJob?.cancel()
-                if (translationState is LyricsTranslationUiState.Loading) {
-                    translationState = LyricsTranslationUiState.Idle
-                }
                 romanizationJob?.cancel()
                 romanizationJob = translationScope.launch {
                     when (
@@ -3105,7 +3074,7 @@ internal fun rememberLyricsTranslation(
                     ) {
                         is LyricsRomanizationResult.Romanized -> {
                             romanizationState = LyricsTranslationUiState.Ready(result.lines)
-                            lyricsDisplayMode = LyricsDisplayMode.Romanized
+                            showingRomanization = true
                             translationTransition++
                             haptics.play(Haptic.ToggleOn)
                         }

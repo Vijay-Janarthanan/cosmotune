@@ -40,6 +40,9 @@ object JioSaavnMatcher {
         }
         if (wanted.core.isBlank()) return emptyList()
         val scored = candidates.mapNotNull { candidate ->
+            val code = TrackMatcher.normalizeIsrc(target.recordingIsrc)
+            val otherCode = TrackMatcher.normalizeIsrc(candidate.recordingIsrc)
+            if (code != null && otherCode != null && code != otherCode) return@mapNotNull null
             val got = TrackMatcher.parseTitle(candidate.title, candidate.artist)
             val wantedKey = key(wanted.core)
             val gotKey = key(got.core)
@@ -51,8 +54,9 @@ object JioSaavnMatcher {
                 return@mapNotNull null
             val actual = TrackMatcher.secondsOf(candidate.durationText)
             val drift = if (target.durationSec != null && actual != null) abs(target.durationSec - actual) else null
-            // Video intros and abridged uploads cannot be exchanged automatically for album audio.
-            if (drift != null && drift > 15) return@mapNotNull null
+            // A longer or shorter edit in an album-only result must not stop the caller
+            // from asking the next query for a release with the correct running time.
+            if (drift != null && drift > 5) return@mapNotNull null
             val albumMatches = sameAlbum(target, candidate)
             val shared = sharesCredit(target, candidate)
             // A shortened title or minor romanisation difference needs BOTH the exact release

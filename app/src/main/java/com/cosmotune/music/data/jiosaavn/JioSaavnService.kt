@@ -121,6 +121,7 @@ internal fun prioritizeExplicit(songs: List<RawSongItem>): List<RawSongItem> =
     songs.sortedByDescending { it.isExplicit }
 
 object JioSaavnService {
+    private val recent = com.cosmotune.music.data.sources.RecentSaavnResults<RawMoreInfo>()
     private const val TAG = "Cosmotune"
     
     // https://www.jiosaavn.com/api.php
@@ -205,6 +206,9 @@ object JioSaavnService {
         }
 
         val body = json.decodeFromString<RawSearchResponse>(response.bodyAsText())
+        body.results.forEach { row ->
+            if (row.moreInfo.encryptedMediaUrl.isNotBlank()) recent.offer(row.id, row.moreInfo)
+        }
         body.results
     }.getOrElse {
         TrackLog.w(TAG, "Saavn search error: ${it.message}")
@@ -212,6 +216,9 @@ object JioSaavnService {
     }
 
     suspend fun getStreamUrl(saavnSongId: String): SaavnStream? {
+        recent.take(saavnSongId)?.let { info ->
+            runCatching { bestStream(info.encryptedMediaUrl, info.supports320) }.getOrNull()?.let { return it }
+        }
         val result = runCatching {
             val response = client.get("") {
                 parameter("__call", "song.getDetails")

@@ -74,7 +74,7 @@ class ProviderRepositories(private val packages: ProviderPackages,
             require(index.version == 1) { "Unsupported provider repository" }
             index.extensions.forEach { it.validate() }
             require(index.extensions.map { it.identity }.distinct().size == index.extensions.size) { "Duplicate repository provider identity" }
-            index
+            MornyeCatalogue.resolve(address, index)
         }
     }
 
@@ -98,7 +98,7 @@ class ProviderRepositories(private val packages: ProviderPackages,
             currentCoroutineContext().ensureActive()
             require(url.isHttps && url.username.isEmpty() && url.password.isEmpty()) { "Provider repository requests require HTTPS" }
             require(visited.add(url.toString())) { "Provider repository redirect loop" }
-            val result = client.newCall(Request.Builder().url(url).header("User-Agent", "Cosmotune/1.0.59").build()).withReply { reply ->
+            val result = client.newCall(Request.Builder().url(url).header("User-Agent", "Cosmotune/1.0.60").build()).withReply { reply ->
                 currentCoroutineContext().ensureActive()
                 if (reply.code in setOf(301, 302, 303, 307, 308)) {
                     null to (url.resolve(reply.header("Location").orEmpty()) ?: error("Invalid provider repository redirect"))

@@ -223,10 +223,10 @@ object PlaylistLinkImport {
             .build()
         return client.newCall(request).execute().use { response ->
             when (response.code) {
-                in 200..299 -> response.body?.source()?.let { source ->
+                in 200..299 -> response.body.source().let { source ->
                     if (source.request(MAX_BODY + 1)) throw ImportException("$what sent a playlist page larger than 8 MB.")
                     source.readUtf8()
-                }.orEmpty()
+                }
                 404 -> throw ImportException("$what could not find that. Is it public?")
                 429 -> throw ImportException("$what is limiting requests. Try again in a minute.")
                 else -> throw ImportException("$what answered with an error (${response.code}).")

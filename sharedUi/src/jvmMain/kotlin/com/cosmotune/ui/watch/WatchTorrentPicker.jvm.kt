@@ -15,7 +15,7 @@ import kotlinx.coroutines.withContext
 @Composable internal actual fun rememberTorrentFilePicker(onPicked: (ByteArray) -> Unit): () -> Unit {
     val scope = rememberCoroutineScope()
     val latest = rememberUpdatedState(onPicked)
-    return remember(scope) { { scope.launch {
+    return remember<() -> Unit>(scope) { { scope.launch {
         val bytes = withContext(Dispatchers.IO) {
             var selected: File? = null
             SwingUtilities.invokeAndWait {
@@ -29,5 +29,5 @@ import kotlinx.coroutines.withContext
             selected?.takeIf { it.isFile && it.length() <= 4 shl 20 }?.readBytes()
         }
         if (bytes != null) latest.value(bytes)
-    }; Unit } }
+    } } }
 }

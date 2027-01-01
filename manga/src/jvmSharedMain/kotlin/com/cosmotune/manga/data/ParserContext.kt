@@ -54,7 +54,7 @@ class ParserContext(root: File, protection: MangaFileProtection = UnsealedMangaF
         return newMangaBitmap(width, height)
     }
     override fun redrawImageResponse(response: Response, redraw: (Bitmap) -> Bitmap): Response {
-        val body = response.body ?: return response
+        val body = response.body
         require(body.contentLength() <= MangaArchive.MAX_PAGE_BYTES) { "Page exceeds the decoding limit" }
         val bytes = body.byteStream().use { input ->
             val out = java.io.ByteArrayOutputStream()

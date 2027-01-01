@@ -54,6 +54,17 @@ test('public searches keep a single titled entry per video and do not execute pa
   assert.throws(() => videos('var ytInitialData = alert(1);</script>'))
 })
 
+test('an ended broadcast with a stale Live badge is a replay, and Shorts require an explicit signal', () => {
+  const row = { videoId: video.id, title: { simpleText: 'Replay' }, lengthText: { simpleText: '3:52' },
+    isPostLiveDvr: true, badges: [{ metadataBadgeRenderer: { style: 'BADGE_STYLE_TYPE_LIVE_NOW' } }] }
+  const data = { contents: [{ videoRenderer: row }, { videoRenderer: { ...row, videoId: 'bbbbbbbbbbb',
+    navigationEndpoint: { reelWatchEndpoint: {} } } }] }
+  const results = videos('<script>var ytInitialData = ' + JSON.stringify(data) + ';</script>')
+  assert.equal(results[0].duration, '3:52')
+  assert.equal(results[0].short, undefined)
+  assert.equal(results[1].short, true)
+})
+
 test('a shared link identifies only the video, never an arbitrary destination', () => {
   for (const prefix of ['https://www.youtube.com/watch?v=', 'm.youtube.com/watch?v=', 'youtu.be/', 'youtube.com/shorts/', 'https://youtube.com/live/', 'id:']) {
     assert.equal(linkedVideo(prefix + video.id), video.id)

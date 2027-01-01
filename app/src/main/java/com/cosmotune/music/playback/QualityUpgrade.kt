@@ -209,7 +209,7 @@ object QualityUpgrade {
         if (mediaId !in handAsked && !com.cosmotune.music.data.settings.AppSettings.playbackStartPolicy.value.allowsAutomaticUpgrade ||
             target.title.isBlank() || target.isVideo ||
             mediaId in refused ||
-            !SourceResolver.canSubstituteForYouTube()
+            inFlight == null && !SourceResolver.canSubstituteForYouTube() && !SourceResolver.canUpgradeSource(mediaId)
         ) {
             inFlight?.cancel()
             return false
@@ -279,8 +279,8 @@ object QualityUpgrade {
      */
     fun couldStillUpgrade(mediaId: String, uri: Uri?): Boolean {
         if (mediaId !in handAsked && !com.cosmotune.music.data.settings.AppSettings.playbackStartPolicy.value.allowsAutomaticUpgrade) return false
-        if (uri == null || uri.getQueryParameter("v") == null ||
-            uri.getQueryParameter("m") == "1"
+        if (uri == null || (uri.getQueryParameter("v") == null && !SourceResolver.canUpgradeSource(mediaId)) ||
+            uri.getQueryParameter("m") == "1" || uri.getQueryParameter(SourceResolver.MIX_PARAM) != null
         ) return false
         // Already upgraded: this *is* the better copy. Except when the listener
         // has asked by hand, where the marker is on a *reverted* item and
@@ -291,7 +291,7 @@ object QualityUpgrade {
         // Same widening as [settledForLess]: a track playing off the cache is
         // worth a second look whenever anything outranks YouTube, not only
         // when lossless was asked for.
-        return SourceResolver.canSubstituteForYouTube()
+        return SourceResolver.canSubstituteForYouTube() || SourceResolver.canUpgradeSource(mediaId)
     }
 
     /**
@@ -487,6 +487,13 @@ object QualityUpgrade {
                     }
                     answered = true
                     return late
+                }
+                if (late != null) {
+                    com.cosmotune.music.data.sources.AudioSourceComparisons.explain(waiting.target, late.sourceConfigId,
+                        if (!SourceResolver.sameRecordingAs(late.durationSec, effectiveDurationSec))
+                            com.cosmotune.music.data.sources.AudioSourceComparisons.Decision.LENGTH
+                        else com.cosmotune.music.data.sources.AudioSourceComparisons.Decision.QUALITY,
+                        ticket = late.comparison)
                 }
             }
             // It finished with nothing better, so the question gets asked
@@ -762,7 +769,7 @@ object QualityUpgrade {
      */
     fun forcedStream(uri: Uri): SourceStream? {
         if (uri.getQueryParameter(MARKER)?.startsWith(UPGRADED) != true) return null
-        return uri.getQueryParameter("v")?.let(forced::get)
+        return mediaIdIn(uri)?.let(forced::get)
     }
 
     /** The same URI, marked so Media3 rebuilds it and each upgrade gets its own cache entry. */

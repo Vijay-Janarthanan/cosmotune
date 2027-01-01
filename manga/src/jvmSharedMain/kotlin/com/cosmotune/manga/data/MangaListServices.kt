@@ -66,12 +66,16 @@ class MangaListApi(client: OkHttpClient, private val anilist: String = "https://
             as? JsonObject)?.get("num_chapters_read")?.jsonPrimitive?.intOrNull ?: 0
     }
 
-    suspend fun setChapter(account: MangaTrackerAccount, remoteId: String, chapter: Int) {
+    suspend fun setChapter(account: MangaTrackerAccount, remoteId: String, chapter: Int, completed: java.time.LocalDate? = null) {
+        val status = completed?.let { "COMPLETED,completedAt:{year:${it.year},month:${it.monthValue},day:${it.dayOfMonth}}" } ?: "CURRENT"
         when (account.service) {
-            MangaTrackers.ANILIST -> graphql(account.token, "mutation(\$id:Int,\$p:Int){SaveMediaListEntry(mediaId:\$id,progress:\$p,status:CURRENT){progress}}",
+            MangaTrackers.ANILIST -> graphql(account.token, "mutation(\$id:Int,\$p:Int){SaveMediaListEntry(mediaId:\$id,progress:\$p,status:$status){progress}}",
                 buildJsonObject { put("id", remoteId.toInt()); put("p", chapter) })
             else -> call(Request.Builder().url("$mal/manga/${remoteId.toInt()}/my_list_status").header("Authorization", "Bearer ${account.token}")
-                .patch(FormBody.Builder().add("num_chapters_read", chapter.toString()).add("status", "reading").build()).build())
+                .patch(FormBody.Builder().add("num_chapters_read", chapter.toString()).apply {
+                    if (completed == null) add("status", "reading")
+                    else add("status", "completed").add("finish_date", completed.toString())
+                }.build()).build())
         }
     }
 

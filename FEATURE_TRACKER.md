@@ -1,5 +1,7 @@
 # Cosmotune feature tracker
 
+See the [1.0.60 release plan](docs/RELEASE_PLAN.md) for changes since 1.0.59, test results and outstanding checks. The older review dates below describe their own snapshots.
+
 Upstream review index updated 2026-11-16; older implementation rows retain their historical checkpoints. This is the central local tracker for features from other apps and original Cosmotune work. A reviewed feature is not automatically implemented; compiled code is not automatically device-tested or released.
 
 ## Selected upstream integration — 16 November 2026

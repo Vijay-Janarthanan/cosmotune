@@ -69,6 +69,7 @@ internal object DesktopJioSaavn {
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
             "(KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
     private const val TRACK_PREFIX = "jiosaavn:"
+    private val recent = com.cosmotune.music.data.sources.RecentSaavnResults<DesktopSaavnMoreInfo>()
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -100,6 +101,9 @@ internal object DesktopJioSaavn {
             "JioSaavn returned HTTP ${response.status.value}"
         }
         val payload = json.decodeFromString<DesktopSaavnSearchResponse>(response.bodyAsText())
+        payload.results.forEach { row ->
+            if (row.moreInfo.encryptedMediaUrl.isNotBlank()) recent.offer(row.id, row.moreInfo)
+        }
         prioritizeExplicit(payload.results).take(limit).map { it.toSong() }
             .map(SearchResult::Track)
     }
@@ -107,6 +111,7 @@ internal object DesktopJioSaavn {
     suspend fun stream(trackKey: String): Result<DesktopStream?> = runCatching {
         val trackId = trackKey.removePrefix(TRACK_PREFIX)
         if (trackId.isBlank()) return@runCatching null
+        recent.take(trackId)?.let { info -> runCatching { streamFrom(info) }.getOrNull()?.let { return@runCatching it } }
         val response = client.get(BASE_URL) {
             parameter("__call", "song.getDetails")
             parameter("_format", "json")
@@ -126,11 +131,15 @@ internal object DesktopJioSaavn {
             ?: root.values.firstOrNull { it is JsonObject }
             ?: return@runCatching null
         val raw = json.decodeFromJsonElement(DesktopSaavnSong.serializer(), song)
-        val url = decryptUrl(raw.moreInfo.encryptedMediaUrl)
+        streamFrom(raw.moreInfo)
+    }
+
+    private fun streamFrom(info: DesktopSaavnMoreInfo): DesktopStream? {
+        val url = decryptUrl(info.encryptedMediaUrl)
             .takeIf(String::isNotBlank)
-            ?: return@runCatching null
-        val rewritten = bestUrl(url, raw.moreInfo.supports320)
-        DesktopStream(
+            ?: return null
+        val rewritten = bestUrl(url, info.supports320)
+        return DesktopStream(
             url = rewritten.first,
             // JioSaavn's encrypted URL points to an AAC track inside an MP4 container, and the
             // container is what the label should name.

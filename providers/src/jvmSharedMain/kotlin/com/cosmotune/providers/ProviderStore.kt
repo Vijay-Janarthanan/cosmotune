@@ -34,7 +34,9 @@ import kotlinx.serialization.json.JsonObject
     /** Fingerprints of held updates this device has already announced, so each is announced once. */
     val noticed: Set<String> = emptySet(),
     /** Package records from cloud sync that could not be applied yet (repository down, say), by record id; retried by the update check. */
-    val syncPending: Map<String, JsonObject> = emptyMap())
+    val syncPending: Map<String, JsonObject> = emptyMap(),
+    /** Host-owned, platform-sealed device verification. Never included in package sync. */
+    internal val deviceVerification: String? = null)
 
 /** A copy of a package that asks for more than the installed one: what it asks for, in plain words, and its permissions. */
 @Serializable data class ProviderHeldUpdate(val version: String, val sha256: String, val asks: List<String>,

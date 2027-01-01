@@ -33,7 +33,7 @@ object AndroidYouTubeSession {
     private var installed = false
 
     /** Call once from `Application.onCreate`, on the main thread. */
-    fun install(context: Context, authStore: AuthStore) {
+    fun install(authStore: AuthStore) {
         if (installed) return
         installed = true
         val session = YouTubeSession.shared
@@ -62,7 +62,7 @@ object AndroidYouTubeSession {
                 session.flush()
             }
         })
-        YouTubeSessionWorker.schedule(context)
+        // The application schedules periodic refresh with its other WorkManager jobs on IO.
     }
 
     /**

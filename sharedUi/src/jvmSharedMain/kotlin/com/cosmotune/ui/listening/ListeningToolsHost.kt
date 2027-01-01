@@ -97,6 +97,11 @@ data class ListeningToolsHost(
      * plays, filed on the days they happened. Offered with [pickBackupFile].
      */
     val recordHistory: (suspend (List<Pair<Song, List<com.cosmotune.listening.ListeningHistoryImport.Play>>>) -> Unit)? = null,
+    val importedHistoryIds: (suspend () -> Set<String>)? = null,
+    /** A catalogue miss remains visible for review and never reserves its event IDs. */
+    val matchHistoryTrack: suspend (com.cosmotune.listening.ListeningHistoryImport.Track) -> Song? = {
+        findRecording(it.title, it.artist, it.album)
+    },
 )
 
 private suspend fun findPlaylistRecording(row: com.cosmotune.listening.MusicPlaylistImportRow): Song? = findRecording(row.title, row.artist, row.album)

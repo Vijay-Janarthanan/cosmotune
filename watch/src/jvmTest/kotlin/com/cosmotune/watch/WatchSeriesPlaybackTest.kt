@@ -32,6 +32,18 @@ class WatchSeriesPlaybackTest {
     private fun episode(s: Int, n: Int, date: String? = today) =
         Episode(WatchKey.tmdbEpisode(42, s, n), series, s, n, "Episode $n", airDate = date)
 
+    @Test fun aPremiereBecomesPlayableAtTheSameInstantInEveryZone() = runBlocking<Unit> {
+        val e = episode(1, 1, "2026-12-17T02:00:00+05:30")
+        val at = assertNotNull(e.premiereMs)
+        assertEquals("2026-12-17 02:00", formatPremiere(at, java.time.ZoneId.of("Asia/Kolkata")))
+        assertEquals("2026-12-16 20:30", formatPremiere(at, java.time.ZoneId.of("UTC")))
+        suspend fun decide(time: Long) = resolveSeriesPlayback(emptyList(), emptyList(), today, nowMs = time) { listOf(e) }
+        assertTrue(assertNotNull(decide(at - 1)).upcoming)
+        assertFalse(assertNotNull(decide(at)).upcoming)
+        assertTrue(episode(1, 2).isReleased(today, at - 1))
+        assertTrue(episode(1, 3, null).isReleased(today, at - 1))
+    }
+
     @Test fun activeEpisodeSkippedMarksSpecialsFutureAndEndOfSeriesAreDistinctDecisions() = runBlocking<Unit> {
         val seasons = listOf(Season(series, 0, "Specials", 1), Season(series, 1, "One", 3), Season(series, 2, "Two", 1))
         val rows = listOf(episode(0, 1), episode(1, 3), episode(1, 1, null), episode(1, 2), episode(2, 1, "2026-12-18"))
@@ -63,6 +75,27 @@ class WatchSeriesPlaybackTest {
         val config = WatchConfig(OkHttpClient(), root, null, tmdbKey = "test", timeoutMs = 2_000,
             endpoints = Endpoints(tmdb = s.url("/3")), now = { java.time.LocalDate.parse(today).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() })
         return DefaultWatchRepository(config, WatchStore(root.resolve("watch.json"), UnsealedWatchFiles), builtIns = { _, _ -> plugins.toList() })
+    }
+
+    @Test fun shortResumeAndSourcePreferencesSurviveRestartAndRemainLocalToAViewer() = runBlocking<Unit> {
+        TestServer().use { server ->
+            val root = Files.createTempDirectory("watch-profile").toFile()
+            val prefs = WatchSourcePreferences("Tamil", 1080, "English", listOf("two", "one"))
+            val title = TitleSummary(WatchKey.tmdbFilm(31), TitleType.FILM, "Short")
+            val before = repository(server, root)
+            try {
+                before.setSourcePreferences(prefs, before.sessionRevision.value)
+                before.saveProgress(WatchProgress(title.key, 40_000L, 120_000L, before.nowMs(), title))
+            } finally { before.close() }
+            val after = repository(server, root)
+            try {
+                assertEquals(prefs, after.preferences.value.sources)
+                assertEquals(title.key, after.continueWatching.value.single().summary.key)
+                assertTrue(after.selectProfile(assertNotNull(after.addProfile("Another"))))
+                assertTrue(after.continueWatching.value.isEmpty())
+                assertEquals(WatchSourcePreferences(), after.preferences.value.sources)
+            } finally { after.close() }
+        }
     }
 
     @Test fun aSavedImdbCardAndProgressFollowTmdbEnrichmentAcrossRestart() = runBlocking<Unit> {

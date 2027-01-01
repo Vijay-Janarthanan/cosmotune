@@ -14,7 +14,7 @@ import androidx.core.view.WindowCompat
 import com.cosmotune.music.data.listentogether.JamInviteLink
 import com.cosmotune.music.playback.MusicLink
 import com.cosmotune.music.playback.PlayerDeepLink
-import com.cosmotune.music.playback.rememberMediaController
+import com.cosmotune.music.playback.rememberWindowController
 import com.cosmotune.music.playback.rememberPlayerState
 import com.cosmotune.music.ui.MainViewModel
 import com.cosmotune.music.ui.theme.CosmotuneTheme
@@ -40,13 +40,14 @@ class TvActivity : ComponentActivity() {
         // Make window full edge-to-edge for 1080p/4K television screens
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+        com.cosmotune.music.data.innertube.AndroidStreamHooks.onWindowReady(window.decorView)
 
         setContent {
             CosmotuneTvTheme {
                 // The phone's Material theme too, so the components shared with
                 // it (lyrics, mood sleeves) are set in SF Pro on its type scale.
                 CosmotuneTheme(darkTheme = true) {
-                    val mediaController = rememberMediaController()
+                    val mediaController = rememberWindowController().value
                     val playerState = rememberPlayerState(mediaController)
 
                     TvApp(

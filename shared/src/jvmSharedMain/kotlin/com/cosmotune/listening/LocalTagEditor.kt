@@ -66,14 +66,13 @@ object LocalTagEditor {
         val length = file.length(); val modified = file.lastModified()
         val kind = kind(file)
         if (kind == Kind.OGG || kind == Kind.MP4) return rewriteContainer(file, kind, edits, length, modified)
-        val temp = Files.createTempFile(file.absoluteFile.parentFile.toPath(), ".cosmotune-tags-", ".tmp").toFile()
+        val temp = Files.createTempFile(requireNotNull(file.absoluteFile.parentFile).toPath(), ".cosmotune-tags-", ".tmp").toFile()
         try {
             val audioOffset: Long
             val metadata: ByteArray
             when (kind) {
                 Kind.FLAC -> { val (blocks, offset) = flacBlocks(file); audioOffset = offset; metadata = flacWithComments(blocks, edits) }
                 Kind.MP3 -> { val tag = id3(file); audioOffset = tag?.totalSize ?: 0L; metadata = id3With(tag, edits) }
-                else -> error("unreachable")
             }
             java.io.FileOutputStream(temp).use { out ->
                 out.write(metadata)
@@ -92,7 +91,7 @@ object LocalTagEditor {
 
     /** Ogg and MP4 are rebuilt whole: the audio is verified by digest rather than by a byte offset. */
     private fun rewriteContainer(file: File, kind: Kind, edits: List<Pair<TagField, String>>, length: Long, modified: Long) {
-        val temp = Files.createTempFile(file.absoluteFile.parentFile.toPath(), ".cosmotune-tags-", ".tmp").toFile()
+        val temp = Files.createTempFile(requireNotNull(file.absoluteFile.parentFile).toPath(), ".cosmotune-tags-", ".tmp").toFile()
         try {
             val before = if (kind == Kind.OGG) OggTags.audioDigest(file) else Mp4Tags.audioDigest(file)
             if (kind == Kind.OGG) OggTags.rewrite(file, temp, edits) else Mp4Tags.rewrite(file, temp, edits)

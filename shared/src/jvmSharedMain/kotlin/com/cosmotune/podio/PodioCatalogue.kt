@@ -53,7 +53,8 @@ import kotlin.coroutines.resumeWithException
     /** The hosts and guests the feed names for this episode. */
     val people: List<PodcastPerson> = emptyList(),
     /** Where the episode is talked about (Podcasting 2.0 "podcast:socialInteract"): a fediverse post whose replies are its comments. */
-    val comments: String? = null)
+    val comments: String? = null,
+    val episodeType: String? = null)
 data class PodcastFeed(val show: PodcastShow, val episodes: List<PodcastEpisode>,
     /** Publisher-provided RSS/Atom archive link, rather than a guessed page number. */
     val nextPage: String? = null, val visitedPages: List<String> = emptyList())
@@ -83,7 +84,7 @@ data class PodioItem(val id: String, val title: String, val author: String, val 
         localPath = downloadedPath, albumName = if (live) "Podio, live radio" else "Podio, podcast", podcastSkipSilence = skipSilence, podcastChaptersUrl = chaptersUrl)
 }
 private val regionNames by lazy {
-    Locale.getISOCountries().associateWith { Locale("", it).getDisplayCountry(Locale.ENGLISH) }
+    Locale.getISOCountries().associateWith { Locale.forLanguageTag("und-$it").getDisplayCountry(Locale.ENGLISH) }
 }
 
 /** Some directory rows have only a country code. Keep regional broadcasts distinct. */
@@ -246,7 +247,7 @@ class PodioCatalogue(private val client: OkHttpClient = OkHttpClient.Builder().c
                 if (continuation.isActive) continuation.resume(false)
             }
             override fun onResponse(call: Call, response: Response) {
-                val ok = response.use { it.isSuccessful && it.body?.contentLength() != 0L &&
+                val ok = response.use { it.isSuccessful && it.body.contentLength() != 0L &&
                     !it.header("Content-Type").orEmpty().startsWith("text/html", true) }
                 if (continuation.isActive) continuation.resume(ok)
             }
@@ -268,7 +269,7 @@ class PodioCatalogue(private val client: OkHttpClient = OkHttpClient.Builder().c
         try {
             call.execute().use { reply ->
                 val interval = reply.header("icy-metaint")?.trim()?.toIntOrNull()?.takeIf { it in 1..65_536 } ?: return@use null
-                val input = reply.body?.byteStream() ?: return@use null
+                val input = reply.body.byteStream()
                 repeat(3) {
                     var skipped = 0
                     while (skipped < interval) { val count = input.skip((interval - skipped).toLong()).toInt(); if (count <= 0) { if (input.read() < 0) return@use null else skipped++ } else skipped += count }
@@ -311,8 +312,8 @@ class PodioCatalogue(private val client: OkHttpClient = OkHttpClient.Builder().c
         val call = client.newCall(Request.Builder().url(address).header("User-Agent", "Cosmotune-Podio/1 (+https://github.com/Vijay-Janarthanan/cosmotune)").build())
         val cancel = currentCoroutineContext()[Job]?.invokeOnCompletion { call.cancel() }
         try { call.execute().use { reply ->
-            if (!reply.isSuccessful || (reply.body?.contentLength() ?: -1) > 2_000_000) return@use null
-            reply.body?.byteStream()?.use { input ->
+            if (!reply.isSuccessful || reply.body.contentLength() > 2_000_000) return@use null
+            reply.body.byteStream().use { input ->
                 val out = java.io.ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
                 while (true) { val count = input.read(buffer); if (count < 0) break
@@ -474,7 +475,7 @@ class PodioCatalogue(private val client: OkHttpClient = OkHttpClient.Builder().c
     }
     suspend fun publisherFeed(url: String): PodcastFeed {
         val address = requireNotNull(httpUrl(url)) { "Enter an HTTP or HTTPS podcast feed URL." }
-        return withContext(Dispatchers.Default) { parseFeed(read(address), address) }
+        return withContext(Dispatchers.Default) { parseFeed(read(address, publisher = true), address) }
     }
     /** Append one publisher archive page, retaining root-feed episode identities and resume data. */
     suspend fun moreEpisodes(feed: PodcastFeed): PodcastFeed {
@@ -482,7 +483,7 @@ class PodioCatalogue(private val client: OkHttpClient = OkHttpClient.Builder().c
         require(feed.visitedPages.size < 100) { "This archive reached the 100-page limit." }
         require(next !in feed.visitedPages) { "This archive repeats an earlier page." }
         val page = if (YouTubePodcasts.showId(feed.show.feed) != null) (youtubePodcasts ?: YouTubePodcasts()).feed(next, feed.show)
-            else withContext(Dispatchers.Default) { parseFeed(read(next), next, feed.show.feed) }
+            else withContext(Dispatchers.Default) { parseFeed(read(next, publisher = true), next, feed.show.feed) }
         require(titleKey(page.show.title) == titleKey(feed.show.title)) { "The archive link opened a different podcast." }
         val visited = (feed.visitedPages + next).distinct()
         return feed.copy(episodes = (feed.episodes + page.episodes).distinctBy { it.id },
@@ -511,10 +512,10 @@ class PodioCatalogue(private val client: OkHttpClient = OkHttpClient.Builder().c
     private suspend fun <T> attempt(block: suspend () -> T): T? = try { block() } catch(e: CancellationException) { throw e } catch (_: Exception) { null }
     private fun address(base: String, path: String, params: Map<String, String>): String = (base.trimEnd('/') + path).toHttpUrl().newBuilder()
         .apply { params.forEach { (k, v) -> addQueryParameter(k, v) } }.build().toString()
-    private suspend fun read(url: String): String = readRequest(Request.Builder().url(url).header("User-Agent", "Cosmotune-Podio/1 (+https://github.com/Vijay-Janarthanan/cosmotune)")
+    private suspend fun read(url: String, publisher: Boolean = false): String = readRequest(Request.Builder().url(url).header("User-Agent", "Cosmotune-Podio/1 (+https://github.com/Vijay-Janarthanan/cosmotune)")
         // A private feed's own server gets its login; no other server ever sees it.
-        .apply { PodioFeedLogins.forUrl(url)?.let { header("Authorization", PodioFeedLogins.header(it)) } }.build())
-    private suspend fun readRequest(request: Request): String = suspendCancellableCoroutine { continuation ->
+        .apply { PodioFeedLogins.forUrl(url)?.let { header("Authorization", PodioFeedLogins.header(it)) } }.build(), publisher)
+    private suspend fun readRequest(request: Request, publisher: Boolean = false): String = suspendCancellableCoroutine { continuation ->
         val call = client.newCall(request)
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
@@ -532,7 +533,11 @@ class PodioCatalogue(private val client: OkHttpClient = OkHttpClient.Builder().c
                             }
                             output.toByteArray()
                         }
-                        require(bytes.size <= MAX_BYTES) { "The feed is too large" }
+                        if (bytes.size > MAX_BYTES) {
+                            require(publisher && reply.isSuccessful) { "The feed is too large" }
+                            // Leave room for the document's closing tags without increasing the parser limit.
+                            return@use completePodcastEntries(String(bytes, 0, MAX_BYTES - 32, Charsets.UTF_8))
+                        }
                         if (!reply.isSuccessful) {
                             val reason = if (reply.request.url.host == "clienttoken.spotify.com") runCatching {
                                 val root = Json.parseToJsonElement(bytes.toString(Charsets.UTF_8)).jsonObject
@@ -646,6 +651,7 @@ class PodioCatalogue(private val client: OkHttpClient = OkHttpClient.Builder().c
                     },
                     season = entry.field("season").toIntOrNull()?.takeIf { it in 1..10_000 },
                     number = entry.field("episode").toIntOrNull()?.takeIf { it in 1..100_000 },
+                    episodeType = entry.field("episodeType").lowercase(Locale.ROOT).takeIf { it in PodioEpisodeTypes.labels },
                     people = peopleOf(entry, ::resolve),
                     comments = entry.children().filter { it.local() == "socialInteract" && it.getAttribute("protocol").equals("activitypub", true) }
                         .firstNotNullOfOrNull { resolve(it.getAttribute("uri")).takeIf(String::isNotBlank) })
@@ -680,18 +686,18 @@ class PodioCatalogue(private val client: OkHttpClient = OkHttpClient.Builder().c
 
 /** Only public web-session cookies created by this client; never a browser/account cookie store. */
 private class AnonymousSpotifyCookies : CookieJar {
-    private val cookies = ArrayList<Cookie>()
-    @Synchronized override fun saveFromResponse(url: HttpUrl, incoming: List<Cookie>) {
+    private val storedCookies = ArrayList<Cookie>()
+    @Synchronized override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
         if (url.host != "open.spotify.com") return
-        for (cookie in incoming.filter { it.name != "sp_dc" }) {
-            cookies.removeAll { it.name == cookie.name && it.domain == cookie.domain && it.path == cookie.path }
-            cookies += cookie
+        for (cookie in cookies.filter { it.name != "sp_dc" }) {
+            storedCookies.removeAll { it.name == cookie.name && it.domain == cookie.domain && it.path == cookie.path }
+            storedCookies += cookie
         }
-        cookies.removeAll { it.expiresAt <= System.currentTimeMillis() }
-        while (cookies.size > 32) cookies.removeAt(0)
+        storedCookies.removeAll { it.expiresAt <= System.currentTimeMillis() }
+        while (storedCookies.size > 32) storedCookies.removeAt(0)
     }
     @Synchronized override fun loadForRequest(url: HttpUrl): List<Cookie> =
-        if (url.host == "open.spotify.com") cookies.filter { it.matches(url) && it.expiresAt > System.currentTimeMillis() } else emptyList()
+        if (url.host == "open.spotify.com") storedCookies.filter { it.matches(url) && it.expiresAt > System.currentTimeMillis() } else emptyList()
 }
 
 @Serializable data class PodioSaved(val stations: List<RadioStation> = emptyList(), val shows: List<PodcastShow> = emptyList(),
@@ -747,13 +753,19 @@ private class AnonymousSpotifyCookies : CookieJar {
     val keepStreamed: Boolean = false,
     /** Scrobble the songs stations name ([PodioRadioScrobble]) to the listener's Last.fm or ListenBrainz. */
     val scrobbleRadio: Boolean = false,
-    val keptOfflineEpisodes: Set<String> = emptySet())
+    val keptOfflineEpisodes: Set<String> = emptySet(),
+    val backgroundCursor: String? = null,
+    val inboxCursor: String? = null,
+    val feedChecks: Map<String, PodioFeedCheck> = emptyMap(),
+    val downloadTypes: Set<String> = emptySet(),
+    val reminder: PodioReminder? = null)
 class PodioLibrary(private val file: File) {
     companion object {
+        private val json = Json { ignoreUnknownKeys = true }
         private class Store(file: File) {
             val lock = Any()
             val state = kotlinx.coroutines.flow.MutableStateFlow(runCatching {
-                Json { ignoreUnknownKeys = true }.decodeFromString<PodioSaved>(file.readText())
+                json.decodeFromString<PodioSaved>(file.readText())
             }.getOrDefault(PodioSaved()).also { PodioFeedLogins.known = it.feedLogins })
         }
         private val stores = java.util.concurrent.ConcurrentHashMap<String, java.lang.ref.WeakReference<Store>>()
@@ -766,7 +778,7 @@ class PodioLibrary(private val file: File) {
         }
         fun desktopFile(): File {
             val home = System.getProperty("user.home")
-            val os = System.getProperty("os.name").lowercase(Locale.ROOT)
+            val os = System.getProperty("os.name").orEmpty().lowercase(Locale.ROOT)
             val base = when {
                 os.contains("win") -> File(System.getenv("APPDATA") ?: home, "Cosmotune")
                 os.contains("mac") -> File(home, "Library/Application Support/Cosmotune")
@@ -775,9 +787,25 @@ class PodioLibrary(private val file: File) {
             return File(base, "podio/library.json")
         }
     }
-    private val json = Json { ignoreUnknownKeys = true }
     private val store = sharedStore(file)
     val state = store.state
+
+    /** Episode metadata lives outside the frequently written progress file. */
+    private fun feedFile(show: PodcastShow) = File(file.parentFile, "feeds/" + PodioCatalogue.identity(show.feed) + ".json")
+    internal fun saveFeed(show: PodcastShow, episodes: List<PodcastEpisode>) {
+        val target = feedFile(show)
+        target.parentFile?.mkdirs()
+        val temp = File.createTempFile("episodes-", ".tmp", target.parentFile)
+        try {
+            temp.writeText(json.encodeToString(episodes.take(24)))
+            java.nio.file.Files.move(temp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        } finally { temp.delete() }
+    }
+
+    fun cachedEpisodes(show: PodcastShow): List<PodcastEpisode> = runCatching {
+        val target = feedFile(show)
+        if (target.exists()) json.decodeFromString<List<PodcastEpisode>>(target.readText()) else emptyList()
+    }.getOrDefault(emptyList())
 
     /** Podio's queue, kept beside this library. */
     fun queue(): PodioQueue = PodioQueue.besides(file)
@@ -790,6 +818,7 @@ class PodioLibrary(private val file: File) {
                 skipSilenceByShow = it.skipSilenceByShow.filterKeys(followed::contains),
                 speedByShow = it.speedByShow.filterKeys(followed::contains).filterValues { speed -> speed in 0.5f..3f },
                 showSettings = it.showSettings.filterKeys(followed::contains), showTags = it.showTags.filterKeys(followed::contains),
+                feedChecks = it.feedChecks.filterKeys(followed::contains),
                 favouriteEpisodes = it.favouriteEpisodes.take(PodioFavourites.MAX),
                 knownEpisodes = it.knownEpisodes.filterKeys(followed::contains).mapValues { (_, ids) -> ids.take(PodioRefresh.KNOWN_PER_SHOW) },
                 seenEpisodes = it.seenEpisodes.toList().takeLast(2000).toSet(), bookmarks = it.bookmarks.takeLast(PodioBookmarks.MAX),
@@ -800,6 +829,10 @@ class PodioLibrary(private val file: File) {
         val temp = File(file.parentFile, file.name + ".tmp")
         temp.writeText(json.encodeToString(next))
         java.nio.file.Files.move(temp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        if (state.value.shows != next.shows) {
+            val feeds = next.shows.mapTo(HashSet()) { it.feed }
+            state.value.shows.filterNot { it.feed in feeds }.forEach { feedFile(it).delete() }
+        }
         state.value = next
         PodioFeedLogins.known = next.feedLogins
     }

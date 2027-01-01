@@ -88,7 +88,7 @@ data class DesktopReplaySummary(
  */
 object DesktopListeningStats {
 
-    private val preferences: Preferences = Preferences.userRoot().node("com.cosmotune.desktop.stats")
+    private val preferences by lazy { Preferences.userRoot().node("com.cosmotune.desktop.stats") }
     private val lock = Any()
 
     /** A month's listening. */
@@ -97,6 +97,7 @@ object DesktopListeningStats {
         val tracks: MutableMap<String, DesktopReplayEntry> = LinkedHashMap(),
         val hours: LongArray = LongArray(24),
         val days: MutableMap<String, Long> = LinkedHashMap(),
+        val importedEvents: MutableSet<String> = mutableSetOf(),
     )
 
     fun record(song: Song, playedMs: Long, countsAsPlay: Boolean) {
@@ -104,18 +105,36 @@ object DesktopListeningStats {
         synchronized(lock) {
             val buckets = read().associateByTo(LinkedHashMap(), Bucket::month)
             add(buckets, song, playedMs, countsAsPlay, Instant.now().atZone(ZoneId.systemDefault()))
-            write(buckets.values.toList())
+            runCatching { write(buckets.values.toList()) }
+                .onFailure { DesktopTrackLog.log("Replay sample could not be saved") }
         }
     }
+
+    fun importedEvents(): Set<String> = synchronized(lock) { read().flatMapTo(HashSet()) { it.importedEvents } }
 
     /** Plays from a Spotify or ListenBrainz history (Listening tools > Listening history), each in the month it happened, written once. */
     fun importPlays(entries: List<Pair<Song, List<com.cosmotune.listening.ListeningHistoryImport.Play>>>) = synchronized(lock) {
         val buckets = read().associateByTo(LinkedHashMap(), Bucket::month)
+        if (applyImport(buckets, entries, ZoneId.systemDefault())) write(buckets.values.toList())
+    }
+
+    /** Called under the same lock as live playback. Revalidate after the preview, before modifying any totals. */
+    internal fun applyImport(
+        buckets: MutableMap<String, Bucket>,
+        entries: List<Pair<Song, List<com.cosmotune.listening.ListeningHistoryImport.Play>>>,
+        zone: ZoneId,
+    ): Boolean {
+        val seen = buckets.values.flatMapTo(HashSet()) { it.importedEvents }
+        var changed = false
         for ((song, plays) in entries) for (play in plays) {
             if (song.videoId.isBlank() || (play.playedMs <= 0L && !play.counts)) continue
-            add(buckets, song, play.playedMs, play.counts, Instant.ofEpochMilli(play.atMs).atZone(ZoneId.systemDefault()))
+            val time = Instant.ofEpochMilli(play.atMs).atZone(zone)
+            if (play.eventId.isNotEmpty() && !seen.add(play.eventId)) continue
+            add(buckets, song, play.playedMs, play.counts, time)
+            if (play.eventId.isNotEmpty()) buckets.getValue(YearMonth.from(time).toString()).importedEvents.add(play.eventId)
+            changed = true
         }
-        write(buckets.values.toList())
+        return changed
     }
 
     private fun add(buckets: MutableMap<String, Bucket>, song: Song, playedMs: Long, countsAsPlay: Boolean, at: java.time.ZonedDateTime) {
@@ -156,6 +175,8 @@ object DesktopListeningStats {
     /** Everything recorded, thrown away. */
     fun clear() = synchronized(lock) {
         DesktopPreferenceChunks.write(preferences, KEY_BUCKETS, "")
+        DesktopPreferenceChunks.remove(preferences, KEY_ALTERNATE)
+        preferences.remove(KEY_ACTIVE)
         DesktopPreferenceChunks.write(preferences, KEY_ENTRIES, "")
     }
 
@@ -253,12 +274,22 @@ object DesktopListeningStats {
         albumName = current.albumName ?: old.albumName,
         artistId = current.artistId ?: old.artistId,
         artists = current.artists.ifEmpty { old.artists },
+        durationText = current.durationText ?: old.durationText,
+        recordingIsrc = com.cosmotune.music.data.sources.TrackMatcher.normalizeIsrc(current.recordingIsrc) ?: old.recordingIsrc,
+        isExplicit = current.isExplicit ?: old.isExplicit,
+        sourceHiRes = old.sourceHiRes || current.sourceHiRes,
     ) ?: current
 
     // ── Storage ──────────────────────────────────────────────────────────
 
+    private fun activeKey(): String = if (preferences.getBoolean(KEY_ACTIVE, false)) KEY_ALTERNATE else KEY_BUCKETS
+
     private fun read(): List<Bucket> {
-        val stored = DesktopPreferenceChunks.read(preferences, KEY_BUCKETS).orEmpty()
+        val stored = DesktopPreferenceChunks.read(preferences, activeKey()).orEmpty()
+        return decodeBuckets(stored).ifEmpty { migrateLegacy() }
+    }
+
+    internal fun decodeBuckets(stored: String): List<Bucket> {
         val buckets = stored.lineSequence()
             .filter(String::isNotBlank)
             .mapNotNull(::decodeBucketLine)
@@ -266,8 +297,7 @@ object DesktopListeningStats {
                 acc.getOrPut(month) { Bucket(month) }.also { applyLine(it, line) }
                 acc
             }
-        if (buckets.isNotEmpty()) return buckets.values.toList()
-        return migrateLegacy()
+        return buckets.values.toList()
     }
 
     /**
@@ -289,8 +319,30 @@ object DesktopListeningStats {
     }
 
     private fun write(buckets: List<Bucket>) {
-        val text = buildString {
+        if (buckets.none { it.importedEvents.isNotEmpty() }) {
+            DesktopPreferenceChunks.write(preferences, activeKey(), encodeBuckets(buckets))
+            return
+        }
+        // The ledger and the matching totals span many preference chunks. Publish
+        // the new slot only once it is durable, leaving the previous slot intact
+        // if the process exits halfway through an import or a playback update.
+        val next = if (activeKey() == KEY_BUCKETS) KEY_ALTERNATE else KEY_BUCKETS
+        val text = encodeBuckets(buckets)
+        DesktopPreferenceChunks.write(preferences, next, text)
+        preferences.flush()
+        check(DesktopPreferenceChunks.read(preferences, next) == text) {
+            "Replay could not be saved. The previous history is still available."
+        }
+        preferences.putBoolean(KEY_ACTIVE, next == KEY_ALTERNATE)
+        preferences.flush()
+    }
+
+    internal fun encodeBuckets(buckets: List<Bucket>): String =
+        buildString {
             buckets.forEach { bucket ->
+                bucket.importedEvents.chunked(128).forEach { ids ->
+                    append(listOf(bucket.month, "imports", ids.joinToString(",")).joinToString("|", transform = ::encodeField)).append('\n')
+                }
                 bucket.tracks.values.forEach { entry ->
                     append(encodeTrack(bucket.month, entry)).append('\n')
                 }
@@ -302,8 +354,6 @@ object DesktopListeningStats {
                 }
             }
         }
-        DesktopPreferenceChunks.write(preferences, KEY_BUCKETS, text)
-    }
 
     private fun decodeBucketLine(value: String): Pair<String, List<String>>? {
         val fields = value.split('|').map(::decodeField)
@@ -313,6 +363,7 @@ object DesktopListeningStats {
 
     private fun applyLine(bucket: Bucket, fields: List<String>) {
         when (fields.getOrNull(1)) {
+            "imports" -> fields.getOrNull(2)?.split(",")?.filter { it.isNotBlank() }?.let { bucket.importedEvents.addAll(it) }
             ROW_TRACK -> {
                 val id = fields.getOrNull(2)?.takeIf(String::isNotBlank) ?: return
                 bucket.tracks[id] = DesktopReplayEntry(
@@ -328,6 +379,11 @@ object DesktopListeningStats {
                         artists = fields.getOrNull(12)?.let { encoded -> runCatching {
                             Json.decodeFromString<List<ListeningArtist>>(encoded).map { ArtistRef(it.name, it.id) }
                         }.getOrNull() }.orEmpty(),
+                        recordingIsrc = com.cosmotune.music.data.sources.TrackMatcher.normalizeIsrc(fields.getOrNull(13)),
+                        isExplicit = fields.getOrNull(14)?.toBooleanStrictOrNull(),
+                        sourceHiRes = fields.getOrNull(15)?.toBooleanStrictOrNull() ?: false,
+                        isVideo = fields.getOrNull(16)?.toBooleanStrictOrNull() ?: false,
+                        isVideoOrigin = fields.getOrNull(17)?.toBooleanStrictOrNull() ?: false,
                     ),
                     listenedMs = fields.getOrElse(9) { "" }.toLongOrNull()?.coerceAtLeast(0L) ?: 0L,
                     plays = fields.getOrElse(10) { "" }.toIntOrNull()?.coerceAtLeast(0) ?: 0,
@@ -358,6 +414,11 @@ object DesktopListeningStats {
         entry.plays.toString(),
         entry.song.artistId.orEmpty(),
         Json.encodeToString(entry.song.artists.map { ListeningArtist(it.name, it.browseId) }),
+        entry.song.recordingIsrc.orEmpty(),
+        entry.song.isExplicit?.toString().orEmpty(),
+        entry.song.sourceHiRes.toString(),
+        entry.song.isVideo.toString(),
+        entry.song.isVideoOrigin.toString(),
     ).joinToString("|", transform = ::encodeField)
 
     private fun encodeHour(month: String, hour: Int, ms: Long) =
@@ -398,5 +459,7 @@ object DesktopListeningStats {
     private const val ROW_HOUR = "h"
     private const val ROW_DAY = "d"
     private const val KEY_BUCKETS = "buckets"
+    private const val KEY_ALTERNATE = "bucketsAlternate"
+    private const val KEY_ACTIVE = "alternateActive"
     private const val KEY_ENTRIES = "entries"
 }

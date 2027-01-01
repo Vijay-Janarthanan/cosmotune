@@ -186,14 +186,17 @@ internal fun ReadModeFrame(
             // The status bar is kept clear on every page, not only the tabs' (a series, a catalogue and a search have no tab head to
             // carry it), so no page's head is drawn under the clock.
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
-                // The page ends above the dock (its gap to the window's edge included), with the gutter.
+                // Reserve the dock outside each scroll viewport. End padding alone lets a row
+                // scrolled into view for a tap or keyboard focus land behind the floating controls.
                 val dock = with(density) { dockPx.toDp() }
-                val bottom = maxOf(dock, WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()) + 24.dp
+                val bottom = maxOf(dock, WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
                 // A root page's heading ends with the live chip and the account.
                 val headActions: (@Composable RowScope.() -> Unit)? =
                     if (showHead) ({ com.cosmotune.ui.live.LiveNowChip(); if (showAccount) ReadAccountAction(onMusic) }) else null
                 androidx.compose.runtime.CompositionLocalProvider(com.cosmotune.ui.orbit.LocalOrbitHeadActions provides headActions) {
-                    Box(Modifier.weight(1f).fillMaxWidth()) { content(PaddingValues(bottom = bottom)) }
+                    Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = bottom)) {
+                        content(PaddingValues(bottom = 24.dp))
+                    }
                 }
             }
         }

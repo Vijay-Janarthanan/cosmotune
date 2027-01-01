@@ -52,6 +52,21 @@ class DesktopDecodeAheadTest {
     )
 
     @Test
+    fun `cutover drops exactly the frames already sent to the device and never blocks for missing audio`() {
+        val reader = ahead(CountingSource(blocks = 10), 100)
+        try {
+            val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+            while (reader.bufferedFrames < 20 && System.nanoTime() < until) Thread.sleep(2)
+            assertFalse(reader.trimForUpgrade(21))
+            assertEquals(20, reader.bufferedFrames)
+            assertTrue(reader.trimForUpgrade(5))
+            assertEquals(15, reader.bufferedFrames)
+            assertEquals(listOf(2f, 2f), reader.readSamples()!!.toList())
+            assertEquals(3f, reader.readSamples()!!.first())
+        } finally { reader.close() }
+    }
+
+    @Test
     fun `plays every block in order and then ends`() {
         val reader = ahead(CountingSource(blocks = 10))
         val seen = generateSequence { reader.readSamples()?.copyOf(reader.sampleCount) }.map { it.first().toInt() }.toList()

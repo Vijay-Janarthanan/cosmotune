@@ -21,7 +21,7 @@ import java.net.DatagramSocket
 import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.SocketTimeoutException
-import java.net.URL
+import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
 
 /** A DLNA / UPnP media renderer on the local network: a smart TV, a network speaker, a receiver. */
@@ -98,7 +98,7 @@ class DlnaDiscovery(
 
     private fun describe(location: String) {
         try {
-            val connection = URL(location).openConnection() as HttpURLConnection
+            val connection = URI(location).toURL().openConnection() as HttpURLConnection
             connection.connectTimeout = 3_000
             connection.readTimeout = 3_000
             val xml = connection.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
@@ -141,14 +141,14 @@ class DlnaDiscovery(
                 Regex("<(?:\\w+:)?controlURL>\\s*([^<]*?)\\s*</(?:\\w+:)?controlURL>").find(block)?.groupValues?.get(1)?.let(::unescape)
             }
             val transport = control("AVTransport") ?: return null
-            val root = runCatching { URL(first("URLBase") ?: location) }.getOrNull() ?: return null
+            val root = runCatching { URI(first("URLBase") ?: location).also { it.toURL() } }.getOrNull() ?: return null
             val model = first("modelName")
             return DlnaDevice(
                 id = "dlna:" + (first("UDN") ?: location),
                 name = first("friendlyName") ?: model ?: "TV",
                 model = model ?: "DLNA renderer",
-                avTransportUrl = URL(root, transport).toString(),
-                renderingControlUrl = control("RenderingControl")?.let { URL(root, it).toString() },
+                avTransportUrl = root.resolve(transport).toURL().toString(),
+                renderingControlUrl = control("RenderingControl")?.let { root.resolve(it).toURL().toString() },
             )
         }
 

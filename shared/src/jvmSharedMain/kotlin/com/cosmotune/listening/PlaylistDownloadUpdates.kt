@@ -72,7 +72,7 @@ class PlaylistDownloadUpdates(private val file: File) {
         }
         val encoded = json.encodeToString(next).toByteArray(Charsets.UTF_8)
         require(encoded.size <= 16 * 1024 * 1024)
-        val parent = file.absoluteFile.parentFile
+        val parent = requireNotNull(file.absoluteFile.parentFile)
         check(parent.isDirectory || parent.mkdirs())
         val temporary = File.createTempFile("playlist-updates-", ".part", parent)
         try {

@@ -15,6 +15,7 @@ data class ProviderTrack(val provider: String, val id: String, val title: String
         artistId = artists.firstOrNull()?.browseId,
         durationText = durationMs?.takeIf { it > 0 }?.let { val seconds = it / 1000; "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}" },
         sourceQuality = quality,
+        sourceHiRes = quality == "LOSSLESS" && ProviderAudioQuality.isHiRes(ProviderCatalogue.qualityLabel(raw)),
         recordingIsrc = com.cosmotune.music.data.sources.TrackMatcher.normalizeIsrc(
             ((raw["isrc"] ?: raw["ISRC"] ?: raw["external_isrc"] ?: (raw["externalIds"] as? JsonObject)?.get("isrc"))
                 as? JsonPrimitive)?.contentOrNull,
@@ -41,10 +42,16 @@ data class ProviderBrowseKey(val provider: String, val kind: String, val id: Str
 data class ProviderCollection(val key: ProviderBrowseKey, val title: String, val subtitle: String = "", val artwork: String? = null,
     val tracks: List<ProviderTrack> = emptyList(), val collections: List<ProviderCollection> = emptyList())
 data class ProviderHomeSection(val id: String, val title: String, val provider: String,
-    val tracks: List<ProviderTrack> = emptyList(), val collections: List<ProviderCollection> = emptyList())
+    val tracks: List<ProviderTrack> = emptyList(), val collections: List<ProviderCollection> = emptyList(),
+    val more: String? = null, val ranked: Boolean = false, val categories: List<ProviderCategory> = emptyList())
+data class ProviderCategory(val id: String, val title: String)
 
 /** Bounded wire metadata normalization shared by package and HTTP add-on catalogue adapters. */
 object ProviderCatalogue {
+    private val depthProviders = setOf("qobuz-web", "tidal-web", "apple-music", "deezer", "amazon")
+    internal fun qualityLabel(raw: JsonObject): String =
+        raw.text("audio_quality", "audioQuality", "quality", "format").orEmpty()
+
     private fun JsonObject.text(vararg names: String): String? = names.firstNotNullOfOrNull { key ->
         (get(key) as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() && it.length <= 8_192 && it !in setOf("null", "undefined") }
     }
@@ -85,9 +92,12 @@ object ProviderCatalogue {
         val album = raw["album"] as? JsonObject
         val duration = raw.text("duration_ms", "durationMs")?.toDoubleOrNull()?.toLong()
             ?: raw.text("duration")?.toDoubleOrNull()?.let { (it * 1000).toLong() }
-        val qualityText = raw.text("audio_quality", "audioQuality", "quality", "format").orEmpty()
+        val qualityText = qualityLabel(raw)
         val quality = when {
             (raw["atmos"] as? JsonPrimitive)?.booleanOrNull == true || trackReportsAtmos(raw) -> "DOLBY"
+            // The reviewed catalogues also use bare depth labels such as 24bit/96kHz.
+            // A generic lossy add-on's PCM output depth is not proof of a lossless stream.
+            provider in depthProviders && ProviderAudioQuality.depth(qualityText) != null -> "LOSSLESS"
             Regex("lossless|flac|alac|hi[-_ ]?res", RegexOption.IGNORE_CASE).containsMatchIn(qualityText) -> "LOSSLESS"
             qualityText.isNotBlank() -> "HIGH"
             else -> null
@@ -143,13 +153,22 @@ object ProviderCatalogue {
             val section = value as? JsonObject ?: return@mapIndexedNotNull null
             val items = section["items"] as? JsonArray ?: section["tracks"] as? JsonArray ?: JsonArray(emptyList())
             val songs = tracks(provider, items, namespace)
-            val albums = items.take(100).mapNotNull { item ->
+            val albums = items.take(1_000).mapNotNull { item ->
                 val raw = item as? JsonObject ?: return@mapNotNull null
                 val kind = raw.text("item_type", "itemType", "type")
                 if (kind in setOf("album", "artist", "playlist")) collection(provider, requireNotNull(kind), raw, namespace = namespace) else null
             }
-            if (songs.isEmpty() && albums.isEmpty()) return@mapIndexedNotNull null
-            ProviderHomeSection(section.text("id") ?: "section-$index", section.text("title", "name") ?: "From $provider", provider, songs, albums)
+            val categories = if (section.text("layout") == "moods") items.take(60).mapNotNull { element ->
+                val category = element as? JsonObject ?: return@mapNotNull null
+                if (category.text("type") != "category") return@mapNotNull null
+                val id = category.text("id")?.takeIf { it.length <= 2048 } ?: return@mapNotNull null
+                ProviderCategory(id, category.text("name", "title")?.take(160) ?: return@mapNotNull null)
+            }.distinctBy { it.id } else emptyList()
+            if (songs.isEmpty() && albums.isEmpty() && categories.isEmpty()) return@mapIndexedNotNull null
+            val more = section.text("more")?.takeIf { it.length in 1..2048 }
+            val id = section.text("id", "uri")?.take(2048) ?: more ?: "section-$index"
+            ProviderHomeSection(id, section.text("title", "name") ?: "From $provider",
+                provider, songs, albums.distinctBy { it.key }, more, (section["ranked"] as? JsonPrimitive)?.booleanOrNull == true, categories)
         }
     }
 }

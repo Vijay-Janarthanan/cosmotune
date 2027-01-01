@@ -620,6 +620,7 @@ fun TvTabPill(
     leading: (@Composable () -> Unit)? = null,
     /** In a pill of its own with others: no fill while it is not chosen, and the ring close to it. */
     bare: Boolean = false,
+    barePadding: Dp = 12.dp,
 ) {
     val focused by interactionSource.collectIsFocusedAsState()
     val active = if (bare) TvGlass.Peach.copy(alpha = 0.16f) else TvGlass.Ink
@@ -634,7 +635,7 @@ fun TvTabPill(
             )
             .semantics { isSelected = selected }
             .tvClick(interactionSource, onClick = onClick)
-            .padding(start = if (leading != null || bare) 12.dp else 18.dp, end = if (bare) 12.dp else 18.dp),
+            .padding(start = if (bare) barePadding else if (leading != null) 12.dp else 18.dp, end = if (bare) barePadding else 18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

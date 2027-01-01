@@ -15,6 +15,36 @@ class DesktopSourceOfferRaceTest {
     private fun better(previous: DesktopStream?, next: DesktopStream) =
         if (previous?.format?.isLossless == true) previous else next
 
+    @Test fun preloadedPlaybackKeepsAnAlreadyMatched24BitRequest() = runBlocking {
+        val matched = CompletableDeferred<Unit>()
+        val cd = DesktopStream("fixture:cd", DesktopStreamFormat(codec = "flac", bitDepth = 16, sampleRateHz = 44_100))
+        val result = awaitSourceOffer(listOf(
+            { matched.await(); cd },
+            {
+                com.cosmotune.audio.reportPlaybackMatch(true)
+                matched.complete(Unit)
+                kotlinx.coroutines.delay(50)
+                flac
+            },
+        ), 2_000, { previous, next -> if (previous == flac) previous else next }, upgrading = true) { it.format.isLossless }
+        assertEquals(flac, result)
+    }
+
+    @Test fun anUnfinishedHiResRequestDoesNotHoldUpFirstAudio() = runBlocking {
+        val matched = CompletableDeferred<Unit>()
+        val result = withTimeout(2_000) {
+            awaitSourceOffer(listOf(
+                { matched.await(); aac },
+                {
+                    com.cosmotune.audio.reportPlaybackMatch(true)
+                    matched.complete(Unit)
+                    awaitCancellation()
+                },
+            ), 10_000, ::better) { true }
+        }
+        assertEquals(aac, result)
+    }
+
     @Test fun losslessArrivesEvenWhenAnotherProviderNeverAnswers() = runBlocking {
         val aacReturned = CompletableDeferred<Unit>()
         val stalledCancelled = CompletableDeferred<Unit>()

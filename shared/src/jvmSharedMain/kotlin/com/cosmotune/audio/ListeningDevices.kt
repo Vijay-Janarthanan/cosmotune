@@ -141,7 +141,7 @@ class ListeningReconnect {
 data class ListeningDeviceFacts(val routeKey: String? = null, val name: String = "No active output",
     val identityDetail: String = "Device identity unavailable", val measured: List<Pair<String, String>> = emptyList(),
     val unavailable: String = "Headset internal DAC format, ANC and transport bitrate are not exposed",
-    val spatial: String = "Platform spatial audio state unavailable", val tuningAvailable: Boolean = true)
+    val spatial: String = "Platform spatial audio state unavailable", val tuningAvailable: Boolean = true, val sampleRate: Int = 48_000)
 
 /** System spatialization is a separate processor; do not stack stereo widening over eligible content. */
 data class PlatformSpatialState(val supported: Boolean = false, val available: Boolean = false,

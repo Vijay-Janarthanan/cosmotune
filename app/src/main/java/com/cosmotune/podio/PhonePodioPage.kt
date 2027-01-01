@@ -70,6 +70,12 @@ import java.io.File
     // The background refresh of followed shows runs while it is on and something is followed (Settings > Podio).
     val podioSaved by remember(context) { PodioLibrary(PodioRefreshWorker.libraryFile(context)).state }.collectAsState()
     val refreshWanted = podioSaved.refreshInBackground && podioSaved.shows.isNotEmpty()
+    val foreground = com.cosmotune.music.ui.rememberIsForeground()
+    DisposableEffect(foreground) {
+        ProgrammeWorker.visible = foreground
+        onDispose { ProgrammeWorker.visible = false }
+    }
+    LaunchedEffect(podioSaved.reminder) { ProgrammeWorker.schedule(context, podioSaved.reminder) }
     LaunchedEffect(refreshWanted) { runCatching { PodioRefreshWorker.schedule(context, refreshWanted) } }
     // How long each running download still needs.
     val eta = remember { PodioDownloadEta() }

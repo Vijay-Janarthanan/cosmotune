@@ -9,6 +9,7 @@ import com.cosmotune.video.model.VideoItem
 import com.cosmotune.video.model.StreamSet
 import com.cosmotune.video.player.PictureInPictureState
 import com.cosmotune.video.player.RelatedState
+import com.cosmotune.video.player.VideoScale
 import com.cosmotune.video.source.FakeVideoSource
 import com.cosmotune.video.ui.watch.EscHint
 import com.cosmotune.video.ui.watch.PipUpdater
@@ -17,6 +18,7 @@ import com.cosmotune.video.ui.watch.WatchChip
 import com.cosmotune.video.ui.watch.WatchRules
 import com.cosmotune.video.ui.watch.descriptionLinks
 import com.cosmotune.video.ui.watch.watchChips
+import com.cosmotune.video.ui.watch.watchFrameScale
 import com.cosmotune.video.ui.watch.watchedFractions
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
@@ -35,6 +37,24 @@ class WatchStructureTest {
     private val video = FakeVideoSource.videos[0]
     private val live = video.copy(id = "fakelive01", isLive = true, durationSec = null)
     private val upcoming = video.copy(id = "fakeupcoming01", isUpcoming = true)
+
+    @Test fun theatreFitsTheFullPictureAndLeavesScrollableMetadataOnShortWindows() {
+        assertEquals(VideoScale.FIT, watchFrameScale(fill = true, theatre = true))
+        assertEquals(VideoScale.FILL, watchFrameScale(fill = true, theatre = false))
+        assertEquals(VideoScale.FIT, watchFrameScale(fill = false, theatre = false))
+        assertEquals(375f, WatchRules.theatreHeightDp(1700f, 500f, 16f / 9f))
+        assertEquals(240f, WatchRules.theatrePanelsDp(500f, 375f + 230f))
+        assertEquals(160f, WatchRules.theatrePanelsDp(160f, 200f))
+        assertEquals(480f, WatchRules.theatrePanelsDp(1200f, 720f))
+    }
+
+    @Test fun sparseDetailsKeepTheSameVideosTitleAndChannelOnly() {
+        val known = video.copy(title = "Full title", channelName = "Channel", snippet = "First line")
+        val partial = known.copy(title = " ", channelName = null, snippet = null)
+        assertEquals(known, WatchRules.displayItem(known.id, partial, known))
+        assertEquals(partial, WatchRules.displayItem(known.id, partial, known.copy(id = "other")))
+        assertEquals(null, WatchRules.displayItem("other", partial, known))
+    }
 
     // ---- Picture-in-picture ----------------------------------------------------------------------------------------------
 

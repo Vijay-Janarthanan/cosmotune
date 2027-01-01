@@ -12,6 +12,30 @@ function nextDownloadTime(minutes, now = Date.now()) {
   return date.getTime()
 }
 
+function episodeAllowed(item, state) {
+  const selected = state.showTypes?.[item.series] || state.downloadTypes || 'all'
+  return selected === 'all' || !['full', 'trailer', 'bonus'].includes(item.episodeType) || selected === item.episodeType
+}
+
+function episodeFilter(series, changed) {
+  const options = series ? ['default', 'all', 'full', 'trailer', 'bonus'] : ['all', 'full', 'trailer', 'bonus']
+  const state = library.state
+  if (!state.showTypes) state.showTypes = {}
+  let selected = (series ? state.showTypes[series] : state.downloadTypes) || options[0]
+  const choice = button('', () => {
+    selected = options[(options.indexOf(selected) + 1) % options.length]
+    if (!series) state.downloadTypes = selected
+    else if (selected === 'default') delete state.showTypes[series]
+    else state.showTypes[series] = selected
+    library.write()
+    label()
+    if (changed) changed()
+  })
+  function label() { choice.textContent = (series ? 'Show type · ' : 'Download type · ') + selected }
+  label()
+  return choice
+}
+
 const queueDownloads = (() => {
   const state = library.state
   const plan = state.downloadSchedule
@@ -51,6 +75,7 @@ const queueDownloads = (() => {
   async function run(schedule) {
     const entries = new Map()
     for (const item of state.queue.slice(0, 40)) {
+      if (!item || !episodeAllowed(item, state)) continue
       if (item?.kind === 'episode' && typeof item.id === 'string' && /^[1-9]\d{0,15}$/.test(item.id) && /^https:\/\//.test(item.url)) {
         entries.set(item.id, item)
       }
@@ -186,6 +211,9 @@ const queueDownloads = (() => {
     content.append(element('span', 'label plan-label', 'Podcast queue · ' + format), element('h1', '', 'Schedule downloads'),
       element('p', '', 'At the selected TV time, save any episodes in the queue that you haven’t downloaded. If Cosmotune is closed, downloads start when you reopen it.'),
       interval, adjust, date, actions, note)
+    const types = element('div', 'row')
+    types.append(episodeFilter(), element('span', 'subtitle', 'Unlabelled episodes are included. A show’s own type overrides this choice.'))
+    content.append(types)
   }
 
   return { start, check, cancel, formatOptions, shortcut }

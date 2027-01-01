@@ -70,7 +70,10 @@ internal object DesktopAnalysisRuntime {
     }
 
     /** The absolute path of a model, unpacked on first use. */
-    fun modelPath(asset: String): String = unpack("/models/$asset", asset).toString()
+    fun modelPath(asset: String): String =
+        com.cosmotune.music.playback.smart.AudioModel.entries.single { it.asset == asset }.path(analysisHome()) {
+            javaClass.getResourceAsStream("/models/$asset")
+        }
 
     /**
      * Copies a classpath resource to [name] under [home], skipping the copy when the file already

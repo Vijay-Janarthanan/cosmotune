@@ -47,7 +47,7 @@ internal fun OrbitMotionDisc(
         overStill?.takeIf { it.isNotBlank() && it != still }?.let { hero ->
             com.cosmotune.ui.pages.RetainedArtistImage(hero, identity?.plus(":hero"), Modifier.fillMaxSize())
         }
-        if (showing && clip != null) {
+        if (showing) {
             CanvasArtworkPlayer(
                 clip, isPlaying = true, modifier = Modifier.fillMaxSize(), contentMode = CanvasContentMode.CROP,
                 onRenderedChanged = { rendered = it }, presentationAlpha = { if (rendered) 1f else 0f },

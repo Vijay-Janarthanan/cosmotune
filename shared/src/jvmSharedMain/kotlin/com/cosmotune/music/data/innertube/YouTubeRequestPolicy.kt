@@ -33,7 +33,7 @@ internal object YouTubeRequestPolicy : Interceptor {
             if (endpoint != "player") return response
             val filtered = preferOriginalAudio(root)
             if (filtered === root) return response
-            val replacement = filtered.toString().toResponseBody(response.body?.contentType())
+            val replacement = filtered.toString().toResponseBody(response.body.contentType())
             response.close()
             return response.newBuilder().removeHeader("Content-Length").body(replacement).build()
         }

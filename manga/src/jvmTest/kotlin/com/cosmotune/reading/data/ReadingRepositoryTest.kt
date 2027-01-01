@@ -1,6 +1,7 @@
 package com.cosmotune.reading.data
 
 import com.cosmotune.manga.data.MangaFileProtection
+import com.cosmotune.reading.ui.ownedEdition
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -196,6 +197,62 @@ class ReadingRepositoryTest {
         assertEquals(listOf(advertised, "https://standardebooks.org$path?download-token=fixture").let { it + it }, calls)
         assertFalse(File(repository.root, "reading.json").readText().contains("download-token"))
         assertIs<ReadingDocument.Epub>(reopened.openDocument(book.id))
+    }
+
+    @Test fun standardEbooksHumanVerificationNeverBecomesADownloadOrRedirectTarget() = runBlocking<Unit> {
+        val address = "https://standardebooks.org/ebooks/writer/book/downloads/book.epub?source=feed"
+        val link = ReadingLink("EPUB", address, "application/epub+zip", kind = ReadingLinkKind.ACQUIRE)
+        val book = ReadingPublication("one", "A story", links = listOf(link), sourceId = StandardEbooksCatalogue.ID)
+        val calls = mutableListOf<String>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            calls.add(chain.request().url.toString())
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(302).message("Found")
+                .header("Location", "/human-verifications/new?redirect=fixture").body("".toResponseBody()).build()
+        }.build()
+        val repository = ReadingRepository(temporary.newFolder(), client = client)
+        assertFailsWith<StandardEbooksCatalogue.VerificationRequired> { repository.download(book, link) }
+        assertEquals(listOf(address), calls)
+        assertTrue(repository.state.value.books.isEmpty())
+    }
+
+    @Test fun sameTitleCommunityFilesRetainTheirOwnAddressesBookmarksAndProgressOnReopen() = runBlocking<Unit> {
+        val contents = mapOf("First.epub" to epub(), "Second.epub" to epub(mapOf("extra.txt" to "Another edition")))
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val body = when (request.url.encodedPath) {
+                "/metadata/pack" -> """{"metadata":{"identifier":"pack","mediatype":"texts","collection":"opensource"},
+                    "files":[{"name":"First.epub","format":"EPUB","size":"6000"},{"name":"Second.epub","format":"EPUB","size":"7000"}]}"""
+                    .toResponseBody("application/json".toMediaType())
+                "/download/pack/First.epub", "/download/pack/Second.epub" ->
+                    contents.getValue(request.url.pathSegments.last()).toResponseBody("application/epub+zip".toMediaType())
+                else -> error("Unexpected address")
+            }
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(body).build()
+        }.build()
+        val repo = ReadingRepository(temporary.newFolder(), client = client)
+        val source = ReadingLink("View", "https://archive.org/details/pack", kind = ReadingLinkKind.DETAILS)
+        val pack = repo.details(ReadingPublication("archivecommunity:pack", "Stories", sourceId = "archivecommunity", links = listOf(source)))
+        val links = pack.links.filter { it.downloadFormat == ReadingFormat.EPUB }
+        val books = links.map { repo.download(pack, it) }
+        assertEquals(books[0].title, books[1].title)
+        assertNotEquals(books[0].id, books[1].id)
+        val positions = listOf(.25, .83).map { ReadingLocator("OEBPS/text/chapter.xhtml", it) }
+        books.forEachIndexed { index, book ->
+            repo.saveLocator(book.id, positions[index])
+            repo.saveBookmark(book.id, "Saved", positions[index])
+        }
+        val restored = ReadingRepository(repo.root, client = client)
+        for (index in listOf(1, 0, 1)) {
+            val book = assertNotNull(restored.state.value.ownedEdition(pack, links[index]))
+            assertEquals(books[index].id, book.id)
+            assertEquals(source.url, book.sourceUrl)
+            assertEquals(ReadingAcquisition(pack.sourceId, pack.id, links[index].url), book.acquisition)
+            assertEquals(book.id, restored.downloadAgain(book).id)
+            assertEquals(book.id, restored.openDocument(book.id).book.id)
+            assertEquals(positions[index], restored.state.value.progress.getValue(book.id).locator)
+            assertEquals(positions[index], restored.state.value.bookmarks.single { it.bookId == book.id }.locator)
+        }
+        assertEquals(2, restored.state.value.books.size)
     }
 
     @Test fun standardEbooksRejectsLoginPagesAndRefreshesOutsideTheSelectedEdition() {

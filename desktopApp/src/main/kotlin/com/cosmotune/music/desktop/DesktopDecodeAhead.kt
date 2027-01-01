@@ -66,6 +66,53 @@ internal class DesktopDecodeAhead(
         private set
 
     val hasBufferedAudio: Boolean get() = lock.withLock { queue.isNotEmpty() }
+    val bufferedFrames: Int get() = lock.withLock { queuedSamples / outputFormat.channels }
+
+    /** Never block the audio thread for an upgrade. A miss leaves this decoder untouched. */
+    fun trimForUpgrade(frames: Long): Boolean = lock.withLock {
+        if (closed || failed || frames !in 0L until (queuedSamples / outputFormat.channels).toLong()) return false
+        var samples = frames.toInt() * outputFormat.channels
+        queuedSamples -= samples
+        while (samples > 0) {
+            val block = queue.removeFirst()
+            if (samples < block.size) queue.addFirst(block.copyOfRange(samples, block.size))
+            samples -= block.size
+        }
+        wake.signal()
+        true
+    }
+
+    /** Snapshot the next few milliseconds for a short, click-free change of decoder. */
+    fun overlap(): FloatArray = lock.withLock {
+        val size = minOf(queuedSamples, outputFormat.sampleRate / 100 * outputFormat.channels)
+        val samples = FloatArray(size)
+        var position = 0
+        for (block in queue) {
+            val n = minOf(block.size, size - position)
+            block.copyInto(samples, position, 0, n)
+            position += n
+            if (position == size) break
+        }
+        samples
+    }
+
+    fun blendIn(previous: FloatArray, previousRate: Int) = lock.withLock {
+        val channels = outputFormat.channels
+        val rate = outputFormat.sampleRate
+        var frame = 0
+        val total = minOf(queuedSamples / channels, (previous.size.toLong() / channels * rate / previousRate).toInt())
+        if (total < 2) return@withLock
+        for (block in queue) {
+            for (sample in block.indices step channels) {
+                if (frame == total) return@withLock
+                val from = (frame.toLong() * previousRate / rate).toInt() * channels
+                val mix = frame.toFloat() / (total - 1)
+                for (channel in 0 until channels)
+                    block[sample + channel] = previous[from + channel] * (1f - mix) + block[sample + channel] * mix
+                frame++
+            }
+        }
+    }
     val readFailed: Boolean get() = lock.withLock { failed }
 
     /** What the decoder threw when [readFailed]; null for a failure it did not explain. */

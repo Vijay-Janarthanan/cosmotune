@@ -4,6 +4,65 @@ const reader = (() => {
   const root = $('reader')
   let session
 
+  function flush(s, pause = false) {
+    const now = performance.now()
+    if (s.since != null && !library.isPrivate(s.item)) {
+      const elapsed = Math.max(0, Math.min(now, s.moved + 180000) - s.since)
+      if (elapsed > 0) {
+        library.state.readingMs = (library.state.readingMs || 0) + Math.floor(elapsed)
+        library.write()
+      }
+    }
+    s.since = pause || document.hidden || !s.total ? null : now
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!session) return
+    flush(session, document.hidden)
+    if (!document.hidden) session.moved = performance.now()
+  })
+  window.addEventListener('pagehide', () => { if (session) flush(session, true) })
+
+  // A word picker for the remote. Offsets stay in the original text across zoom and line wrapping.
+  function chooseWord(s) {
+    const words = [...s.text.slice(s.at, s.end).matchAll(/[\p{L}\p{M}\u200c\u200d]+/gu)]
+    if (!words.length) return
+    let index = 0
+    const bar = element('footer')
+    const word = element('strong', 'book-title')
+    const languages = [...new Set([s.item.language || navigator.language || 'und', 'en', 'hi', 'ta', 'bn', 'te', 'ml', 'kn', 'mr', 'fr', 'de', 'ja', 'und'])]
+    let language = 0
+    const lang = button(languages[0], () => { language = (language + 1) % languages.length; lang.textContent = languages[language] })
+    const save = button('Save word', () => {
+      const selected = words[index]
+      save.textContent = library.saveWord(s.item, selected[0], languages[language], s.at + selected.index) ? 'Saved' : 'Could not save'
+    })
+    function point(delta) {
+      index = (index + delta + words.length) % words.length
+      word.textContent = words[index][0]
+      save.textContent = 'Save word'
+      const node = s.view.firstChild
+      if (node?.nodeType === 3) {
+        const range = document.createRange()
+        range.setStart(node, words[index].index)
+        range.setEnd(node, words[index].index + words[index][0].length)
+        window.getSelection().removeAllRanges()
+        window.getSelection().addRange(range)
+      }
+    }
+    function done() {
+      window.getSelection().removeAllRanges()
+      s.exitWords = null
+      bar.replaceWith(s.toolbar)
+      s.view.focus()
+    }
+    s.exitWords = done
+    const next = button('Next word', () => point(1))
+    bar.append(word, button('Previous', () => point(-1)), next, lang, save, button('Done', done))
+    s.toolbar.replaceWith(bar)
+    point(0)
+    next.focus()
+  }
+
   // Fit the actual TV font and viewport. Store character offsets, so a
   // different zoom level or screen size keeps the same place in the text.
   function pageText(s, backwards) {
@@ -50,6 +109,8 @@ const reader = (() => {
     s.previous.disabled = s.at === 0
     s.next.disabled = s.end >= s.total
     if (document.activeElement.disabled) s.view.focus()
+    flush(s)
+    s.moved = performance.now()
     library.mark(s.item, s.at, s.total)
   }
 
@@ -69,6 +130,7 @@ const reader = (() => {
 
   function close() {
     const s = session
+    flush(s, true)
     s.controller.abort()
     session = null
     root.hidden = true
@@ -77,11 +139,11 @@ const reader = (() => {
     s.after()
   }
 
-  async function open(item, after, file) {
+  async function open(item, after, file, offset) {
     const manga = item.kind === 'manga'
     const s = session = {
       item, after, manga, controller: new AbortController(), history: [],
-      at: library.bookmark(item)?.position || 0,
+      at: offset ?? library.bookmark(item)?.position ?? 0,
       view: element('article', manga ? 'scan' : 'prose'),
       progress: element('span', 'subtitle', 'Opening…'),
       previous: button('Previous', () => turn(s, false)),
@@ -89,11 +151,13 @@ const reader = (() => {
     }
     s.view.tabIndex = 0
     s.view.onclick = () => {
+      if (s.exitWords) return
       if (!s.total) return
       if (manga && !s.view.querySelector('img')) render(s)
       else turn(s, true)
     }
     const toolbar = element('footer')
+    s.toolbar = toolbar
     const details = element('div', 'book-title')
     details.append(element('strong', '', item.title), s.progress)
     const zoom = button('Zoom', () => {
@@ -105,6 +169,22 @@ const reader = (() => {
     })
     const save = saveButton(item)
     toolbar.append(details, button('Back', close), s.previous, s.next, zoom, save)
+    if (manga) {
+      const privacy = button('', () => {
+        flush(s)
+        const ids = library.state.privateSeries
+        library.state.privateSeries = ids.includes(item.id) ? ids.filter(id => id !== item.id) : [...ids, item.id]
+        library.write()
+        label()
+        s.progress.textContent = library.isPrivate(item) ? 'Private · Position and time paused' : 'Reading history on'
+      })
+      function label() {
+        privacy.textContent = library.state.privateReading ? 'Private · All' : library.isPrivate(item) ? 'Private · On' : 'Private · Off'
+        privacy.disabled = !!library.state.privateReading
+      }
+      label()
+      toolbar.append(privacy)
+    } else toolbar.append(button('Words', () => { if (s.text && s.total) chooseWord(s) }))
     root.replaceChildren(s.view, toolbar)
     $('browse').hidden = true
     root.hidden = false
@@ -144,8 +224,12 @@ const reader = (() => {
     const s = session
     const buttons = [...root.querySelectorAll('button:not([hidden]):not(:disabled)')]
     const index = buttons.indexOf(document.activeElement)
-    if ([461, 27, 8, 413].includes(code)) close()
+    if ([461, 27, 8, 413].includes(code)) s.exitWords ? s.exitWords() : close()
     else if (code === 13 || code === 32) document.activeElement.click()
+    else if (s.exitWords) {
+      const next = buttons[index + (code === 37 ? -1 : code === 39 ? 1 : 0)]
+      if (next) next.focus()
+    }
     else if (index >= 0 && (code === 37 || code === 39)) {
       const next = buttons[index + (code === 37 ? -1 : 1)]
       if (next) next.focus()

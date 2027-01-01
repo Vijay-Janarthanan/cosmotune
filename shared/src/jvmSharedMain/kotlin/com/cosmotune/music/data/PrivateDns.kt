@@ -109,7 +109,7 @@ object PrivateDnsResolver : Dns {
         val url = okhttp3.HttpUrl.Builder().scheme("https").host(resolver.host).port(resolver.port).encodedPath(resolver.path)
             .addQueryParameter("name", name).addQueryParameter("type", type).build()
         val request = Request.Builder().url(url).header("Accept", "application/dns-json").build()
-        bootstrap.newCall(request).execute().use { response -> return if (response.isSuccessful) response.body?.string() else null }
+        bootstrap.newCall(request).execute().use { response -> return if (response.isSuccessful) response.body.string() else null }
     }
 
     internal fun clearForTests() { cache.clear() }

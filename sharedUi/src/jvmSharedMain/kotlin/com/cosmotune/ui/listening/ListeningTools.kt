@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import com.cosmotune.listening.*
+import com.cosmotune.music.data.model.Song
 import com.cosmotune.ui.components.CosmoIcons
 import com.cosmotune.ui.orbit.OrbitBusyRing
 import com.cosmotune.ui.orbit.OrbitNotice
@@ -93,7 +94,7 @@ fun ListeningTools(open: Boolean, host: ListeningToolsHost, onDismiss: () -> Uni
     // A returning listener is recognised from data that arrives after the first frame; once seen, setup is done for good.
     LaunchedEffect(store, needsSetup, host.existingUser) {
         if (needsSetup && host.existingUser) withContext(Dispatchers.IO) {
-            runCatching { store?.update { it.copy(preferences = it.preferences.copy(setupComplete = true)) } }
+            runCatching { store.update { it.copy(preferences = it.preferences.copy(setupComplete = true)) } }
         }
     }
     // Latched: once setup is on screen only the person closes it, so late-arriving data cannot make it vanish.
@@ -455,8 +456,43 @@ private fun ColumnScope.SetupPage(preferences: ListeningPreferences, languageCho
     }
 }
 
+internal data class HistoryReview(
+    val source: String,
+    val matches: List<Pair<Song, List<ListeningHistoryImport.Play>>>,
+    val unmatched: List<ListeningHistoryImport.Track>,
+    val batch: ListeningHistoryImport.Preview,
+    val confirmed: Boolean = false,
+) {
+    val plays = matches.sumOf { (_, list) -> list.count { it.counts } }
+    val shortListens = matches.sumOf { (_, list) -> list.count { !it.counts } }
+}
+
+internal suspend fun reviewHistory(
+    history: ListeningHistoryImport.History,
+    imported: Set<String>,
+    match: suspend (ListeningHistoryImport.Track) -> Song?,
+    limit: Int = HISTORY_SONGS,
+): HistoryReview {
+    val batch = ListeningHistoryImport.preview(history, imported, limit)
+    val gate = kotlinx.coroutines.sync.Semaphore(4)
+    val results = kotlinx.coroutines.coroutineScope {
+        batch.tracks.map { track ->
+            async { gate.withPermit { match(track)?.takeIf { it.videoId.isNotBlank() } } }
+        }.awaitAll()
+    }
+    val matched = batch.tracks.mapIndexedNotNull { index, track -> results[index]?.let { it to track.plays } }
+    return HistoryReview(history.from, matched, batch.tracks.filterIndexed { index, _ -> results[index] == null }, batch)
+}
+
 @Composable
 private fun ColumnScope.BackupPage(host: ListeningToolsHost, store: ListeningStore, busy: Boolean, run: (suspend () -> String?) -> Unit) {
+    var preview by remember(host.file) { mutableStateOf<HistoryReview?>(null) }
+    var unmatchedOffset by remember(preview) { mutableIntStateOf(0) }
+    suspend fun review(history: ListeningHistoryImport.History) {
+        preview = withContext(Dispatchers.IO) {
+            reviewHistory(history, host.importedHistoryIds?.invoke().orEmpty(), host.matchHistoryTrack)
+        }
+    }
     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Heading("Take your listening with you", "Transfer saved sessions, smart-playlist rules and your release inbox between Android, Windows, Linux and macOS. This file includes track metadata and local file paths, so choose where you save it. Account credentials and audio files are excluded.")
@@ -488,22 +524,49 @@ private fun ColumnScope.BackupPage(host: ListeningToolsHost, store: ListeningSto
             val record = host.recordHistory
             if (pick != null && record != null) {
                 Spacer(Modifier.height(12.dp))
-                Heading("Listening history", "Add what you played on Spotify or ListenBrainz to Replay. Choose the zip or the files the service sent you, once each. Your ${HISTORY_SONGS} most played songs are found here; it can take a few minutes.")
+                Heading("Listening history", "Choose a Spotify or ListenBrainz export. Up to $HISTORY_SONGS songs at a time are checked against the online catalogue. Replay remembers imports on this device. Earlier imports without event IDs cannot be detected.")
                 ToolButton("Import listening history", enabled = !busy, kind = ToolKind.QUIET, tag = "listening:history", onClick = { run {
                     val bytes = pick() ?: return@run null
-                    val history = withContext(Dispatchers.IO) { com.cosmotune.listening.ListeningHistoryImport.read(bytes) }
+                    val history = withContext(Dispatchers.IO) { ListeningHistoryImport.read(bytes) }
+                    preview = null
                     if (history.tracks.isEmpty()) return@run "That file has no songs in it."
-                    val wanted = history.tracks.take(HISTORY_SONGS)
-                    val gate = kotlinx.coroutines.sync.Semaphore(4)
-                    val found = kotlinx.coroutines.coroutineScope {
-                        wanted.map { track -> async { gate.withPermit { findRecording(track.title, track.artist, track.album)?.let { it to track.plays } } } }.awaitAll()
-                    }.filterNotNull()
-                    if (found.isEmpty()) return@run "None of those songs could be found. Check your connection and try again."
-                    record(found)
-                    val plays = found.sumOf { (_, list) -> list.count { it.counts } }
-                    "From ${history.from}: $plays plays of ${found.size} songs are in Replay" +
-                        (if (found.size < wanted.size) ". ${wanted.size - found.size} songs were not found." else ".")
+                    review(history)
+                    null
                 } })
+                preview?.let { result ->
+                    if (result.confirmed) ToolNote("${result.source} · ${result.batch.overLimit} songs left to review")
+                    else ToolNote("${result.source} · ${result.plays} new plays across ${result.matches.size} songs · " +
+                        "${result.batch.repeated} repeated events skipped · ${result.unmatched.size} unmatched songs · " +
+                        "${result.batch.overLimit} songs over the limit")
+                    if (result.shortListens > 0) ToolNote("${result.shortListens} short listens add time only.")
+                    if (result.unmatched.isNotEmpty()) {
+                        ToolSection("Unmatched recordings")
+                        ToolNote("These songs will be skipped. You can retry them from this file later.")
+                        result.unmatched.drop(unmatchedOffset).take(5).forEach { track ->
+                            ToolNote("${track.title} · ${track.artist}")
+                        }
+                        if (result.unmatched.size > 5) {
+                            val next = unmatchedOffset + 5
+                            ToolButton(if (next < result.unmatched.size) "Next unmatched songs" else "First unmatched songs",
+                                enabled = !busy, kind = ToolKind.QUIET, onClick = { unmatchedOffset = if (next < result.unmatched.size) next else 0 })
+                        }
+                    }
+                    if (result.matches.isNotEmpty()) ToolButton("Add to Replay", enabled = !busy, tag = "listening:history:confirm", onClick = { run {
+                        record(result.matches)
+                        preview = if (result.batch.remaining.isEmpty()) null else result.copy(
+                            matches = emptyList(), unmatched = emptyList(), batch = result.batch.copy(tracks = emptyList()), confirmed = true
+                        )
+                        "Listening history added to Replay"
+                    } })
+                    if (result.batch.remaining.isNotEmpty() && result.matches.isEmpty()) {
+                        ToolButton("Review next ${minOf(HISTORY_SONGS, result.batch.overLimit)} songs", enabled = !busy,
+                            tag = "listening:history:next", onClick = { run {
+                                review(ListeningHistoryImport.History(result.source, result.batch.remaining))
+                                null
+                            } })
+                    }
+                    ToolButton("Dismiss preview", enabled = !busy, kind = ToolKind.QUIET, onClick = { preview = null })
+                }
             }
             Spacer(Modifier.height(12.dp))
             MusicPlaylistImportPanel(host, busy, run)

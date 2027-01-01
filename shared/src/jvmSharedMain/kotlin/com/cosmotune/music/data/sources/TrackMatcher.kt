@@ -234,7 +234,7 @@ object TrackMatcher {
             wanted.core.length <= 3 || got.core.length <= 3 -> false
             else -> wanted.core.contains(got.core) || got.core.contains(wanted.core)
         }
-        if (!isTitleMatch && !sameIsrc) return null
+        if (!isTitleMatch && !sameIsrc && !titleSpellingAgrees(candidate, target, wanted, got)) return null
         // Direction matters both ways round: asking for the album cut must not
         // land on the live take, and asking for the live take must not land on
         // the album cut. Markers living on the release rather than the row come
@@ -709,18 +709,50 @@ object TrackMatcher {
     // ── Artist ──────────────────────────────────────────────────────────────
 
     /**
-     * Points for the credit agreeing, or null when it disagrees.
-     *
-     * The disagreement that matters is a cover: same title, different singer.
-     * The agreement that has to survive is a *partial* credit, because which
-     * of a duet's singers reaches the title is a formatting choice — YouTube's
-     * "Atif Aslam" and a module's "Atif Aslam, Tulsi Kumar" are one recording
-     * with two spellings of its credit, and refusing that pairing is what kept
-     * the module out of the way of the very tracks it held.
-     *
-     * A side with no credit at all scores zero rather than failing: there is
-     * nothing to disagree with, and the title has already had to match exactly.
+     * A romanised title can gain a final vowel in one word. Require two independent credits
+     * and the same runtime before considering it. Callers still check edition and language.
      */
+    private fun titleSpellingAgrees(candidate: Song, target: Target, wanted: TitleParts, got: TitleParts): Boolean {
+        if (target.isVideo || candidate.isVideo || !withinSeconds(candidate, target, 2)) return false
+        if (minOf(wanted.words.size, got.words.size) < 2 || minOf(wanted.core.length, got.core.length) < 10) return false
+        if ((artistNames(target.artist) intersect artistNames(candidate.artist)).count { it.joinToString("").length >= 5 } < 2) return false
+        if (wanted.words.size != got.words.size) {
+            // Some film catalogues shorten the refrain to its first two words. One extra
+            // word is safe to consider only on the very same album with two shared credits.
+            val short = if (wanted.words.size < got.words.size) wanted.words else got.words
+            val long = if (wanted.words.size < got.words.size) got.words else wanted.words
+            return long.size == short.size + 1 && long.dropLast(1) == short && long.last().length >= 4 &&
+                albumScore(target.album, candidate.albumName) > 0
+        }
+        val (a, b) = wanted.words.zip(got.words).singleOrNull { it.first != it.second } ?: return false
+        val shorter = if (a.length < b.length) a else b
+        val longer = if (a.length < b.length) b else a
+        return shorter.length >= 5 && longer.length == shorter.length + 1 && longer.startsWith(shorter) && longer.last() in "aeiou"
+    }
+
+    /** Narrow fallback for the desktop resolver, which normally requires exact core words. */
+    fun verifiedTitleSpelling(candidate: Song, target: Target): Boolean =
+        titleSpellingAgrees(candidate, target, parseTitle(target.title, target.artist), parseTitle(candidate.title, candidate.artist)) &&
+            score(candidate, target) != null
+
+    /** A missing aspirate in a long transliterated name is only supporting evidence, never a match by itself. */
+    fun matchingCreditSpelling(candidate: Song, target: Target): Boolean {
+        if (target.isVideo || candidate.isVideo || !withinSeconds(candidate, target, 2)) return false
+        if (parseTitle(target.title, target.artist).core != parseTitle(candidate.title, candidate.artist).core) return false
+        val have = artistNames(candidate.artist).flatten().toSet()
+        val similar = artistNames(target.artist).count { credit ->
+            credit.any { word -> word.length >= 6 && have.any { other ->
+                val shorter = if (word.length < other.length) word else other
+                val longer = if (word.length < other.length) other else word
+                shorter.length >= 6 && longer.length == shorter.length + 1 &&
+                    longer.indices.any { longer[it] == 'h' && longer.removeRange(it, it + 1) == shorter }
+            } }
+        }
+        return (similar >= 2 || (similar == 1 && albumScore(target.album, candidate.albumName) > 0)) &&
+            score(candidate, target) != null
+    }
+
+    /** A shared artist counts even when only one member of a duet is listed. Missing credits are neutral. */
     private fun artistScore(wanted: String, got: String): Int? {
         val want = artistNames(wanted)
         val have = artistNames(got)
@@ -813,7 +845,7 @@ object TrackMatcher {
      * A disagreement is not a veto: compilations and reissues can contain the
      * same master, and title/artist/runtime still have to do their usual work.
      */
-    private fun albumScore(wanted: String?, got: String?): Int {
+    fun albumScore(wanted: String?, got: String?): Int {
         val want = albumKey(wanted) ?: return 0
         val have = albumKey(got) ?: return 0
         return if (want == have) ALBUM_EXACT else 0
@@ -986,7 +1018,7 @@ object TrackMatcher {
     private const val REMIX_NAME_PREFIX = "remix-name:"
     private val VERSION_WORDS = setOf(
         "remix", "remixes", "rmx", "refix", "flip", "bootleg", "mashup", "medley",
-        "live", "concert", "unplugged", "acoustic", "instrumental", "karaoke",
+        "live", "concert", "unplugged", "acoustic", "instrumental", "karaoke", "karoake",
         // A stem is not the song. "Vocals Only", "Acapella", "Backing Track"
         // and friends carry the right title and the right artist and are not
         // remotely the recording anybody asked for.

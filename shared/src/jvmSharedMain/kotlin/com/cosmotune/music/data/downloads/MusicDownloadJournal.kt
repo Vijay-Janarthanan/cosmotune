@@ -84,7 +84,7 @@ class MusicDownloadJournal(private val file: File) : AutoCloseable {
         try {
             val encoded = json.encodeToString(MusicDownloadJournalState(entries = snapshot)).toByteArray(Charsets.UTF_8)
             require(encoded.size <= MAX_BYTES) { "Download queue exceeds its storage limit" }
-            val parent = file.absoluteFile.parentFile
+            val parent = requireNotNull(file.absoluteFile.parentFile)
             check(parent.isDirectory || parent.mkdirs())
             temporary = File.createTempFile("queue-", ".part", parent)
             temporary.setReadable(false, false); temporary.setWritable(false, false)

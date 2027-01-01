@@ -439,7 +439,15 @@ object AudioCache {
                     // for it — see [SourceResolver.MIX_PARAM].
                     val stereo = uri.getQueryParameter(SourceResolver.MIX_PARAM) == SourceResolver.MIX_STEREO
                     val base = if (stereo) "$source|$track#stereo" else "$source|$track"
-                    QualityUpgrade.cacheTag(uri)?.let { "$base#$it" } ?: base
+                    val rendition = QualityUpgrade.cacheTag(uri)
+                    val id = SourceRegistry.trackKey(source, track)
+                    when {
+                        rendition != null -> "$base#$rendition"
+                        uri.getQueryParameter(SourceResolver.MIX_PARAM) == null &&
+                            !OriginalVersion.isPinned(id) && SourceResolver.canUpgradeSource(id) &&
+                            !isComplete(base) -> "$base#${StreamChoice.starterTag(id)}"
+                        else -> base
+                    }
                 } else {
                     null
                 }
@@ -682,8 +690,7 @@ object AudioCache {
         val upgrade = QualityUpgrade.forcedStream(uri)
         val configId = when {
             upgrade != null -> upgrade.sourceConfigId
-            uri.getQueryParameter("s") != null -> uri.getQueryParameter("s")
-            else -> StreamChoice.of(mediaId)?.sourceConfigId
+            else -> StreamChoice.of(mediaId)?.sourceConfigId ?: uri.getQueryParameter("s")
         }
         val kind = configId?.let { SourceRegistry.config(it)?.kind }
         return if (kind == SourceKind.JIOSAAVN) Origin.JIOSAAVN else Origin.OTHER
@@ -953,6 +960,36 @@ object AudioCache {
         android.util.Log.d("BCFetchDebug", "prefetchQueue: head ${pendingQueue.firstOrNull()} -> ${mediaIds.firstOrNull()}")
         pendingQueue = mediaIds
         job?.cancel()
+        // Warm just the head of the next recording. Reuse the exact
+        // stream URL for playback and leave expensive lossless requests for later.
+        val first = upcoming.firstOrNull()
+        val sourceTrack = first?.mediaId?.let(SourceRegistry::parseTrackKey)
+        if (first?.uri != null && first.uri.scheme == "cosmotune" && !first.target.isVideo &&
+            SourceResolver.fastPlaybackEnabled() &&
+            first.uri.getQueryParameter(SourceResolver.MIX_PARAM) == null &&
+            first.mediaId !in Downloads.saved.value && !OriginalVersion.isPinned(first.mediaId) &&
+            (sourceTrack != null && first.uri.authority == "source" && SourceResolver.canUpgradeSource(first.mediaId) ||
+                sourceTrack == null && first.uri.authority == "watch" && first.uri.getQueryParameter("v") == first.mediaId)) {
+            job = scope.launch {
+                delay(1200)
+                if (pendingQueue.firstOrNull() != first.mediaId || !SourceResolver.fastPlaybackEnabled()) return@launch
+                val active = SourceRegistry.activeForPlayback()
+                val owner = sourceTrack?.first ?: active.firstOrNull { it.kind == SourceKind.YOUTUBE }?.configId ?: return@launch
+                val key = cacheKeyOf(first.uri)
+                if (isComplete(key)) return@launch
+                val cached = StreamChoice.of(first.mediaId)
+                val starter = cached ?: SourceResolver.startFast(this, owner,
+                    sourceTrack?.second ?: first.mediaId, first.target, active, preload = true)?.first ?: return@launch
+                if (pendingQueue.firstOrNull() != first.mediaId) return@launch
+                if (cached == null) {
+                    // An explicit Next may have resolved a different winner in the meantime.
+                    if (StreamChoice.of(first.mediaId) != null) return@launch
+                    StreamChoice.remember(first.mediaId, starter, substituted = starter.sourceConfigId != owner)
+                }
+                fetch(key, first.uri, 0L, PRELOAD_BYTES)
+            }
+            return
+        }
         // Both halves of the read-ahead below go through [StreamResolver],
         // which speaks YouTube ids and nothing else. A source-backed track
         // handed to it resolves to a failure, so filtering here saves a dead
@@ -1060,7 +1097,7 @@ object AudioCache {
      * else. It rides along from the queue instead — see
      * [PlaybackService.prefetchAround][com.cosmotune.music.playback.PlaybackService].
      */
-    data class Upcoming(val mediaId: String, val target: TrackMatcher.Target)
+    data class Upcoming(val mediaId: String, val target: TrackMatcher.Target, val uri: Uri? = null)
 
     /**
      * Nothing to read ahead for once playback stops. The queue is cleared with

@@ -58,7 +58,7 @@ internal fun rememberFieldInDock(
     DisposableEffect(field, mode) {
         field.onQueryChange = { change(it) }
         field.onSubmit = { submit() }
-        shell!!.dockFields[mode!!] = field
+        shell.dockFields[mode] = field
         onDispose { if (shell.dockFields[mode] === field) shell.dockFields.remove(mode) }
     }
     return true

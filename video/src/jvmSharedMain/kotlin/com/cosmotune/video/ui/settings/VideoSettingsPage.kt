@@ -44,6 +44,7 @@ import com.cosmotune.video.nav.VideoRoute
 import com.cosmotune.video.player.QualityOption
 import com.cosmotune.video.player.rememberPictureInPicture
 import com.cosmotune.video.resources.Res
+import com.cosmotune.ui.settings.settingsHighlight
 import com.cosmotune.video.resources.video_set_filters
 import com.cosmotune.video.resources.video_set_remember_speed
 import com.cosmotune.video.resources.video_set_auto_backup
@@ -335,7 +336,8 @@ private fun PlaybackSettings(settings: VideoSettings, update: SettingsUpdate, pi
             options = codecs,
             selectedIndex = settings.codec.ordinal,
             onSelect = { index -> update { it.copy(codec = CodecPreference.entries[index]) } },
-            modifier = Modifier.padding(start = CosmoSettingsInsets.textStart, end = CosmoSettingsInsets.side, bottom = SEGMENT_BOTTOM),
+            modifier = Modifier.settingsHighlight(stringResource(Res.string.video_set_codec), focus = true)
+                .padding(start = CosmoSettingsInsets.textStart, end = CosmoSettingsInsets.side, bottom = SEGMENT_BOTTOM),
             compact = true,
         )
         CosmoRowDivider()
@@ -427,7 +429,8 @@ private fun CaptionSettings(settings: VideoSettings, update: SettingsUpdate, loc
             options = sizes,
             selectedIndex = nearestScale(settings.captionsScale),
             onSelect = { index -> update { it.copy(captionsScale = VideoSettings.CAPTION_SCALES[index]) } },
-            modifier = Modifier.padding(start = CosmoSettingsInsets.textStart, end = CosmoSettingsInsets.side, bottom = SEGMENT_BOTTOM),
+            modifier = Modifier.settingsHighlight(stringResource(Res.string.video_set_captions_size), focus = true)
+                .padding(start = CosmoSettingsInsets.textStart, end = CosmoSettingsInsets.side, bottom = SEGMENT_BOTTOM),
             compact = true,
         )
         CosmoSettingsRow(icon = CosmoIcons.Brightness, title = stringResource(Res.string.video_set_captions_color))
@@ -435,7 +438,8 @@ private fun CaptionSettings(settings: VideoSettings, update: SettingsUpdate, loc
             options = CaptionColor.entries.map { captionColorLabel(it) },
             selectedIndex = settings.captionsColor.ordinal,
             onSelect = { index -> update { it.copy(captionsColor = CaptionColor.entries[index]) } },
-            modifier = Modifier.padding(start = CosmoSettingsInsets.textStart, end = CosmoSettingsInsets.side, bottom = SEGMENT_BOTTOM),
+            modifier = Modifier.settingsHighlight(stringResource(Res.string.video_set_captions_color), focus = true)
+                .padding(start = CosmoSettingsInsets.textStart, end = CosmoSettingsInsets.side, bottom = SEGMENT_BOTTOM),
             compact = true,
         )
         CosmoSettingsRow(icon = CosmoIcons.Sort, title = stringResource(Res.string.video_set_captions_place))
@@ -443,7 +447,8 @@ private fun CaptionSettings(settings: VideoSettings, update: SettingsUpdate, loc
             options = listOf(stringResource(Res.string.video_captions_bottom), stringResource(Res.string.video_captions_top)),
             selectedIndex = if (settings.captionsTop) 1 else 0,
             onSelect = { index -> update { it.copy(captionsTop = index == 1) } },
-            modifier = Modifier.padding(start = CosmoSettingsInsets.textStart, end = CosmoSettingsInsets.side, bottom = SEGMENT_BOTTOM),
+            modifier = Modifier.settingsHighlight(stringResource(Res.string.video_set_captions_place), focus = true)
+                .padding(start = CosmoSettingsInsets.textStart, end = CosmoSettingsInsets.side, bottom = SEGMENT_BOTTOM),
             compact = true,
         )
         CosmoSettingsSubRow(

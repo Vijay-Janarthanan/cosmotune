@@ -16,6 +16,25 @@ import kotlin.test.assertTrue
  */
 class DesktopSourceMatchTest {
 
+    @Test fun requestedFilmAlbumOutranksAnEquallyLongCompilation() {
+        val recording = song("wanted", "Ayyo Ayyo", "Srikanth Deva, Udit Narayan", "5:47")
+            .copy(albumName = "M. Kumaran S/O Mahalakshmi")
+        val compilation = recording.copy(videoId = "collection", albumName = "Best of Tamil")
+        val film = recording.copy(videoId = "film", artist = "Udit Narayan",
+            albumName = "M. Kumaran S/O Mahalakshmi (Original Motion Picture Soundtrack)")
+        assertEquals(film, DesktopTrackMatcher.best(listOf(compilation, film), recording))
+        assertEquals(compilation, DesktopTrackMatcher.best(listOf(compilation), recording))
+    }
+
+    @Test fun albumAgreementCannotOverrideADifferentRecordingCode() {
+        val recording = song("wanted", "Dekho Na", "Sonu Nigam", "5:22")
+            .copy(albumName = "Fanaa", recordingIsrc = "IN-ABC-01-12345")
+        val other = recording.copy(videoId = "other", recordingIsrc = "INABC0112346")
+        val reissue = recording.copy(videoId = "reissue", albumName = "Ballads", recordingIsrc = "INABC0112345")
+        assertEquals(null, DesktopTrackMatcher.best(listOf(other), recording))
+        assertEquals(reissue, DesktopTrackMatcher.best(listOf(other, reissue), recording))
+    }
+
     private fun song(id: String, title: String, artist: String, duration: String, quality: String? = null) =
         Song(
             videoId = id,
@@ -71,6 +90,16 @@ class DesktopSourceMatchTest {
         )
         val ranked = DesktopTrackMatcher.ranked(candidates, target)
         assertEquals(listOf("a", "b"), ranked.map { it.videoId })
+    }
+
+    @Test
+    fun `prefer hi res within the same recording but keep the ordering for standard playback`() {
+        val cd = song("cd", "Shayar", "Prabhakar Raj", "4:08", "LOSSLESS")
+        val hi = cd.copy(videoId = "hi", sourceHiRes = true)
+        val alternate = hi.copy(videoId = "alternate", durationText = "5:30")
+        val matches = listOf(cd, alternate, hi)
+        assertEquals(listOf(hi, cd), DesktopSourceRegistry.preferred(matches, target, wantsLossless = true))
+        assertEquals(listOf(cd, hi), DesktopSourceRegistry.preferred(matches, target, wantsLossless = false))
     }
 
     @Test

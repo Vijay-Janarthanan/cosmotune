@@ -73,6 +73,10 @@ val listenTogetherServer: String = (
 val betaSuffix = rootProject.extra["cosmotuneBetaSuffix"] as String
 
 android {
+    // The offline distribution can opt into the same verified model files.
+    if (providers.gradleProperty("cosmotune.bundleAudioModels").orNull != "true") {
+        androidResources.ignoreAssetsPatterns.addAll(listOf("beat_this_int8.onnx", "vocals_umxhq_int8.onnx"))
+    }
     namespace = "com.cosmotune.music"
     // InnerTubeX's AAR requires compiling against 37; targetSdk (runtime behaviour) stays 36.
     compileSdk = 37

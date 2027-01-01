@@ -220,7 +220,9 @@ fun PhoneListeningTools(
             val answer = CompletableDeferred<Uri?>().also { pending = it }
             picker.launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "*/*" })
             answer.await()?.let { uri -> withContext(Dispatchers.IO) {
-                checkNotNull(context.contentResolver.openInputStream(uri)) { "The selected file could not be opened." }.use { it.readBytes() }
+                checkNotNull(context.contentResolver.openInputStream(uri)) { "The selected file could not be opened." }.use {
+                    com.cosmotune.listening.ListeningHistoryImport.readBounded(it)
+                }
             } }
         },
         openSqlite = com.cosmotune.media.sqlite.TempFileSqliteOpener(java.io.File(context.cacheDir, "other-app-import")) { path ->
@@ -242,6 +244,7 @@ fun PhoneListeningTools(
             }
         },
         recordHistory = { plays -> withContext(Dispatchers.IO) { ListeningStats.importPlays(plays) } },
+        importedHistoryIds = { withContext(Dispatchers.IO) { ListeningStats.importedEvents() } },
         importPlaylistFile = {
             check(pending == null) { "Finish the open file chooser first." }
             val answer = CompletableDeferred<Uri?>().also { pending = it }

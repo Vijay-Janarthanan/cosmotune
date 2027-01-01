@@ -27,6 +27,62 @@ internal val translateTargets = listOf("en", "es", "fr", "de", "it", "pt", "ru",
 
 internal fun languageName(code: String): String = Locale.forLanguageTag(code).getDisplayLanguage(Locale.ENGLISH).ifBlank { code }
 
+@Composable
+internal fun VocabularySheet(scope: ReadScope, dismiss: () -> Unit) {
+    val state by scope.repository.state.collectAsUiState()
+    val speech = rememberReadingSpeech()
+    val voiceScope = rememberCoroutineScope()
+    val cards = remember(state.vocabulary) { state.vocabulary.shuffled().take(5) }
+    var index by remember(cards) { mutableIntStateOf(0) }
+    var reveal by remember(index) { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf(false) }
+    var voiceError by remember(index) { mutableStateOf(false) }
+    DisposableEffect(speech, index) { onDispose { speech?.stop() } }
+    KitSheet(onDismiss = dismiss) {
+        ReadSheetHeader("Vocabulary", onDone = dismiss, doneLabel = "Close")
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
+            val card = cards.getOrNull(index)
+            if (card == null) item {
+                ReadSheetRow("Select a word, choose Look up and save it here.", CosmoIcons.Translate, dismiss)
+            } else {
+                item {
+                    Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("${index + 1} of ${cards.size}  ·  ${languageName(card.language)}", style = ReadType.meta(), color = orbitLook().dim)
+                        Text(card.word, style = ReadType.rowTitle(), color = orbitLook().ink)
+                        if (reveal) Text(card.meaning.ifBlank { "Open a passage to review the word in context." }, style = ReadType.body(), color = orbitLook().ink)
+                        if (voiceError) Text("No voice available.", style = ReadType.meta(), color = orbitLook().dim)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ReadButton(if (!reveal) "Reveal" else if (index == cards.lastIndex) "Finish" else "Next", {
+                                when { !reveal -> reveal = true; index == cards.lastIndex -> dismiss(); else -> index++ }
+                            })
+                            if (speech != null) ReadButton("Pronounce", {
+                                voiceScope.launch {
+                                    try {
+                                        val voice = speech.voices().find { it.language.substringBefore('-').equals(card.language.substringBefore('-'), true) }
+                                        if (voice == null) voiceError = true else speech.speak(card.word, voice.id, 1f)
+                                    } catch (cancelled: CancellationException) { throw cancelled }
+                                    catch (_: Exception) { voiceError = true }
+                                }
+                            }, kind = ReadKind.TONAL)
+                        }
+                    }
+                }
+                items(card.passages) { place ->
+                    val book = state.books.find { it.id == place.bookId }
+                    ReadSheetRow(book?.title ?: "Book unavailable", CosmoIcons.Library, {
+                        if (book != null) { dismiss(); scope.openAt(book, place.locator) }
+                    }, enabled = book != null)
+                }
+                item {
+                    ReadSheetRow(if (confirm) "Delete all saved words? Tap again to confirm" else "Delete deck", CosmoIcons.Close, {
+                        if (confirm) { scope.action { scope.repository.clearVocabulary() }; dismiss() } else confirm = true
+                    })
+                }
+            }
+        }
+    }
+}
+
 /** Where Translate turns words into: the reader's choice, else the device's language (English when the book is in it already). */
 internal fun translateTarget(preferences: ReadingPreferences, bookLanguage: String, device: String = Locale.getDefault().language): String {
     val chosen = preferences.translateTo.takeIf { it.isNotBlank() } ?: device.ifBlank { "en" }
@@ -38,7 +94,7 @@ internal fun translateTarget(preferences: ReadingPreferences, bookLanguage: Stri
  * dictionaries on this device first, then Wiktionary), Wikipedia and Translate as chips. Recent look-ups stand under an empty field.
  */
 @Composable
-internal fun LookupSheet(repository: ReadingRepository, words: String, bookLanguage: String, onDismiss: () -> Unit) {
+internal fun LookupSheet(repository: ReadingRepository, words: String, bookLanguage: String, passage: ReadingPassage? = null, onDismiss: () -> Unit) {
     val state by repository.state.collectAsUiState()
     val look = orbitLook()
     val scope = com.cosmotune.ui.rememberUiCoroutineScope()
@@ -50,6 +106,8 @@ internal fun LookupSheet(repository: ReadingRepository, words: String, bookLangu
     var message by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
     val online = state.preferences.onlineLookup
+    var saved by remember(query) { mutableStateOf(false) }
+    var wordLanguage by remember(bookLanguage) { mutableStateOf(bookLanguage.ifBlank { Locale.getDefault().language.ifBlank { "und" } }) }
     val target = translateTarget(state.preferences, bookLanguage)
     LaunchedEffect(query, tab, online, target) {
         definitions = emptyList(); article = null; translation = null; message = null
@@ -90,6 +148,23 @@ internal fun LookupSheet(repository: ReadingRepository, words: String, bookLangu
         }
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp).height(2.dp), color = look.accent)
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 460.dp).padding(top = 12.dp)) {
+            if (passage != null && query.isNotBlank()) item {
+                ReadChipRow {
+                    (listOf(bookLanguage, Locale.getDefault().language, "ta", "hi", "bn", "te", "kn", "ml", "mr", "gu", "pa", "or") + translateTargets)
+                        .filter { it.isNotBlank() }.distinct().forEach { code ->
+                            ReadChip(languageName(code), wordLanguage == code, { wordLanguage = code; saved = false })
+                        }
+                }
+                ReadSheetRow(if (saved) "Saved to Vocabulary" else "Save to Vocabulary on this device", if (saved) CosmoIcons.Check else CosmoIcons.Plus, {
+                    scope.launch {
+                        try {
+                            repository.saveWord(query, wordLanguage, passage.bookId, passage.locator, definitions.firstOrNull()?.text ?: translation.orEmpty())
+                            saved = true
+                        } catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) { message = "Could not save this word." }
+                    }
+                }, enabled = !saved)
+            }
             if (query.isBlank() && state.lookups.isNotEmpty()) {
                 item { ReadOverline("Recent", inset = 20.dp) }
                 items(state.lookups.take(20)) { word -> ReadSheetRow(word, CosmoIcons.Clock, { query = word }) }

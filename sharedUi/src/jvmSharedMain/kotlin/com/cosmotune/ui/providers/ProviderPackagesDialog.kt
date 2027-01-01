@@ -197,7 +197,7 @@ private fun ColumnScope.ProviderPackageContent(manager: ProviderManager,
             switchModifier = Modifier.testTag("providers:auto-update"))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 12.dp)) {
             OrbitPillButton("Browse Mornye providers", enabled = !busy, onClick = {
-                val url = "https://raw.githubusercontent.com/mornyeapp/Mornye-Extension/refs/heads/main/registry.json"
+                val url = com.cosmotune.providers.MornyeCatalogue.address
                 repositoryAddress = url
                 state.repositories.find { it.address == url }?.index?.let { repository = it }
                 run { repository = manager.refreshRepository(url) }
@@ -263,7 +263,12 @@ private fun ColumnScope.ProviderPackageContent(manager: ProviderManager,
                                     ProviderAccessState.RENEWAL_REQUIRED -> "Enabled, session renewal needed"
                                     ProviderAccessState.VERIFICATION_REQUIRED -> "Enabled, verification required"
                                     ProviderAccessState.CONFIGURATION_CHANGED -> "Enabled, connection update needed"
-                                    ProviderAccessState.READY -> "Enabled, ready"
+                                    ProviderAccessState.READY -> when {
+                                        installed.manifest.signedSession != null -> "Enabled, no active session"
+                                        "metadata_provider" in installed.manifest.type &&
+                                            "download_provider" !in installed.manifest.type -> "Enabled, catalogue only"
+                                        else -> "Enabled, ready"
+                                    }
                                 }, style = fonts.body.copy(fontSize = 12.5.sp), color = look.dim,
                                     modifier = Modifier.testTag("provider:${installed.manifest.name}:access"))
                                 val update = state.updateStatus[installed.manifest.name]

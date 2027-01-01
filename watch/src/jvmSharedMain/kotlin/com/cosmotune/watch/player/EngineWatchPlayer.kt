@@ -105,6 +105,8 @@ class EngineWatchPlayer(
     private var playbackId = 0L
     private var playbackLease: WatchPlaybackLease? = null
     @Volatile private var openingPositionMs: Long? = null
+    @Volatile private var confirmedMs = 0L
+    @Volatile private var interruptedMs: Long? = null
     private val tried = mutableSetOf<Pair<String, Int?>>()
     private var liveStarted = false
     private var external = listOf<Subtitle>()
@@ -157,7 +159,9 @@ class EngineWatchPlayer(
     private fun applyServerSubtitle() {
         val s = state.value
         if (serverSubtitleApplied || s.selectedSubtitleId != null) return
-        val pick = ServerDefaultSubtitle.pick(s.stream, s.subtitles) ?: return
+        val preferred = repository.preferences.value.sources.subtitles
+        val pick = if (preferred != null) s.subtitles.firstOrNull { com.cosmotune.watch.LanguageCodes.same(it.language, preferred) }
+            ?: return else ServerDefaultSubtitle.pick(s.stream, s.subtitles) ?: return
         serverSubtitleApplied = true
         selectSubtitle(pick.id)
     }
@@ -287,6 +291,8 @@ class EngineWatchPlayer(
         val current = state.value
         val target = current.target ?: return
         val attempt = releasePlayback()
+        confirmedMs = startMs
+        interruptedMs = null
         ticker?.cancel()
         video?.leaveVideo()
         stallSince = 0L
@@ -388,7 +394,7 @@ class EngineWatchPlayer(
         engine.setAudioMix(soundMix)
         engine.setSoftwareDecoding(softwareDecoding)
         synchronized(playbackLock) {
-            requestedAudio = stream.requestedAudioLanguage
+            requestedAudio = stream.requestedAudioLanguage ?: repository.preferences.value.sources.audio
             applyRequestedAudio()
         }
         engine.play()
@@ -488,8 +494,21 @@ class EngineWatchPlayer(
             failover("The live stream ended. Retry to reconnect.")
             return
         }
-        val duration = if (snap.durationMs > 0) snap.durationMs else s.durationMs
+        val duration = if (status == WatchPlayerStatus.ENDED && s.durationMs > 0) s.durationMs
+            else if (snap.durationMs > 0) snap.durationMs else s.durationMs
         val position = engine.positionMs()
+        if (status == WatchPlayerStatus.PLAYING || status == WatchPlayerStatus.PAUSED) confirmedMs = position.coerceAtLeast(0)
+        if (status == WatchPlayerStatus.ENDED && duration > 0) {
+            // Some decoders reset the clock or report the nominal duration on a broken connection.
+            val finalPosition = if (position in 1 until duration || confirmedMs == 0L) position else confirmedMs
+            if (!com.cosmotune.watch.model.atCredits(finalPosition, duration)) {
+                interruptedMs = finalPosition.coerceAtLeast(0)
+                mutable.update { it.copy(durationMs = duration, nextEpisodeInMs = null) }
+                saveNow(stopping = true)
+                failover("Playback ended early. Retry from your last position or choose another source.")
+                return
+            }
+        }
         val skipKey = "${s.target?.key}:${s.stream?.url}:$duration"
         val skipTarget = s.target
         if (!s.isLive && skipTarget != null && skipTarget !is PlayTarget.Live && duration > 0 && skipLookupKey != skipKey) {
@@ -540,7 +559,7 @@ class EngineWatchPlayer(
             return@synchronized
         }
         mutable.update { it.copy(failover = "That source failed, trying ${next.source.pluginName}") }
-        play(next, if (s.isLive) 0 else engine.positionMs().coerceAtLeast(0))
+        play(next, if (s.isLive) 0 else positionMs().coerceAtLeast(0))
     }
 
     private fun WatchPlayerState.withSources(answer: SourcesState): WatchPlayerState {
@@ -580,7 +599,7 @@ class EngineWatchPlayer(
         }
     }
 
-    override fun positionMs(): Long = openingPositionMs ?: engine.positionMs()
+    override fun positionMs(): Long = interruptedMs ?: openingPositionMs ?: engine.positionMs()
 
     override fun seekTo(ms: Long) = synchronized(playbackLock) {
         // The decoder was unloaded while the helper finds peers. Keep only the last
@@ -616,6 +635,7 @@ class EngineWatchPlayer(
     }
 
     override fun selectSubtitle(id: String?) {
+        serverSubtitleApplied = true
         mutable.update { it.copy(selectedSubtitleId = id) }
         if (id == null) { engine.selectTextTrack(null); return }
         val sub = state.value.subtitles.firstOrNull { it.id == id } ?: return
@@ -801,7 +821,7 @@ class EngineWatchPlayer(
         if (target is PlayTarget.Live || s.isLive || stream.protocol == StreamProtocol.PLEX_WEB) return
         val duration = if (s.durationMs > 0) s.durationMs else engine.snapshot.value.durationMs
         if (duration <= 0) return
-        val position = if (ended) duration else engine.positionMs().coerceIn(0, duration)
+        val position = if (ended || s.status == WatchPlayerStatus.ENDED) duration else positionMs().coerceIn(0, duration)
         if (position < 5_000 && !ended) return
         lastSavedAt = now()
         val episode = target as? PlayTarget.EpisodeOf

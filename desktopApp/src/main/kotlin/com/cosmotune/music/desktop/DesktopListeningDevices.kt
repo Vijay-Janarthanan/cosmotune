@@ -18,7 +18,11 @@ internal object DesktopListeningDevices {
     private val reconnect = ListeningReconnect()
     fun key(selection: String): String? = selection.takeUnless { it.isBlank() || it == DesktopAudioDevices.SYSTEM_DEFAULT }
         ?.let { listeningRouteKey("desktop", "output", it) }
-    fun routeChanged(selection: String?) { reconnect.changed(selection?.let(::key), store)?.let(::applyEq) }
+    fun routeChanged(selection: String?) {
+        val key = selection?.let(::key)
+        HeadphoneComparison.outputChanged(key)
+        reconnect.changed(key, store)?.let(::applyEq)
+    }
     fun captureEq() = ListeningEq(DesktopEqualizerSettings.enabled.value,
         DesktopEqualizerSettings.mode.value == DesktopEqualizerMode.MANUAL, DesktopEqualizerSettings.toneX.value,
         DesktopEqualizerSettings.toneY.value, DesktopEqualizerSettings.focused.value, DesktopEqualizerSettings.balance.value,
@@ -69,7 +73,8 @@ private fun DesktopListeningDeviceDialog(pipeline: DesktopAudioPipeline?, onDism
         },
         unavailable = "Bluetooth codec / air bitrate, headset internal DAC and ANC are not exposed by this desktop backend",
         spatial = "System spatial processing and head tracking are not reported by this backend. The optional app effect is stereo widening.",
-        tuningAvailable = pipeline?.dsdOverPcm != true && pipeline?.nativeDsd != true,
+        sampleRate = pipeline?.outputSampleRateHz ?: 48_000,
+        tuningAvailable = pipeline?.dsdOverPcm != true && pipeline?.nativeDsd != true && DesktopOutputMode.dsdTransport() == null,
     )
     ListeningDeviceSheet(facts, DesktopListeningDevices.store, DesktopListeningDevices::captureEq, DesktopListeningDevices::applyEq,
         onOpenSystem = null, onOpenGuide = { url -> runCatching { java.awt.Desktop.getDesktop().browse(URI(url)) } }, onDismiss = onDismiss)

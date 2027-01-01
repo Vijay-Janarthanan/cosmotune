@@ -11,6 +11,17 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class WatchStreamListTest {
+    @Test fun viewerPreferencesNeverInventMissingAudioOrUnknownResolutions() {
+        val a = stream("one", 720).copy(audioLanguages = listOf("ta-IN"), defaultSubtitleLanguage = "eng")
+        val b = a.copy(source = stream("two", 1080).source, height = 1080)
+        val saved = WatchSourcePreferences("Tamil", 1080, "English", listOf("two", "one"))
+        val choices = listOf(a, b, a.copy(height = 2160), a.copy(height = null))
+        assertEquals(listOf(b, a), saved.filter().applyTo(choices))
+        assertEquals(listOf(b, a) + choices.drop(2), saved.prioritize(choices))
+        assertEquals(emptyList(), saved.filter().applyTo(listOf(a.copy(audioLanguages = listOf("en")))))
+        assertEquals(choices, WatchStreamFilter().applyTo(choices))
+        assertEquals(saved, saved.filter().preferences())
+    }
     @Test fun qualityMenuCountsKeepOtherFiltersAndIncludeUnlabelledStreams() {
         val tamil = stream("home", 2160).copy(audioLanguages = listOf("ta-IN", "en"), sizeBytes = 900L)
         val unknown = tamil.copy(height = null)

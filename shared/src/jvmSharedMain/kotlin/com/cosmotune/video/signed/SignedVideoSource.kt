@@ -282,13 +282,13 @@ class SignedVideoSource internal constructor(
                 }
             }
             // No ordinary addresses for the whole ladder: the website's stream, or a muxed one, is better than none, the account's first.
-            signedOutcome?.playback?.let { playback ->
+            signedOutcome.playback?.let { playback ->
                 anonymousRace.cancel()
                 StartupTrace.mark(videoId, "source decided", if (SignedPlayerResolver.hasLadder(playback.streams)) "signed, a website stream" else "signed, only a muxed stream")
                 return@coroutineScope signed(playback)
             }
-            anonymousOutcome!!.value?.let { return@coroutineScope decidedAnonymous(videoId, it) }
-            val error = anonymousOutcome!!.error!!
+            anonymousOutcome.value?.let { return@coroutineScope decidedAnonymous(videoId, it) }
+            val error = anonymousOutcome.error!!
             if (error !is VideoSourceError) throw error
             anonymousErrorOrRescue(videoId, error, rescued)
         } finally {

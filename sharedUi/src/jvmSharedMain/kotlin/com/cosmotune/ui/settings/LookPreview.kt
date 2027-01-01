@@ -247,7 +247,7 @@ private fun StripeDisc(selected: Int, size: Dp, modifier: Modifier = Modifier) {
 @Composable
 private fun CoverCard(selected: Int, fonts: OrbitFonts, look: OrbitLook) {
     var playing by remember { mutableStateOf(false) }
-    val tint = vivid(LookSamples.all[selected].a.toInt())
+    val tint = vivid(LookSamples.all[selected].a)
     OrbitBiteCard(tint.fill, Modifier.fillMaxWidth().height(200.dp), bite = { OrbitPlayButton(playing, { playing = !playing }, look) }) {
         Row(Modifier.fillMaxSize().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(140.dp), contentAlignment = Alignment.Center) {

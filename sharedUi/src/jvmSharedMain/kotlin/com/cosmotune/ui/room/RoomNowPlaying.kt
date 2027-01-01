@@ -282,7 +282,7 @@ private fun NowPlayingCard(
                     progress = { head.fraction(durationMs ?: 0L) },
                     ink = ink,
                     modifier = lineModifier.testTag(RoomTags.SEEK).then(if (seekable) Modifier else Modifier.semantics { progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f) }),
-                    onSeek = if (seekable) { at -> actions.seekTo(roomSeekTarget(at, durationMs!!)) } else null,
+                    onSeek = if (seekable) { at -> actions.seekTo(roomSeekTarget(at, durationMs)) } else null,
                     moon = 5.dp,
                 )
             }

@@ -172,7 +172,7 @@ internal actual fun rememberEnterPictureInPicture(): (() -> Unit)? {
         if (activity == null || !activity.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
             null
         } else {
-            { ActivityPip.of(activity).enter(PipOwner.VIDEO); Unit }
+            { ActivityPip.of(activity).enter(PipOwner.VIDEO) }
         }
     }
 }

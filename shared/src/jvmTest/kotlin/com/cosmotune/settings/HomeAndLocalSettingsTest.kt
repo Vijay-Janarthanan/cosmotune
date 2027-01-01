@@ -14,6 +14,25 @@ class HomeAndLocalSettingsTest {
         override fun putString(key: String, value: String) { map[key] = value }
     }
 
+    @Test fun stableKeysKeepIdenticalShelfNamesIndependentAcrossRestarts() {
+        val store = MapStore()
+        val a = com.cosmotune.music.data.model.HomeShelf("Top", listOf(
+            com.cosmotune.music.data.model.ShelfItem("Track", "", null, "t", null)), sourceId = "sflx-artist", sectionId = "a")
+        val b = a.copy(sectionId = "b")
+        val c = a.copy(sourceId = "sflx-other")
+        CosmoLookSettings(store).apply {
+            rememberFeed(listOf(a, b, c))
+            pinHomeShelf(c.preferenceKey)
+            moveHomeShelf(b.preferenceKey, -1)
+            setHomeSectionHidden(a.preferenceKey, true)
+        }
+        val again = CosmoLookSettings(store)
+        again.rememberFeed(listOf(b.copy(title = "New title")))
+        assertEquals(setOf(a.preferenceKey), again.hiddenHome.value)
+        assertEquals("New title", again.homeLabels.value[b.preferenceKey])
+        assertEquals(listOf(c, b, a), again.homeOrder.value.sorted(listOf(a, b, c)) { it.preferenceKey })
+    }
+
     @Test fun `hidden Home sections and the shelves seen are kept`() {
         val store = MapStore()
         CosmoLookSettings(store).apply {

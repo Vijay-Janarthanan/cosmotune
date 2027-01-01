@@ -117,11 +117,18 @@ fun TvHomeScreen(
             DiscoveryFeed.personalShelves(region)
         }
     }
-    val shelves = remember(homeState, personal, region, local) {
+    val allShelves = remember(homeState, personal, region, local) {
         DiscoveryFeed.homeShelves((homeState as? UiState.Success)?.data.orEmpty(), personal, region).mapNotNull { shelf ->
             val items = shelf.items.filter { it.song?.let(MusicBlocks::allows) != false }.distinctBy { it.itemKey() }
             if (items.isEmpty()) null else shelf.copy(items = items)
         } + local
+    }
+    val preferences = com.cosmotune.ui.settings.rememberCosmoLookSettings()
+    val order by preferences.homeOrder.collectAsState()
+    val hidden by preferences.hiddenHome.collectAsState()
+    LaunchedEffect(allShelves) { preferences.rememberFeed(allShelves) }
+    val shelves = remember(allShelves, order, hidden) {
+        order.sorted(allShelves.filter { it.preferenceKey !in hidden && it.title !in hidden }) { it.preferenceKey }
     }
     val queue = HomeMusicQueue.from(playerState.queue, playerState.queueIndex, party.inParty) { index ->
         if (!party.controlsLocked) mediaController?.let { QueueCoordinator.jumpToQueueItem(it, index, playerState.queue) }
@@ -353,8 +360,24 @@ internal fun TvShelfFeed(
                 }
             },
         ) { index, shelf ->
+            val expandScope = rememberCoroutineScope()
+            var page by remember(shelf) { mutableStateOf(shelf) }
+            var pending by remember(shelf) { mutableStateOf(false) }
+            var retry by remember(shelf) { mutableStateOf(false) }
+            val more = if (page.providerPage != null) ShelfItem(
+                if (pending) "Loading…" else if (retry) "Retry" else "Show all", shelf.title, null, null, null) else null
+            val displayed = if (more == null) page.items else page.items + more
             val onItem: (ShelfItem) -> Unit = { item ->
-                openShelfItem(item, onPlaySong, onNavigateToDetail)
+                if (item !== more) openShelfItem(item, onPlaySong, onNavigateToDetail)
+                else if (!pending) {
+                    pending = true
+                    expandScope.launch {
+                        try {
+                            page = com.cosmotune.providers.ProviderHome.expand(shelf)
+                            retry = page.providerPage != null
+                        } finally { pending = false }
+                    }
+                }
             }
             val onItemMenu: (ShelfItem) -> (() -> Unit)? = { item ->
                 item.toSong()?.let { song -> { onSongMenu(song) } }
@@ -363,7 +386,7 @@ internal fun TvShelfFeed(
                 picksFirst && index == 0 -> TvShelf(
                     title = shelf.title,
                     subtitle = shelf.subtitle.takeIf { it.isNotBlank() },
-                    items = shelf.items,
+                    items = displayed,
                     key = { it.itemKey() },
                     spacing = 22.dp,
                 ) { item ->
@@ -380,7 +403,7 @@ internal fun TvShelfFeed(
                 shelf.isArtistShelf() -> TvShelf(
                     title = shelf.title,
                     subtitle = shelf.subtitle.takeIf { it.isNotBlank() },
-                    items = shelf.items,
+                    items = displayed,
                     key = { it.itemKey() },
                 ) { item ->
                     TvLockup(
@@ -395,7 +418,7 @@ internal fun TvShelfFeed(
                 else -> TvShelf(
                     title = shelf.title,
                     subtitle = shelf.subtitle.takeIf { it.isNotBlank() },
-                    items = shelf.items,
+                    items = displayed,
                     key = { it.itemKey() },
                 ) { item ->
                     TvLockup(

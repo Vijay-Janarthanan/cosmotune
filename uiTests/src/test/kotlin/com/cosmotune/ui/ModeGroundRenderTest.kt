@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import com.cosmotune.manga.data.MangaRepository
@@ -44,6 +45,7 @@ import com.cosmotune.ui.watch.WatchNav
 import com.cosmotune.ui.watch.WatchTab
 import com.cosmotune.watch.FakeWatchRepository
 import java.awt.image.BufferedImage
+import kotlin.math.roundToInt
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.MutableStateFlow
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -93,13 +95,26 @@ class ModeGroundRenderTest {
     }
 
     /**
-     * The ground as it shows: the commonest colour of the two leftmost columns of pixels over the lower two thirds of the page,
-     * inside every page's side margin and below the headings, so cards and words do not count.
+     * Sample the two leftmost columns inside the page's side margin. Most pages expose their ground in the lower two thirds.
      */
-    private fun groundOf(image: BufferedImage): Color {
+    private fun groundOf(image: BufferedImage, from: Int = image.height / 3, end: Int = image.height - 4): Color {
+        require(from in 0 until end && end <= image.height) { "No visible margin to sample" }
         val counts = HashMap<Int, Int>()
-        for (x in 0 until 2) for (y in image.height / 3 until image.height - 4) counts.merge(image.getRGB(x, y) or (0xFF shl 24), 1, Int::plus)
+        for (x in 0 until 2) for (y in from until end) counts.merge(image.getRGB(x, y) or (0xFF shl 24), 1, Int::plus)
         return Color(counts.maxBy { it.value }.key)
+    }
+
+    /** Watch Home uses white text on the featured panel in both themes. The regular page starts below it. */
+    private fun watchHomeGround(): Color {
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("watch:stage:body").fetchSemanticsNodes().isNotEmpty() }
+        val window = compose.onNodeWithTag("phone:window").fetchSemanticsNode().boundsInRoot
+        fun bottom(tag: String) = (compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot.bottom - window.top).roundToInt()
+        val artEnd = bottom("watch:stage:art")
+        val panelEnd = bottom("watch:stage:body")
+        val image = shot()
+        val panel = groundOf(image, artEnd, panelEnd)
+        assertTrue(contrast(panel, Color.White) >= 4.5, "The featured title needs readable white text on $panel")
+        return groundOf(image, panelEnd)
     }
 
     private fun luminance(c: Color): Double {
@@ -112,8 +127,7 @@ class ModeGroundRenderTest {
         return (maxOf(la, lb) + 0.05) / (minOf(la, lb) + 0.05)
     }
 
-    private fun assertInkReads(what: String, dark: Boolean, ink: Color) {
-        val ground = groundOf(shot())
+    private fun assertInkReads(what: String, dark: Boolean, ink: Color, ground: Color = groundOf(shot())) {
         val ratio = contrast(ground, ink)
         assertTrue(ratio >= 4.5, "$what in the ${if (dark) "dark" else "light"} theme: ink $ink on ground $ground is only ${"%.2f".format(ratio)}:1")
         // The ground is the theme's own, not the window's black showing through.
@@ -151,7 +165,7 @@ class ModeGroundRenderTest {
             val repository = FakeWatchRepository()
             WatchNav.go(tab)
             val ink = draw(dark) { ProvideWatch(repository = repository) { WatchApp(showNavigation = true) } }
-            assertInkReads("Watch $tab", dark, ink)
+            assertInkReads("Watch $tab", dark, ink, if (tab == WatchTab.HOME) watchHomeGround() else groundOf(shot()))
         }
     }
 
@@ -170,7 +184,7 @@ class ModeGroundRenderTest {
         WatchNav.go(WatchTab.HOME)
         val repository = FakeWatchRepository()
         val ink = draw(dark = false, ground = false) { ProvideWatch(repository = repository) { WatchApp(showNavigation = true) } }
-        val ground = groundOf(shot())
+        val ground = watchHomeGround()
         assertTrue(contrast(ground, ink) < 4.5, "the bare window is black ($ground), the light ink ($ink) is lost on it")
     }
 }

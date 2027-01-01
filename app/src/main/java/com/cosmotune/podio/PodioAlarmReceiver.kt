@@ -23,6 +23,13 @@ class PodioAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext
         when (intent.action) {
+            ProgrammeWorker.TUNE, ProgrammeWorker.DISMISS, ProgrammeWorker.RESUME -> {
+                val result = goAsync()
+                scope.launch {
+                    try { runCatching { ProgrammeWorker.respond(app, intent) } }
+                    finally { result.finish() }
+                }
+            }
             ACTION_RING -> {
                 val pending = goAsync()
                 scope.launch {

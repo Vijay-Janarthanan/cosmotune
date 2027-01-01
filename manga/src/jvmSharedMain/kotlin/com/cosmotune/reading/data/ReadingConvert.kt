@@ -269,8 +269,12 @@ internal object ReadingConvert {
         val result = HashMap<String, String>()
         var last: String? = null
         block.split(Regex("\r?\n")).forEach { line ->
-            if ((line.startsWith(" ") || line.startsWith("\t")) && last != null) result[last!!] = result[last!!] + " " + line.trim()
-            else if (':' in line) { last = line.substringBefore(':').trim().lowercase(); result[last!!] = line.substringAfter(':').trim() }
+            if ((line.startsWith(" ") || line.startsWith("\t")) && last != null) {
+                result[last] = result[last] + " " + line.trim()
+            } else if (':' in line) {
+                last = line.substringBefore(':').trim().lowercase()
+                result[last] = line.substringAfter(':').trim()
+            }
         }
         return result
     }

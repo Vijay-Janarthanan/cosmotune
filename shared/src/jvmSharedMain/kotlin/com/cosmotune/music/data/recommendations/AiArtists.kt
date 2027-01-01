@@ -3,7 +3,7 @@ package com.cosmotune.music.data.recommendations
 import com.cosmotune.music.data.model.Song
 import java.io.File
 import java.net.HttpURLConnection
-import java.net.URL
+import java.net.URI
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -65,7 +65,7 @@ object AiArtists {
     fun clear() { turn.incrementAndGet(); set(emptySet()) }
 
     private suspend fun download(): String = withContext(Dispatchers.IO) {
-        val connection = URL(LIST_URL).openConnection() as HttpURLConnection
+        val connection = URI(LIST_URL).toURL().openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = 15_000; connection.readTimeout = 30_000
             connection.setRequestProperty("User-Agent", "Cosmotune")

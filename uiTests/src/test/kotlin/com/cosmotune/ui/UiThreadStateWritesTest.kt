@@ -44,7 +44,9 @@ class UiThreadStateWritesTest {
 
     @Test fun browseSetsItsResultsOnTheUiThread() {
         val client = OkHttpClient.Builder().addInterceptor { chain ->
-            val json = """{"numFound":1,"docs":[{"key":"/works/OL100W","title":"The illustrated atlas","author_name":["Mira Sen"],"ebook_access":"no_ebook"}]}"""
+            val json = """{"count":1,"next":null,"results":[{"id":100,"title":"The illustrated atlas","media_type":"Text",
+                "copyright":false,"authors":[{"name":"Mira Sen"}],
+                "formats":{"application/epub+zip":"https://www.gutenberg.org/ebooks/100.epub3.images"}}]}"""
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
                 .body(json.toResponseBody("application/json".toMediaType())).build()
         }.build()

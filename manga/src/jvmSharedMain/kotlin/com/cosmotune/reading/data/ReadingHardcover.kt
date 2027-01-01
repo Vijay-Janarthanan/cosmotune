@@ -79,7 +79,7 @@ internal class ReadingHardcoverClient(client: OkHttpClient, private val endpoint
             entry = entry.copy(userBookId = made?.get("id")?.jsonPrimitive?.intOrNull ?: error("Hardcover did not add the book."), status = status)
         } else if (entry.status != status) {
             val changed = query(token, "mutation (\$id: Int!, \$s: Int!) { update_user_book(id: \$id, object: {status_id: \$s}) { id error } }",
-                buildJsonObject { put("id", entry.userBookId!!); put("s", status) })["update_user_book"]?.jsonObject
+                buildJsonObject { put("id", entry.userBookId); put("s", status) })["update_user_book"]?.jsonObject
             changed?.get("error")?.jsonPrimitive?.contentOrNull?.let { error(it) }
             entry = entry.copy(status = status)
         }
@@ -97,7 +97,7 @@ internal class ReadingHardcoverClient(client: OkHttpClient, private val endpoint
             entry.copy(readId = made?.get("id")?.jsonPrimitive?.intOrNull)
         } else {
             val changed = query(token, "mutation (\$id: Int!, \$r: DatesReadInput!) { update_user_book_read(id: \$id, object: \$r) { id error } }",
-                buildJsonObject { put("id", entry.readId!!); put("r", read) })["update_user_book_read"]?.jsonObject
+                buildJsonObject { put("id", entry.readId); put("r", read) })["update_user_book_read"]?.jsonObject
             changed?.get("error")?.jsonPrimitive?.contentOrNull?.let { error(it) }
             entry
         }

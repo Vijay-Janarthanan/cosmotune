@@ -50,6 +50,7 @@ class VideoPlayerControllerLiveTest {
     private class LiveSource(val fake: FakeVideoSource = FakeVideoSource()) : VideoSource by fake {
         var withVideoOnly = false
         var broadcastOver = false
+        var replay = false
 
         override suspend fun details(videoId: String): VideoDetails {
             val d = fake.details(videoId)
@@ -60,6 +61,8 @@ class VideoPlayerControllerLiveTest {
                 out = out.copy(streams = out.streams.copy(videoOnly = vod.videoOnly, audio = vod.audio))
             }
             if (broadcastOver) out = out.copy(kind = StreamKind.POST_LIVE, item = out.item.copy(isLive = false), streams = out.streams.copy(hlsUrl = null))
+            if (replay) out = out.copy(kind = StreamKind.POST_LIVE, item = out.item.copy(isLive = false),
+                streams = out.streams.copy(durationMs = 600_000, audio = if (broadcastOver) out.streams.audio else emptyList()))
             return out
         }
     }
@@ -130,6 +133,25 @@ class VideoPlayerControllerLiveTest {
         assertNull(r.state.quality)
         assertTrue(r.state.autoQuality)
         assertTrue(r.state.audioTracks.isEmpty(), "HLS picks its own audio")
+    }
+
+    @Test
+    fun processingReplayUsesThePlaylistUntilAnArchiveCanOfferQualityChoices() = runTest {
+        for (finished in listOf(false, true)) {
+            val r = rig()
+            r.source.withVideoOnly = true
+            r.source.replay = true
+            r.source.broadcastOver = finished
+            open(r, "fakevideo11", 33_000)
+            val request = assertNotNull(r.engine.lastRequest)
+            assertFalse(request.live)
+            assertFalse(r.state.live)
+            assertEquals(33_000L, request.startMs)
+            assertEquals(!finished, request.input is MediaInput.Hls)
+            assertEquals(finished, r.state.ladder.isNotEmpty())
+            r.controller.seekTo(92_000)
+            assertEquals(92_000L, r.seeks.last())
+        }
     }
 
     @Test

@@ -190,7 +190,10 @@ internal object SignedPlayerParser {
         val text = info.label("shortDescription") ?: secondary.label("attributedDescription")
             ?: secondary.label("description") ?: firstObject(watch, "expandableVideoDescriptionBodyRenderer").label("attributedDescriptionBodyText")
             ?: micro.label("description").orEmpty()
-        val isLive = info.bool("isLive") || (info.bool("isLiveContent") && info.long("lengthSeconds") == 0L)
+        val broadcast = micro.obj("liveBroadcastDetails")
+        val ended = info.bool("isPostLiveDvr") || !broadcast.str("endTimestamp").isNullOrBlank()
+        val isLive = !ended && !info.bool("isUpcoming") && (info.bool("isLive") || broadcast.bool("isLiveNow") ||
+            (info.bool("isLiveContent") && info.long("lengthSeconds") == 0L))
         val related = watch?.let { YoutubeFeedParser.parseRelated(it, videoId).videos }.orEmpty()
         return VideoDetails(
             item = VideoItem(
@@ -220,7 +223,7 @@ internal object SignedPlayerParser {
             storyboard = storyboardOf(player),
             kind = when {
                 isLive -> StreamKind.LIVE
-                info.bool("isPostLiveDvr") || info.bool("isLiveContent") -> StreamKind.POST_LIVE
+                ended || info.bool("isLiveContent") -> StreamKind.POST_LIVE
                 else -> StreamKind.VIDEO
             },
             streams = playback.streams,

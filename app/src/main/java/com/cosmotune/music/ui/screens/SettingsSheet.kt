@@ -29,7 +29,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.ScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -67,14 +69,11 @@ import androidx.compose.material.icons.rounded.MusicOff
 import androidx.compose.material.icons.rounded.MotionPhotosOff
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.SurroundSound
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.VolumeOff
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.activity.compose.BackHandler
@@ -313,11 +312,15 @@ fun SettingsScreen(
     // Filters the rows below — see [SettingsSearch]. Blank shows everything,
     // exactly as if the field weren't there.
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var videoSearch by rememberSaveable { mutableStateOf("") }
+    var videoResult by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedCategory by rememberSaveable { mutableStateOf(initialCategory ?: SettingsCategory.ALL) }
     var picking by remember { mutableStateOf<QualityTarget?>(null) }
     var pickingDownloadQuality by remember { mutableStateOf(false) }
     var viewingDownloadHistory by remember { mutableStateOf(false) }
     val downloadHistory by com.cosmotune.settings.Extras.settings.downloadHistory.collectAsStateWithLifecycle()
+    var audioModelsOpen by remember { mutableStateOf(false) }
+    if (audioModelsOpen) com.cosmotune.music.ui.player.AndroidAudioModels { audioModelsOpen = false }
     var pickingAutomixPerformance by remember { mutableStateOf(false) }
     // What the last export or import did, shown on the row that did it rather
     // than as a toast: a backup is the one action here whose outcome nobody can
@@ -410,7 +413,11 @@ fun SettingsScreen(
 
     // Back leaves the search, then the page, before it leaves Settings. Off while a page Settings opened is over it.
     BackHandler(enabled = handleBack && (searchQuery.isNotBlank() || (!onHub && initialCategory == null))) {
-        if (searchQuery.isNotBlank()) searchQuery = "" else selectedCategory = SettingsCategory.ALL
+        if (searchQuery.isNotBlank()) searchQuery = "" else {
+            if (selectedCategory == SettingsCategory.VIDEO) searchQuery = videoSearch
+            videoSearch = ""
+            selectedCategory = SettingsCategory.ALL
+        }
     }
 
     // What is left after a keystroke is a different list, and the offset the
@@ -449,6 +456,8 @@ fun SettingsScreen(
     Column(modifier.fillMaxWidth().fillMaxHeight().padding(top = contentPadding.calculateTopPadding())) {
         // The home lists every page itself; on a page the chips go from one mode's page to the next.
         if (!onHub) com.cosmotune.ui.settings.SettingsModeTabs(selectedCategory, onSelect = {
+            videoSearch = ""
+            videoResult = null
             selectedCategory = it
             searchQuery = ""
         })
@@ -459,7 +468,7 @@ fun SettingsScreen(
             SettingsHubTitle(stringResource(R.string.settings), label = thisMode?.let { "Opened from " + it.title() }.orEmpty())
             com.cosmotune.ui.settings.SettingsSearchPill(
                 query = searchQuery,
-                onQueryChange = { searchQuery = it },
+                onQueryChange = { searchQuery = it; videoResult = null },
                 placeholder = stringResource(R.string.settings_search_hint),
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
             )
@@ -734,7 +743,7 @@ fun SettingsScreen(
             val loudnessTitle = stringResource(R.string.loudness_normalization)
             if (!soundCards) row(loudnessTitle, "loudness", "volume", "normalize", "replaygain", "lufs", summary = stringResource(R.string.loudness_normalization_subtitle)) {
                 SettingsRow(
-                    icon = Icons.Rounded.VolumeUp,
+                    icon = Icons.AutoMirrored.Rounded.VolumeUp,
                     title = loudnessTitle,
                     subtitle = stringResource(R.string.loudness_normalization_subtitle),
                     trailing = {
@@ -962,6 +971,10 @@ fun SettingsScreen(
                     onClick = { AppSettings.setSmartFadeEnabled(!smartFade) },
                 )
             }
+            row("Audio models", "automix", "download", "offline") {
+                SettingsRow(icon = Icons.Rounded.Tune, title = "Audio models",
+                    subtitle = "Download, verify or remove beat and vocal detection", onClick = { audioModelsOpen = true })
+            }
             val automixPerformanceTitle = stringResource(R.string.automix_performance)
             row(automixPerformanceTitle, "cpu", "battery", summary = stringResource(R.string.automix_performance_subtitle)) {
                 SettingsRow(
@@ -977,7 +990,7 @@ fun SettingsScreen(
             val playNextOnSwipeTitle = stringResource(R.string.play_next_on_swipe)
             row(playNextOnSwipeTitle, "swipe", "queue") {
                 SettingsRow(
-                    icon = Icons.Rounded.PlaylistPlay,
+                    icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
                     title = playNextOnSwipeTitle,
                     subtitle = if (swipeToPlayNext) {
                         stringResource(R.string.swipe_plays_next)
@@ -1621,7 +1634,7 @@ fun SettingsScreen(
             val hideVolumeBarTitle = stringResource(R.string.hide_volume_bar)
             row(hideVolumeBarTitle, "volume", "player", summary = stringResource(R.string.hide_volume_bar_subtitle)) {
                 SettingsRow(
-                    icon = Icons.Rounded.VolumeOff,
+                    icon = Icons.AutoMirrored.Rounded.VolumeOff,
                     title = hideVolumeBarTitle,
                     subtitle = stringResource(R.string.hide_volume_bar_subtitle),
                     trailing = {
@@ -1791,10 +1804,12 @@ fun SettingsScreen(
 
         // ---- Playback and library preferences for each mode ----
         SearchableSettingsGroup(search, category = SettingsCategory.VIDEO, embedded = true) {
-            row(SettingsCategory.VIDEO.title(), "youtube", "sponsorblock", "captions", "subtitles", "dearrow", "quality",
-                "download", "smoothing", "autoplay", "backup", "import", summary = SettingsCategory.VIDEO.blurb()) {
+            if (collector != null) com.cosmotune.video.ui.settings.videoSettingsItems().forEach(collector::add)
+            row(SettingsCategory.VIDEO.title(), "youtube", "smoothing", summary = SettingsCategory.VIDEO.blurb()) {
                 val graph = remember(context.applicationContext) { com.cosmotune.video.graph.androidVideoGraph(context.applicationContext) }
-                com.cosmotune.video.ui.settings.VideoCommonSettings(graph, wide = windowWidth >= 600.dp)
+                androidx.compose.runtime.CompositionLocalProvider(com.cosmotune.ui.settings.LocalSettingsHighlight provides highlight) {
+                    com.cosmotune.video.ui.settings.VideoCommonSettings(graph, wide = windowWidth >= 600.dp)
+                }
             }
         }
         SearchableSettingsGroup(search, category = SettingsCategory.WATCH, embedded = true) {
@@ -2101,10 +2116,14 @@ fun SettingsScreen(
                 results = results,
                 query = searchQuery,
                 emptyMessage = stringResource(R.string.settings_search_empty, searchQuery),
+                restoreFocusId = videoResult,
                 onPick = { item ->
+                    val specific = item.id.startsWith("VIDEO|")
+                    videoSearch = if (specific) searchQuery else ""
+                    videoResult = item.id.takeIf { specific }
                     searchQuery = ""
                     selectedCategory = item.category
-                    if (!item.id.startsWith(CATEGORY_ID_PREFIX)) highlight.flash(item.id)
+                    if (!item.id.startsWith(CATEGORY_ID_PREFIX)) highlight.flash(if (specific) item.title else item.id)
                 },
             )
         }

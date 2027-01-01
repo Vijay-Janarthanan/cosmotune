@@ -132,7 +132,7 @@ data class NextUp(
     val upcoming: Boolean = false, val watchAgain: Boolean = false,
 ) {
     val label: String get() = when {
-        upcoming -> "S${episode.season} E${episode.number} airs ${episode.airDate?.take(10)}"
+        upcoming -> "S${episode.season} E${episode.number} airs ${episode.localAirDate}"
         watchAgain -> "Watch again"
         resume -> "Resume S${episode.season} E${episode.number}"
         else -> "Play S${episode.season} E${episode.number}"
@@ -315,6 +315,10 @@ interface WatchRepository {
     val setupGuideDismissed: StateFlow<Boolean> get() = DEFAULT_WATCH_UNLOCKED
     suspend fun dismissSetupGuide() {}
     suspend fun setPreferences(preferences: WatchPreferences) {}
+    suspend fun setSourcePreferences(sources: WatchSourcePreferences, revision: Long) {
+        checkSession(revision)
+        setPreferences(preferences.value.copy(sources = sources))
+    }
     suspend fun setShelfLayout(filter: HomeFilter, layout: ShelfLayout, revision: Long) {
         checkSession(revision)
         val current = preferences.value
@@ -330,6 +334,7 @@ interface WatchRepository {
     /** Invalidate episode decisions when even a completed or manually cleared entry changes. */
     val progressRevision: StateFlow<Long> get() = DEFAULT_PROGRESS_REVISION
     fun today(): String = kotlin.time.Clock.System.now().toString().take(10)
+    fun nowMs(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
     /** Newest first; completed items drop out (a finished episode is replaced by the next one). */
     val continueWatching: StateFlow<List<ContinueItem>>
     val favouriteChannels: StateFlow<Set<WatchKey>>
@@ -488,8 +493,8 @@ interface WatchRepository {
             page.seasons.filter { it.number > 0 }.sortedByDescending { it.number }.take(2).flatMap { season ->
                 runCatching { episodes(page.key, season.number) }.getOrDefault(emptyList())
             }.mapNotNull { e ->
-                val date = e.airDate?.take(10)?.takeIf { it.length == 10 && it in from..to } ?: return@mapNotNull null
-                CalendarEntry(page.summary, e, date, isNew = e.isReleased(today) && progress(e.key)?.completed != true)
+                val date = e.localAirDate?.take(10)?.takeIf { it.length == 10 && it in from..to } ?: return@mapNotNull null
+                CalendarEntry(page.summary, e, date, isNew = e.isReleased(today, nowMs()) && progress(e.key)?.completed != true)
             }
         }.distinctBy { it.episode.key }.sortedWith(compareBy({ it.date }, { it.summary.name }, { it.episode.season }, { it.episode.number }))
     }

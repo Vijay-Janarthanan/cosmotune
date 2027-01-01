@@ -48,7 +48,13 @@ fun ListeningDeviceSheet(facts: ListeningDeviceFacts, store: ListeningDeviceProf
     var measurement by remember(facts.routeKey) { mutableStateOf("") }
     var graphic by remember(facts.routeKey) { mutableStateOf("") }
     var preview by remember(facts.routeKey, model) { mutableStateOf<Pair<ListeningEq, DeviceEqMeasurement>?>(null) }
+    val comparison by HeadphoneComparison.current.collectAsState()
+    val pure by com.cosmotune.settings.Extras.settings.pureAudio.collectAsState()
+    DisposableEffect(facts.routeKey, facts.tuningAvailable, facts.sampleRate, pure, model, headphone, preview) {
+        onDispose { HeadphoneComparison.stop() }
+    }
     fun persist(value: ListeningDeviceProfile, apply: Boolean = false) {
+        HeadphoneComparison.stop()
         try { store.save(value); if (apply && facts.tuningAvailable) applyEq(value.appliedEq()); error = null }
         catch (_: Exception) { error = "The device profile could not be saved. Your current tuning has not been changed." }
     }
@@ -117,13 +123,34 @@ fun ListeningDeviceSheet(facts: ListeningDeviceFacts, store: ListeningDeviceProf
                     DeviceToggle("Flat EQ bypass", "Keeps the saved curve; bypasses its EQ and channel balance.", profile.bypass, fonts, look, facts.tuningAvailable) {
                         persist(profile.copy(bypass = it), apply = true)
                     }
-                    OrbitSheetButton("Apply saved tuning now", { applyEq(profile.appliedEq()) }, wide, enabled = facts.tuningAvailable)
+                    OrbitSheetButton("Apply saved tuning now", { HeadphoneComparison.stop(); applyEq(profile.appliedEq()) }, wide, enabled = facts.tuningAvailable)
                     Text("Saved balance: ${profile.eq.balance}; ${if (profile.eq.fullHeadroom) "full" else "standard"} headroom. Edit tuning and balance in Equalizer, then update this profile. Spatial audio is separate and is never enabled by a profile.", style = small, color = look.dim)
                     profile.measurement?.let { provenance -> Text("User-provided AutoEq source: ${provenance.measurement}. Seven-band approximation, not exact parametric correction.", style = small, color = look.dim)
                         OrbitSheetButton("View recorded measurement source", { onOpenGuide(provenance.sourceUrl) }) }
-                    OrbitSheetButton("Forget this device profile", { try { store.remove(profile.routeKey); error = null } catch (_: Exception) { error = "The profile could not be removed." } })
+                    OrbitSheetButton("Forget this device profile", { try { HeadphoneComparison.stop(); store.remove(profile.routeKey); error = null } catch (_: Exception) { error = "The profile could not be removed." } })
                 }
                 if (facts.routeKey != null) {
+                    val selected = model.takeUnless { it == ListeningDeviceModel.CUSTOM }?.label ?: headphone
+                    val pairing = remember(facts.routeKey, selected, facts.sampleRate) {
+                        HeadphoneComparison.match(facts.routeKey.orEmpty(), selected, facts.sampleRate)
+                    }
+                    OrbitLabel("Matched comparison", fonts, look.dim)
+                    if (pairing == null) {
+                        Text("Choose the exact headphone from the measured catalogue. Edited curves and similar models cannot be used for this comparison.", style = small, color = look.dim)
+                    } else {
+                        val sourceEntry = HeadphoneEq.presets.single { it.label == selected }
+                        Text("Compare the catalogue fit for ${pairing.label} by ${sourceEntry.author}. Levels are estimated with a pink-noise reference. Your volume and saved EQ stay unchanged.", style = small, color = look.dim)
+                        if (pure) Text("Turn off Pure Audio to compare.", style = small, color = look.dim)
+                        if (comparison?.pairing == pairing) {
+                            val fitted = comparison?.fitted == true
+                            Text(if (fitted) "B · Fitted curve" else "A · Flat reference", style = fonts.title, color = look.ink)
+                            OrbitSheetButton(if (fitted) "Hear A · Flat" else "Hear B · Fitted", { HeadphoneComparison.listen(pairing, !fitted) }, wide)
+                            OrbitSheetButton("End comparison", HeadphoneComparison::stop, wide)
+                        } else {
+                            OrbitSheetButton("Confirm ${pairing.label} and compare", { HeadphoneComparison.listen(pairing, false) }, wide,
+                                enabled = facts.tuningAvailable && !pure)
+                        }
+                    }
                     Box {
                         OrbitSheetButton("Measured headphone catalogue, 39 models", { catalogueOpen = true })
                         OrbitMenu(catalogueOpen, { catalogueOpen = false }, fonts = fonts, look = look,
@@ -146,7 +173,7 @@ fun ListeningDeviceSheet(facts: ListeningDeviceFacts, store: ListeningDeviceProf
                         })
                         preview?.let { (eq, provenance) ->
                             EqualizerResponse(manualCurve(eq.bands).withFullHeadroom(), 48_000)
-                            Text("Preview only, output is unchanged until you apply. Full headroom is enabled; loudness matching is not automatic.", style = small, color = look.dim)
+                            Text("This preview uses full headroom. The separate comparison always uses the original catalogue measurement.", style = small, color = look.dim)
                             OrbitSheetButton("Save and apply seven-band approximation", {
                                 facts.routeKey?.let { key -> persist(ListeningDeviceProfile(key, facts.name.take(120), model.name,
                                     eq, profile?.restoreOnConnect ?: false, measurement = provenance), apply = true); preview = null }

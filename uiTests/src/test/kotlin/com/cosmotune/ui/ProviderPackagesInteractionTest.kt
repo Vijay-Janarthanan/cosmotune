@@ -123,6 +123,8 @@ class ProviderPackagesInteractionTest {
             compose.waitUntil(15_000) { compose.onAllNodesWithText("Weekend mix").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Weekend mix").performScrollTo().performClick()
             compose.waitUntil(15_000) { compose.onAllNodesWithTag("provider:savePlaylist").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("provider:track:home-song").assertDoesNotExist()
+            compose.onAllNodesWithTag("provider:track:a").assertCountEquals(2)
             compose.onNodeWithTag("provider:savePlaylist").performClick()
             compose.waitUntil(10_000) { saved.get() != null }
             assertEquals(listOf("a", "a", "b").map { "src:sflx-fixture::$it" }, saved.get().map { it.videoId })
@@ -205,7 +207,7 @@ class ProviderPackagesInteractionTest {
         manager().use { manager ->
             compose.setContent { PodioTestTheme { ProviderPackagesDialog(onDismiss = {}, manager = manager) } }
             compose.onNodeWithTag("providers:discover").assertIsDisplayed()
-            compose.onNodeWithTag("provider:fixture:access").assertTextEquals("Enabled, ready")
+            compose.onNodeWithTag("provider:fixture:access").assertTextEquals("Enabled, catalogue only")
             compose.onNodeWithTag("provider:fixture:settings").performClick()
             compose.onNodeWithText("IN", substring = false).performTextReplacement("US")
             compose.onNodeWithText("Save", substring = false).performClick()
@@ -260,8 +262,9 @@ class ProviderPackagesInteractionTest {
         compose.onNodeWithTag("provider:track:recording").performClick()
         compose.runOnIdle {
             assertEquals("src:http-fixture::recording", played?.videoId)
-            assertEquals("addon", ProviderBrowseKey.parse(requireNotNull(played?.albumId))?.namespace)
-            assertEquals("album/one", ProviderBrowseKey.parse(requireNotNull(played?.albumId))?.id)
+            val album = requireNotNull(ProviderBrowseKey.parse(requireNotNull(played?.albumId)))
+            assertEquals("addon", album.namespace)
+            assertEquals("album/one", album.id)
         }
         compose.onNodeWithContentDescription("More", substring = false).performClick()
         compose.onNodeWithText("Artist, Singer").performClick()

@@ -38,6 +38,7 @@ import com.cosmotune.watch.CalendarEntry
 import com.cosmotune.watch.NextUp
 import com.cosmotune.watch.followedSeries
 import com.cosmotune.watch.isReleased
+import com.cosmotune.watch.localAirDate
 import com.cosmotune.watch.model.TitleSummary
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
@@ -86,7 +87,7 @@ internal fun WatchCalendarPage(actions: WatchActions, fonts: OrbitFonts, look: O
         LazyColumn(Modifier.fillMaxSize().testTag("watch:calendar"), contentPadding = frame.padding) {
             frame.header?.let { header -> item(key = "cal:header") { header() } }
             item(key = "cal:heading") {
-                val coming = entries?.count { it.date > today }
+                val coming = entries?.count { !it.episode.isReleased(today) }
                 OrbitPageHeading("Calendar", listOfNotNull("Your series", coming?.let { "$it coming" }).joinToString(", "), fonts, look,
                     Modifier.padding(horizontal = frame.side + 6.dp).padding(top = if (frame.wide) 24.dp else 18.dp))
             }
@@ -119,7 +120,8 @@ private fun CalendarRow(entry: CalendarEntry, fonts: OrbitFonts, look: OrbitLook
         WatchPicture(e.stillUrl ?: entry.summary.backdropUrl, e.key.value, Modifier.padding(start = 2.dp).size(104.dp, 58.dp), radius = 12.dp)
         Column(Modifier.weight(1f)) {
             Text(entry.summary.name, style = fonts.title.copy(fontSize = 14.sp), color = look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(if (entry.isNew) "New" else null, "S${e.season} E${e.number}", e.name).joinToString(", "),
+            Text(listOfNotNull(if (entry.isNew) "New" else null, e.localAirDate?.substringAfter(' ', "")?.ifBlank { null },
+                "S${e.season} E${e.number}", e.name).joinToString(", "),
                 style = fonts.body.copy(fontSize = 12.sp), color = if (entry.isNew) look.accent else look.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

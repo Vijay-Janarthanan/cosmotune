@@ -23,7 +23,8 @@ internal fun SmoothingClock(pipeline: SmoothingPipeline?, frames: StateFlow<Long
         while (true) {
             pipeline.awaitAnimation(frames)
             withInfiniteAnimationFrameNanos { now ->
-                if (pipeline.vsync(System.nanoTime())) pace.longValue = now
+                // Frame time identifies the refresh. System time measures the real age of the source frames.
+                if (pipeline.vsync(System.nanoTime(), now)) pace.longValue = now
             }
         }
     }

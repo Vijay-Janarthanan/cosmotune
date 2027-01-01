@@ -4,6 +4,8 @@ import com.cosmotune.ui.browse.musicRadio
 import android.Manifest
 import android.content.Context
 import com.cosmotune.design.AppMode
+import com.cosmotune.podio.openPhonePlayer
+import com.cosmotune.podio.openPodioPlayer
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -58,7 +60,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Sort
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Upgrade
 import com.cosmotune.ui.bridge.DropdownMenu
 import com.cosmotune.ui.bridge.DropdownMenuItem
@@ -92,13 +94,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -107,6 +109,7 @@ import com.cosmotune.music.data.cloud.AndroidCloud
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.cosmotune.music.auth.SignInRequest
 import com.cosmotune.ui.chrome.ModeNavigationRequest
+import kotlinx.coroutines.ensureActive
 import com.cosmotune.music.auth.WebSessionMode
 import com.cosmotune.music.data.AppUpdateChecker
 import com.cosmotune.music.data.LocalMediaRepository
@@ -295,6 +298,7 @@ class MainActivity : AppCompatActivity() {
         // Room voice asks for the microphone through this, the first time someone unmutes.
         com.cosmotune.music.data.room.voice.MicPermission.attach(this)
         enableEdgeToEdge()
+        com.cosmotune.music.data.innertube.AndroidStreamHooks.onWindowReady(window.decorView)
         // Read tells its home-screen widget when the book being read or its place changes.
         com.cosmotune.reading.ui.ReadingAndroidShelf.onChange = com.cosmotune.reading.ReadingWidget::refresh
         // Before the composition, so a cold launch from a widget's artwork has
@@ -348,6 +352,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 val appBackdrop = rememberLayerBackdrop(onDraw = paintBackdrop)
                 CompositionLocalProvider(
+                    com.cosmotune.music.playback.LocalWindowController provides com.cosmotune.music.playback.rememberWindowController(),
                     LocalOverscrollFactory provides iosOverscrollFactory,
                     LocalLiquidGlassEnabled provides liquidGlassEnabled,
                     LocalAppBackdrop provides appBackdrop,
@@ -452,7 +457,7 @@ private fun CosmotuneApp(
     val commonSettings = commonSettingsRequest?.category
     val closeCommonSettings: () -> Unit = commonSettingsRequest?.close ?: {}
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     val hazeState = remember { HazeState() }
     val selectedTabState = rememberSaveable { mutableIntStateOf(0) }
     /**
@@ -463,18 +468,6 @@ private fun CosmotuneApp(
      */
     var showNowPlaying by remember { mutableStateOf(false) }
     val dismissPlayer: () -> Unit = { showNowPlaying = false }
-    // The far end of the relay from a widget's artwork. Cleared here rather than
-    // where it was set, so the request is spent by being served â€” see
-    // [PlayerDeepLink.handled]. The sheet itself is gated on there being a track,
-    // so on a cold launch this simply arms it and it opens as the controller
-    // connects.
-    val openPlayerRequested by PlayerDeepLink.pending.collectAsStateWithLifecycle()
-    LaunchedEffect(openPlayerRequested) {
-        if (openPlayerRequested && commonSettings == null) {
-            showNowPlaying = true
-            PlayerDeepLink.handled()
-        }
-    }
     // The flags of the dialogs drawn last, over everything, by PhoneRootDialogs (in ui/PhoneRootDialogs.kt).
     val rootDialogs = remember { com.cosmotune.music.ui.PhoneRootDialogState() }
     /**
@@ -732,27 +725,68 @@ private fun CosmotuneApp(
     val incomingJamInvite by JamInviteLink.pending.collectAsStateWithLifecycle()
     var activeJamInviteCode by rememberSaveable { mutableStateOf<String?>(null) }
     var activeJamInviteServer by rememberSaveable { mutableStateOf<String?>(null) }
+    var returnToMode by rememberSaveable { mutableStateOf<com.cosmotune.design.AppMode?>(null) }
+    var modeDestination by rememberSaveable { mutableStateOf<ModeNavigationRequest.Destination?>(null) }
+    var pendingBrowseLookup by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
+    // Links and tab taps must leave the same pages. A detail link keeps the
+    // underlying artist, library grid, history or mood available for Back.
+    fun leaveMusicPages(clearStack: Boolean = true) {
+        pendingBrowseLookup?.cancel()
+        pendingBrowseLookup = null
+        returnToMode = null
+        modeDestination = null
+        showSettings = false
+        settingsSubScreen = null
+        showAccountScrobbling = false
+        showSources = false
+        showListenTogether = false
+        activeJamInviteCode = null
+        activeJamInviteServer = null
+        showEqualizer = false
+        showDiscord = false
+        showSpotify = false
+        showReplay = false
+        replayStory = null
+        showReplayShare = false
+        showAccountSelector = false
+        webSession = null
+        listeningToolsOpen = false
+        listeningToolsOpenOn = null
+        if (showDownloadManager) {
+            showDownloadManager = false
+            DownloadSession.markSeen()
+        }
+        detailActiveShelf = null
+        if (clearStack) {
+            showHistory = false
+            libraryShowAll = null
+            viewModel.clearDetail()
+            viewModel.closeMoodGenre()
+        }
+    }
+
+    fun openSearch(query: String? = null) {
+        dismissPlayer()
+        leaveMusicPages()
+        selectedTab = TAB_SEARCH
+        searchFocusRequested = query == null
+        if (query == null) viewModel.onQueryChange("") else {
+            searchInMyLibrary = false
+            viewModel.searchFor(query)
+        }
+    }
 
     // An invite is navigation and an action: reveal the Jam settings page now,
     // then let that page join once an account is available. Keeping the code
     // here lets a sign-in round trip return to the invite it started from.
     LaunchedEffect(incomingJamInvite) {
+        if (commonSettings != null) return@LaunchedEffect
         val invite = incomingJamInvite ?: return@LaunchedEffect
+        leaveMusicPages()
         activeJamInviteCode = invite.code
         activeJamInviteServer = invite.serverUrl
         dismissPlayer()
-        showReplay = false
-        replayStory = null
-        showReplayShare = false
-        showAccountScrobbling = false
-        showSources = false
-        showEqualizer = false
-        showHistory = false
-        showDiscord = false
-        showSpotify = false
-        libraryShowAll = null
-        viewModel.clearDetail()
-        webSession = null
         showSettings = true
         showListenTogether = true
         JamInviteLink.handled()
@@ -805,10 +839,23 @@ private fun CosmotuneApp(
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val playlistsLoading by viewModel.playlistsLoading.collectAsStateWithLifecycle()
 
-    // Settings has no tab of its own â€” it sits on top of whatever tab was
-    // selected. A pushed album/artist page (from the player, search, etc.)
-    // should surface above it rather than being hidden behind it.
-    LaunchedEffect(detail) { if (detail != null && commonSettings == null) showSettings = false }
+    // Only explicit navigation dismisses Settings. An artist metadata refresh
+    // behind it used to close the screen on its own.
+    fun openMusicDetail(
+        browseId: String,
+        title: String,
+        subtitle: String = "",
+        thumbnailUrl: String? = null,
+        type: BrowseType = BrowseType.OTHER,
+    ) {
+        if (commonSettings != null) {
+            MusicLink.offer(LinkRequest.Page(browseId))
+            return
+        }
+        dismissPlayer()
+        leaveMusicPages(clearStack = false)
+        viewModel.openDetail(browseId, title, subtitle, thumbnailUrl, type)
+    }
     LaunchedEffect(detail?.browseId) { detailActiveShelf = null }
     LaunchedEffect(showSettings) {
         if (!showSettings) {
@@ -820,30 +867,13 @@ private fun CosmotuneApp(
     // Manga/Podio replace Music's root. Their shared profile menu opens these real screens,
     // then closing the destination returns to the originating mode instead of stranding it in Music.
     val modeNavigation by ModeNavigationRequest.pending.collectAsStateWithLifecycle()
-    var returnToMode by rememberSaveable { mutableStateOf<com.cosmotune.design.AppMode?>(null) }
-    var modeDestination by rememberSaveable { mutableStateOf<ModeNavigationRequest.Destination?>(null) }
     LaunchedEffect(modeNavigation) {
         if (commonSettings != null) return@LaunchedEffect
         val request = modeNavigation ?: return@LaunchedEffect
         // Music's saved slot may still contain the page that was open when its mode was left.
         // A new menu destination must not be covered by it or reveal it after Sources closes.
         dismissPlayer()
-        showSettings = false
-        settingsSubScreen = null
-        showAccountScrobbling = false
-        showSources = false
-        showListenTogether = false
-        showEqualizer = false
-        showHistory = false
-        libraryShowAll = null
-        showDiscord = false
-        showSpotify = false
-        showReplay = false
-        replayStory = null
-        showReplayShare = false
-        showAccountSelector = false
-        webSession = null
-        viewModel.clearDetail()
+        leaveMusicPages()
         returnToMode = request.returnMode
         modeDestination = request.destination
         when (request.destination) {
@@ -946,6 +976,19 @@ private fun CosmotuneApp(
     }
     val controller = rememberMediaController()
     val player = rememberPlayerState(controller)
+    fun expandCurrentPlayer() {
+        cosmoShell.settings.openPhonePlayer(controller?.currentMediaItem?.mediaId ?: player.song?.videoId) {
+            showNowPlaying = true
+        }
+    }
+    // Wait for the service identity on a cold widget launch before choosing the player.
+    val openPlayerRequested by PlayerDeepLink.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(openPlayerRequested, controller, commonSettings) {
+        if (openPlayerRequested && controller != null && commonSettings == null) {
+            expandCurrentPlayer()
+            PlayerDeepLink.handled()
+        }
+    }
     // The mode sheet's cards: what each mode was left on, read only while the sheet is open.
     val glanceContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val glanceSong by androidx.compose.runtime.rememberUpdatedState(player.song)
@@ -973,18 +1016,9 @@ private fun CosmotuneApp(
     val controlsLocked = partyState.controlsLocked
     val previewRequested by com.cosmotune.music.widget.PreviewTile.pending.collectAsStateWithLifecycle()
     LaunchedEffect(previewRequested) {
-        if (previewRequested) {
-            closeCommonSettings()
+        if (previewRequested && commonSettings == null) {
             dismissPlayer()
-            showSettings = false
-            showSources = false
-            showHistory = false
-            showReplay = false
-            showSpotify = false
-            showDiscord = false
-            showEqualizer = false
-            libraryShowAll = null
-            viewModel.clearDetail()
+            leaveMusicPages()
             selectedTab = TAB_HOME
         }
     }
@@ -1547,7 +1581,7 @@ private fun CosmotuneApp(
                 }.getOrDefault(false)
             }
         }
-        if (player.song?.videoId == song.videoId) {
+        if (player.song.videoId == song.videoId) {
             hasAlternateVersion = exists
         }
     }
@@ -1766,10 +1800,11 @@ private fun CosmotuneApp(
             val credit = subtitle ?: context.getString(
                 if (type == BrowseType.ARTIST) R.string.artist else R.string.album,
             )
-            viewModel.openDetail(browseId, name, credit, artwork, type)
+            openMusicDetail(browseId, name, credit, artwork, type)
             return
         }
-        scope.launch {
+        pendingBrowseLookup?.cancel()
+        pendingBrowseLookup = scope.launch {
             val filter = if (type == BrowseType.ARTIST) {
                 SearchFilter.ARTISTS
             } else {
@@ -1780,6 +1815,7 @@ private fun CosmotuneApp(
                 ?.filterIsInstance<SearchResult.Browse>()
                 ?.firstOrNull()
                 ?.item
+            ensureActive()
             if (hit == null) {
                 Toast.makeText(
                     context,
@@ -1787,7 +1823,7 @@ private fun CosmotuneApp(
                     Toast.LENGTH_SHORT,
                 ).show()
             } else {
-                viewModel.openDetail(
+                openMusicDetail(
                     hit.browseId,
                     hit.title,
                     hit.subtitle,
@@ -1885,21 +1921,30 @@ private fun CosmotuneApp(
         if (request is LinkRequest.ImportPlaylist) {
             dismissPlayer()
             sharedPlaylistLink = request.link
-            MusicLink.handled()
+            MusicLink.handled(request)
             return@LaunchedEffect
         }
         if (request is LinkRequest.SignInComputer) {
             computerSignIn = request.link
-            MusicLink.handled()
+            MusicLink.handled(request)
             return@LaunchedEffect
         }
-        // Nothing here can be served without somewhere to play it â€” even the
-        // branches that only push a page are a beat away from a tap on one of
-        // its rows, and half-serving a request would spend it.
+        // Browsing must work while the playback service is still connecting.
+        if (request is LinkRequest.Page) {
+            openMusicDetail(request.browseId, title = "")
+            MusicLink.handled(request)
+            return@LaunchedEffect
+        }
+        if (request is LinkRequest.Search && !request.play) {
+            openSearch(request.query)
+            MusicLink.handled(request)
+            return@LaunchedEffect
+        }
         val session = controller ?: return@LaunchedEffect
         when (request) {
             is LinkRequest.Track -> {
                 val song = YtMusicRepository.trackLinks(request.videoId).getOrNull()
+                ensureActive()
                 if (song == null) {
                     Toast.makeText(
                         context,
@@ -1921,27 +1966,17 @@ private fun CosmotuneApp(
                     }
                 }
             }
-            is LinkRequest.Page -> {
-                dismissPlayer()
-                // Titled by the page itself once it lands â€” a link carries a
-                // browse id and nothing else. See MainViewModel.openDetail.
-                viewModel.openDetail(request.browseId, title = "")
-            }
+            is LinkRequest.Page -> Unit // handled before waiting for a controller
             is LinkRequest.Search -> {
-                val songs = if (!request.play) null else {
-                    YtMusicRepository.search(request.query, SearchFilter.SONGS).getOrNull()
-                        ?.filterIsInstance<SearchResult.Track>()
-                }
+                val songs = YtMusicRepository.search(request.query, SearchFilter.SONGS).getOrNull()
+                    ?.filterIsInstance<SearchResult.Track>()
+                ensureActive()
                 val top = songs?.firstOrNull()?.song
                 if (top != null) {
                     playRadio(top, QueueSource(searchLabel, PlaybackSourceType.SEARCH))
                 } else {
-                    // Either the link was a search to look at, or "play X"
-                    // found nothing to start â€” and the results are a better
-                    // answer to a spoken request than silence is.
-                    dismissPlayer()
-                    selectedTab = TAB_SEARCH
-                    viewModel.searchFor(request.query)
+                    // A voice request with no playable result still opens the search.
+                    openSearch(request.query)
                 }
             }
             // "Play music", nothing named. The playback service restores its
@@ -1959,7 +1994,7 @@ private fun CosmotuneApp(
             }
             is LinkRequest.ImportPlaylist, is LinkRequest.SignInComputer -> Unit
         }
-        MusicLink.handled()
+        MusicLink.handled(request)
     }
 
     // ---- Album / playlist menu ----
@@ -2148,7 +2183,7 @@ private fun CosmotuneApp(
             // release lands on the grid rather than skipping past it. Every
             // place that reads `libraryShowAll` alongside `detail` favours
             // `detail` while both are set â€” see the AnimatedContent below.
-            viewModel.openDetail(
+            openMusicDetail(
                 browseId = id,
                 title = item.title,
                 subtitle = item.subtitle,
@@ -2426,9 +2461,8 @@ private fun CosmotuneApp(
             com.cosmotune.ui.orbit.LocalQueueMarks provides queueMarks,
             com.cosmotune.ui.kit.LocalModeGlances provides modeGlances,
             com.cosmotune.ui.providers.LocalSaveCataloguePlaylist provides { title, songs ->
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                kotlinx.coroutines.withContext<Unit>(kotlinx.coroutines.Dispatchers.IO) {
                     com.cosmotune.music.data.spotify.LocalPlaylistStore.savePlaylist(title, songs)
-                    Unit
                 }
             },
         ) {
@@ -2546,12 +2580,7 @@ private fun CosmotuneApp(
                 songActions = song
             },
             onOpenAlbum = { id ->
-                dismissPlayer()
-                // The page opens over whatever was under the player; Replay or a
-                // settings page left open there would cover it.
-                showReplay = false
-                settingsSubScreen = null
-                viewModel.openDetail(
+                openMusicDetail(
                     id,
                     song.albumName ?: song.title,
                     song.artist,
@@ -2570,10 +2599,8 @@ private fun CosmotuneApp(
             // picture, and the page fills its own in once loaded.
             onOpenArtist = { id, name ->
                 dismissPlayer()
-                showReplay = false
-                settingsSubScreen = null
                 if (id != null) {
-                    viewModel.openDetail(
+                    openMusicDetail(
                         id,
                         name,
                         context.getString(R.string.artist),
@@ -2581,10 +2608,12 @@ private fun CosmotuneApp(
                         BrowseType.ARTIST,
                     )
                 } else {
-                    scope.launch {
+                    pendingBrowseLookup?.cancel()
+                    pendingBrowseLookup = scope.launch {
                         val found = YtMusicRepository.findArtistPageId(name).getOrNull()
+                        ensureActive()
                         if (found != null) {
-                            viewModel.openDetail(
+                            openMusicDetail(
                                 found,
                                 name,
                                 context.getString(R.string.artist),
@@ -2611,24 +2640,13 @@ private fun CosmotuneApp(
                 // A context link is navigation, not another page stacked over
                 // Now Playing. Clear the current route before restoring it.
                 dismissPlayer()
-                viewModel.clearDetail()
-                showSettings = false
-                showAccountScrobbling = false
-                showSources = false
-                showListenTogether = false
-                showEqualizer = false
-                showReplay = false
-                settingsSubScreen = null
-                showHistory = false
-                showDiscord = false
-                showSpotify = false
-                libraryShowAll = null
+                leaveMusicPages()
 
                 when (sourceType) {
                     PlaybackSourceType.BROWSE -> {
                         val id = sourceId ?: return@openSource
                         viewModel.closeMoodGenre()
-                        viewModel.openDetail(id, sourceTitle)
+                        openMusicDetail(id, sourceTitle)
                     }
                     PlaybackSourceType.HOME -> {
                         viewModel.closeMoodGenre()
@@ -2668,6 +2686,7 @@ private fun CosmotuneApp(
                 // The player is a sheet over the page, so it has to come down
                 // for the page to be read at all.
                 dismissPlayer()
+                leaveMusicPages(clearStack = false)
                 showSettings = true
                 showListenTogether = true
             },
@@ -2720,18 +2739,11 @@ private fun CosmotuneApp(
         ),
         queue = { com.cosmotune.ui.listening.ListeningQueue(player.queue, player.queueIndex, player.position.positionMs, player.repeatMode, shuffleEnabled) },
         controller = controller,
-        findMusic = {
-            showSettings = false; showReplay = false; showHistory = false; showSpotify = false; showDiscord = false
-            libraryShowAll = null; settingsSubScreen = null; showEqualizer = false
-            selectedTab = TAB_SEARCH; viewModel.clearDetail()
-        },
+        findMusic = { openSearch() },
         importMusic = { showSpotifyImportDialog = true },
-        openRelease = { id, title ->
-            showSettings = false; showReplay = false; showHistory = false; libraryShowAll = null
-            viewModel.openDetail(id, title)
-        },
+        openRelease = { id, title -> openMusicDetail(id, title) },
         startLocal = {
-            showSettings = false; showReplay = false; showHistory = false; libraryShowAll = null
+            leaveMusicPages()
             onLibraryItemClick(ShelfItem(context.getString(R.string.local_music), "", null, null, "local:all"))
         },
         libraryKnown = listeningLibraryKnown,
@@ -2741,77 +2753,47 @@ private fun CosmotuneApp(
             .fillMaxSize()
             .cosmoAmbientGround(),
     ) {
-        // A pushed album/artist/playlist page replaces the tab content but
-        // leaves the tab bar and mini player in place.
-        // Replay's three layers unwind in the order they were opened. Ahead of
-        // every other handler because they are drawn over everything else.
-        BackHandler(enabled = showReplayShare) { showReplayShare = false }
-        BackHandler(enabled = replayStory != null && !showReplayShare) { replayStory = null }
-        BackHandler(
-            enabled = showReplay && replayStory == null && !showReplayShare,
-        ) {
-            if (settingsSubScreen == "replay") {
-                // Dismiss Replay overlay and return to SettingsSheet beneath.
-                showReplay = false
-                settingsSubScreen = null
-            } else {
-                showReplay = false
+        val route = phoneMusicRoute(
+            spotify = showSpotify, discord = showDiscord, overlay = settingsSubScreen,
+            account = showAccountScrobbling, sources = showSources, together = showListenTogether,
+            equalizer = showEqualizer, settings = showSettings, replay = showReplay,
+            history = showHistory, grid = libraryShowAll != null, detail = detail != null,
+            shelf = detailActiveShelf != null, mood = selectedMoodGenre != null,
+        )
+        val popPage: () -> Unit = {
+            pendingBrowseLookup?.cancel()
+            if (route.pageKey == settingsSubScreen) settingsSubScreen = null
+            when (route) {
+                PhoneMusicRoute.SPOTIFY -> showSpotify = false
+                PhoneMusicRoute.DISCORD -> showDiscord = false
+                PhoneMusicRoute.ACCOUNT -> showAccountScrobbling = false
+                PhoneMusicRoute.SOURCES -> showSources = false
+                PhoneMusicRoute.TOGETHER -> {
+                    showListenTogether = false
+                    activeJamInviteCode = null
+                    activeJamInviteServer = null
+                }
+                PhoneMusicRoute.EQUALIZER -> showEqualizer = false
+                PhoneMusicRoute.SETTINGS -> if (commonSettings != null) closeCommonSettings() else showSettings = false
+                PhoneMusicRoute.REPLAY -> showReplay = false
+                PhoneMusicRoute.HISTORY -> showHistory = false
+                PhoneMusicRoute.GRID -> libraryShowAll = null
+                PhoneMusicRoute.SHELF -> detailActiveShelf = null
+                PhoneMusicRoute.DETAIL -> viewModel.closeDetail()
+                PhoneMusicRoute.MOOD -> viewModel.closeMoodGenre()
+                PhoneMusicRoute.TAB -> selectedTab = if (selectedTab == TAB_SEARCH) searchReturnTab else TAB_HOME
             }
         }
-        BackHandler(
-            enabled = detail != null && !showSettings && !showAccountScrobbling && !showSources && !showListenTogether &&
-                !showEqualizer && !showReplay,
-        ) { viewModel.closeDetail() }
-        BackHandler(enabled = selectedMoodGenre != null && detail == null && !showSettings && !showReplay) {
-            viewModel.closeMoodGenre()
-        }
-        BackHandler(enabled = showDiscord) {
-            showDiscord = false
-        }
-        BackHandler(enabled = showSpotify && detail == null) {
-            showSpotify = false
-        }
-        BackHandler(enabled = showAccountScrobbling && !showDiscord && !showSpotify) {
-            showAccountScrobbling = false
-            if (settingsSubScreen == "account_scrobbling") settingsSubScreen = null
-        }
-        BackHandler(enabled = showSources) {
-            showSources = false
-            if (settingsSubScreen == "sources") settingsSubScreen = null
-        }
-        BackHandler(enabled = showListenTogether) {
-            showListenTogether = false
-            if (settingsSubScreen == "listen_together") settingsSubScreen = null
-        }
-        BackHandler(enabled = showEqualizer) {
-            showEqualizer = false
-            if (settingsSubScreen == "equalizer") settingsSubScreen = null
-        }
-        // One back step out of Settings, or out of any tab but Home, lands on
-        // Home rather than exiting â€” only Home itself hands back to the system,
-        // which is what actually closes/minimizes the app.
-        BackHandler(enabled = showSettings && !showSpotify && !showAccountScrobbling && !showSources && !showListenTogether && !showEqualizer && !showReplay) {
-            showSettings = false
-        }
-        BackHandler(
-            enabled = detail == null && !showSettings && !showAccountScrobbling && !showSpotify &&
-                !showSources && !showListenTogether && !showEqualizer && !showReplay && selectedMoodGenre == null &&
-                selectedTab != TAB_HOME,
-        ) {
-            selectedTab = if (selectedTab == TAB_SEARCH) searchReturnTab else TAB_HOME
-        }
+        // Register the page before dialogs. Android gives the last enabled handler priority.
+        BackHandler(enabled = route != PhoneMusicRoute.TAB || selectedTab != TAB_HOME, onBack = popPage)
+        BackHandler(enabled = replayStory != null) { replayStory = null }
+        BackHandler(enabled = showReplayShare) { showReplayShare = false }
         BackHandler(enabled = showUpdateDialog) { showUpdateDialog = false }
         BackHandler(enabled = showListenBrainzLogin) { showListenBrainzLogin = false }
         BackHandler(enabled = showLastfmLogin) { showLastfmLogin = false }
         BackHandler(enabled = discordDialog != null) { discordDialog = null }
         BackHandler(enabled = editingSource != null) { editingSource = null }
         BackHandler(enabled = editingPartyServer) { editingPartyServer = false }
-        BackHandler(enabled = showHistory) { showHistory = false }
-        // Disabled while a detail page is open over the grid: that one's own
-        // BackHandler below has to close first, or back would skip past it
-        // straight to Library. See [onLibraryItemClick].
-        BackHandler(enabled = libraryShowAll != null && detail == null) { libraryShowAll = null }
-        BackHandler(enabled = detailActiveShelf != null) { detailActiveShelf = null }
 
         // On a tablet the page and the player stand side by side rather than
         // one over the other: everything a phone stacks in a single column â€”
@@ -2823,9 +2805,7 @@ private fun CosmotuneApp(
             // The tab already chosen, on its own page with nothing over it: back to the top of it (Search's tap stays Search's).
             val reselect = index != TAB_SEARCH && com.cosmotune.ui.shell.isTabReselect(
                 index, selectedTab,
-                atRoot = detail == null && selectedMoodGenre == null && !showSettings && settingsSubScreen == null && !showHistory &&
-                    libraryShowAll == null && !showReplay && !showSources && !showEqualizer && !showListenTogether &&
-                    !showAccountScrobbling && !showSpotify && !showDiscord,
+                atRoot = route == PhoneMusicRoute.TAB,
             )
             if (reselect) {
                 val page = when (index) {
@@ -2837,24 +2817,11 @@ private fun CosmotuneApp(
                 }
                 page?.let { scope.launch { com.cosmotune.ui.shell.scrollToTopGently(it) } }
             }
-            viewModel.clearDetail()
-            viewModel.closeMoodGenre()
-            showSettings = false
-            showAccountScrobbling = false
-            showSources = false
-            showListenTogether = false
-            showEqualizer = false
-            showReplay = false
-            settingsSubScreen = null
-            showHistory = false
-            libraryShowAll = null
-            selectedTab = index
-
-            // Every search tab tap resets the field, focuses it, and opens
-            // the keyboard through SearchScreen's focus request.
             if (index == TAB_SEARCH) {
-                viewModel.onQueryChange("")
-                searchFocusRequested = true
+                openSearch()
+            } else {
+                leaveMusicPages()
+                selectedTab = index
             }
         }
 
@@ -2886,7 +2853,7 @@ private fun CosmotuneApp(
                     footer = {
                         com.cosmotune.ui.orbit.OrbitRoundButton(
                             CosmoIcons.Settings, stringResource(R.string.settings), Color(cosmoShell.colors.palette.textPrimary),
-                            onClick = { showSettings = true }, size = 44.dp, on = showSettings, onInk = Color(cosmoShell.colors.palette.backgroundTop),
+                            onClick = { pendingBrowseLookup?.cancel(); showSettings = true }, size = 44.dp, on = showSettings, onInk = Color(cosmoShell.colors.palette.backgroundTop),
                         )
                     },
                 )
@@ -2898,34 +2865,9 @@ private fun CosmotuneApp(
                 // Another device's song for Home's top card (see elsewhereOffer above).
                 androidx.compose.runtime.CompositionLocalProvider(com.cosmotune.ui.home.LocalElsewhere provides elsewhereOffer) {
                 AnimatedContent(
-                    targetState = when {
-                        showSpotify && detail == null -> "spotify"
-                        showDiscord -> "discord"
-                        showHistory -> "history"
-                        // `&& detail == null`: a card opened from the grid
-                        // stacks a detail page over it exactly as one opened
-                        // from the Library tab does â€” see
-                        // [onLibraryItemClick] â€” so with both set this must
-                        // give way to the `detail != null` branch below it
-                        // rather than keep showing the grid underneath.
-                        libraryShowAll != null && detail == null -> "library_show_all"
-                        // When a sub-screen overlay is active, keep SettingsSheet
-                        // mounted so its scroll position survives.  The overlay is
-                        // rendered below the AnimatedContent block.
-                        settingsSubScreen != null -> "settings"
-                        showAccountScrobbling -> "account_scrobbling"
-                        showSources -> "sources"
-                        showListenTogether -> "listen_together"
-                        showEqualizer -> "equalizer"
-                        // Above Replay, not below it. The top bar's account
-                        // button sets `showSettings` from every page including
-                        // this one, so with Replay winning the tie the button
-                        // was live, hit, and changed nothing on screen.
-                        showSettings -> "settings"
-                        showReplay -> "replay"
-                        detail != null -> detail.browseId
-                        else -> "$TAB_KEY$selectedTab"
-                    },
+                    // Keep Settings mounted below a child overlay to preserve its scroll.
+                    targetState = if (settingsSubScreen != null && !showDiscord && !showSpotify) "settings"
+                    else route.pageKey ?: detail?.browseId ?: "$TAB_KEY$selectedTab",
                     // Tabs swap outright; everything else crossfades.
                     //
                     // A tab is not a place you travel to â€” the bar is the whole
@@ -3050,7 +2992,7 @@ private fun CosmotuneApp(
                     } else if (key == "spotify") {
                         SpotifyLibraryScreen(
                             onOpenPlaylist = { playlist ->
-                                viewModel.openDetail(
+                                openMusicDetail(
                                     browseId = SPOTIFY_PAGE_PREFIX + playlist.id,
                                     title = playlist.name,
                                     subtitle = playlist.owner ?: context.getString(R.string.spotify),
@@ -3174,7 +3116,7 @@ private fun CosmotuneApp(
                             onCloudDeleteAccount = {
                                 scope.launch { Toast.makeText(context, AndroidCloud.deleteAccount(), Toast.LENGTH_SHORT).show() }
                             },
-                            handleBack = !showSpotify && !showDiscord && !showAccountScrobbling && !showSources && !showListenTogether && !showEqualizer && !showReplay,
+                            handleBack = route == PhoneMusicRoute.SETTINGS,
                         )
                     } else if (page != null && page.browseId.isDeviceFolder()) {
                         // Local Music and Downloads â€” both the tabbed Songs / Artists /
@@ -3203,7 +3145,7 @@ private fun CosmotuneApp(
                         }
                         com.cosmotune.ui.library.LocalMusicSwitch(
                             songs = localSongs,
-                            onFindMusic = if (page.browseId == "local:downloads") ({ viewModel.clearDetail(); selectedTab = TAB_SEARCH }) else null,
+                            onFindMusic = if (page.browseId == "local:downloads") ({ openSearch() }) else null,
                             collections = downloadCollections,
                             isDownloads = page.browseId == "local:downloads",
                             currentSong = player.song,
@@ -3336,7 +3278,7 @@ private fun CosmotuneApp(
                                 if (video != null) {
                                     playRadio(video, QueueSource(page.title, PlaybackSourceType.BROWSE, page.browseId))
                                 } else item.browseId?.let { id ->
-                                    viewModel.openDetail(
+                                    openMusicDetail(
                                         browseId = id,
                                         title = item.title,
                                         subtitle = item.subtitle,
@@ -3366,7 +3308,7 @@ private fun CosmotuneApp(
                                 )
                             },
                             onArtistClick = { id, name ->
-                                viewModel.openDetail(id, name, "Artist", null, BrowseType.ARTIST)
+                                openMusicDetail(id, name, "Artist", null, BrowseType.ARTIST)
                             },
                             onAddSuggested = { song -> viewModel.addSuggestedSong(page.browseId, song) },
                             // Saving is an account action, so it isn't offered to a
@@ -3444,10 +3386,9 @@ private fun CosmotuneApp(
                                     com.cosmotune.ui.home.podioContinueEntries(com.cosmotune.podio.PodioRefreshWorker.libraryFile(context),
                                         player.song?.videoId.takeIf { player.isPlaying }) { episode, position ->
                                         scope.launch {
-                                            val active = controller ?: return@launch
                                             try {
-                                                active.playSongs(listOf(episode.song()), 0, position)
-                                                cosmoShell.settings.setMode(AppMode.PODIO)
+                                                controller.playSongs(listOf(episode.song()), 0, position)
+                                                cosmoShell.settings.openPodioPlayer()
                                             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
                                             catch (_: Exception) {
                                                 Toast.makeText(context, "Could not resume this episode.", Toast.LENGTH_SHORT).show()
@@ -3468,9 +3409,11 @@ private fun CosmotuneApp(
                                     listeningHistory.asSequence(), localPlaylists.asSequence().flatMap { it.songs.asSequence() }, player.queue.asSequence())
                                     .flatten().distinctBy { it.videoId }.take(2_000).toList()
                             },
-                            saveGeneratedPlaylist = { name, songs -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                com.cosmotune.music.data.spotify.LocalPlaylistStore.savePlaylist(name, songs)
-                            }; Unit },
+                            saveGeneratedPlaylist = { name, songs ->
+                                kotlinx.coroutines.withContext<Unit>(kotlinx.coroutines.Dispatchers.IO) {
+                                    com.cosmotune.music.data.spotify.LocalPlaylistStore.savePlaylist(name, songs)
+                                }
+                            },
                             state = homeState,
                             listState = homeListState,
                             homeFocus = homeFocus,
@@ -3501,7 +3444,7 @@ private fun CosmotuneApp(
                                         song,
                                         QueueSource(shelfTitle, PlaybackSourceType.HOME),
                                     )
-                                    browseId != null -> viewModel.openDetail(
+                                    browseId != null -> openMusicDetail(
                                         browseId = browseId,
                                         title = item.title,
                                         subtitle = item.subtitle,
@@ -3541,7 +3484,7 @@ private fun CosmotuneApp(
                                             ),
                                         )
                                     } ?: item.browseId?.let { browseId ->
-                                        viewModel.openDetail(
+                                        openMusicDetail(
                                             browseId = browseId,
                                             title = item.title,
                                             subtitle = item.subtitle,
@@ -3561,7 +3504,7 @@ private fun CosmotuneApp(
                             val radioLook = com.cosmotune.ui.orbit.orbitLook()
                             val radioRows: androidx.compose.foundation.lazy.LazyListScope.(androidx.compose.ui.unit.Dp) -> Unit = { side ->
                                 musicRadio(radio, side, radioFonts, radioLook, onOpen = { item ->
-                                    item.browseId?.let { viewModel.openDetail(browseId = it, title = item.title, subtitle = item.subtitle, thumbnailUrl = item.thumbnailUrl) }
+                                    item.browseId?.let { openMusicDetail(browseId = it, title = item.title, subtitle = item.subtitle, thumbnailUrl = item.thumbnailUrl) }
                                 }, onRetry = { radioReloads++ }, onLongPress = onShelfLongPress,
                                     onMake = { makingRadio = true },
                                     onPlayRadio = { songs, name -> playFrom(songs, 0, QueueSource(name, PlaybackSourceType.EXPLORE)) })
@@ -3577,7 +3520,7 @@ private fun CosmotuneApp(
                                     com.cosmotune.ui.search.ExploreShelves(
                                         (homeState as? UiState.Success)?.data.orEmpty(), player.song, player.isPlaying,
                                         onPlay = { songs, index, from -> playFrom(songs, index, QueueSource(from, PlaybackSourceType.EXPLORE)) },
-                                        onOpen = { item, from -> shelfSong(item)?.let { playRadio(it, QueueSource(from, PlaybackSourceType.EXPLORE)) } ?: item.browseId?.let { viewModel.openDetail(browseId = it, title = item.title, subtitle = item.subtitle, thumbnailUrl = item.thumbnailUrl) } },
+                                        onOpen = { item, from -> shelfSong(item)?.let { playRadio(it, QueueSource(from, PlaybackSourceType.EXPLORE)) } ?: item.browseId?.let { openMusicDetail(browseId = it, title = item.title, subtitle = item.subtitle, thumbnailUrl = item.thumbnailUrl) } },
                                         onLongPress = onShelfLongPress,
                                     )
                                 },
@@ -3598,7 +3541,7 @@ private fun CosmotuneApp(
                             file = java.io.File(context.filesDir, "cosmotune-listening.json"),
                             listState = releasesListState,
                             contentPadding = rootPadding,
-                            onOpenRelease = { id, title -> viewModel.openDetail(id, title) },
+                            onOpenRelease = { id, title -> openMusicDetail(id, title) },
                             onManage = {
                                 listeningToolsOpenOn = com.cosmotune.ui.listening.ListeningTab.RELEASES
                                 listeningToolsOpen = true
@@ -3635,7 +3578,7 @@ private fun CosmotuneApp(
                                         if (!controlsLocked) scope.launch {
                                             val player = controller ?: return@launch
                                             player.playSongs(listOf(episode.song()), 0, ms)
-                                            cosmoShell.settings.setMode(AppMode.PODIO)
+                                            cosmoShell.settings.openPodioPlayer()
                                         }
                                     },
                                     watch = watch, watchDownloads = watchFiles, openWatch = { cosmoShell.settings.setMode(AppMode.WATCH) },
@@ -3701,7 +3644,7 @@ private fun CosmotuneApp(
                             },
                             onBrowseClick = { item ->
                                 viewModel.recordEntity(SearchHistoryEntity(
-                                    id = item.browseId ?: "",
+                                    id = item.browseId,
                                     title = item.title,
                                     subtitle = item.subtitle.ifBlank { "" },
                                     artworkUrl = item.thumbnailUrl,
@@ -3712,7 +3655,7 @@ private fun CosmotuneApp(
                                         else -> EntityType.TRACK
                                     },
                                 ))
-                                viewModel.openDetail(
+                                openMusicDetail(
                                     browseId = item.browseId,
                                     title = item.title,
                                     subtitle = item.subtitle,
@@ -3769,7 +3712,7 @@ private fun CosmotuneApp(
                                     }
                                     EntityType.ALBUM, EntityType.ARTIST, EntityType.PLAYLIST -> {
                                         // Its own page, by what it is (an artist's is not an album's).
-                                        viewModel.openDetail(
+                                        openMusicDetail(
                                             browseId = entity.id,
                                             title = entity.title,
                                             subtitle = entity.subtitle,
@@ -4057,22 +4000,21 @@ private fun CosmotuneApp(
 
                 val backDispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
                 com.cosmotune.ui.chrome.TopBarSwitch(
-                    title = when {
-                        showSpotify && detail == null -> stringResource(R.string.spotify)
-                        showDiscord -> "Discord"
-                        showHistory -> stringResource(R.string.history)
-                        libraryShowAll != null && detail == null -> libraryShowAll?.title.orEmpty()
-                        showAccountScrobbling -> stringResource(R.string.account_scrobbling)
-                        showSources -> stringResource(R.string.sources)
-                        showListenTogether -> stringResource(R.string.listen_together)
-                        showEqualizer -> stringResource(R.string.equalizer)
-                        showSettings -> stringResource(R.string.settings)
-                        showReplay -> stringResource(R.string.replay)
-                        detail != null && detailActiveShelf != null -> detailActiveShelf?.title.orEmpty()
-                        detail != null -> detail.title
-                        selectedMoodGenre != null -> selectedMoodGenre?.title.orEmpty()
-                        selectedTab == TAB_RELEASES -> releasesLabel
-                        else -> tabLabels[selectedTab].let {
+                    title = when (route) {
+                        PhoneMusicRoute.SPOTIFY -> stringResource(R.string.spotify)
+                        PhoneMusicRoute.DISCORD -> "Discord"
+                        PhoneMusicRoute.ACCOUNT -> stringResource(R.string.account_scrobbling)
+                        PhoneMusicRoute.SOURCES -> stringResource(R.string.sources)
+                        PhoneMusicRoute.TOGETHER -> stringResource(R.string.listen_together)
+                        PhoneMusicRoute.EQUALIZER -> stringResource(R.string.equalizer)
+                        PhoneMusicRoute.SETTINGS -> stringResource(R.string.settings)
+                        PhoneMusicRoute.REPLAY -> stringResource(R.string.replay)
+                        PhoneMusicRoute.HISTORY -> stringResource(R.string.history)
+                        PhoneMusicRoute.GRID -> libraryShowAll?.title.orEmpty()
+                        PhoneMusicRoute.SHELF -> detailActiveShelf?.title.orEmpty()
+                        PhoneMusicRoute.DETAIL -> detail?.title.orEmpty()
+                        PhoneMusicRoute.MOOD -> selectedMoodGenre?.title.orEmpty()
+                        PhoneMusicRoute.TAB -> if (selectedTab == TAB_RELEASES) releasesLabel else tabLabels[selectedTab].let {
                             if (it == "Play") stringResource(R.string.listen_now) else it
                         }
                     },
@@ -4081,47 +4023,20 @@ private fun CosmotuneApp(
                     transparentBackdrop = true,
                     artworkPageChrome = true,
                     backButtonHazeState = hazeState,
-                    trailingTitle = if (detail != null && detailActiveShelf != null) detail.title else null,
-                    // Search has no large in-list header to hand the title back to â€”
-                    // the field takes that space â€” so its bar title is always up.
-                    scrolled = when {
-                        showAccountScrobbling || showSources ||
-                            showEqualizer ||
-                            showDiscord || showHistory ||
-                            (libraryShowAll != null && detail == null) ||
-                            (detail != null && detailActiveShelf != null) -> true
-                        // Their big heading owns the title until it has gone under the bar.
-                        showSettings || showListenTogether -> headingGone
-                        detail == null && !showReplay && selectedMoodGenre != null -> headingGone
-                        // The page leads with its own large "Replay", so the bar
-                        // stays out of the way until that has been scrolled off.
-                        showReplay -> replayScrolled
-                        detail != null -> detailScrolled
-                        // Search's own heading stands over its field and never scrolls away, so the bar does not repeat it.
-                        selectedTab == TAB_SEARCH -> false
-                        else -> scrolled
+                    trailingTitle = if (route == PhoneMusicRoute.SHELF) detail?.title else null,
+                    scrolled = when (route) {
+                        PhoneMusicRoute.SETTINGS, PhoneMusicRoute.TOGETHER, PhoneMusicRoute.MOOD -> headingGone
+                        PhoneMusicRoute.REPLAY -> replayScrolled
+                        PhoneMusicRoute.DETAIL -> detailScrolled
+                        PhoneMusicRoute.TAB -> selectedTab != TAB_SEARCH && scrolled
+                        else -> true
                     },
                     refreshing = currentFeed != null && currentFeed in refreshing,
                     pullFraction = { currentPull?.distanceFraction ?: 0f },
                     onBack = when {
-                        showSpotify && detail == null -> ({ showSpotify = false })
-                        showDiscord -> ({ showDiscord = false })
-                        showHistory -> ({ showHistory = false })
-                        libraryShowAll != null && detail == null -> ({ libraryShowAll = null })
-                        showAccountScrobbling -> ({ showAccountScrobbling = false })
-                        showSources -> ({ showSources = false })
-                        showListenTogether -> ({ showListenTogether = false })
-                        showEqualizer -> ({ showEqualizer = false })
-                        settingsSubScreen != null -> ({ settingsSubScreen = null })
-                        // A settings page has no back of its own: this one steps back as the system's does (the search, then the
-                        // page, then Settings itself), so it is the one back button on the screen.
-                        showSettings && backDispatcher != null -> ({ backDispatcher.onBackPressed() })
-                        showSettings -> ({ if (commonSettings != null) closeCommonSettings() else showSettings = false })
-                        showReplay -> ({ showReplay = false })
-                        detailActiveShelf != null -> ({ detailActiveShelf = null })
-                        detail != null -> ({ viewModel.closeDetail(); Unit })
-                        selectedMoodGenre != null -> ({ viewModel.closeMoodGenre(); Unit })
-                        selectedTab == TAB_SEARCH -> ({ selectedTab = searchReturnTab })
+                        // Settings owns its search and category Back steps.
+                        route == PhoneMusicRoute.SETTINGS && backDispatcher != null -> ({ backDispatcher.onBackPressed() })
+                        route != PhoneMusicRoute.TAB || selectedTab == TAB_SEARCH -> popPage
                         else -> null
                     },
                     modifier = Modifier.align(Alignment.TopCenter),
@@ -4175,7 +4090,7 @@ private fun CosmotuneApp(
                                 Box {
                                     IconButton(onClick = { librarySortMenuOpen = true }) {
                                         Icon(
-                                            Icons.Rounded.Sort,
+                                            Icons.AutoMirrored.Rounded.Sort,
                                             contentDescription = stringResource(R.string.sort_library),
                                             tint = MaterialTheme.colorScheme.onSurface,
                                         )
@@ -4211,7 +4126,7 @@ private fun CosmotuneApp(
                                 // can see the content it blurs.
                                 IconButton(onClick = { songSortMenuOpen = true }) {
                                     Icon(
-                                        Icons.Rounded.Sort,
+                                        Icons.AutoMirrored.Rounded.Sort,
                                         contentDescription = stringResource(R.string.sort_songs),
                                         tint = MaterialTheme.colorScheme.onSurface,
                                     )
@@ -4251,6 +4166,7 @@ private fun CosmotuneApp(
                             // Discord, Spotify): the root shows one page by the order of its `when`, so without this the entry would only
                             // close the drawer.
                             val leavePages = {
+                                pendingBrowseLookup?.cancel()
                                 showHistory = false
                                 libraryShowAll = null
                                 showDiscord = false
@@ -4349,7 +4265,7 @@ private fun CosmotuneApp(
                     song = player.song, isPlaying = player.isPlaying, isLoading = playPauseBusy,
                     position = player.position, durationMs = player.durationMs,
                     onPlayPause = { togglePlayPause() }, onNext = { controller?.seekToNextMediaItem() },
-                    onExpand = { showNowPlaying = true }, controlsLocked = controlsLocked, onBlockedControl = showHostOnlyNotice,
+                    onExpand = ::expandCurrentPlayer, controlsLocked = controlsLocked, onBlockedControl = showHostOnlyNotice,
                     hazeState = hazeState, onHeightChanged = { floatingBarsHeight.intValue = it },
                     notices = { QueueActionNoticeHost(queueNotice) },
                     showTabs = !musicRail,
@@ -4450,7 +4366,7 @@ private fun CosmotuneApp(
                 songActions = null
                 dismissPlayer()
                 val art = song.thumbnailUrl.takeUnless { type == BrowseType.ARTIST }
-                viewModel.openDetail(id, title, sub, art, type)
+                openMusicDetail(id, title, sub, art, type)
             }
             // Video vs audio, moved here from the player's own controls: it is
             // the same kind of choice as Revert to original / Upgrade
@@ -4486,7 +4402,6 @@ private fun CosmotuneApp(
                     val original = convertedFromVideo
                     val originalAudio = convertedFromAudio
                     when {
-                        c == null -> Unit
                         original != null && (
                             convertedAudioId == song.videoId ||
                                 convertedAudioId == versionEffectiveSong.videoId ||
@@ -4660,7 +4575,7 @@ private fun CosmotuneApp(
                     controller?.currentMediaItem?.mediaId == song.videoId
                 ) {
                     {
-                        controller?.revertToOriginal()
+                        controller.revertToOriginal()
                         songActions = null
                     }
                 } else {
@@ -4706,7 +4621,7 @@ private fun CosmotuneApp(
                         songActions = null
                         scope.launch {
                             val text = TrackLog.forTrack(song, NerdStats.current.value)
-                            clipboard.setText(AnnotatedString(text))
+                            clipboard.setClipEntry(ClipEntry(android.content.ClipData.newPlainText("Cosmotune", text)))
                             // The line count, not just "copied": it is the
                             // one thing the system's own paste confirmation
                             // doesn't say, and an empty log is a real
@@ -4758,7 +4673,7 @@ private fun CosmotuneApp(
             onPreviewClick = { song ->
                 song.albumId?.let { id ->
                     songActions = null
-                    viewModel.openDetail(id, song.albumName ?: song.title, song.artist, song.thumbnailUrl, BrowseType.ALBUM)
+                    openMusicDetail(id, song.albumName ?: song.title, song.artist, song.thumbnailUrl, BrowseType.ALBUM)
                 }
             },
         ) { song ->
@@ -4884,7 +4799,7 @@ private fun CosmotuneApp(
                     onImported = { title, songs ->
                         val playlist = com.cosmotune.music.data.spotify.LocalPlaylistStore.savePlaylist(title, songs)
                         showQueueNotice(context.getString(R.string.spotify_import_done, playlist.title))
-                        viewModel.openDetail(playlist.browseId, playlist.title, "${songs.size} songs", songs.firstOrNull()?.thumbnailUrl)
+                        openMusicDetail(playlist.browseId, playlist.title, "${songs.size} songs", songs.firstOrNull()?.thumbnailUrl)
                     },
                     onDismiss = {
                         sharedPlaylistLink = null
@@ -4968,7 +4883,7 @@ private fun CosmotuneApp(
                     ?.let { id ->
                         {
                             browseActions = null
-                            viewModel.openDetail(
+                            openMusicDetail(
                                 browseId = id,
                                 title = target.title,
                                 subtitle = target.subtitle,
@@ -5152,7 +5067,7 @@ private fun CosmotuneApp(
             onPreviewClick = { target ->
                 target.browseId?.let { id ->
                     browseActions = null
-                    viewModel.openDetail(
+                    openMusicDetail(
                         browseId = id,
                         title = target.title,
                         subtitle = target.subtitle,
@@ -5198,8 +5113,8 @@ private fun CosmotuneApp(
             updateNotice = updateNotice,
             roomLauncher = roomLauncher,
             showQueueNotice = showQueueNotice,
-            onOpenLibrary = { selectedTab = 2 },
-            onOpenSettings = { showSettings = true },
+            onOpenLibrary = { dismissPlayer(); leaveMusicPages(); selectedTab = TAB_LIBRARY },
+            onOpenSettings = { dismissPlayer(); leaveMusicPages(clearStack = false); showSettings = true },
         )
 
     }

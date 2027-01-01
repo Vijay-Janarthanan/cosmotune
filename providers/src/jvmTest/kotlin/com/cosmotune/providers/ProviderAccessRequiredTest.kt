@@ -20,6 +20,62 @@ class ProviderAccessRequiredTest {
         output.toByteArray()
     }
 
+    @Test fun blockedStreamStopsAutomaticPassesUntilRetryOrNewCredentials() = runBlocking<Unit> {
+        val store = ProviderStore(temporary.newFolder(), UnsealedProviderFiles)
+        ProviderManager(store).use { manager ->
+            manager.trust(manager.inspect { packageBytes("{success:false,error_type:'verification_required'}").inputStream() })
+            var attempts = 0
+            repeat(3) {
+                assertFailsWith<ProviderAccessRequiredException> {
+                    manager.checkAutomaticAccess("fixture")
+                    attempts++
+                    manager.stream("fixture", "song")
+                }
+            }
+            assertEquals(1, attempts)
+            manager.checkAutomaticAccess("another")
+            manager.retryProvider("fixture")
+            manager.checkAutomaticAccess("fixture")
+            assertFailsWith<ProviderAccessRequiredException> { manager.stream("fixture", "song") }
+            store.update { old -> old.copy(auth = old.auth + ("fixture" to kotlinx.serialization.json.buildJsonObject {
+                put("access_token", kotlinx.serialization.json.JsonPrimitive("renewed"))
+            })) }
+            manager.checkAutomaticAccess("fixture")
+            assertTrue(store.state.value.installed.single().enabled)
+        }
+    }
+
+    @Test fun explicitRetryDelayStopsTheNextStreamWithoutAskingForVerification() = runBlocking<Unit> {
+        ProviderManager(ProviderStore(temporary.newFolder(), UnsealedProviderFiles)).use { manager ->
+            val refusal = "{success:false,error_type:'api_error',error_message:'HTTP 503',retry_after_seconds:95}"
+            manager.trust(manager.inspect { packageBytes(refusal).inputStream() })
+            val error = assertFailsWith<ProviderResolutionException> { manager.stream("fixture", "one") }
+            assertEquals(95_000L, error.retryAfterMs)
+            assertFalse(error.needsProviderAccess())
+            val paused = assertFailsWith<ProviderBackoffException> { manager.stream("fixture", "two") }
+            assertTrue(paused.retryAfterMs in 1..95_000L)
+            assertFalse(paused.needsProviderAccess())
+        }
+    }
+
+    @Test fun upstreamRefusalOnlyStopsAutomaticAttemptsForTheSameRecording() = runBlocking<Unit> {
+        ProviderManager(ProviderStore(temporary.newFolder(), UnsealedProviderFiles)).use { manager ->
+            val refusal = "{success:false,error_type:'api_error',error_message:'HTTP 503'}"
+            manager.trust(manager.inspect { packageBytes(refusal).inputStream() })
+            val before = System.currentTimeMillis()
+            val first = assertFailsWith<ProviderResolutionException> { manager.stream("fixture", "one") }
+            assertEquals(0L, first.retryAfterMs)
+            val deadline = assertNotNull(first.retryAtMs)
+            assertTrue(deadline in (before + 30_000)..(System.currentTimeMillis() + 30_000))
+            val held = assertFailsWith<ProviderResolutionException> { manager.checkAutomaticAccess("fixture", "one") }
+            assertEquals(503, held.httpStatus)
+            assertEquals(deadline, held.retryAtMs)
+            manager.checkAutomaticAccess("fixture", "two")
+            manager.retryProvider("fixture")
+            manager.checkAutomaticAccess("fixture", "one")
+        }
+    }
+
     @Test fun backgroundSearchAndPlaybackNeverQueueVerificationEvenWithAutoOpenEnabled() = runBlocking<Unit> {
         val coordinator = ProviderAutoVerification.coordinator
         val wasEnabled = coordinator.autoOpen.value
@@ -52,6 +108,20 @@ class ProviderAccessRequiredTest {
             val message = assertNotNull(manager.errors.value["fixture"])
             assertTrue("session" in message && "HTTP 400" in message)
             assertFalse("private-payload" in message)
+            assertTrue(manager.store.state.value.installed.single().enabled)
+        }
+    }
+
+    @Test fun rejectedClientSessionsExposeOnlyTheStatusAndBackOffInsteadOfRetryingEverySong() = runBlocking<Unit> {
+        val failure = "(function(){throw Error('Failed to get client token: HTTP 400 private-payload')})()"
+        ProviderManager(ProviderStore(temporary.newFolder(), UnsealedProviderFiles)).use { manager ->
+            manager.trust(manager.inspect { packageBytes(failure).inputStream() })
+            val source = manager.addonSearchSources().single()
+            repeat(2) {
+                val error = assertFailsWith<IllegalStateException> { source.search("Song", 10) }
+                assertEquals("Provider session unavailable (HTTP 400)", error.message)
+            }
+            assertFailsWith<ProviderBackoffException> { manager.search("fixture", "Another song") }
             assertTrue(manager.store.state.value.installed.single().enabled)
         }
     }

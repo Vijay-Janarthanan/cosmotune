@@ -18,6 +18,75 @@ import kotlin.test.assertTrue
 class DesktopAddonServerTest {
 
     @Test
+    fun `a failed package can use a matching enabled recording with YouTube disabled`() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val previous = DesktopSourceRegistry.configSource
+        val base = "http://127.0.0.1:${server.address.port}"
+        val backup = DesktopSourceConfig("backup", DesktopSourceKind.ADDON, baseUrl = "$base/backup", enabled = true)
+        try {
+            DesktopSourceRegistry.configSource = { listOf(backup) }
+            server.json("/backup/manifest.json", """{"id":"backup","resources":["search","stream"]}""")
+            server.json("/backup/search", """{"tracks":[{"id":"same","title":"Test Recording","artist":"Test Artist","duration":180}]}""")
+            server.json("/backup/stream/same", """{"url":"$base/fixture.flac","codec":"flac"}""")
+            server.start()
+            val song = com.cosmotune.music.data.model.Song(videoId = "src:sflx-offline::track",
+                title = "Test Recording", artist = "Test Artist", thumbnailUrl = null, durationText = "3:00",
+                fromAutoplay = false)
+            val resolved = DesktopSourceRegistry.resolveLive(song, "LOSSLESS").getOrThrow()
+            assertEquals("backup", resolved.stream.sourceId)
+            assertTrue(DesktopSourceRegistry.resolveLive(song, "LOSSLESS", excludedSourceId = "backup").isFailure)
+        } finally {
+            DesktopSourceRegistry.configSource = previous
+            DesktopAddonSource.forget(backup.id)
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun `a busy provider blocks repeated taps and manual picks but automatic matching can continue`() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val previous = DesktopSourceRegistry.configSource
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val healthyCalls = java.util.concurrent.atomic.AtomicInteger()
+        server.start()
+        try {
+            val base = "http://127.0.0.1:${server.address.port}"
+            val busy = DesktopSourceConfig("busy", DesktopSourceKind.ADDON, baseUrl = "$base/busy", enabled = true)
+            val healthy = DesktopSourceConfig("healthy", DesktopSourceKind.ADDON, baseUrl = "$base/ok", enabled = true)
+            DesktopSourceRegistry.configSource = { listOf(busy, healthy) }
+            server.createContext("/busy/") { request ->
+                calls.incrementAndGet()
+                request.responseHeaders.add("Retry-After", "60")
+                request.sendResponseHeaders(429, -1)
+                request.close()
+            }
+            server.json("/ok/manifest.json", """{"id":"ok","resources":["search","stream"]}""")
+            server.jsonCapturing("/ok/search", AtomicReference()) {
+                healthyCalls.incrementAndGet()
+                """{"tracks":[{"id":"track","title":"Test Recording","artist":"Test Artist","duration":180}]}"""
+            }
+            server.json("/ok/stream/track", """{"url":"$base/fixture.flac","codec":"flac"}""")
+            val picked = com.cosmotune.music.data.model.Song(videoId = DesktopAddonSource.trackKey("busy", "track"),
+                title = "Test Recording", artist = "Test Artist", thumbnailUrl = null, durationText = "3:00",
+                fromAutoplay = false)
+            assertTrue(DesktopSourceRegistry.resolveLive(picked, "LOSSLESS").isFailure)
+            DesktopAddonSource.forget("busy")
+            assertTrue(DesktopAddonSource.search(busy, "another", 10).exceptionOrNull() is com.cosmotune.music.data.sources.AddonRateLimited)
+            assertTrue(DesktopSourceRegistry.resolveLive(picked, "LOSSLESS").isFailure)
+            assertEquals(0, healthyCalls.get())
+            val automatic = DesktopSourceRegistry.resolve(picked.copy(videoId = "regular"), "LOSSLESS").getOrThrow()
+            assertEquals("healthy", automatic.sourceId)
+            assertEquals(1, calls.get())
+            assertEquals(1, healthyCalls.get())
+        } finally {
+            DesktopSourceRegistry.configSource = previous
+            DesktopAddonSource.forget("busy")
+            DesktopAddonSource.forget("healthy")
+            server.stop(0)
+        }
+    }
+
+    @Test
     fun `an addon supplies searchable tracks and a playable stream`() = runBlocking {
         DesktopAddonSettings.dolbyAtmosEnabled = true
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)

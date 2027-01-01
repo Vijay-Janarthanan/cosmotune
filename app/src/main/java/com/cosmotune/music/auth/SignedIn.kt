@@ -1,6 +1,7 @@
 package com.cosmotune.music.auth
 
 import android.content.Context
+import com.cosmotune.music.CosmotuneApplication
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
@@ -18,6 +19,8 @@ object SignedIn {
 
     fun state(context: Context): MutableStateFlow<Boolean> =
         state ?: synchronized(this) {
-            state ?: MutableStateFlow(AuthStore(context.applicationContext).isSignedIn).also { state = it }
+            val store = if (context.applicationContext is CosmotuneApplication) CosmotuneApplication.authStore
+                else AuthStore(context.applicationContext)
+            state ?: MutableStateFlow(store.isSignedIn).also { state = it }
         }
 }

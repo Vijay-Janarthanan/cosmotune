@@ -41,7 +41,7 @@ internal fun lyricsGet(url: String): String? = runCatching {
         .header("Accept", "application/json")
         .build()
     client.newCall(request).execute().use { response ->
-        if (response.isSuccessful) response.body?.string() else null
+        if (response.isSuccessful) response.body.string() else null
     }
 }.getOrNull()
 
@@ -52,6 +52,6 @@ internal fun lyricsPostJson(url: String, body: String, headers: Map<String, Stri
         .post(body.toRequestBody("application/json".toMediaType()))
         .build()
     client.newCall(request).execute().use { response ->
-        if (response.isSuccessful) response.body?.string() else null
+        if (response.isSuccessful) response.body.string() else null
     }
 }.getOrNull()

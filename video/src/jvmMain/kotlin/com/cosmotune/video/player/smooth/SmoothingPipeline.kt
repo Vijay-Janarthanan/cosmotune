@@ -14,7 +14,44 @@ import org.jetbrains.skia.Rect
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import kotlin.math.roundToInt
+
+/**
+ * A fast blend followed by a slower motion warp can leave a long gap between completed
+ * pictures even when both draws fit inside one refresh. Track the increase in draw time
+ * only. A pause or a late wake-up alone is not evidence that the shader is too expensive.
+ */
+internal class MotionDrawCadence {
+    private var priorCost = -1L
+    private var priorStart = 0L
+    private var recent = 0
+    @Volatile var useBlend = false
+        private set
+
+    @Synchronized
+    fun record(start: Long, cost: Long, period: Long) {
+        if (useBlend) return
+        if (priorCost < 0 || start <= priorStart || start - priorStart > period * 2) {
+            recent = 0
+        } else {
+            // Three cost jumps of more than half a refresh within 24 frames are recurring judder.
+            val jump = if (cost - priorCost > period / 2) 1 else 0
+            recent = ((recent shl 1) or jump) and 0x00ff_ffff
+            useBlend = recent.countOneBits() >= 3
+        }
+        priorStart = start
+        priorCost = cost
+    }
+
+    @Synchronized
+    fun reset() {
+        priorCost = -1L
+        recent = 0
+        useBlend = false
+    }
+}
 
 /**
  * Real-time frame smoothing for the desktop picture. mpv hands over each decoded frame as it is due (software render, so none
@@ -68,6 +105,7 @@ internal class SmoothingPipeline(
     private val sourceMeter = FpsMeter()
     private val presentMeter = OutputCadenceMeter()
     private val governor = SmoothGovernor()
+    private val motionCadence = MotionDrawCadence()
     private val resolver = PresetResolver()
     private val estimator = MotionEstimator()
 
@@ -75,8 +113,9 @@ internal class SmoothingPipeline(
     @Volatile private var pair: FramePair? = null
     @Volatile private var result: Result? = null
 
-    // The render thread's pool, under [poolLock] (the estimator and the screen only hold what a Pair gives them).
-    private val poolLock = Any()
+    // Drawing may immediately request another paint. Give an already waiting source frame,
+    // resize or close its turn before drawing the old snapshot again.
+    private val poolLock = ReentrantLock(true)
     private val slots = arrayOfNulls<Snap>(RING)
     private var ringIndex = 0
     private var extractor: LumaExtractor? = null
@@ -108,7 +147,10 @@ internal class SmoothingPipeline(
         val old = settings
         settings = next
         enabledFlow.value = next.mode != SmoothMode.OFF
-        if (old.mode != next.mode || old.targetFps != next.targetFps || old.preset != next.preset) governor.reset()
+        if (old.mode != next.mode || old.targetFps != next.targetFps || old.preset != next.preset) {
+            governor.reset()
+            motionCadence.reset()
+        }
         if (next.mode == SmoothMode.OFF) {
             disengage()
             readoutFlow.value = SmoothnessReadout.None
@@ -120,7 +162,7 @@ internal class SmoothingPipeline(
         System.err.println("Cosmotune video: frame smoothing stopped: ${error.javaClass.simpleName}: ${error.message}")
         governor.stop("Frame smoothing stopped after an error, so frames are shown as they come.")
         disengage()
-        synchronized(poolLock) { releasePool() }
+        poolLock.withLock { releasePool() }
         readoutFlow.value = SmoothnessReadout(notice = governor.notice)
     }
 
@@ -129,6 +171,7 @@ internal class SmoothingPipeline(
         sourceMeter.reset()
         presentMeter.reset()
         governor.reset()
+        motionCadence.reset()
         resolver.reset()
         disengage()
         readoutFlow.value = SmoothnessReadout.None
@@ -138,7 +181,7 @@ internal class SmoothingPipeline(
         disengage()
         executor.shutdownNow()
         // The screen draws with the renderer's shaders under [poolLock]: they are closed under it too.
-        synchronized(poolLock) {
+        poolLock.withLock {
             releasePool()
             renderer?.close()
             renderer = null
@@ -171,25 +214,27 @@ internal class SmoothingPipeline(
         if (s.mode == SmoothMode.OFF) {
             if (pair != null || slots[0] != null) {
                 disengage()
-                synchronized(poolLock) { releasePool() }
+                poolLock.withLock { releasePool() }
             }
             return
         }
         sourceMeter.tick(at)
         val source = sourceMeter.fps(at)
         val output = SmoothPolicy.outputFps(s, currentHz(at))
-        val effective = SmoothPolicy.effectiveMode(s, source, output, governor.ceiling)
+        val ceiling = governor.ceiling
+        val limit = if (ceiling == SmoothMode.SMOOTH && motionCadence.useBlend) SmoothMode.BLEND else ceiling
+        val effective = SmoothPolicy.effectiveMode(s, source, output, limit)
         if (effective != mode) {
             if (effective == SmoothMode.OFF) {
                 disengage()
-                synchronized(poolLock) { releasePool() }
+                poolLock.withLock { releasePool() }
             }
             mode = effective
         }
         publishReadout(at, effective, source, output, force = true)
         if (effective == SmoothMode.OFF) return
         val interval = sourceMeter.intervalNanos(at) ?: return
-        synchronized(poolLock) { ingest(buffer, at, interval, effective) }
+        poolLock.withLock { ingest(buffer, at, interval, effective) }
     }
 
     private fun ingest(buffer: FrameBuffer, at: Long, interval: Long, effective: SmoothMode) {
@@ -241,6 +286,9 @@ internal class SmoothingPipeline(
     }
 
     private fun search(next: FramePair, interval: Long) {
+        // Capture both at the same size as the pair while ingest still owns the pool.
+        val out = field ?: return
+        val maker = codec ?: return
         val budgetMs = interval / 1e6 * 0.9
         if (!searching.compareAndSet(false, true)) {
             // Still busy with the last pair: this one goes without a field, and that is a slow answer.
@@ -250,7 +298,7 @@ internal class SmoothingPipeline(
         try {
             executor.execute {
                 try {
-                    runSearch(next, budgetMs)
+                    runSearch(next, budgetMs, out, maker)
                 } finally {
                     searching.set(false)
                 }
@@ -260,20 +308,24 @@ internal class SmoothingPipeline(
         }
     }
 
-    private fun runSearch(next: FramePair, budgetMs: Double) {
+    private fun runSearch(next: FramePair, budgetMs: Double, out: MotionField, maker: MotionFieldCodec) {
         val older = next.older ?: return
+        if (pair !== next) return
         val olderStamp = older.luma.stamp
         val newerStamp = next.newer.luma.stamp
         if (olderStamp and 1L == 1L || newerStamp and 1L == 1L) return
         val started = nanos()
-        val out = field ?: return
-        val maker = codec ?: return
         val preset = resolver.resolve(settings.preset)
         estimator.estimate(older.luma.data, next.newer.luma.data, older.luma.width, older.luma.height, SmoothPolicy.motionParams(preset, settings.strength), out)
         if (older.luma.stamp != olderStamp || next.newer.luma.stamp != newerStamp) return // a snapshot was reused under the search
-        resolver.note(out.still)
+        if (pair !== next) return
         val image = maker.toImage(out)
-        synchronized(poolLock) {
+        poolLock.withLock {
+            if (pair !== next || field !== out) {
+                image.close()
+                return
+            }
+            resolver.note(out.still)
             val previous = result
             result = Result(next.no, image, out.sceneCut)
             previous?.field?.close()
@@ -294,7 +346,7 @@ internal class SmoothingPipeline(
     fun draw(canvas: Canvas, boxWidth: Float, boxHeight: Float, src: Rect, dst: Rect, sourceWidth: Int, sourceHeight: Int, nowNanos: Long): Boolean =
         // The render thread closes a snapshot's image when the ring reuses it, and the whole pool when smoothing stops; drawing
         // with an image that was closed meanwhile is a native crash, not an exception. Both happen under [poolLock].
-        synchronized(poolLock) { drawLocked(canvas, boxWidth, boxHeight, src, dst, sourceWidth, sourceHeight, nowNanos) }
+        poolLock.withLock { drawLocked(canvas, boxWidth, boxHeight, src, dst, sourceWidth, sourceHeight, nowNanos) }
 
     private fun drawLocked(canvas: Canvas, boxWidth: Float, boxHeight: Float, src: Rect, dst: Rect, sourceWidth: Int, sourceHeight: Int, nowNanos: Long): Boolean {
         val current = pair ?: return false
@@ -311,6 +363,7 @@ internal class SmoothingPipeline(
         val elapsedNanos = (nanos() - started).coerceAtLeast(0)
         presentMeter.tick(nowNanos + elapsedNanos, renderedOlder, renderedNewer, renderedPhase)
         val periodMs = 1000.0 / SmoothPolicy.outputFps(settings, hz).coerceAtLeast(1f)
+        if (active == SmoothMode.SMOOTH) motionCadence.record(nowNanos, elapsedNanos, (periodMs * 1e6).toLong())
         governor.report(elapsedNanos / 1e6, periodMs * 0.8)
         return true
     }
@@ -353,9 +406,10 @@ internal class SmoothingPipeline(
     }
 
     /** Whether the screen should draw on this frame of its clock: always at the display's rate, else at the chosen target's. */
-    fun vsync(nowNanos: Long): Boolean {
-        publishReadout(nowNanos, mode, sourceMeter.fps(nowNanos), SmoothPolicy.outputFps(settings, currentHz(nowNanos)), force = false)
-        val index = SmoothPolicy.outputIndex(nowNanos, settings.targetFps)
+    fun vsync(nowNanos: Long, frameTimeNanos: Long = nowNanos): Boolean {
+        val display = currentHz(nowNanos)
+        publishReadout(nowNanos, mode, sourceMeter.fps(nowNanos), SmoothPolicy.outputFps(settings, display), force = false)
+        val index = SmoothPolicy.outputIndex(frameTimeNanos, settings.targetFps, display)
         if (index == lastOutputIndex) return false
         lastOutputIndex = index
         return true
@@ -386,7 +440,9 @@ internal class SmoothingPipeline(
         val s = settings
         if (s.mode == SmoothMode.OFF) return
         val presented = if (effective == SmoothMode.OFF) null else presentMeter.fps(now)
-        val notice = governor.notice ?: SmoothPolicy.whyNot(s, source, output, effective)
+        val notice = governor.notice ?: if (effective == SmoothMode.BLEND && motionCadence.useBlend) {
+            "Smooth produced uneven frame timing, so Blend is used instead."
+        } else SmoothPolicy.whyNot(s, source, output, effective)
         readoutFlow.value = SmoothnessReadout(
             mode = effective,
             sourceFps = source?.let { (it * 10).roundToInt() / 10f },

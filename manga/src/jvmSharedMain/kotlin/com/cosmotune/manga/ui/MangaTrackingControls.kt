@@ -66,6 +66,10 @@ internal fun MangaTrackingSheet(scope: MangaScope, book: MangaBook, onDismiss: (
     KitSheet(onDismiss = onDismiss) {
         ReadSheetHeader(mangaText("Tracking"), onDone = onDismiss)
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).testTag("manga:tracking"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (state.isPrivate(book.id)) {
+                Text("Tracking is paused while reading privately.", style = ReadType.meta(), color = look.dim)
+                return@Column
+            }
             if (book.sourceId.startsWith("komga:") || book.sourceId.startsWith("suwayomi:")) Text(mangaText(if (state.serverWriteBack) "Finished chapters are also marked read on your server."
                 else "Marking chapters read on your server is off in Settings › Manga."), style = ReadType.meta(), color = look.dim)
             // AniList and MyAnimeList stand beside MangaUpdates once they are signed in to (Settings › Manga › Tracking).
@@ -79,7 +83,7 @@ internal fun MangaTrackingSheet(scope: MangaScope, book: MangaBook, onDismiss: (
                 track != null -> {
                     Text(track.title, style = ReadType.rowTitle(), color = look.ink)
                     Text(if (track.chapter > 0) "Chapter ${track.chapter} on your $name list" else "On your $name list", style = ReadType.meta(), color = look.dim)
-                    if (scope.repository.store.state.value.trackFailures.contains(book.id)) Text(mangaText("The last chapter could not be sent. It is sent again with the next one."),
+                    if (state.trackFailures.contains(book.id)) Text("Progress is saved here. Tracking will retry when connected.",
                         style = ReadType.meta(), color = look.dim)
                     Spacer(Modifier.height(4.dp))
                     val uri = LocalUriHandler.current

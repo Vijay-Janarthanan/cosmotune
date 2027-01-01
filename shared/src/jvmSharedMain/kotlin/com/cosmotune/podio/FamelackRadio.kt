@@ -142,14 +142,14 @@ internal class FamelackRadio(private val client: OkHttpClient, private val base:
         val languages by lazy {
             buildMap {
                 for (code in Locale.getISOLanguages()) {
-                    val locale = Locale(code)
+                    val locale = Locale.forLanguageTag(code)
                     val display = locale.getDisplayLanguage(Locale.ENGLISH)
                     put(code, display)
                     runCatching { locale.getISO3Language() }.getOrNull()?.let { put(it, display) }
                 }
             }
         }
-        val countries by lazy { Locale.getISOCountries().associateWith { Locale("", it).getDisplayCountry(Locale.ENGLISH) } }
+        val countries by lazy { Locale.getISOCountries().associateWith { Locale.forLanguageTag("und-$it").getDisplayCountry(Locale.ENGLISH) } }
         fun JsonElement?.text() = (this as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
 
         fun station(row: JsonObject, tag: String): RadioStation? {

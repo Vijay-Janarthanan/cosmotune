@@ -208,6 +208,7 @@ class MangaExtensions(private val application: Context, private val store: Manga
             }
             val preferenceContext = SourcePreferenceApplication(context.applicationContext as Application)
             Injekt.importModule(object : InjektModule {
+                @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
                 override fun InjektRegistrar.registerInjectables() {
                     addSingleton(preferenceContext as Application)
                     addSingletonFactory<Context> { preferenceContext }

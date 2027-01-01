@@ -60,7 +60,7 @@ class MangaStore(val root: File, internal val protection: MangaFileProtection = 
     suspend fun update(change: (MangaLibraryState) -> MangaLibraryState) = mutex.withLock {
         withContext(Dispatchers.IO) {
             check(!writeBlocked) { recoveryMessage ?: "Manga library is unavailable" }
-            val next = MangaSourcePolicy.clean(change(mutable.value))
+            val next = MangaSourcePolicy.clean(change(mutable.value)).queueTracking(mutable.value)
             val encoded = json.encodeToString(next).toByteArray(Charsets.UTF_8)
             require(encoded.size <= MAX_STATE_BYTES) { "Manga library is too large" }
             val temporary = File.createTempFile("library-", ".part", root)
@@ -92,19 +92,22 @@ class MangaStore(val root: File, internal val protection: MangaFileProtection = 
             editionPlaces = old.editionPlaces - bookId, incompleteDownloads = old.incompleteDownloads - chapterIds,
             newChapters = old.newChapters - chapterIds,
             activeBookId = old.activeBookId.takeUnless { it == bookId },
+            privateSeries = old.privateSeries - bookId,
+            mihonImported = old.mihonImported - bookId,
             activeChapterId = old.activeChapterId.takeUnless { it in chapterIds })
     }
 
     /** Keeps where [value]'s chapter was left; [keepMode] leaves the default reading direction alone (a text chapter has none). */
     suspend fun progress(value: MangaProgress, keepMode: Boolean = false) {
         require(value.pageCount > 0 && value.page in 0 until value.pageCount && value.pageOffsetPx in 0..10_000_000)
-        if (state.value.incognito) return
-        update { it.withPlace(value).copy(readerMode = if (keepMode) it.readerMode else value.mode, newChapters = it.newChapters - value.chapterId,
+        if (state.value.isPrivate(value.bookId)) return
+        update { if (it.isPrivate(value.bookId)) it else it.withPlace(value).copy(readerMode = if (keepMode) it.readerMode else value.mode, newChapters = it.newChapters - value.chapterId,
             readChapters = if (value.finished) it.readChapters + value.chapterId else it.readChapters,
             readLog = if (value.finished && value.chapterId !in it.readLog) logged(it.readLog, value.chapterId) else it.readLog) }
     }
 
     suspend fun markRead(chapter: MangaChapter, read: Boolean) = update {
+        if (it.isPrivate(chapter.bookId)) return@update it
         it.copy(readChapters = if (read) it.readChapters + chapter.id else it.readChapters - chapter.id, newChapters = it.newChapters - chapter.id,
             readLog = if (read && chapter.id !in it.readLog) logged(it.readLog, chapter.id) else if (!read) it.readLog - chapter.id else it.readLog,
             progress = if (!read && it.progress[chapter.bookId]?.chapterId == chapter.id) it.progress - chapter.bookId else it.progress)
@@ -112,7 +115,8 @@ class MangaStore(val root: File, internal val protection: MangaFileProtection = 
 
     suspend fun navigate(bookId: String?, chapterId: String?) {
         if (state.value.activeBookId == bookId && state.value.activeChapterId == chapterId) return
-        update { it.copy(activeBookId = bookId?.takeIf { id -> it.books.any { book -> book.id == id } }, activeChapterId = chapterId) }
+        update { if (it.isPrivate(bookId)) it.copy(activeBookId = null, activeChapterId = null)
+            else it.copy(activeBookId = bookId?.takeIf { id -> it.books.any { book -> book.id == id } }, activeChapterId = chapterId) }
     }
 
     /** A refreshed series replaces its saved copy (keeping when it was added); chapters it did not have before are marked new. */
@@ -242,10 +246,10 @@ class MangaStore(val root: File, internal val protection: MangaFileProtection = 
     }
 
     /** Adds [ms] of reading to today's total (not while incognito); the last 400 days are kept. */
-    suspend fun addReadingTime(ms: Long) {
-        if (ms <= 0 || state.value.incognito) return
+    suspend fun addReadingTime(ms: Long, bookId: String? = null) {
+        if (ms <= 0 || state.value.isPrivate(bookId)) return
         val day = java.time.LocalDate.now().toString()
-        update { old -> old.copy(readingTime = (old.readingTime + (day to (old.readingTime[day] ?: 0L) + ms.coerceAtMost(3_600_000L))).let { times ->
+        update { old -> if (old.isPrivate(bookId)) old else old.copy(readingTime = (old.readingTime + (day to (old.readingTime[day] ?: 0L) + ms.coerceAtMost(3_600_000L))).let { times ->
             if (times.size > 400) times.toSortedMap().entries.drop(times.size - 400).associate { it.key to it.value } else times }) }
     }
 

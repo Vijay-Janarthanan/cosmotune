@@ -1,6 +1,7 @@
 package com.cosmotune.ui.watch
 
 import com.cosmotune.watch.isReleased
+import com.cosmotune.watch.localAirDate
 
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.background
@@ -241,7 +242,7 @@ internal fun WatchPlayerPage(route: WatchRoute.Play, actions: WatchActions, font
             toggleMute = player::toggleMute,
             cast = if (roomOwnsPlayback) null else ({ castOpen = true }),
             remote = castRenderer != null,
-            pictureInPicture = if (pip.supported && castRenderer == null) ({ pip.enter(); Unit }) else null,
+            pictureInPicture = if (pip.supported && castRenderer == null) ({ pip.enter() }) else null,
             speed = if (castRenderer == null) com.cosmotune.ui.fullscreen.FullScreenSpeed({ player.engine.snapshot.value.speed }, player.engine::setSpeed) else null,
             sound = watchPrefs.sound,
             setSound = { mix -> castScope.launch { actions.repository.setPreferences(actions.repository.preferences.value.copy(sound = mix)) } },
@@ -294,13 +295,14 @@ internal fun WatchPlayerPage(route: WatchRoute.Play, actions: WatchActions, font
     // Episodes on the picture (board frame 5): the season of the episode playing, a tap plays another.
     val episodesMenu: (@Composable (Boolean, () -> Unit) -> Unit)? = if (episodeTarget != null && summary != null) {
         { open, dismiss ->
-            val list by androidx.compose.runtime.produceState(emptyList<com.cosmotune.watch.model.Episode>(), summary.key, episodeTarget.season) {
+            val revision by actions.repository.progressRevision.collectAsState()
+            val list by androidx.compose.runtime.produceState(emptyList<com.cosmotune.watch.model.Episode>(), summary.key, episodeTarget.season, revision) {
                 value = runCatching { actions.repository.episodes(summary.key, episodeTarget.season) }.getOrDefault(emptyList())
             }
             OrbitMenu(open, dismiss, fonts = fonts, look = com.cosmotune.ui.videoplayer.PlayerLook, header = "Season ${episodeTarget.season}", width = 320.dp,
                 items = list.map { e ->
                     val released = e.isReleased(actions.repository.today())
-                    OrbitMenuItem("E${e.number}, ${e.name}", if (released) e.runtimeMin?.let { "$it min" } else "Airs ${e.airDate?.take(10)}",
+                    OrbitMenuItem("E${e.number}, ${e.name}", if (released) e.runtimeMin?.let { "$it min" } else "Airs ${e.localAirDate}",
                     enabled = released, selected = e.number == episodeTarget.episode,
                     testTag = "watch:episode") { actions.playEpisode(summary, e) } })
         }
@@ -376,7 +378,7 @@ internal fun WatchPlayerScreen(
     val inPip = pipHandle?.active == true
     val picture: @Composable (Modifier, Dp, VideoView, Dp) -> Unit = { m, radius, shown, clearance ->
         val placed = if (pip != null && !inPip) m.onGloballyPositioned { pip.bounds(it.boundsInWindow()) } else m
-        if (inPip && pipHandle?.manual == true) {
+        if (inPip && pipHandle.manual) {
             WatchPipStandIn(summary?.backdropUrl ?: summary?.posterUrl, summary?.key?.value ?: "watch", radius, fonts, onReturn = { pipHandle.exit() }, modifier = placed)
         } else {
             // In full screen the shared player takes the taps; on the page a double tap goes full screen.
@@ -458,7 +460,7 @@ internal fun WatchPlayerScreen(
     }
     when {
         // The phone's picture-in-picture window is the app itself: the picture alone, nothing over it.
-        inPip && pipHandle?.manual != true -> Box(Modifier.fillMaxSize().background(Color.Black)) { picture(Modifier.fillMaxSize(), 0.dp, view, 0.dp) }
+        inPip && !pipHandle.manual -> Box(Modifier.fillMaxSize().background(Color.Black)) { picture(Modifier.fillMaxSize(), 0.dp, view, 0.dp) }
         // Full screen: the one plain player Now Playing and Video use, in the host's full window (a wide film held in landscape).
         cinema -> com.cosmotune.ui.fullscreen.FullScreenWindow({ cinema = false }, landscape = aspect >= 1f) {
             Box(Modifier.fillMaxSize().background(Color.Black).onPreviewKeyEvent(keyHandler)) { FullScreenLayoutBox { layout -> layer(Modifier.fillMaxSize(), 0.dp, true, layout, false) } }
@@ -507,8 +509,12 @@ private fun WatchPlayerLayout(
             }
             return@BoxWithConstraints
         }
-        val playerHeight = (maxHeight - padding.calculateTopPadding() - padding.calculateBottomPadding() - 265.dp)
-            .coerceIn(if (state.embedded) 200.dp else 180.dp, 560.dp)
+        // Allow room for wrapping labels and the programme controls. Keep the picture bounded
+        // even when live actions expand or a large type size makes the page scroll.
+        val textScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 2f)
+        val space = maxHeight - padding.calculateTopPadding() - padding.calculateBottomPadding()
+        val playerHeight = (space - 265.dp - 96.dp * (textScale - 1f))
+            .coerceIn(if (state.embedded) 200.dp else 180.dp, if (details == null) 840.dp else 560.dp)
         val playerContent: @Composable ColumnScope.() -> Unit = {
             PlayerTopRow(state, controls, watchTogether, wide, fonts, look, LocalWatchDownloads.current, spec.onFullScreen)
             state.failover?.let { Text(it, style = fonts.body, color = look.dim, modifier = Modifier.padding(start = 6.dp, top = 8.dp)) }
@@ -520,8 +526,7 @@ private fun WatchPlayerLayout(
                 val size = when {
                     !wide && state.embedded -> Modifier.fillMaxWidth().heightIn(min = 200.dp).aspectRatio(16f / 9f)
                     !wide -> Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                    details != null -> Modifier.fillMaxWidth().height(playerHeight)
-                    else -> Modifier.weight(1f).fillMaxWidth()
+                    else -> Modifier.fillMaxWidth().height(playerHeight)
                 }
                 Box(size) { picture(Modifier.fillMaxSize(), if (wide) 20.dp else 10.dp, !wide) }
                 Spacer(Modifier.height(14.dp))
@@ -545,10 +550,10 @@ private fun WatchPlayerLayout(
         if (twoPane) {
             Row(content.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 Column(Modifier.weight(1.6f).verticalScroll(rememberScrollState()), content = playerContent)
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { details?.invoke() }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { details() }
             }
         } else if (details == null && wide) {
-            Column(content.padding(horizontal = 16.dp, vertical = 14.dp), content = playerContent)
+            Column(content.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp), content = playerContent)
         } else {
             Column(content.verticalScroll(rememberScrollState()).padding(top = 14.dp)) {
                 Column(Modifier.padding(horizontal = 16.dp), content = playerContent)

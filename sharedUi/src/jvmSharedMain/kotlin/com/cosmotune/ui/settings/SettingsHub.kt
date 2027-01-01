@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import com.cosmotune.ui.orbit.OrbitAccountCard
@@ -462,6 +463,7 @@ fun SettingsSearchResults(
     onPick: (SettingsItem) -> Unit,
     modifier: Modifier = Modifier,
     emptyMessage: String? = null,
+    restoreFocusId: String? = null,
 ) {
     val fonts = orbitFonts()
     val look = orbitLook()
@@ -473,6 +475,11 @@ fun SettingsSearchResults(
         }
         OrbitLabel(SettingsText.RESULTS.text(), fonts, look.dim, Modifier.padding(start = 6.dp, top = 12.dp, bottom = 4.dp))
         results.forEach { item ->
+            val restore = if (item.id == restoreFocusId) remember(item.id) { FocusRequester() } else null
+            if (restore != null) androidx.compose.runtime.LaunchedEffect(restore) {
+                androidx.compose.runtime.withFrameNanos { }
+                restore.requestFocus()
+            }
             val where = listOfNotNull(item.category.title().takeIf { it.isNotEmpty() }, item.group?.takeIf { it.isNotBlank() && it != item.title })
                 .distinct()
                 .joinToString(", ")
@@ -486,7 +493,7 @@ fun SettingsSearchResults(
                 fonts = fonts,
                 look = look,
                 onClick = { onPick(item) },
-                modifier = Modifier.testTag("settings:result:${item.id}"),
+                modifier = Modifier.testTag("settings:result:${item.id}").then(if (restore != null) Modifier.focusRequester(restore) else Modifier),
                 summaryLines = 2,
             )
         }

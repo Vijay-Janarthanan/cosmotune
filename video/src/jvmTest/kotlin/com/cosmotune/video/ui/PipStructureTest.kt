@@ -75,6 +75,9 @@ class PipStructureTest {
     fun theSmoothingRendererIsClosedUnderTheLockTheScreenDrawsUnder() {
         val src = VideoSourceContract.read("video/src/jvmMain/kotlin/com/cosmotune/video/player/smooth/SmoothingPipeline.kt")
         val close = VideoSourceContract.functionBody(src, "close").replace(Regex("\\s+"), " ")
-        assertTrue("synchronized(poolLock) { releasePool() renderer?.close() renderer = null }" in close)
+        assertTrue("poolLock = ReentrantLock(true)" in src)
+        assertTrue("poolLock.withLock { releasePool() renderer?.close() renderer = null }" in close)
+        assertTrue("poolLock.withLock { drawLocked(" in src)
+        assertTrue("poolLock.withLock { ingest(" in src)
     }
 }

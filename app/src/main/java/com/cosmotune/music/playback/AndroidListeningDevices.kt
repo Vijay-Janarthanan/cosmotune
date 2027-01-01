@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 object AndroidListeningDevices {
     @Volatile private var saved: ListeningDeviceProfiles? = null
     private val reconnect = ListeningReconnect()
+    private var activeId: Int? = null
     val route = MutableStateFlow<Pair<String?, String>>(null to "No active output")
     val spatial = MutableStateFlow(PlatformSpatialState())
     fun store(context: Context): ListeningDeviceProfiles = saved ?: synchronized(this) {
@@ -32,6 +33,9 @@ object AndroidListeningDevices {
         val identity = address ?: name
         val key = if (kind in setOf(AudioRouting.Kind.BLUETOOTH, AudioRouting.Kind.USB, AudioRouting.Kind.WIRED))
             listeningRouteKey("android", kind.toString(), identity) else null
+        if (activeId != device?.id) HeadphoneComparison.stop()
+        activeId = device?.id
+        HeadphoneComparison.outputChanged(key)
         route.value = key to name
         reconnect.changed(key, store(context))?.let(::applyEq)
     }
@@ -82,6 +86,6 @@ object AndroidListeningDevices {
                     "Head tracker: ${when (spatial.headTracker) { true -> "available"; false -> "unavailable in the current state"; null -> "not exposed" }}.\n" +
                     "Eligibility does not confirm active Atmos rendering."
             },
-            tuningAvailable = output.dspAvailable)
+            tuningAvailable = output.dspAvailable, sampleRate = output.actualSampleRateHz ?: 48_000)
     }
 }

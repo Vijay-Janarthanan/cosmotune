@@ -8,6 +8,24 @@ import kotlin.test.assertNull
 
 /** The case that made addons useless outside search. */
 class DesktopMatcherTest {
+    @Test fun regionalSpellingsStillNeedCorroboratingCreditsAndTiming() {
+        val original = Song("yt", "Naa Manasuney", "S.P.Balasubramanyam & Chitra", null, "4:07", albumName = "Manmadhudu")
+        val copy = original.copy(videoId = "js", artist = "S. P. Balasubrahmanyam, K. S. Chithra", durationText = "4:06")
+        assertEquals(copy, DesktopTrackMatcher.best(listOf(copy), original))
+        assertNull(DesktopTrackMatcher.best(listOf(copy.copy(durationText = "4:20")), original))
+        val song = Song("a", "Arjunar Villu", "Vidyasagar, Kabilan, Sukhwinder Singh", null, "4:27")
+        val alternate = song.copy(videoId = "b", title = "Arjunaru Villu", durationText = "4:28")
+        assertEquals(alternate, DesktopTrackMatcher.best(listOf(alternate), song))
+        assertNull(DesktopTrackMatcher.best(listOf(alternate.copy(artist = "Vidyasagar")), song))
+        assertNull(DesktopTrackMatcher.best(listOf(alternate.copy(title = "Arjunaru Villu (Remix)")), song))
+        assertNull(DesktopTrackMatcher.best(listOf(alternate.copy(title = "Arjunaru Villu - Karoake")), song))
+        val refrain = Song("c", "Kuchi Kuchi", "Hariharan, Swarnalatha", null, "5:06", albumName = "Bombay")
+        val full = refrain.copy(videoId = "d", title = "Kuchi Kuchi Rakkamma", durationText = "5:08",
+            albumName = "Bombay (Original Motion Picture Soundtrack)")
+        assertEquals(full, DesktopTrackMatcher.best(listOf(full), refrain))
+        assertNull(DesktopTrackMatcher.best(listOf(full.copy(albumName = "Another Film")), refrain))
+        assertNull(DesktopTrackMatcher.best(listOf(full.copy(durationText = "5:12")), refrain))
+    }
     @Test fun theAyyoAyyoJioSaavnCreditMatchesTheSameSingerSpelling() {
         val target = Song("youtube", "Ayyo Ayyo", "Srikanth Deva, Udit Narayanan & Shalini Singh", null,
             albumName = "M. Kumaran S O Mahalakshmi", durationText = "5:47")

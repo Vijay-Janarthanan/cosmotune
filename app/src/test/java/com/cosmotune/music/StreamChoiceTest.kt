@@ -20,6 +20,16 @@ import org.junit.Test
  * pressure, which is where that promise was breakable.
  */
 class StreamChoiceTest {
+    @Test fun `a preloaded prefix follows the same choice but not a new race`() {
+        val id = "src:sflx-test:track"
+        val key = StreamChoice.starterTag(id)
+        StreamChoice.remember(id, stream("starter"), substituted = true)
+        assertEquals(key, StreamChoice.starterTag(id))
+        StreamChoice.forget(id)
+        org.junit.Assert.assertNotEquals(key, StreamChoice.starterTag(id))
+        StreamChoice.forget(id)
+    }
+
 
     private fun stream(host: String) = SourceStream(
         url = "https://$host/track.mp4",

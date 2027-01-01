@@ -1,6 +1,7 @@
 package com.cosmotune.manga.data
 
 import java.net.InetAddress
+import java.net.UnknownHostException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.*
@@ -27,11 +28,17 @@ class TemplateMangaSource(override val config: MangaSourceConfig, baseClient: Ok
     override val imageClient = baseClient.newBuilder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS)
         .followRedirects(true).followSslRedirects(false)
         .dns { host -> baseClient.dns.lookup(host).also { addresses ->
-            require(addresses.isNotEmpty() && addresses.all { permittedAddress(it, local && host == origin.host) }) { "This source resolved to a private or unavailable address" }
-            if (!origin.isHttps && host == origin.host) require(addresses.all { it.isLoopbackAddress || it.isLinkLocalAddress || it.isSiteLocalAddress || it.address.size == 16 && (it.address[0].toInt() and 254) == 252 }) { "Cleartext is limited to the explicitly configured local server" }
+            // OkHttp delivers IOExceptions to onFailure. Unchecked exceptions also escape its dispatcher.
+            if (addresses.isEmpty() || addresses.any { !permittedAddress(it, local && host == origin.host) })
+                throw UnknownHostException("This source resolved to a private or unavailable address")
+            if (!origin.isHttps && host == origin.host && !addresses.all {
+                    it.isLoopbackAddress || it.isLinkLocalAddress || it.isSiteLocalAddress ||
+                        it.address.size == 16 && (it.address[0].toInt() and 254) == 252
+                }) throw UnknownHostException("Cleartext is limited to the explicitly configured local server")
         } }.addNetworkInterceptor { chain ->
             val url = chain.request().url
-            require(url.username.isEmpty() && url.password.isEmpty() && (url.isHttps || local && sameOrigin(url))) { "Source requires HTTPS" }
+            if (url.username.isNotEmpty() || url.password.isNotEmpty() || !(url.isHttps || local && sameOrigin(url)))
+                throw java.io.IOException("Source requires HTTPS")
             chain.proceed(chain.request())
         }.build()
     private val client = imageClient.newBuilder().followRedirects(false).followSslRedirects(false).build()
@@ -225,7 +232,7 @@ class TemplateMangaSource(override val config: MangaSourceConfig, baseClient: Ok
         val call = client.newCall(request)
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
-            override fun onFailure(call: Call, error: java.io.IOException) { if (continuation.isActive) continuation.resumeWithException(error) }
+            override fun onFailure(call: Call, e: java.io.IOException) { if (continuation.isActive) continuation.resumeWithException(e) }
             override fun onResponse(call: Call, response: Response) {
                 try { response.use { reply ->
                     val value = if (reply.code in setOf(301, 302, 303, 307, 308)) HtmlResponse("", requireNotNull(reply.header("Location")), reply.code) else {

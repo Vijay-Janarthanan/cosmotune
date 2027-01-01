@@ -239,7 +239,7 @@ object MusicPlaylistImport {
         val path = if (raw.isAbsolute) raw else base?.let { File(it).toPath().resolve(raw) } ?: return null
         if (!path.isAbsolute) return null
         val key = path.normalize().toString()
-        if (System.getProperty("os.name").startsWith("Windows", true)) key.lowercase(Locale.ROOT) else key
+        if (System.getProperty("os.name").orEmpty().startsWith("Windows", true)) key.lowercase(Locale.ROOT) else key
     }.getOrNull()
 
     private fun clean(value: String, limit: Int) = value.replace(Regex("[\\p{Cntrl}]"), " ").trim().take(limit)

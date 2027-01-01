@@ -2,6 +2,7 @@ package com.cosmotune.music.desktop
 
 import com.cosmotune.music.data.model.Song
 import com.cosmotune.music.data.model.durationMillis
+import com.cosmotune.music.data.sources.TrackMatcher
 import java.util.Locale
 import kotlin.math.abs
 
@@ -81,10 +82,15 @@ internal object DesktopTrackMatcher {
     private fun refused(reason: String) = Judgement(null, reason)
 
     private fun judge(candidate: Song, target: Song): Judgement {
+        val wantedCode = TrackMatcher.normalizeIsrc(target.recordingIsrc)
+        val candidateCode = TrackMatcher.normalizeIsrc(candidate.recordingIsrc)
+        if (wantedCode != null && candidateCode != null && candidateCode != wantedCode) {
+            return refused("different recording code")
+        }
         val wanted = parseTitle(target.title, target.artist)
         val got = parseTitle(candidate.title, candidate.artist)
         if (wanted.core.isEmpty() || got.core.isEmpty()) return refused("no title to compare")
-        if (wanted.core != got.core) return refused("another title")
+        if (wanted.core != got.core && !TrackMatcher.verifiedTitleSpelling(candidate, TrackMatcher.targetOf(target))) return refused("another title")
         // Direction matters both ways round: asking for the album cut must not land on the live
         // take, and asking for the live take must not land on the album cut.
         if (wanted.versions != got.versions) {
@@ -94,9 +100,9 @@ internal object DesktopTrackMatcher {
 
         val targetArtists = artistNames(target.artist)
         val candidateArtists = artistNames(candidate.artist)
-        if (targetArtists.isNotEmpty() && candidateArtists.isNotEmpty() &&
+        val differentCredits = targetArtists.isNotEmpty() && candidateArtists.isNotEmpty() &&
             targetArtists.none { wanted -> candidateArtists.any { got -> sameArtist(wanted, got) } }
-        ) return refused("other singers")
+        if (differentCredits && !TrackMatcher.matchingCreditSpelling(candidate, TrackMatcher.targetOf(target))) return refused("other singers")
 
         val wantedDuration = target.durationMillis().takeIf { it > 0L }
         val candidateDuration = candidate.durationMillis().takeIf { it > 0L }
@@ -105,7 +111,7 @@ internal object DesktopTrackMatcher {
         ) return refused("length ${clock(candidateDuration)}, wanted ${clock(wantedDuration)}")
 
         val artistScore = when {
-            targetArtists.isEmpty() || candidateArtists.isEmpty() -> 0
+            differentCredits || targetArtists.isEmpty() || candidateArtists.isEmpty() -> 0
             targetArtists == candidateArtists -> 30
             else -> 20
         }
@@ -113,7 +119,11 @@ internal object DesktopTrackMatcher {
             wantedDuration == null || candidateDuration == null -> 0
             else -> (20 - (abs(wantedDuration - candidateDuration) / 1_000L).toInt()).coerceAtLeast(0)
         }
-        return Judgement(100 + artistScore + durationScore, null)
+        // Preserve the title, version, credit and length checks above. Among their survivors,
+        // prefer the requested master, then the film album over a compilation.
+        val codeScore = if (wantedCode != null && wantedCode == candidateCode) 100 else 0
+        return Judgement(100 + artistScore + durationScore + codeScore +
+            TrackMatcher.albumScore(target.albumName, candidate.albumName), null)
     }
 
     /** `m:ss` for a log line. */
@@ -242,7 +252,7 @@ internal object DesktopTrackMatcher {
 
     private val VERSION_WORDS = setOf(
         "remix", "remixes", "rmx", "refix", "flip", "bootleg", "mashup", "medley",
-        "live", "concert", "unplugged", "acoustic", "instrumental", "karaoke",
+        "live", "concert", "unplugged", "acoustic", "instrumental", "karaoke", "karoake",
         // A stem is not the song: "Vocals Only", "Acapella" and friends carry the right title and
         // the right artist and are not remotely the recording anybody asked for.
         "vocals", "vocal", "acapella", "acappella", "backing", "stems", "stem",

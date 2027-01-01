@@ -47,7 +47,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -66,6 +65,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -134,15 +134,6 @@ enum class TvDestination(val label: String) {
     LIVE("Live now"),
     SETTINGS("Settings"),
 }
-
-/** A pushed album, playlist or artist page. */
-data class TvDetailRoute(
-    val browseId: String,
-    val title: String,
-    val subtitle: String,
-    val thumbnailUrl: String?,
-    val type: BrowseType,
-)
 
 typealias TvOpenDetail = (browseId: String, title: String, subtitle: String, thumbnailUrl: String?, type: BrowseType) -> Unit
 
@@ -267,7 +258,7 @@ fun TvApp(
                         playerState = playerState,
                         covered = isNowPlayingOpen,
                         onOpenNowPlaying = { isNowPlayingOpen = true },
-                        onRoomMedia = { isNowPlayingOpen = false },
+                        onDismissPlayer = { isNowPlayingOpen = false },
                         onOpenAccount = {
                             profileAccess.openAccountPicker()
                             showAccountDialog = true
@@ -366,71 +357,58 @@ private fun TvMainShell(
     playerState: PlayerState,
     covered: Boolean,
     onOpenNowPlaying: () -> Unit,
-    onRoomMedia: () -> Unit,
+    onDismissPlayer: () -> Unit,
     onOpenAccount: () -> Unit,
     onRunSetupAgain: () -> Unit,
     onOpenRemote: () -> Unit,
 ) {
     val chrome = remember { TvChrome() }
+    val navigation = remember { TvNavigation<FocusRequester>() }
     // What had focus when the player opened over this shell; it gets it back on close.
     var focusBeforePlayer by remember { mutableStateOf<FocusRequester?>(null) }
     val openNowPlaying: () -> Unit = {
+        navigation.changed()
         focusBeforePlayer = chrome.lastFocused
         onOpenNowPlaying()
     }
     val stateHolder = rememberSaveableStateHolder()
-    var destination by remember { mutableStateOf(TvDestination.HOME) }
+    val destination = navigation.destination
     var settingsCategory by remember { mutableStateOf<SettingsCategory?>(null) }
     val settingsFocus = remember { FocusRequester() }
-    val detailStack = remember { mutableStateListOf<TvDetailRoute>() }
+    val detailStack by viewModel.detailStack.collectAsState()
     val tabFocus = remember { FocusRequester() }
     var barHasFocus by remember { mutableStateOf(false) }
-    // The card each pushed page was opened from, so Back can hand focus back to it.
-    val returnFocus = remember { mutableListOf<FocusRequester?>() }
-
+    var pendingReturn by remember { mutableStateOf<FocusRequester?>(null) }
+    var wasCovered by remember { mutableStateOf(false) }
+    val select: (TvDestination) -> Unit = { next ->
+        settingsCategory = null
+        pendingReturn = null
+        chrome.contentScrolled = false
+        navigation.select(next, viewModel::clearDetail)
+    }
+    val external: (TvDestination) -> Unit = { next ->
+        focusBeforePlayer = null
+        wasCovered = false
+        onDismissPlayer()
+        select(next)
+    }
     val signedIn by viewModel.signedIn.collectAsState()
     val activeProfileId by viewModel.activeProfileId.collectAsState()
     LaunchedEffect(signedIn, activeProfileId) {
-        if (!signedIn) {
-            if (detailStack.isNotEmpty()) {
-                detailStack.clear()
-                returnFocus.clear()
-                viewModel.clearDetail()
-            }
-            chrome.contentScrolled = false
-            destination = TvDestination.HOME
-        } else if (detailStack.isNotEmpty()) {
-            detailStack.clear()
-            returnFocus.clear()
-            viewModel.clearDetail()
-        }
-    }
-
-    var pendingReturn by remember { mutableStateOf<FocusRequester?>(null) }
-    var hadDetail by remember { mutableStateOf(false) }
-    val select: (TvDestination) -> Unit = { next ->
-        settingsCategory = null
-        if (detailStack.isNotEmpty()) {
-            detailStack.clear()
-            returnFocus.clear()
-            viewModel.clearDetail()
-            // Left by a chip, not by Back: focus stays on the chips, so the card that opened the page is not given it back.
-            hadDetail = false
-            pendingReturn = null
-        }
-        if (next != destination) {
-            chrome.contentScrolled = false
-            destination = next
-        }
+        select(if (signedIn) destination else TvDestination.HOME)
     }
     val openDetail: TvOpenDetail = { browseId, title, subtitle, thumb, type ->
-        returnFocus.add(chrome.lastFocused)
-        detailStack.add(TvDetailRoute(browseId, title, subtitle, thumb, type))
+        if (viewModel.detailStack.value.lastOrNull()?.browseId != browseId) {
+            pendingReturn = null
+            navigation.pushed(chrome.lastFocused)
+            viewModel.openDetail(browseId, title, subtitle, thumb, type)
+        }
     }
+    TvMusicLinks(viewModel, mediaController, navigation, external, openDetail, openNowPlaying)
     // A Watch install or pack link opened from another app ([com.cosmotune.music.watch.AndroidWatch.consume]) opens Watch, where its
     // sheet waits ([com.cosmotune.ui.watch.WatchApp] draws it).
     val watchLink by com.cosmotune.watch.WatchLinks.pending.collectAsState()
-    LaunchedEffect(watchLink != null) { if (watchLink != null) select(TvDestination.WATCH) }
+    LaunchedEffect(watchLink) { if (watchLink != null) external(TvDestination.WATCH) }
     // RoomVideo opens the same Video graph used by the TV tab. Only the
     // uncovered page consumes the navigation request; the room can attach the
     // picture first without a second player or a second playback command.
@@ -441,22 +419,23 @@ private fun TvMainShell(
     val roomVideo = RoomVideo.opening.collectAsState()
     LaunchedEffect(roomVideo.value) {
         if (roomVideo.value != null) {
-            onRoomMedia()
-            select(TvDestination.VIDEO)
+            external(TvDestination.VIDEO)
         }
     }
     val roomWatch by RoomWatch.opening.collectAsState()
     LaunchedEffect(roomWatch) {
         val (target, summary) = roomWatch ?: return@LaunchedEffect
-        onRoomMedia()
         WatchNav.showPlaying(target, summary)
-        select(TvDestination.WATCH)
+        external(TvDestination.WATCH)
         RoomWatch.opening.value = null
     }
     // A video sent from a phone or computer opens Watch's player.
-    TvWatchReceiver { select(TvDestination.WATCH) }
+    TvWatchReceiver { external(TvDestination.WATCH) }
     // Continue watching on the launcher's Play next row, and a card pressed there.
-    TvWatchNextHost { select(TvDestination.WATCH) }
+    TvWatchNextHost {
+        external(TvDestination.WATCH)
+        navigation.current()
+    }
     // Live now: the pill in the chips row while something followed is live, its page, and the reminders. Watch plays in Watch's player.
     val liveContext = androidx.compose.ui.platform.LocalContext.current
     val liveSettings = com.cosmotune.ui.live.rememberLiveNowSettings()
@@ -489,24 +468,22 @@ private fun TvMainShell(
         }
     }
     val popDetail: () -> Unit = {
-        detailStack.removeAt(detailStack.lastIndex)
-        pendingReturn = returnFocus.removeLastOrNull()
-        chrome.epoch++
-        viewModel.closeDetail()
+        if (viewModel.closeDetail()) {
+            pendingReturn = navigation.popped() ?: if (viewModel.detailStack.value.isEmpty()) contentFocus else detailFocus
+            chrome.epoch++
+        }
     }
-    // Leaving the last pushed page: put focus back on the card that opened it.
-    LaunchedEffect(activeDetail == null) {
-        if (activeDetail != null) {
-            hadDetail = true
-            barHasFocus = false
-        } else if (hadDetail) {
-            hadDetail = false
-            delay(16)
-            val back = pendingReturn
-            pendingReturn = null
-            if (back == null || !runCatching { back.requestFocus() }.getOrDefault(false)) {
-                runCatching { contentFocus.requestFocus() }
-            }
+    // A new tab or overlay supersedes a pending focus restoration.
+    LaunchedEffect(activeDetail?.browseId, covered, settingsCategory, destination) {
+        if (covered || settingsCategory != null) return@LaunchedEffect
+        if (activeDetail == null && pendingReturn == null) return@LaunchedEffect
+        val current = navigation.current()
+        androidx.compose.runtime.withFrameNanos { }
+        if (!current()) return@LaunchedEffect
+        val back = pendingReturn
+        pendingReturn = null
+        if (back == null || !runCatching { back.requestFocus() }.getOrDefault(false)) {
+            runCatching { (if (activeDetail != null) detailFocus else contentFocus).requestFocus() }
         }
     }
 
@@ -530,9 +507,11 @@ private fun TvMainShell(
 
     // Watch has a separate navigation row. Hand off focus when it replaces the app tabs and on return.
     val inWatch = destination == TvDestination.WATCH
-    LaunchedEffect(inWatch, settingsCategory != null) {
-        if (settingsCategory != null) return@LaunchedEffect
+    LaunchedEffect(inWatch, settingsCategory != null, destination == TvDestination.SEARCH) {
+        if (settingsCategory != null || covered || destination == TvDestination.SEARCH || activeDetail != null) return@LaunchedEffect
+        val current = navigation.current()
         delay(60)
+        if (!current()) return@LaunchedEffect
         if (inWatch && WatchNav.stack.value.isNotEmpty()) return@LaunchedEffect
         if (!inWatch || !runCatching { contentFocus.requestFocus() }.getOrDefault(false)) {
             runCatching { tabFocus.requestFocus() }
@@ -544,13 +523,15 @@ private fun TvMainShell(
         if (barHasFocus) chrome.scrollToTopRequests++
         chrome.pageFocused = !barHasFocus
     }
-    var wasCovered by remember { mutableStateOf(false) }
     LaunchedEffect(covered) {
         if (covered) {
+            navigation.changed()
             wasCovered = true
         } else if (wasCovered) {
             wasCovered = false
+            val current = navigation.current()
             delay(40)
+            if (!current()) return@LaunchedEffect
             val back = focusBeforePlayer
             focusBeforePlayer = null
             if (back == null || !runCatching { back.requestFocus() }.getOrDefault(false)) {
@@ -568,12 +549,25 @@ private fun TvMainShell(
         LocalTvChrome provides chrome,
         com.cosmotune.ui.kit.LocalHostSwitchesModes provides true,
         com.cosmotune.ui.live.LocalLiveNow provides live,
-        LocalOpenCommonSettings provides { category -> settingsCategory = category },
+        LocalOpenCommonSettings provides { category -> navigation.changed(); settingsCategory = category },
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = if (covered) 0f else 1f }
+                .onPreviewKeyEvent { event ->
+                    val key = event.nativeKeyEvent
+                    if (covered || key.keyCode != android.view.KeyEvent.KEYCODE_SEARCH) false
+                    else {
+                        if (key.action == android.view.KeyEvent.ACTION_DOWN && key.repeatCount == 0) {
+                            if (inWatch && settingsCategory == null) {
+                                navigation.changed()
+                                WatchNav.tapSearch()
+                            } else select(TvDestination.SEARCH)
+                        }
+                        true
+                    }
+                }
                 .focusProperties { onEnter = { if (covered) cancelFocusChange() } }
                 .focusGroup(),
         ) {
@@ -627,7 +621,23 @@ private fun TvMainShell(
                                     }
                                     RoomVideo.Attach(links)
                                     if (!RoomVideo.covered) {
-                                        TvVideoLinks { com.cosmotune.video.ui.CosmoVideoApp(maxWidth, maxHeight, links) }
+                                        val transport = remember(mediaController) {
+                                            mediaController?.let { controller ->
+                                                com.cosmotune.ui.modes.SongVideoTransport(
+                                                    currentId = { controller.currentMediaItem?.mediaId },
+                                                    pause = controller::pause,
+                                                    resume = { ms, play ->
+                                                        controller.seekTo(ms)
+                                                        select(TvDestination.HOME)
+                                                        onOpenNowPlaying()
+                                                        if (play) controller.play()
+                                                    },
+                                                )
+                                            }
+                                        }
+                                        androidx.compose.runtime.CompositionLocalProvider(com.cosmotune.ui.modes.LocalSongVideoTransport provides transport) {
+                                            TvVideoLinks { com.cosmotune.video.ui.CosmoVideoApp(maxWidth, maxHeight, links) }
+                                        }
                                     }
                                 }
                             }
@@ -666,6 +676,7 @@ private fun TvMainShell(
                             TvDestination.SEARCH -> TvSearchScreen(
                                 viewModel = viewModel,
                                 mediaController = mediaController,
+                                searchRequest = navigation.searchRequest,
                                 onNavigateToDetail = openDetail,
                                 onNavigateToNowPlaying = openNowPlaying,
                             )
@@ -681,7 +692,9 @@ private fun TvMainShell(
             }
 
             if (activeDetail != null && settingsCategory == null) {
-                androidx.compose.runtime.key(activeDetail) {
+                // Register after the underlying screen so Back cannot close an invisible mood or feed.
+                BackHandler(enabled = !covered, onBack = popDetail)
+                androidx.compose.runtime.key(activeDetail.browseId) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -689,17 +702,12 @@ private fun TvMainShell(
                             .focusGroup(),
                     ) {
                     TvDetailScreen(
-                        browseId = activeDetail.browseId,
-                        initialTitle = activeDetail.title,
-                        initialSubtitle = activeDetail.subtitle,
-                        initialThumbnailUrl = activeDetail.thumbnailUrl,
-                        type = activeDetail.type,
+                        page = activeDetail,
                         viewModel = viewModel,
                         mediaController = mediaController,
                         playerState = playerState,
                         onNavigateToDetail = openDetail,
                         onNavigateToNowPlaying = openNowPlaying,
-                        onBack = popDetail,
                     )
                     }
                 }
@@ -723,12 +731,14 @@ private fun TvMainShell(
 
             if (!reading || settingsShowing) TvTopBar(
                 destination = if (settingsShowing) TvDestination.SETTINGS else destination,
+                navigation = navigation,
                 viewModel = viewModel,
                 playerState = playerState,
                 tabFocus = tabFocus,
                 // Down from the bar goes into whatever page is on top.
                 contentFocus = if (settingsShowing) settingsFocus else if (activeDetail != null) detailFocus else contentFocus,
                 onSelect = { next ->
+                    if (next == TvDestination.SETTINGS) navigation.changed()
                     if (next == TvDestination.SETTINGS) settingsCategory = when (destination) {
                         TvDestination.VIDEO -> SettingsCategory.VIDEO
                         TvDestination.WATCH -> SettingsCategory.WATCH
@@ -783,6 +793,7 @@ private fun TvSharedMode(reading: Boolean = false, content: @Composable () -> Un
 @Composable
 private fun TvTopBar(
     destination: TvDestination,
+    navigation: TvNavigation<*>,
     viewModel: MainViewModel,
     playerState: PlayerState,
     tabFocus: FocusRequester,
@@ -857,6 +868,13 @@ private fun TvTopBar(
     ) {
         BoxWithConstraints(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             val showName = maxWidth >= 800.dp
+            // Keep the final mode visible alongside Live and the account controls at 960 dp.
+            // Larger type can still scroll the whole row with the remote.
+            val tabPadding = when {
+                maxWidth >= 720.dp -> 12.dp
+                inMusic -> 6.dp
+                else -> 8.dp
+            }
             Row(
                 Modifier
                     .height(NavPillHeight)
@@ -890,8 +908,9 @@ private fun TvTopBar(
                             if (chip.onFocus && destination != TvDestination.SETTINGS) {
                                 LaunchedEffect(focused) {
                                     if (focused && !chip.selected) {
+                                        val current = navigation.current()
                                         delay(TabSwitchDelayMs)
-                                        open()
+                                        if (current()) open()
                                     }
                                 }
                             }
@@ -900,6 +919,7 @@ private fun TvTopBar(
                                 selected = chip.selected,
                                 interactionSource = interaction,
                                 bare = true,
+                                barePadding = tabPadding,
                                 onClick = { open() },
                                 modifier = downToContent.then(if (chip.selected) Modifier.focusRequester(tabFocus) else Modifier),
                             )

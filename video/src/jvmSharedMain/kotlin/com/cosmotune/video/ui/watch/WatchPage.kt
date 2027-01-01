@@ -186,7 +186,7 @@ fun WatchPage(route: VideoRoute.Watch, contentPadding: PaddingValues, wide: Bool
                 aspect = aspect,
                 callbacks = callbacks,
                 pipUpdater = pipUpdater,
-                onCollapse = if (navigator.canPop) ({ navigator.pop(); Unit }) else null,
+                onCollapse = if (navigator.canPop) ({ navigator.pop() }) else null,
                 onEnterFullscreen = enterFullscreen,
                 onEnterPip = enterPip,
             )
@@ -248,7 +248,9 @@ private fun rememberWatchView(videoId: String, state: PlaybackUiState, settings:
     // nothing of the source for it (spec 5.4 "Offline"; the video is already the playback's, from its local bundle).
     val offline = own != null && WatchRules.isOfflineStandIn(own)
     val details = own
-    val item = details?.item ?: state.item?.takeIf { it.id == videoId }
+    val item = remember(videoId, details?.item, state.item) {
+        WatchRules.displayItem(videoId, details?.item, state.item)
+    }
     val votes by produceState<Votes?>(null, videoId, settings.dislikes, offline) {
         value = if (settings.dislikes && !offline) votesOrNull(graph.votes, videoId) else null
     }
@@ -295,7 +297,8 @@ private fun rememberWatchView(videoId: String, state: PlaybackUiState, settings:
         info = info,
         title = title,
         originalTitle = item?.title?.takeIf { it.isNotBlank() && it != title },
-        description = details?.description?.takeIf { it.text.isNotBlank() },
+        description = details?.description?.takeIf { it.text.isNotBlank() }
+            ?: item?.snippet?.takeIf { it.isNotBlank() }?.let { Description(it, emptyList()) },
         chapters = chapters,
         chapterIndex = chapterIndex,
         related = if (offline || settings.hideUpNext) emptyList() else related,
@@ -886,8 +889,27 @@ internal object WatchRules {
 
     /** Theatre mode's player height: the content width at the video's shape, at most [THEATRE_MAX_SHARE] of [availableDp]. */
     fun theatreHeightDp(widthDp: Float, availableDp: Float, aspect: Float): Float {
-        val a = if (aspect > 0f) aspect else 16f / 9f
+        val a = if (aspect > 0f && aspect.isFinite()) aspect else 16f / 9f
         return min(widthDp / a, THEATRE_MAX_SHARE * availableDp).coerceAtLeast(0f)
+    }
+
+    /** The two scrolling panes need a usable viewport even when the title wraps or the embedded player has a minimum size. */
+    fun theatrePanelsDp(viewport: Float, occupied: Float): Float =
+        (viewport - occupied).coerceAtLeast(240f).coerceAtMost(viewport.coerceAtLeast(0f))
+
+    /** A sparse provider response must not erase known metadata or reuse the item from the previous video. */
+    fun displayItem(id: String, details: VideoItem?, playing: VideoItem?): VideoItem? {
+        val fallback = playing?.takeIf { it.id == id }
+        val item = details?.takeIf { it.id == id } ?: return fallback
+        if (fallback == null || fallback == item) return item
+        return item.copy(
+            title = item.title.ifBlank { fallback.title },
+            channelId = item.channelId?.takeIf { it.isNotBlank() } ?: fallback.channelId,
+            channelName = item.channelName?.takeIf { it.isNotBlank() } ?: fallback.channelName,
+            channelAvatarUrl = item.channelAvatarUrl?.takeIf { it.isNotBlank() } ?: fallback.channelAvatarUrl,
+            thumbnailUrl = item.thumbnailUrl?.takeIf { it.isNotBlank() } ?: fallback.thumbnailUrl,
+            snippet = item.snippet?.takeIf { it.isNotBlank() } ?: fallback.snippet,
+        )
     }
 
     /**

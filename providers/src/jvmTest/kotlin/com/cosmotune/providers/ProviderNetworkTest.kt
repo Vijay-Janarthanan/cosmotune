@@ -12,6 +12,41 @@ import org.junit.Test
 import kotlin.test.*
 
 class ProviderNetworkTest {
+    @Test fun slowFirstAudioByteHasItsOwnReadBudgetAndDoesNotExtendSearches() {
+        MockWebServer().use { server ->
+            val times = mutableListOf<Int>()
+            val client = okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+                times += chain.readTimeoutMillis()
+                chain.proceed(chain.request())
+            }.build()
+            val net = ProviderNetwork(ProviderPermissions(listOf("localhost"), allowHttp = true), true, client)
+            repeat(2) { server.enqueue(MockResponse().setBody("test")) }
+            for (audio in listOf(true, false)) {
+                net.withResponse(server.url("/").toString(), buildJsonObject {}, media = audio) {
+                    assertEquals("test", it.body.string())
+                }
+            }
+            assertEquals(listOf(60_000, 15_000), times)
+        }
+    }
+
+    @Test fun explicitlyTypedJsonKeepsThePackagesMediaTypeAndUtf8Body() {
+        val server = MockWebServer()
+        server.start()
+        try {
+            server.enqueue(MockResponse().setBody("{}"))
+            val network = ProviderNetwork(ProviderPermissions(network = listOf("localhost"), allowHttp = true), true)
+            val payload = """{"title":"இசை"}"""
+            network.request(server.url("/catalogue").toString(), buildJsonObject {
+                put("method", "POST"); put("body", payload)
+                putJsonObject("headers") { put("Content-Type", "application/json") }
+            })
+            val req = server.takeRequest()
+            assertEquals("application/json", req.getHeader("Content-Type"))
+            assertEquals(payload, req.body.readUtf8())
+        } finally { server.close() }
+    }
+
     @Test fun watchPublicHttpsGrantStillBlocksPlaintextAndPrivateAddresses() {
         val network = ProviderNetwork(ProviderPermissions(), publicInternet = true)
         assertEquals("example.com", network.address("https://example.com/video").host)

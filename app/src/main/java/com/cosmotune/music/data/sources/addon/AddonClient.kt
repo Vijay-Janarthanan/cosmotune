@@ -11,7 +11,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
+import com.cosmotune.music.data.sources.AddonCooldown
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -61,14 +61,13 @@ class AddonClient(rawBaseUrl: String, val userSettings: Map<String, String> = em
      * When this addon may be spoken to again, after it said it was being asked
      * too often.
      *
-     * Per-instance and not per-request: a 429 is a statement about the server,
+     * Shared by clients of this endpoint. A 429 is a statement about the server,
      * not about the one call that happened to draw it, so a search landing on
      * one holds back the stream lookup queued behind it too. Without that, a
      * fan-out simply re-trips the limiter with every sibling request and the
      * addon never gets the quiet it asked for.
      */
-    @Volatile
-    private var quietUntilMs = 0L
+    private val cooldown = AddonCooldown.forEndpoint(baseUrl)
 
     // ── Manifest ──────────────────────────────────────────────────────────
 
@@ -342,62 +341,26 @@ class AddonClient(rawBaseUrl: String, val userSettings: Map<String, String> = em
                 }
             }
 
-    /**
-     * One GET, with the addon's own back-pressure honoured.
-     *
-     * A 429 is waited out rather than surfaced, because the alternative is a
-     * source that drops out of the walk the moment it gets busy — and every
-     * caller above this reads a failure as "this addon does not have the
-     * track", which is a different and wrong conclusion. `Retry-After` is
-     * believed when sent; otherwise the wait doubles. Both are capped, so a
-     * rate-limited addon delays a track rather than stalling it.
-     *
-     * A 404 is deliberately its own exception. On `/stream/{id}` it is the
-     * protocol's way of saying this addon does not hold that recording, which
-     * is precisely the miss the caller is equipped to handle and not something
-     * to log as a fault.
-     */
+    /** Respect the server's cooldown across all lookups without holding up the source walk. */
     private suspend fun body(url: String): String = withContext(Dispatchers.IO) {
-        var attempt = 0
-        while (true) {
-            (quietUntilMs - System.currentTimeMillis()).takeIf { it > 0 }?.let { delay(it) }
-
-            val request = Request.Builder().url(url)
-                .header("Accept", "application/json")
-                .header("User-Agent", USER_AGENT)
-                .build()
-
-            val wait = client.newCall(request).execute().use { response ->
+        val request = Request.Builder().url(url)
+            .header("Accept", "application/json")
+            .header("User-Agent", USER_AGENT)
+            .build()
+        repeat(2) { attempt ->
+            cooldown.checkReady()
+            client.newCall(request).execute().use { response ->
                 when {
-                    response.isSuccessful ->
-                        return@withContext response.body?.readAddonJsonBody()?.takeIf { it.isNotBlank() }
-                            ?: throw AddonException("Empty response")
+                    response.isSuccessful -> return@withContext response.body.readAddonJsonBody().takeIf { it.isNotBlank() }
+                        ?: throw AddonException("Empty response")
                     response.code == 404 -> throw AddonNotFound()
-                    // A 5xx is a server having a bad minute and will be tried
-                    // again on the next track; a 4xx is this app asking for
-                    // something it will never be given — a wrong URL, a token
-                    // that has expired — and no amount of retrying fixes it.
-                    // The sources screen renders the two differently, and
-                    // painting a transient outage as a configuration error
-                    // sends people to re-paste a URL that was always correct.
+                    response.code == 429 -> cooldown.refused(response.header("Retry-After"), attempt != 0)
                     response.code >= 500 -> throw AddonUnavailable("HTTP ${response.code}")
-                    response.code != 429 -> throw AddonException("HTTP ${response.code}")
-                    attempt >= MAX_RETRIES -> throw AddonUnavailable("This addon is rate limiting Cosmotune")
-                    else -> retryAfterMs(response.header("Retry-After"), attempt)
+                    else -> throw AddonException("HTTP ${response.code}")
                 }
             }
-            quietUntilMs = System.currentTimeMillis() + wait
-            attempt++
         }
-        // Unreachable: every path out of the loop returns or throws.
-        @Suppress("UNREACHABLE_CODE")
-        throw AddonException("unreachable")
-    }
-
-    /** How long to wait after a 429, from the header when it sent one. */
-    private fun retryAfterMs(header: String?, attempt: Int): Long {
-        val stated = header?.trim()?.toDoubleOrNull()?.times(1000)?.toLong()
-        return (stated ?: (BACKOFF_BASE_MS shl attempt)).coerceIn(BACKOFF_BASE_MS, BACKOFF_CAP_MS)
+        error("Retry exhausted")
     }
 
     // ── Lifecycle ─────────────────────────────────────────────────────────
@@ -414,7 +377,6 @@ class AddonClient(rawBaseUrl: String, val userSettings: Map<String, String> = em
         searches.clear()
         streams.clear()
         catalogues.clear()
-        quietUntilMs = 0L
     }
 
     /**
@@ -521,10 +483,6 @@ class AddonClient(rawBaseUrl: String, val userSettings: Map<String, String> = em
          * look arriving at the same track moments later.
          */
         const val STREAM_TTL_MS = 5 * 60 * 1000L
-
-        private const val MAX_RETRIES = 2
-        private const val BACKOFF_BASE_MS = 500L
-        private const val BACKOFF_CAP_MS = 8_000L
 
         private val USER_AGENT = "Cosmotune/v${com.cosmotune.music.BuildConfig.VERSION_NAME}"
 

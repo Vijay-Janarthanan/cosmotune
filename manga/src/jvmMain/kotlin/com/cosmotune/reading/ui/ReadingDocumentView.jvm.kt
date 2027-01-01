@@ -124,6 +124,7 @@ internal actual val readingCenterTap: Boolean = false
                 if (!loaded || chapter != currentHref || chapter != loadedHref || control?.applyingMarks == true) return@runCatching
                 val next = ReadingLocator(currentHref, values["progression"]?.jsonPrimitive?.doubleOrNull?.coerceIn(0.0, 1.0) ?: 0.0,
                     scrollOffset = values["scrollOffset"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
+                    textOffset = values["textOffset"]?.jsonPrimitive?.contentOrNull?.toIntOrNull(),
                     highlightId = values["highlightId"]?.jsonPrimitive?.contentOrNull)
                 loadedHref = currentHref
                 if (next != lastEmitted) { lastEmitted = next; latestLocator(next) }
@@ -247,7 +248,7 @@ internal class DesktopReadingPdf(file: File) : ReadingPdfEngine {
             chosen
         } ?: return@launch
         try { withContext(Dispatchers.IO) { target.writeBytes(bytes) } } catch (_: Exception) { latestError("The file could not be saved there.") }
-    }; Unit } }
+    } } }
 }
 
 @Composable actual fun rememberReadingImport(kind: ReadingPick, onPicked: (String, () -> InputStream) -> Unit): () -> Unit {
@@ -267,5 +268,5 @@ internal class DesktopReadingPdf(file: File) : ReadingPdfEngine {
             chosen
         }
         selected?.let { latest(it.name) { it.inputStream() } }
-    }; Unit } }
+    } } }
 }

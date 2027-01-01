@@ -257,7 +257,7 @@ fun CosmoDeviceMusic(
                             count = selected.size, fonts = fonts, look = look, side = side,
                             allSelected = selected.containsAll(shownSongs.map { it.videoId }),
                             onSelectAll = { selected = shownSongs.mapTo(linkedSetOf()) { it.videoId } },
-                            onDelete = { val chosen = songs.filter { it.videoId in selected }; selected = emptySet(); onDeleteSelected?.invoke(chosen) },
+                            onDelete = { val chosen = songs.filter { it.videoId in selected }; selected = emptySet(); onDeleteSelected(chosen) },
                             onUpload = onUploadSelected?.let { upload -> { val chosen = songs.filter { it.videoId in selected }; selected = emptySet(); upload(chosen) } },
                             onCancel = { selected = emptySet() },
                         )

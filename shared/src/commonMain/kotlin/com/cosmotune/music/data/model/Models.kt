@@ -472,7 +472,20 @@ data class HomeShelf(
     val moreParams: String? = null,
     /** Owning catalogue for replaceable supplemental feeds. Null for the main YouTube feed. */
     val sourceId: String? = null,
-)
+    val sectionId: String? = null,
+    val ranked: Boolean = false,
+    /** Continuations can be account-bound. Never include them in backups or disk caches. */
+    @kotlinx.serialization.Transient val providerPage: ProviderPage? = null,
+) {
+    val preferenceKey: String get() = when {
+        sectionId != null -> "section:$sourceId:$sectionId"
+        sourceId?.startsWith("discovery:") == true -> "section:$sourceId"
+        else -> title
+    }
+}
+
+data class ProviderPage(val provider: String, val versionHash: String, val country: String,
+    val language: String, val section: String, val token: String?)
 
 /**
  * These shelves minus any that mostly repeat one already on the page, or one earlier in this

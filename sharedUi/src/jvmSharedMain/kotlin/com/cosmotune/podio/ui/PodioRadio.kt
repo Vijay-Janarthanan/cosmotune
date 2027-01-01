@@ -25,9 +25,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ArrowDownward
-import androidx.compose.material.icons.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.East
+import androidx.compose.material.icons.outlined.West
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Public
@@ -310,10 +310,10 @@ private fun stationsLine(m: PodioModel): String {
     }
     if (m.host.remoteGlobeControls) {
         OrbitChipRow(side, Modifier.padding(top = 6.dp)) {
-            OrbitPageButton(Icons.Outlined.ArrowBack, "Pan west", { view.pan(east = -1) })
+            OrbitPageButton(Icons.Outlined.West, "Pan west", { view.pan(east = -1) })
             OrbitPageButton(Icons.Outlined.ArrowUpward, "Pan north", { view.pan(north = 1) })
             OrbitPageButton(Icons.Outlined.ArrowDownward, "Pan south", { view.pan(north = -1) })
-            OrbitPageButton(Icons.Outlined.ArrowForward, "Pan east", { view.pan(east = 1) })
+            OrbitPageButton(Icons.Outlined.East, "Pan east", { view.pan(east = 1) })
         }
     }
 }

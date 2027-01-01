@@ -77,8 +77,10 @@ object VideoMatcher {
     fun publisherRejection(candidate: VideoCandidate, title: String, artist: String, album: String? = null): String? {
         talkOverUpload(candidate, title, artist)?.let { return "a reaction, review or cover upload (\"$it\")" }
         if (!candidate.isOfficialMusicVideo && !candidate.isVerifiedChannel && !candidate.linkedVerifiedPublisher) return "channel not verified"
-        if (!namesSong(candidate, title)) return "title does not name the song"
         val filmMatches = album?.let { hasFilmContext(candidate.title, it) } == true
+        if (!namesSong(candidate, title) && !(filmMatches && shortFilmCredit(candidate, title, artist, album))) {
+            return "title does not name the song"
+        }
         val artistMatches = isCreditedArtistChannel(candidate, artist)
         val channel = compact(candidate.channelTitle)
         if (!artistMatches && listOf("dance", "fitness", "choreo", "reaction", "fan", "edits", "status").any { channel.contains(it) }) return "fan, dance or reaction channel"
@@ -123,6 +125,23 @@ object VideoMatcher {
         }
     }
 
+    // A publisher can credit a three-word catalogue title by its first two words.
+    // Require separate, complete film, song and artist fields. Never shorten general searches.
+    private fun shortFilmCredit(candidate: VideoCandidate, title: String, artist: String, album: String?): Boolean {
+        if (album.isNullOrBlank() || recordingVersion.containsMatchIn(title)) return false
+        val words = title.trim().split(Regex("\\s+"))
+        if (words.size != 3 || words.any { it.length < 3 || !it.all(Char::isLetter) } ||
+            words[1].equals(words[2], ignoreCase = true)) return false
+        val short = words.take(2).joinToString(" ")
+        val film = filmKey(cleanFilmName(album))
+        if (film.length < 3 || film == filmKey(short)) return false
+        val fields = candidate.title.split(Regex("""\s+[-–—]\s+|\|""")).map(String::trim)
+        if (fields.size != 3) return false
+        val credits = creditedArtists(artist).filter { it.length >= 4 }
+        return fields.any { it.equals("$short Video", ignoreCase = true) } &&
+            fields.any { filmKey(it) == film } && fields.any { compact(it) in credits && filmKey(it) != film }
+    }
+
     /**
      * Why a search result is not among the song's eligible videos, or null when it is. The expanded search logs it for
      * every result it leaves out, so an empty "eligible" list says which filter took each one out.
@@ -130,8 +149,7 @@ object VideoMatcher {
     fun rejection(candidate: VideoCandidate, title: String, artist: String, durationSec: Long = 0L, album: String? = null): String? {
         val publisher = publisherRejection(candidate, title, artist, album)
         if (publisher != null && !hasFallbackEvidence(candidate, title, artist, album)) return publisher
-        val score = scoreCandidate(candidate, title, artist, durationSec) +
-            if (!album.isNullOrBlank() && hasFilmContext(candidate.title, album)) 80 else 0
+        val score = contextualScore(candidate, title, artist, durationSec, album)
         return if (score > 0) null else "ranked out (${scoreNote(candidate, title, artist, durationSec)})"
     }
 
@@ -433,11 +451,21 @@ object VideoMatcher {
         expectedDurationSec: Long = 0L,
         limit: Int = 3,
         album: String? = null,
-    ): List<VideoCandidate> = candidates
-        .map { it to (scoreCandidate(it, expectedTitle, expectedArtist, expectedDurationSec) +
-            if (!album.isNullOrBlank() && hasFilmContext(it.title, album)) 80 else 0) }
-        .filter { it.second > 0 }
-        .sortedByDescending { it.second }
-        .take(limit)
-        .map { it.first }
+    ): List<VideoCandidate> {
+        val ranked = candidates.map { it to contextualScore(it, expectedTitle, expectedArtist, expectedDurationSec, album) }
+            .filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }
+        // A shared singer or a similar title can still name another film's recording.
+        // Narrow the list only when an eligible publisher actually identifies this film and song.
+        if (album.isNullOrBlank() || hasFilmContext(expectedTitle, album)) return ranked.take(limit)
+        val film = ranked.filter { hasFilmContext(it.title, album) }
+        val confirmed = film.any { hasPublisherEvidence(it, expectedTitle, expectedArtist, album) }
+        return (if (confirmed) film else ranked).take(limit)
+    }
+
+    private fun contextualScore(candidate: VideoCandidate, title: String, artist: String, seconds: Long, album: String?): Int {
+        val film = !album.isNullOrBlank() && hasFilmContext(candidate.title, album)
+        if (film && !namesSong(candidate, title) && shortFilmCredit(candidate, title, artist, album) &&
+            (seconds < MIN_SONG_VIDEO_SEC || kotlin.math.abs(candidate.durationSec - seconds) > 15L)) return 0
+        return scoreCandidate(candidate, title, artist, seconds) + if (film) 80 else 0
+    }
 }

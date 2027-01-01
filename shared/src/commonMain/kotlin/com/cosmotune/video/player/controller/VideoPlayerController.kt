@@ -137,6 +137,7 @@ class VideoPlayerController(
         var streams: StreamSet? = null
         var selection: Selection? = null
         var live = false
+        var triedReplayPlaylist = false
 
         /** The rung the user picked, or null for Auto. */
         var manual: QualityOption? = null
@@ -599,13 +600,26 @@ class VideoPlayerController(
      */
     private fun select(l: Load, streams: StreamSet, pinned: QualityOption?, s: VideoSettings): Selection {
         val hls = streams.hlsUrl
-        if (l.live && hls != null) return Selection(option = null, input = MediaInput.Hls(hls), video = null, audio = null, ladder = emptyList())
+        if (hls != null && (l.live || useReplayPlaylist(l, streams))) {
+            return Selection(option = null, input = MediaInput.Hls(hls), video = null, audio = null, ladder = emptyList())
+        }
         return choose(l, streams, pinned, s)
+    }
+
+    // During processing the provider may advertise a silent picture or unindexed fragments.
+    // HLS owns rendition and audio choice, but the replay still has VOD seek/history semantics.
+    private fun useReplayPlaylist(l: Load, streams: StreamSet): Boolean {
+        if (l.details?.kind != StreamKind.POST_LIVE || streams.hlsUrl.isNullOrBlank()) return false
+        if (l.triedReplayPlaylist) return true
+        if (streams.videoOnly.isEmpty()) return streams.muxed.isEmpty()
+        val videoReady = streams.videoOnly.any { it.height > 0 && (it.contentLength != null || it.index != null) }
+        val audioReady = streams.audio.any { it.contentLength != null || it.index != null }
+        return !videoReady || !audioReady
     }
 
     /** The audio tracks offered: one per track; none for a live stream (its HLS address picks its own). */
     private fun audioTracksOf(l: Load, streams: StreamSet): List<AudioStream> =
-        if (l.live) emptyList() else streams.audio.distinctBy { it.selectionKey }
+        if (l.live || useReplayPlaylist(l, streams)) emptyList() else streams.audio.distinctBy { it.selectionKey }
 
     private fun choose(l: Load, streams: StreamSet, pinned: QualityOption?, s: VideoSettings): Selection = chooser.choose(
         streams = streams,
@@ -827,6 +841,14 @@ class VideoPlayerController(
      */
     private fun onEngineError(l: Load, kind: PlayerErrorKind) {
         val startupFailure = kind == PlayerErrorKind.SOURCE_EXPIRED || kind == PlayerErrorKind.OTHER
+        val streams = l.streams
+        if (!l.started && !l.triedReplayPlaylist && l.details?.kind == StreamKind.POST_LIVE &&
+            streams != null && !streams.hlsUrl.isNullOrBlank() && l.selection?.input !is MediaInput.Hls &&
+            l.manual == null && l.audioTrackId == null && !streams.isExpired(clock())) {
+            l.triedReplayPlaylist = true
+            reloadWith(l, streams, recoveryPosition(l), play = true, pinned = null)
+            return
+        }
         if (!l.started && startupFailure && tryCombinedStream(l)) return
         val refetch = l.local == null && when {
             l.started -> kind == PlayerErrorKind.SOURCE_EXPIRED && l.budget.tryUse()

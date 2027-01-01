@@ -188,6 +188,12 @@ abstract class MediaWidget : AppWidgetProvider() {
             fallbackWidthDp: Int,
         ) {
             val size = measure(context, manager, id, fallbackWidthDp)
+            if (MediaWidgetSnapshot.load(context) != snapshot) return
+            if (!snapshot.hasTrack) {
+                lastArt.remove(id)
+                manager.push(id, views(context, snapshot, size, null))
+                return
+            }
             val cached = MediaWidgetArt.peek(key, size.widthPx, size.heightPx, size.bandPx)
             if (cached == null) {
                 // The picture still has to be drawn, and that can mean a network
@@ -215,6 +221,7 @@ abstract class MediaWidget : AppWidgetProvider() {
                 key = key,
                 cornerRadiusPx = size.cornerRadiusPx,
             )
+            if (MediaWidgetSnapshot.load(context) != snapshot) return
             lastArt[id] = art
             manager.push(id, views(context, snapshot, size, art))
         }

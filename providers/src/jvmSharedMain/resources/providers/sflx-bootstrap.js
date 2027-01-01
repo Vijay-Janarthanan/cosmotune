@@ -2,6 +2,11 @@
 (function(bridge, config) {
   'use strict';
   const stringify = JSON.stringify, parse = JSON.parse;
+  // QuickJS sends standard UTF-8 to a JNI string boundary that expects modified
+  // UTF-8. Keep supplementary characters as JSON escapes only on that boundary.
+  // Never change the payload a package signs or sends to its own API.
+  const wireJSON = value => stringify(value).replace(/[\uD800-\uDFFF]/g,
+    c => '\\u' + c.charCodeAt(0).toString(16));
   const callbacks = new Map(); let nextCallback = 0, extension;
   function pack(value, seen = []) {
     if (value == null) return null;
@@ -25,7 +30,7 @@
   function call(method, args = []) {
     const firstCallback=nextCallback; let pending;
     try {
-      let result=parse(bridge(method,stringify(pack(args))));
+      let result=parse(bridge(method,wireJSON(pack(args))));
       for (;;) {
         if(result.failure)throw Error(result.failure);
         pending=result.pending;
@@ -134,7 +139,7 @@
     const tracks = playlistRows.splice(0, 100);
     const more = playlistRows.length > 0;
     if (!more) playlistRows = undefined;
-    return stringify(pack({ metadata, tracks, more }));
+    return wireJSON(pack({ metadata, tracks, more }));
   }
   return {
     registered:()=>!!extension && typeof extension==='object',
@@ -168,8 +173,8 @@
       if(name==='postProcessV2' && !extension.postProcessV2){name='postProcess';args[0]=args[0].path;}
       const fn=extension[name] || globalThis[name];
       const result=typeof fn==='function'?fn.apply(extension,args):name==='completeGrant' && config.signedSession?session.completeGrant(...args):null;
-      if(result && typeof result.then==='function')return result.then(v=>stringify(pack(v)));
-      return stringify(pack(result));
+      if(result && typeof result.then==='function')return result.then(v=>wireJSON(pack(v)));
+      return wireJSON(pack(result));
     },
   };
 })

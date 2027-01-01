@@ -65,8 +65,9 @@ internal data class BookEditionPlan(
     val unmatched: Int,
 ) {
     val count get() = highlights.size + bookmarks.size
-    fun destination(locator: ReadingLocator?): ReadingLocator? = when {
-        locator == null -> null
+    /** A jump from an old note must not replace an existing position on the destination edition. */
+    fun destination(locator: ReadingLocator?, state: ReadingState): ReadingLocator? = when {
+        locator == null || target.id in state.progress -> null
         locator.highlightId != null -> highlights.entries.find { it.key.id == locator.highlightId }?.value?.locator()
         else -> bookmarks.entries.find { it.key.locator == locator }?.value?.locator
     }

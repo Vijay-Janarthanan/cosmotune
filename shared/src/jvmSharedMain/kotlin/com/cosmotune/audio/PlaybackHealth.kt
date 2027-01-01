@@ -196,7 +196,7 @@ object FidelityScore {
         if (facts?.dsdConvertedToPcm == true) out += Deduction(3, "DSD turned into PCM to play")
         facts?.alteringStage?.let { out += Deduction(5, "${it.replaceFirstChar(Char::uppercase)} changes the sound") }
         val rateChanged = decodedRateHz != null && outputRateHz != null && decodedRateHz > 0 && outputRateHz > 0 && decodedRateHz != outputRateHz
-        if (rateChanged) out += Deduction(5, "Resampled from ${khz(decodedRateHz!!)} to ${khz(outputRateHz!!)}")
+        if (rateChanged) out += Deduction(5, "Resampled from ${khz(decodedRateHz)} to ${khz(outputRateHz)}")
         else if (facts?.resampledByApp == true) out += Deduction(5, "Resampled on the way out")
         if (facts != null && !facts.encodingExact) out += Deduction(8, facts.encodingDetail?.replaceFirstChar(Char::uppercase) ?: "The output format can't carry every bit")
         when (facts?.mixing) {

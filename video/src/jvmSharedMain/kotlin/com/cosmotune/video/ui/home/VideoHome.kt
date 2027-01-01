@@ -296,8 +296,8 @@ fun VideoHome(contentPadding: PaddingValues, wide: Boolean) {
     }
     val status: @Composable () -> Unit = {
         if (all && accountFeed?.sessionExpired == true) HomeNotice(stringResource(Res.string.video_home_account_expired), stringResource(Res.string.video_home_renew_signin), { scope.launch { graph.account.signInRequest() } })
-        else if (all && accountFeed?.firstError == true) HomeNotice(stringResource(Res.string.video_home_account_failed), titleRetry, { accountFeed?.retry() })
-        else if (all && accountFeed?.moreError == true) HomeNotice(stringResource(Res.string.video_home_account_next_failed), titleRetry, { accountFeed?.retry() })
+        else if (all && accountFeed?.firstError == true) HomeNotice(stringResource(Res.string.video_home_account_failed), titleRetry, { accountFeed.retry() })
+        else if (all && accountFeed?.moreError == true) HomeNotice(stringResource(Res.string.video_home_account_next_failed), titleRetry, { accountFeed.retry() })
         if (model.initialError && (hasContent || hasGroups)) HomeNotice(stringResource(Res.string.video_home_kiosk_failed), titleRetry, model::retry)
         if (all && feedState.failedChannels.isNotEmpty() && !feedState.refreshing) HomeNotice(stringResource(Res.string.video_home_subscription_error),
             titleRetry, { scope.launch { refreshFeed(graph.feed, force = true) } })

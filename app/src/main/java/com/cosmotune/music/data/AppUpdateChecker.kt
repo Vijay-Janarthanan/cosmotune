@@ -125,7 +125,7 @@ object AppUpdateChecker {
         runCatching {
             val request = Request.Builder().url(LATEST_RELEASE_URL).build()
             val body = Http.client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) null else response.body?.string()
+                if (!response.isSuccessful) null else response.body.string()
             } ?: error("Release service unavailable")
             val release = json.parseToJsonElement(body) as? JsonObject ?: error("Invalid release")
             val tag = requireNotNull(release["tag_name"]?.jsonPrimitive?.contentOrNull)
@@ -168,7 +168,7 @@ object AppUpdateChecker {
                     return@runCatching
                 }
                 if (!response.isSuccessful) return@runCatching
-                val release = json.parseToJsonElement(response.body?.string() ?: return@runCatching) as? JsonObject ?: return@runCatching
+                val release = json.parseToJsonElement(response.body.string()) as? JsonObject ?: return@runCatching
                 val url = release["html_url"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
                 val highlights = ReleaseHighlights.of(release["body"]?.jsonPrimitive?.contentOrNull)
                 if (highlights.isEmpty()) prefs.edit().putBoolean(KEY_WELCOME_PENDING, false).apply()
@@ -181,7 +181,7 @@ object AppUpdateChecker {
     /** The releases between [since] and [version], from the recent releases' notes; nothing without the network. */
     private fun skippedSince(since: String, version: String): List<com.cosmotune.ReleaseHighlightSet> = runCatching {
         val request = Request.Builder().url("https://api.github.com/repos/${com.cosmotune.CosmoConfig.PROJECT_REPO}/releases?per_page=30").build()
-        val body = Http.client.newCall(request).execute().use { response -> if (response.isSuccessful) response.body?.string() else null }
+        val body = Http.client.newCall(request).execute().use { response -> if (response.isSuccessful) response.body.string() else null }
             ?: return@runCatching emptyList()
         val releases = json.parseToJsonElement(body).jsonArray.mapNotNull { it as? JsonObject }
             .filter { it["draft"]?.jsonPrimitive?.contentOrNull != "true" && it["prerelease"]?.jsonPrimitive?.contentOrNull != "true" }

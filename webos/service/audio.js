@@ -1,6 +1,6 @@
 'use strict'
 
-const { read, secureUrl, clean } = require('./public')
+const { read, secureUrl, clean, plain } = require('./public')
 const apple = 'https://itunes.apple.com/'
 const validId = value => typeof value === 'string' && /^[1-9]\d{0,15}$/.test(value)
 
@@ -16,8 +16,12 @@ function audioItems(items, series) {
       if (row.kind !== 'podcast-episode' || String(row.collectionId) !== series ||
           row.episodeContentType !== 'audio' || !url) continue
       const minutes = Math.ceil(Number(row.trackTimeMillis) / 60000)
+      const type = String(row.episodeType || '').trim().toLowerCase()
+      const summary = plain(row.shortDescription || row.description).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
       results.set(id, {
         kind: 'episode', id, series, title, image, url, subtitle: clean(row.collectionName),
+        ...(summary ? { summary } : {}),
+        ...(['full', 'trailer', 'bonus'].includes(type) ? { episodeType: type } : {}),
         date: clean(row.releaseDate).slice(0, 10), duration: minutes > 0 ? minutes + ' min' : '',
       })
     } else if (row.kind === 'podcast') {

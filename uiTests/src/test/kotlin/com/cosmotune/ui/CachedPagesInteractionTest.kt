@@ -189,11 +189,16 @@ class CachedPagesInteractionTest {
         val calls = AtomicInteger()
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             calls.incrementAndGet()
-            // Home loads the classics feed before Browse opens. Both catalogues must return valid, cacheable data.
+            // Browse opens Free books first. Exercise both that shelf and Trending, including their caches.
             val body = if (chain.request().url.host == "standardebooks.org") {
                 """<feed xmlns="http://www.w3.org/2005/Atom"><entry><id>cached</id><title>A cached classic</title>
                     <link rel="enclosure" type="application/epub+zip" href="https://standardebooks.org/ebooks/author/novel/downloads/novel.epub"/>
                 </entry></feed>""".toResponseBody("application/atom+xml".toMediaType())
+            } else if (chain.request().url.host == "gutendex.com") {
+                """{"count":1,"next":null,"results":[{"id":41,"title":"A cached novel","media_type":"Text",
+                   "copyright":false,"authors":[{"name":"A Writer"}],
+                   "formats":{"application/epub+zip":"https://www.gutenberg.org/ebooks/41.epub3.images"}}]}"""
+                    .toResponseBody("application/json".toMediaType())
             } else {
                 """{"numFound":1,"docs":[{"key":"/works/OL200W","title":"A cached atlas","author_name":["Mira Sen"],"ebook_access":"no_ebook"}]}"""
                     .toResponseBody("application/json".toMediaType())
@@ -208,12 +213,17 @@ class CachedPagesInteractionTest {
         } } }
         waitForText("A cached classic")
         compose.onNode(hasNavTab("Browse")).performClick()
+        waitForText("A cached novel")
+        compose.onNode(hasText("Trending")).performClick()
         waitForText("A cached atlas")
         val asked = calls.get()
 
         leaveAndReturn(shown)
         assertShows("A cached classic")
         compose.onNode(hasNavTab("Browse")).performClick()
+        compose.waitForIdle()
+        assertShows("A cached novel")
+        compose.onNode(hasText("Trending")).performClick()
         compose.waitForIdle()
         assertShows("A cached atlas")
         assertEquals(asked, calls.get(), "no second fetch inside the freshness window")

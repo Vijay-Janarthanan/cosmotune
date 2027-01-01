@@ -1,12 +1,16 @@
 # Remaining work
 
+## Active release review
+
+See the [1.0.60 release notes](releases/1.0.60.md) and [release plan](RELEASE_PLAN.md) for changes, open issues and test evidence. The dated entries below preserve earlier decisions and need rechecking before carrying an item forward.
+
 ## 1.0.24 integration checkpoint — 16 November 2026
 
 The [current upstream review](UPSTREAM_REVIEW_2026-11-16.md) supersedes older upstream-gap snapshots below. The scoped implementation is recorded in [1.0.24 notes](releases/1.0.24.md), with [validation and publication evidence](UPSTREAM_VALIDATION_2026-11-16.md). Historical release checkpoints below are retained as history, not the current release number. Physical hardware/account checks remain distinct from automated coverage.
 
 Reviewed 2 November 2026 against the 1.0.13 baseline, updated for published 1.0.14 and the [new upstream comparison](UPSTREAM_REVIEW_2026-11-02.md). A source implementation, passing checks, device/account validation and publication are separate evidence.
 
-## Current release: 1.0.14
+## Historical release 1.0.14
 
 The release workflow passed for Android phone/watch/TV, Windows, Linux, both macOS architectures and browser helpers. [1.0.14 notes](releases/1.0.14.md) describe the supported scope; physical-device and provider-account limits remain below.
 

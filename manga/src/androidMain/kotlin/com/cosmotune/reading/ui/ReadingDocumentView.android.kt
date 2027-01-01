@@ -212,6 +212,7 @@ private fun scriptResult(raw: String?): String? = runCatching {
                     val href = web.url?.let(content::href)?.substringBefore('#') ?: return@runCatching
                     val next = ReadingLocator(href, position["progression"]?.jsonPrimitive?.doubleOrNull?.coerceIn(0.0, 1.0) ?: 0.0,
                         scrollOffset = position["scrollOffset"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
+                        textOffset = position["textOffset"]?.jsonPrimitive?.contentOrNull?.toIntOrNull(),
                         highlightId = position["highlightId"]?.jsonPrimitive?.contentOrNull)
                     loadedHref = href
                     if (next != lastEmitted) { lastEmitted = next; latestLocator(next) }

@@ -12,12 +12,24 @@ import coil3.compose.AsyncImage
 
 /** Keeps the last decoded portrait on screen until its replacement succeeds, within one exact identity. */
 @Composable
-internal fun RetainedArtistImage(url: String?, identity: String?, modifier: Modifier = Modifier, alignment: Alignment = Alignment.Center) {
+internal fun RetainedArtistImage(
+    url: String?,
+    identity: String?,
+    modifier: Modifier = Modifier,
+    alignment: Alignment = Alignment.Center,
+    onAspect: ((Float) -> Unit)? = null,
+) {
     var decoded by remember(identity) { mutableStateOf<Painter?>(null) }
     val latest by rememberUpdatedState(url)
     Box(modifier) {
         decoded?.let { Image(it, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = alignment) }
         AsyncImage(url, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = alignment,
-            onSuccess = { state -> if (latest == url) decoded = state.painter })
+            onSuccess = { state ->
+                if (latest == url) {
+                    decoded = state.painter
+                    val image = state.result.image
+                    if (image.width > 0 && image.height > 0) onAspect?.invoke(image.width.toFloat() / image.height)
+                }
+            })
     }
 }

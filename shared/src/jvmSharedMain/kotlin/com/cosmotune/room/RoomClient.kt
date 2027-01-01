@@ -220,13 +220,11 @@ class RoomClient(
     suspend fun setCoHost(memberUid: String, coHost: Boolean): Result<Unit> = guarded {
         val c = code ?: throw RoomException(RoomException.Reason.NOT_IN_ROOM, "Not in a room")
         if (coHost) rtdb.put("rooms/$c/meta/coHosts/$memberUid", JsonPrimitive(true)) else rtdb.delete("rooms/$c/meta/coHosts/$memberUid")
-        Unit
     }
 
     private suspend fun hostSetting(name: String, value: JsonPrimitive): Result<Unit> = guarded {
         val c = code ?: throw RoomException(RoomException.Reason.NOT_IN_ROOM, "Not in a room")
         rtdb.put("rooms/$c/meta/$name", value)
-        Unit
     }
 
     /** Host only: removes a member. They may come back; the room holds no grudge. */
@@ -237,7 +235,6 @@ class RoomClient(
             put("rooms/$c/members/${target.seat}", JsonNull)
             put("rooms/$c/uids/$memberUid", JsonNull)
         })
-        Unit
     }
 
     // ---- talking ----
@@ -255,7 +252,6 @@ class RoomClient(
             ref?.let { put("ref", RoomMapping.trackJson(it)) }
             put("t", ServerTimestamp)
         })
-        Unit
     }
 
     suspend fun askToPlay(track: PartyTrack, message: String = ""): Result<Unit> = sendChat(message, "request", track)
@@ -264,7 +260,6 @@ class RoomClient(
     suspend fun setMicLive(live: Boolean): Result<Unit> = guarded {
         val c = code ?: throw RoomException(RoomException.Reason.NOT_IN_ROOM, "Not in a room")
         rtdb.put("rooms/$c/members/$seat/mic", JsonPrimitive(if (live) "live" else "muted"))
-        Unit
     }
 
     fun close() {

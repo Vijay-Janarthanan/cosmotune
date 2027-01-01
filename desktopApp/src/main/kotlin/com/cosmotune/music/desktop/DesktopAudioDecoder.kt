@@ -52,6 +52,7 @@ import org.bytedeco.ffmpeg.global.swresample.swr_get_out_samples
 import org.bytedeco.ffmpeg.global.swresample.swr_init
 import org.bytedeco.ffmpeg.swresample.SwrContext
 import org.bytedeco.javacpp.BytePointer
+import org.bytedeco.javacpp.Loader
 import org.bytedeco.javacpp.PointerPointer
 
 /** What a buffer of decoded audio looks like on its way to the speakers. */
@@ -130,6 +131,7 @@ internal class DesktopAudioDecoder(private val onPcm: ((FloatArray, Int, Double,
 
     /** After a seek, decoded audio before this song position is dropped; see [seek]. */
     private var trimBeforeUs: Long? = null
+    private var seekTrimLimitUs = MAX_SEEK_TRIM_US
 
     /** What is actually being decoded, once [open] has succeeded. */
     var measuredFormat: DesktopStreamFormat? = null
@@ -153,11 +155,13 @@ internal class DesktopAudioDecoder(private val onPcm: ((FloatArray, Int, Double,
         transport: String? = null,
         /** A Podio station read by the app itself ([DesktopLiveStream]), so a recording can take its bytes. */
         live: Boolean = false,
+        /** Long remote MP3 narrations can be hundreds of megabytes in a single file. */
+        audiobook: Boolean = false,
     ): Result<Unit> {
         // A private podcast feed's episodes: its login goes with FFmpeg's (or the app's) requests to that feed's server.
         val sent = com.cosmotune.podio.PodioFeedLogins.headersFor(url, headers)
         val ownReads = live && !windowed && transport == null && DesktopLiveStream.suits(url)
-        if (!ownReads) return openWith(url, sent, requested, windowed, transport, ownReads = false)
+        if (!ownReads) return openWith(url, sent, requested, windowed, transport, ownReads = false, audiobook = audiobook)
         // A station the app's own reader cannot open (an old server that answers "ICY 200", a playlist served as a stream) still
         // plays, through FFmpeg's own reader, and goes there straight away next time.
         return openWith(url, sent, requested, windowed = false, transport = null, ownReads = true).recoverCatching { failure ->
@@ -177,12 +181,17 @@ internal class DesktopAudioDecoder(private val onPcm: ((FloatArray, Int, Double,
         windowed: Boolean,
         transport: String?,
         ownReads: Boolean,
+        audiobook: Boolean = false,
     ): Result<Unit> = runCatching {
-        av_log_set_level(AV_LOG_ERROR)
         ensureNetwork()
 
         val options = AVDictionary(null)
         configureNativeNetwork(options, url)
+        // FFmpeg otherwise builds an MP3 frame index by reading from the start, even on a range-capable server.
+        // Set this before opening the file so the demuxer can retain its Xing table when available.
+        val remoteNarration = audiobook && transport == null && (url.startsWith("https://") || url.startsWith("http://")) &&
+            url.substringBefore('?').substringBefore('#').endsWith(".mp3", ignoreCase = true)
+        if (remoteNarration) av_dict_set(options, "fflags", "+fastseek", 0)
         if (headers.isNotEmpty()) {
             // FFmpeg wants one blob with CRLF between fields, not a dictionary.
             val block = headers.entries.joinToString("") { (name, value) -> "$name: $value\r\n" }
@@ -257,6 +266,9 @@ internal class DesktopAudioDecoder(private val onPcm: ((FloatArray, Int, Double,
             stream.duration() > 0 -> (stream.duration() * streamTimeBase * 1_000_000L).toLong()
             else -> null
         }
+        // There are 100 Xing entries. One interval can exceed the normal 30 s trim budget on a long book.
+        seekTrimLimitUs = if (remoteNarration) maxOf(MAX_SEEK_TRIM_US, (durationUs ?: 0L) / 100 + 1_000_000L)
+            else MAX_SEEK_TRIM_US
 
         outputFormat = requested.copy(sampleRate = context.sample_rate())
         measuredFormat = measure(decoder.name()?.string, context, opened)
@@ -499,7 +511,7 @@ internal class DesktopAudioDecoder(private val onPcm: ((FloatArray, Int, Double,
         var skip = 0
         val trimTo = trimBeforeUs
         if (trimTo != null) {
-            if (frameUs == null || trimTo - frameUs > MAX_SEEK_TRIM_US) {
+            if (frameUs == null || trimTo - frameUs > seekTrimLimitUs) {
                 // No timestamp to trim against — or one so far short of the target that it is on
                 // another clock than the seek was — so play from wherever the seek landed.
                 trimBeforeUs = null
@@ -581,6 +593,17 @@ internal class DesktopAudioDecoder(private val onPcm: ((FloatArray, Int, Double,
     }
 
     internal companion object {
+        // Loading the native libraries can take seconds on a cold Windows start.
+        // Do this while the first screen is loading, without opening a network
+        // connection or claiming the output device. Playback can still retry.
+        fun warmUp() {
+            kotlin.concurrent.thread(name = "Cosmotune-FFmpeg", isDaemon = true) {
+                runCatching { ensureNetworkReady() }.onFailure {
+                    DesktopTrackLog.log("FFmpeg initialization failed: ${it.javaClass.simpleName}")
+                }
+            }
+        }
+
         /** Shared with the canvas decoder, which needs the same one-time init. */
         fun ensureNetworkReady() = ensureNetwork()
 
@@ -592,9 +615,19 @@ internal class DesktopAudioDecoder(private val onPcm: ((FloatArray, Int, Double,
 
         private var networkReady = false
 
-        fun ensureNetwork() {
+        @Synchronized
+        private fun ensureNetwork() {
             if (networkReady) return
-            avformat_network_init()
+            // Windows runtime DLLs are in JavaCPP's own package. Let its loader
+            // find and cache them there first, so the FFmpeg presets don't walk
+            // the full classpath for each DLL under the wrong package.
+            if (DesktopPlatform.isWindows) {
+                runCatching { Loader.load(Loader::class.java) }.onFailure {
+                    DesktopTrackLog.log("Using FFmpeg's default runtime lookup after ${it.javaClass.simpleName}")
+                }
+            }
+            av_log_set_level(AV_LOG_ERROR)
+            check(avformat_network_init() >= 0) { "FFmpeg network initialization failed" }
             networkReady = true
         }
     }

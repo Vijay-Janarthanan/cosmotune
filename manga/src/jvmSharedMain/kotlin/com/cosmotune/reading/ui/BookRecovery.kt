@@ -88,7 +88,8 @@ internal fun BookRecoverySheet(repository: ReadingRepository, request: RecoverBo
                 }
                 if (choices.isNotEmpty()) item { Text("From your library", style = ReadType.rowTitle(), color = look.ink) }
                 items(choices, key = { it.id }) { edition ->
-                    ReadCoverRow(edition.title, (edition.authors + listOf(edition.format.name, edition.language)).filter { it.isNotBlank() }.joinToString(" · "),
+                    ReadCoverRow(edition.title, listOf(state.bookLabel(edition).removePrefix("Book, "), edition.language,
+                        edition.authors.joinToString(", ")).filter(String::isNotBlank).joinToString(" · "),
                         edition.coverPath?.let(::File), onClick = { run("Checking passages…") { check(edition) } }, key = edition.id,
                         modifier = Modifier.testTag("books:recover:edition:${edition.id}"))
                 }
@@ -114,7 +115,7 @@ internal fun BookRecoverySheet(repository: ReadingRepository, request: RecoverBo
                     ReadButton(if (canCopy) "Copy matches and open" else "Open this edition", {
                         run("Checking the edition…") {
                             if (canCopy) repository.copyEdition(preview)
-                            onOpen(preview.target, preview.destination(request.locator))
+                            onOpen(preview.target, preview.destination(request.locator, repository.state.value))
                         }
                     }, Modifier.focusRequester(focus).testTag("books:recover:confirm"), enabled = busy == null)
                 }

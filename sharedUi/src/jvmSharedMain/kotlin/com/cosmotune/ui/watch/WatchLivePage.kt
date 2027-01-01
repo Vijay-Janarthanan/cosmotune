@@ -70,7 +70,7 @@ import androidx.compose.ui.unit.sp
 import com.cosmotune.ui.components.CosmoIcons
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.ViewList
+import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.cosmotune.ui.orbit.OrbitRoundButton
@@ -525,7 +525,10 @@ private fun Channel.detail(): String? = listOfNotNull(
     when (working) { true -> "Played"; false -> "Last try failed"; null -> null },
     labels.firstOrNull { it.contains("geo", ignoreCase = true) },
     maxHeight.takeIf { it > 0 }?.let { "${it}p" },
-    countries.firstOrNull()?.let { java.util.Locale("", if (it == "uk") "GB" else it.uppercase()).getDisplayCountry(java.util.Locale.ENGLISH) },
+    countries.firstOrNull()?.let {
+        val region = if (it == "uk") "GB" else it.uppercase()
+        java.util.Locale.forLanguageTag("und-$region").getDisplayCountry(java.util.Locale.ENGLISH)
+    },
     languages.firstOrNull()?.let { languageName(it) },
     categories.firstOrNull(),
     liveTag(this),
@@ -581,7 +584,7 @@ private fun ProgrammeCell(p: EpgProgramme?, title: String, time: String?, gone: 
 private fun GuideOrList(asList: Boolean, onChange: (Boolean) -> Unit, look: OrbitLook) {
     Row(Modifier.clip(RoundedCornerShape(20.dp)).background(look.row).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         OrbitRoundButton(Icons.Rounded.GridView, "Guide", look.ink, onClick = { onChange(false) }, size = 44.dp, on = !asList, toggled = !asList, onInk = look.ground)
-        OrbitRoundButton(Icons.Rounded.ViewList, "List", look.ink, onClick = { onChange(true) }, size = 44.dp, on = asList, toggled = asList, onInk = look.ground)
+        OrbitRoundButton(Icons.AutoMirrored.Rounded.ViewList, "List", look.ink, onClick = { onChange(true) }, size = 44.dp, on = asList, toggled = asList, onInk = look.ground)
     }
 }
 

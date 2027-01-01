@@ -6,14 +6,14 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import com.cosmotune.music.ui.player.CanvasArtworkPlayer
-import com.cosmotune.music.ui.player.CanvasContentMode
+import com.cosmotune.ui.pages.ArtistHeaderMedia
+import com.cosmotune.ui.pages.artistPhotoHeight
 import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -145,6 +145,7 @@ fun OrbitArtistPage(
         val maxWidth = maxWidth
         val wide = maxWidth >= 840.dp
         val side = margin ?: orbitPageSide(maxWidth)
+        val photoHeight = artistPhotoHeight(maxWidth.value, maxHeight.value, contentPadding.calculateTopPadding().value).dp
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -158,7 +159,7 @@ fun OrbitArtistPage(
                     albums = shelves.firstOrNull { it.first == ArtistShelfKind.RECORDS }?.second?.items?.size ?: 0,
                     onRadio = onRadio.takeIf { songs.isNotEmpty() }, onShuffle = onShuffle.takeIf { songs.isNotEmpty() }, menu = menu,
                     playing = playing, onPlay = onPlay.takeIf { songs.isNotEmpty() }, fonts = fonts, look = look,
-                    height = contentPadding.calculateTopPadding() + if (wide) 340.dp else (maxWidth * 0.82f).coerceAtMost(380.dp), side = side,
+                    height = photoHeight, side = side,
                     modifier = Modifier.fillMaxWidth().testTag("music:artist:card"),
                     identity = artistIdentity ?: name,
                 )
@@ -275,6 +276,7 @@ private fun TopSongs(
  * it when Apple has one and the motion rules allow), the name with its accent stop and the listeners at its foot with Play beside
  * them, and one row under it: Follow, Shuffle, Radio and More. [top] is the room the window's own bar takes over the picture.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun ArtistHero(
     name: String, photo: String?, clip: CanvasArtwork?, hero: String?, listeners: String?, fill: Color,
@@ -284,33 +286,27 @@ private fun ArtistHero(
     val allowed = clip != null && rememberMotionAllowed()
     val line = listOfNotNull(listeners, albums.takeIf { it > 0 }?.let { if (it == 1) "1 album" else "$it albums" }).joinToString(", ")
     Column(modifier) {
-        Box(Modifier.fillMaxWidth().height(height)) {
-            Box(
-                Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+        ArtistHeaderMedia(
+            photo, hero, clip.takeIf { allowed }, identity, fill,
+            Modifier.fillMaxWidth().height(height)
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
                     drawContent()
-                    drawRect(Brush.verticalGradient(0.44f to Color.Black, 0.78f to Color.Black.copy(alpha = 0.34f), 1f to Color.Transparent), blendMode = BlendMode.DstIn)
-                }.background(Brush.verticalGradient(listOf(fill, fill.copy(alpha = 0.4f)))),
-            ) {
-                com.cosmotune.ui.pages.RetainedArtistImage(photo, identity, Modifier.fillMaxSize(), Alignment.TopCenter)
-                hero?.takeIf { it.isNotBlank() && it != photo }?.let { com.cosmotune.ui.pages.RetainedArtistImage(it, "$identity:hero", Modifier.fillMaxSize(), Alignment.TopCenter) }
-                if (clip != null && allowed) {
-                    var rendered by remember(clip) { mutableStateOf(false) }
-                    CanvasArtworkPlayer(
-                        clip, isPlaying = true, modifier = Modifier.fillMaxSize(), contentMode = CanvasContentMode.CROP,
-                        onRenderedChanged = { rendered = it }, presentationAlpha = { if (rendered) 1f else 0f },
-                    )
-                }
+                    drawRect(Brush.verticalGradient(0.70f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+                },
+        )
+        Row(Modifier.fillMaxWidth().padding(horizontal = side + 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                OrbitStopTitle(name, fonts, look, Modifier.semantics { heading() })
+                if (line.isNotBlank()) Text(line, style = fonts.body, color = look.ink.copy(alpha = 0.8f), modifier = Modifier.padding(top = 2.dp))
             }
-            Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = side + 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                    OrbitStopTitle(name, fonts, look, Modifier.semantics { heading() })
-                    if (line.isNotBlank()) Text(line, style = fonts.body, color = look.ink.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
-                }
-                if (onPlay != null) OrbitPlayButton(playing, onPlay, look, Modifier.testTag("orbit:card:play"), size = 56.dp)
-            }
+            if (onPlay != null) OrbitPlayButton(playing, onPlay, look, Modifier.testTag("orbit:card:play"), size = 56.dp)
         }
         val colors = OrbitCardColors(look.ground, look.ink)
-        Row(Modifier.padding(horizontal = side + 4.dp).padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(
+            Modifier.padding(horizontal = side + 4.dp).padding(top = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
             if (following != null && onToggleFollow != null) OrbitPillButton(
                 if (following) "Following" else "Follow", onToggleFollow, fonts, look, Modifier.testTag("music:artist:follow"),
                 icon = if (following) CosmoIcons.Check else CosmoIcons.Plus,

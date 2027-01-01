@@ -81,6 +81,18 @@ class SmoothPolicyTest {
     }
 
     @Test
+    fun aMatchingTargetKeepsAdjacentRefreshesDespiteCallbackJitter() {
+        val ticks = (1L..120L).map { frame ->
+            frame * 1_000_000_000L / 60 + if (frame % 2L == 1L) 2_000_000L else -2_000_000L
+        }
+        for (hz in listOf(59.94f, 60f)) {
+            assertEquals(120, ticks.map { SmoothPolicy.outputIndex(it, 60, hz) }.distinct().size)
+        }
+        val fast = (0L until 120L).map { it * 1_000_000_000L / 120 }
+        assertEquals(60, fast.map { SmoothPolicy.outputIndex(it, 60, 120f) }.distinct().size)
+    }
+
+    @Test
     fun aNonDisplayTargetDrawsOnlyWhenItsClockAdvances() {
         val frame = 1_000_000_000L / 60
         // 30 fps on a 60 Hz screen: every second vsync draws

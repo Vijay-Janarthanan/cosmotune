@@ -36,7 +36,7 @@ internal class ProviderMediaTransfer(private val network: ProviderNetwork, priva
             var validator: String? = null
             FileOutputStream(part, false).use { output ->
                 part.ownerOnly()
-                while (total == null || written < total!!) {
+                while (total == null || written < total) {
                     check(!network.isCancelled) { "Provider media cancelled" }
                     val start = written
                     val last = start + chunkSize - 1

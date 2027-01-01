@@ -79,7 +79,7 @@ object WikipediaAbout {
             .header("Accept", "application/json")
             .build()
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) null else response.body?.string()?.let(::parse)
+            if (!response.isSuccessful) null else response.body.string().let(::parse)
         }
     }.getOrNull()
 

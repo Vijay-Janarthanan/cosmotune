@@ -119,8 +119,7 @@ object AppleArtistArtRepository {
                 if (previous != null) return@withContext previous
                 if (fresh == null) return@withContext null
             }
-            val settled = fresh ?: return@withContext null
-            diskCache?.save(key, settled.art)?.let { Entry(it.art, it.fetchedAt) } ?: settled
+            diskCache?.save(key, fresh.art)?.let { Entry(it.art, it.fetchedAt) } ?: fresh
         } ?: return null
         synchronized(cache) { cache[key] = entry }
         _updates.value++
@@ -250,7 +249,7 @@ object AppleArtistArtRepository {
         val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
         Http.client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return null
-            return response.body?.string()
+            return response.body.string()
         }
     }
 

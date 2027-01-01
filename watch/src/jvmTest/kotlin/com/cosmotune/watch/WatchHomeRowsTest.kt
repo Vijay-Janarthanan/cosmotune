@@ -192,13 +192,17 @@ class WatchHomeRowsTest {
             val rows = home(HomeFilter.FILMS).rows.filter { it.pluginId == "one" }
             val layout = ShelfLayout().move(rows, rows.last().id, -1).pin(rows[1].id).hide(rows.first().id)
             setShelfLayout(HomeFilter.FILMS, layout, sessionRevision.value)
+            val sources = WatchSourcePreferences("Tamil", 1080, "English", listOf("two", "one"))
+            setSourcePreferences(sources, sessionRevision.value)
             assertEquals(rows[1].id, layout.arrange(rows).first().id)
             assertEquals(before, activePlugins().map { it.id })
             assertNull(preferences.value.shelves[HomeFilter.SERIES])
             val viewer = assertNotNull(addProfile("Second"))
             assertTrue(selectProfile(viewer))
             assertTrue(preferences.value.shelves.isEmpty())
+            assertEquals(WatchSourcePreferences(), preferences.value.sources)
             assertTrue(selectProfile("default"))
+            assertEquals(sources, preferences.value.sources)
             assertEquals(layout, preferences.value.shelves[HomeFilter.FILMS])
         }
 

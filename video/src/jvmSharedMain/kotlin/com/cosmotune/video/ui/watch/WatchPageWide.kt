@@ -19,10 +19,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,6 +39,8 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -78,6 +83,7 @@ import com.cosmotune.ui.orbit.coverFill
 import com.cosmotune.ui.orbit.orbitFonts
 import com.cosmotune.ui.orbit.orbitLook
 import com.cosmotune.video.ui.shell.LocalVideoNavigator
+import kotlinx.coroutines.launch
 
 /*
  * The wide watch page (Orbit board B, "Video watch page": 840 dp and up, the desktop page). Inside the 28 dp page margin: the top row
@@ -199,8 +205,19 @@ internal fun WatchPageWide(
     val previewRoom = if (preview != null) 22.dp else 0.dp
     val available = (height - top - bottom - TOP_ROW_H - CARD_ROOM - previewRoom).coerceAtLeast(120.dp)
     val current by playback.state.collectAsState()
-    val playerHeight = watchFrameHeight(if (theatre) contentWidth else mainWidth, if (theatre) available * WatchRules.THEATRE_MAX_SHARE else available, aspect, WatchSession.fill)
+    val viewport = (height - top - TOP_ROW_H).coerceAtLeast(0.dp)
+    val playerHeight = (if (theatre) WatchRules.theatreHeightDp(contentWidth.value, (viewport - bottom).value, aspect).dp
+        else watchFrameHeight(mainWidth, available, aspect, WatchSession.fill))
         .coerceAtLeast(if (current.embedded != null) 200.dp else 0.dp)
+    val density = LocalDensity.current
+    val theatreScroll = rememberScrollState()
+    val metadataList = androidx.compose.runtime.key(view.videoId, theatre) { rememberLazyListState() }
+    val scope = rememberCoroutineScope()
+    var cardHeight by remember { mutableStateOf(CARD_ROOM) }
+    LaunchedEffect(view.videoId, theatre) { theatreScroll.scrollTo(0) }
+    fun revealPanels() {
+        if (theatre) scope.launch { theatreScroll.animateScrollTo(theatreScroll.maxValue) }
+    }
     val onBounds = remember(pipUpdater) { { rect: Rect -> pipUpdater.bounds(rect) } }
     val openFullWindow = { WatchSession.fullWindow = true }
     val toggleTheatre = { WatchSession.theatre = !WatchSession.theatre }
@@ -234,12 +251,16 @@ internal fun WatchPageWide(
         WatchTransportCard(
             playback = playback, title = view.title, thumbnail = info?.item?.thumbnailUrl, key = view.videoId, screen = screen, wide = true,
             fonts = fonts, look = look, modifier = m,
-            onTitle = if (description != null) ({ showDescription = !showDescription }) else null,
+            onTitle = if (description != null) ({
+                showDescription = !showDescription
+                if (showDescription) revealPanels()
+            }) else null,
             descriptionPreview = preview,
             chapter = view.chapters.getOrNull(view.chapterIndex)?.title,
             onChapters = if (view.chapters.isEmpty()) null else ({
                 showDescription = false
                 chosen = WideSegment.CHAPTERS
+                revealPanels()
             }),
             onDownload = if (streamable) ({ callbacks.onChip(WatchChip.DOWNLOAD) }) else null,
             downloaded = info?.downloadedLabel != null,
@@ -285,32 +306,37 @@ internal fun WatchPageWide(
                     onFullWindow = openFullWindow,
                     onTheatre = toggleTheatre,
                     onPictureInPicture = enterPip,
-                    onLeave = if (navigator.canPop && !fullWindow) ({ navigator.pop(); Unit }) else null,
+                    onLeave = if (navigator.canPop && !fullWindow) ({ navigator.pop() }) else null,
                 )
             },
     ) {
         Column(Modifier.fillMaxSize().padding(start = margin, end = margin, top = top)) {
             WatchTopRow(
                 label = watchLabel(info), fonts = fonts, look = look,
-                onCollapse = if (navigator.canPop) ({ navigator.pop(); Unit }) else null,
+                onCollapse = if (navigator.canPop) ({ navigator.pop() }) else null,
                 onMore = info?.let { { callbacks.onMore(it.item) } },
                 chips = if (segments.size > 1) ({
                     WatchSegmentChips(segments, shownSegment.takeUnless { descriptionOpen }, {
                         showDescription = false
                         chosen = it
+                        revealPanels()
                     }, fonts, look)
                 }) else null,
                 modifier = Modifier.padding(bottom = 6.dp),
             )
-            if (theatre) {
-                video(Modifier.fillMaxWidth())
-                card(Modifier.padding(top = 14.dp))
-                Spacer(Modifier.height(gap))
-            }
-            Row(Modifier.fillMaxWidth().weight(1f)) {
-                Column(Modifier.weight(1f).fillMaxHeight()) {
+            // The theatre card has variable height (text scale, chapters and Back to song). Let it scroll
+            // with the video instead of squeezing the description, queue and actions down to zero.
+            val scroll = if (theatre) Modifier.verticalScroll(theatreScroll) else Modifier
+            Column(Modifier.fillMaxWidth().weight(1f).then(scroll)) {
+                val panels = if (theatre) {
+                    video(Modifier.fillMaxWidth())
+                    card(Modifier.onSizeChanged { cardHeight = with(density) { it.height.toDp() } }.padding(top = 14.dp))
+                    Spacer(Modifier.height(gap))
+                    Modifier.height(WatchRules.theatrePanelsDp(viewport.value, (playerHeight + cardHeight + gap).value).dp)
+                } else Modifier.weight(1f)
+                Row(Modifier.fillMaxWidth().then(panels)) {
                     // The video, the card and the page under them scroll as one, so a long title and the description are always reachable.
-                    LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = bottom)) {
+                    LazyColumn(Modifier.weight(1f).fillMaxHeight(), state = metadataList, contentPadding = PaddingValues(bottom = bottom)) {
                         if (!theatre) {
                             item(key = "video") { video(Modifier.fillMaxWidth()) }
                             item(key = "card") { card(Modifier.padding(top = 14.dp)) }
@@ -318,18 +344,18 @@ internal fun WatchPageWide(
                         item(key = "gap") { Spacer(Modifier.height(8.dp)) }
                         about()
                     }
-                }
-                Spacer(Modifier.width(gap))
-                val pane = Modifier.width(side).fillMaxHeight().padding(bottom = bottom)
-                if (descriptionOpen) {
-                    DescriptionSheet(
-                        title = view.title, originalTitle = view.originalTitle,
-                        meta = MetaLine(info.item, rememberNowMs(), showChannel = true),
-                        description = description, chapters = view.chapters, onSeek = callbacks.onSeek, chapterIndex = view.chapterIndex,
-                        onDismiss = { showDescription = false }, modifier = pane.testTag("video:watch:descriptionPanel"),
-                    )
-                } else {
-                    WideSideColumn(view, shownSegment, callbacks, pane)
+                    Spacer(Modifier.width(gap))
+                    val pane = Modifier.width(side).fillMaxHeight().padding(bottom = bottom)
+                    if (descriptionOpen) {
+                        DescriptionSheet(
+                            title = view.title, originalTitle = view.originalTitle,
+                            meta = MetaLine(info.item, rememberNowMs(), showChannel = true),
+                            description = description, chapters = view.chapters, onSeek = callbacks.onSeek, chapterIndex = view.chapterIndex,
+                            onDismiss = { showDescription = false }, modifier = pane.testTag("video:watch:descriptionPanel"),
+                        )
+                    } else {
+                        WideSideColumn(view, shownSegment, callbacks, pane)
+                    }
                 }
             }
         }

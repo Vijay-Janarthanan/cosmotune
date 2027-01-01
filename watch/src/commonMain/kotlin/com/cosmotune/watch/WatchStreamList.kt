@@ -17,11 +17,20 @@ data class WatchStreamFilter(
     val subtitleLanguage: String? = null,
     val under4GB: Boolean = false,
     val sort: WatchStreamSort = WatchStreamSort.RECOMMENDED,
+    val maxHeight: Int? = null,
+    val providerOrder: List<String> = emptyList(),
 ) {
-    val hasFilters: Boolean get() = quality != null || providerId != null || audioLanguage != null || subtitleLanguage != null || under4GB
+    val hasFilters: Boolean get() = quality != null || providerId != null || audioLanguage != null || subtitleLanguage != null || under4GB || maxHeight != null
+
+    fun preferences() = WatchSourcePreferences(audioLanguage, maxHeight ?: when (quality) {
+        "4K" -> 2160
+        "8K" -> 4320
+        else -> quality?.removeSuffix("p")?.toIntOrNull()
+    }, subtitleLanguage, providerOrder)
 
     private fun matchesOtherFilters(stream: Stream): Boolean =
         (providerId == null || stream.source.pluginId == providerId) &&
+            (maxHeight == null || (stream.height ?: 0) in 1..maxHeight) &&
             (!under4GB || (stream.sizeBytes ?: 0L) in 1L until (4L shl 30)) &&
             (audioLanguage == null || stream.watchAudioLanguages.any { LanguageCodes.same(it, audioLanguage) }) &&
             (subtitleLanguage == null || stream.watchSubtitleLanguages.any { LanguageCodes.same(it, subtitleLanguage) })
@@ -41,7 +50,9 @@ data class WatchStreamFilter(
             (quality == null || stream.displayQuality == quality) && matchesOtherFilters(stream)
         }
         return when (sort) {
-            WatchStreamSort.RECOMMENDED -> matches
+            WatchStreamSort.RECOMMENDED -> if (providerOrder.isEmpty()) matches else matches.sortedBy {
+                providerOrder.indexOf(it.source.pluginId).takeIf { index -> index >= 0 } ?: Int.MAX_VALUE
+            }
             WatchStreamSort.QUALITY -> matches.sortedByDescending { it.height?.takeIf { h -> h > 0 } ?: 0 }
             WatchStreamSort.SIZE -> matches.sortedBy { it.sizeBytes?.takeIf { bytes -> bytes > 0 } ?: Long.MAX_VALUE }
         }

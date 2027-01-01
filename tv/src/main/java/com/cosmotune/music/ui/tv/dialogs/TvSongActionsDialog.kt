@@ -132,6 +132,10 @@ fun TvSongActionMenuDialog(
     val openCanvas by AppSettings.openCanvasEnabled.collectAsState()
 
     when (sheet) {
+        SongSheet.Sources -> {
+            TvSourceReport(song, mediaController) { sheet = SongSheet.Actions }
+            return
+        }
         SongSheet.Video -> {
             TvChooseSongVideo(song, onDismiss)
             return
@@ -263,6 +267,10 @@ fun TvSongActionMenuDialog(
                     onClick = { sheet = SongSheet.Sleep },
                 )
             }
+            if (mediaController?.currentMediaItem?.mediaId == song.videoId) item {
+                TvListRow(title = "Audio sources", subtitle = "Playing source and alternatives",
+                    trailingIcon = Icons.Rounded.Info, onClick = { sheet = SongSheet.Sources })
+            }
             item {
                 TvListRow(
                     title = "Stats for nerds",
@@ -275,7 +283,42 @@ fun TvSongActionMenuDialog(
     }
 }
 
-private enum class SongSheet { Actions, Playlist, Sleep, Equalizer, Video }
+private enum class SongSheet { Actions, Playlist, Sleep, Equalizer, Video, Sources }
+
+@Composable
+private fun TvSourceReport(song: Song, controller: MediaController?, back: () -> Unit) {
+    val sources = com.cosmotune.music.data.sources.AudioSourceComparisons
+    val reports by sources.state.collectAsState()
+    val stats by com.cosmotune.music.data.NerdStats.current.collectAsState()
+    val report = reports[sources.key(com.cosmotune.music.data.sources.TrackMatcher.targetOf(song))]
+    val active = controller?.currentMediaItem?.mediaId == song.videoId
+    val current = if (active) sources.playingOffer(report, stats?.sourceId, stats?.sourceName) else null
+    val pinned = sources.originalPinned(song.videoId)
+    val now by androidx.compose.runtime.produceState(System.currentTimeMillis(), report) {
+        val retry = report?.offers?.mapNotNull { it.retryAtMs }?.maxOrNull() ?: 0L
+        do {
+            value = System.currentTimeMillis()
+            if (value >= retry) break
+            kotlinx.coroutines.delay(1000)
+        } while (true)
+    }
+    val name = current?.name ?: stats?.sourceName ?: "Waiting for audio"
+    val codec = com.cosmotune.music.data.NerdStats.codecLabel(stats?.mimeType)
+    val details = listOfNotNull(name, codec, stats?.sampleRateHz?.let { "$it Hz" }, stats?.bitDepth?.let { "$it-bit" }).joinToString(" · ")
+    TvDialog(title = "Audio sources", message = if (active) details else "Playback moved to another track.", onDismissRequest = back) {
+        LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp), contentPadding = PaddingValues(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item { TvListRow(title = "Back", modifier = Modifier.tvInitialFocus(), onClick = back) }
+            if (active) items(report?.offers.orEmpty(), key = { it.id }) { offer ->
+                val formats = offer.formats.take(2).joinToString(" · ") { it.summary }
+                val reason = sources.explanation(offer, current, pinned, now)
+                TvListRow(title = offer.name + if (offer == current) " · Playing" else "",
+                    subtitle = listOf(reason, formats).filter { it.isNotBlank() }.joinToString(" · "),
+                    onClick = back)
+            }
+        }
+    }
+}
 
 @Composable
 private fun TvChooseSongVideo(song: Song, onDismiss: () -> Unit) {

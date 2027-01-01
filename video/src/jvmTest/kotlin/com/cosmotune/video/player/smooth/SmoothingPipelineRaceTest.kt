@@ -7,6 +7,8 @@ import com.sun.jna.Pointer
 import org.jetbrains.skia.Rect
 import org.jetbrains.skia.Surface
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -25,6 +27,31 @@ import kotlin.test.assertTrue
  */
 class SmoothingPipelineRaceTest {
     private val interval = 41_708_333L // 23.976 fps
+
+    @Test fun motionDropsToBlendOnlyAfterRepeatedDrawCostJumps() {
+        val cadence = MotionDrawCadence()
+        val period = 16_666_667L
+        var at = 0L
+        fun draw(ms: Long) {
+            cadence.record(at, ms * 1_000_000, period)
+            at += period
+        }
+        repeat(40) { draw(12) } // consistently expensive, still paced
+        repeat(2) { draw(1); draw(12) }
+        assertTrue(!cadence.useBlend)
+        repeat(24) { draw(12) } // old spikes have aged out
+        repeat(2) { draw(1); draw(12) }
+        assertTrue(!cadence.useBlend)
+        at += period * 100 // pause
+        repeat(2) { draw(1); draw(12) }
+        assertTrue(!cadence.useBlend)
+        draw(1)
+        draw(12)
+        assertTrue(cadence.useBlend)
+        cadence.reset()
+        repeat(32) { draw(1); draw(7) }
+        assertTrue(!cadence.useBlend)
+    }
 
     private fun frames(width: Int, height: Int, count: Int): List<FrameBuffer> = List(count) { k ->
         FrameBuffer(width, height).also { Pointer(it.address).setMemory(0L, (it.stride * it.height).toLong(), (40 + 20 * k).toByte()) }
@@ -61,7 +88,7 @@ class SmoothingPipelineRaceTest {
         }
     }
 
-    @Test
+    @org.junit.Test(timeout = 30_000)
     fun drawingWhileTheRingReusesSnapshotsAndTheSizeChangesRebuildsThePoolIsSafe() {
         val pipeline = SmoothingPipeline(displayHz = { 60f })
         pipeline.configure(SmoothnessSettings(mode = SmoothMode.BLEND))
@@ -124,6 +151,36 @@ class SmoothingPipelineRaceTest {
             stop.set(true)
             drawer.join(10_000)
             assertNull(failure.get(), "the drawing thread threw: ${failure.get()}")
+        }
+    }
+
+    @Test
+    fun anEstimatorWaitingDuringAResizeSkipsTheOldPoolAndAcceptsTheNewPair() {
+        val executor = object : ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, LinkedBlockingQueue()) {
+            var waiting: Runnable? = null
+            override fun execute(command: Runnable) { waiting = command }
+            fun runPending() = checkNotNull(waiting).also { waiting = null }.run()
+        }
+        var measured = 0L
+        val pipeline = SmoothingPipeline(displayHz = { 60f }, nanos = { ++measured }, analysisExecutor = executor)
+        try {
+            pipeline.configure(SmoothnessSettings(mode = SmoothMode.SMOOTH))
+            val big = frames(320, 180, 3)
+            val small = frames(256, 144, 2)
+            var at = 10_000_000_000L
+            for (k in 0 until 14) {
+                pipeline.onSourceFrame(big[k % big.size], at)
+                at += interval
+                if (executor.waiting != null) break
+            }
+            pipeline.onSourceFrame(small.first(), at)
+            executor.runPending()
+            assertEquals(0L, measured, "a resized pool must discard stale work before estimation")
+            pipeline.onSourceFrame(small.last(), at + interval)
+            executor.runPending()
+            assertTrue(measured > 0L, "new frames still reach the estimator")
+        } finally {
+            pipeline.close()
         }
     }
 

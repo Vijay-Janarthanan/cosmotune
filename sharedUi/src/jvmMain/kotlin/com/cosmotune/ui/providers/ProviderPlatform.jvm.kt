@@ -50,7 +50,7 @@ import kotlinx.coroutines.withContext
             selected
         }
         if (file != null) latest.value(file.name) { file.inputStream() }
-    }; Unit } }
+    } } }
 }
 
 /**

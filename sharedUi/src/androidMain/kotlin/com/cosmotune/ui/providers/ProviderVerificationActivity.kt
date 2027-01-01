@@ -113,7 +113,6 @@ class ProviderVerificationActivity : Activity() {
         finish()
     }
     private fun fail() { setResult(RESULT_FIRST_USER); finish() }
-    override fun onBackPressed() { finish() }
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         children.forEach { it.stopLoading(); it.destroy() }; children.clear()

@@ -245,6 +245,8 @@ class DefaultWatchRepository(
     private data class SeasonKey(val series: WatchKey, val season: Int, val routes: List<ProviderRef>)
     private data class SeasonEntry(val episodes: List<Episode>, val fetched: Long)
     private val seasonLocks = Array(16) { Mutex() }
+    private var premiereAlarm: kotlinx.coroutines.Job? = null
+    private var premiereAt = Long.MAX_VALUE
     private val seasons = object : LinkedHashMap<SeasonKey, SeasonEntry>(32, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<SeasonKey, SeasonEntry>?) = size > 64
     }
@@ -297,6 +299,8 @@ class DefaultWatchRepository(
         titles.clear()
         recentCards.clear()
         seasons.clear()
+        premiereAlarm?.cancel()
+        premiereAt = Long.MAX_VALUE
         animeSeasons.clear()
     }
 
@@ -1080,9 +1084,30 @@ class DefaultWatchRepository(
             val result = loadSeason(series, season, card, generation)
             synchronized(titles) {
                 if (generation !== titleGeneration) return@withLock emptyList()
-                if (result.isNotEmpty()) seasons[key] = SeasonEntry(result, config.now())
+                if (result.isNotEmpty()) {
+                    seasons[key] = SeasonEntry(result, config.now())
+                    schedulePremiere(result.asSequence())
+                }
             }
             result
+        }
+    }
+
+    /** Called under the titles lock. One timer invalidates all open episode views and the player's next-up decision. */
+    private fun schedulePremiere(rows: Sequence<Episode>) {
+        val now = config.now()
+        val next = rows.mapNotNull { it.premiereMs }.filter { it > now && it < premiereAt }.minOrNull() ?: return
+        premiereAlarm?.cancel()
+        premiereAt = next
+        premiereAlarm = scope.launch {
+            kotlinx.coroutines.delay(next - now)
+            synchronized(titles) {
+                if (premiereAt != next) return@synchronized
+                premiereAt = Long.MAX_VALUE
+                premiereAlarm = null
+                progressVersion.value++
+                schedulePremiere(seasons.values.asSequence().flatMap { it.episodes.asSequence() })
+            }
         }
     }
 
@@ -1153,7 +1178,7 @@ class DefaultWatchRepository(
     private suspend fun resolveNext(series: WatchKey, page: Title?, after: WatchKey? = null): NextUp? {
         val aliases = page?.summary?.aliasKeys().orEmpty() + series
         val marks = library.positions.values.filter { it.key.seriesKey in aliases }
-        return resolveSeriesPlayback(page?.seasons.orEmpty(), marks, today(), after) { episodes(page?.key ?: series, it) }
+        return resolveSeriesPlayback(page?.seasons.orEmpty(), marks, today(), after, config.now()) { episodes(page?.key ?: series, it) }
     }
 
     override fun targetOf(summary: TitleSummary): PlayTarget {
@@ -1225,7 +1250,8 @@ class DefaultWatchRepository(
         if (full !is PlayTarget.Live) cachedTitle(full.key.seriesKey ?: full.key)?.whereToWatch?.let(where::addAll)
         val ranker = ranker()
         suspend fun emitNow() {
-            val ranked = ranker.rank(streams, hint)
+            val base = ranker.rank(streams, hint)
+            val ranked = if (live == null) preferences.value.sources.prioritize(base) else base
             val ordered = if (cooling.isEmpty()) ranked else ranked.sortedBy { channelUrlHash(it.url) in cooling }
             val update = SourcesState(full, ordered, pending.toSet(), errors.toMap(), where.distinctBy { it.name }, timedOut.toSet(), names, incompatible)
             if (live == null && revision == sessionRevision.value) offers.record(update, revision)
@@ -1638,6 +1664,7 @@ class DefaultWatchRepository(
     private val progressVersion = MutableStateFlow(0L)
     override val progressRevision: StateFlow<Long> = progressVersion.asStateFlow()
     override fun today(): String = java.time.Instant.ofEpochMilli(config.now()).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()
+    override fun nowMs(): Long = config.now()
     private val playlistsState = MutableStateFlow(store.state.value.allProfiles()[store.state.value.activeProfile]?.playlists.orEmpty())
     override val playlists: StateFlow<List<com.cosmotune.watch.model.WatchPlaylist>> = playlistsState.asStateFlow()
     private suspend fun editPlaylists(change: (List<com.cosmotune.watch.model.WatchPlaylist>) -> List<com.cosmotune.watch.model.WatchPlaylist>) {
@@ -1799,6 +1826,17 @@ class DefaultWatchRepository(
             state.copy(profiles = all + (profile.id to profile.copy(preferences = preferences)))
         }
     }
+    override suspend fun setSourcePreferences(sources: WatchSourcePreferences, revision: Long) {
+        val viewer = activeProfile.value
+        update { state ->
+            checkSession(revision)
+            check(viewer == state.activeProfile)
+            val profiles = state.allProfiles()
+            val profile = profiles.getValue(viewer)
+            val changed = preferencesOf(state).copy(sources = sources)
+            state.copy(profiles = profiles + (viewer to profile.copy(preferences = changed)))
+        }
+    }
     override suspend fun setShelfLayout(filter: HomeFilter, layout: ShelfLayout, revision: Long) {
         val viewer = activeProfile.value
         update { state ->
@@ -1885,7 +1923,9 @@ class DefaultWatchRepository(
         // One card per series: its latest episode.
         val latest = library.positions.values.sortedByDescending { it.updatedAtMs }
             .distinctBy { (it.key.seriesKey ?: it.key) to (it.key.season == 0) }
-        return WatchContinueCutoff.keep(latest, config.now(), preferencesOf(state).continueDays).filter { !it.completed && it.positionMs > 30_000 && it.summary != null }.take(30).map { p ->
+        return WatchContinueCutoff.keep(latest, config.now(), preferencesOf(state).continueDays).filter {
+            !it.completed && it.positionMs >= minOf(30_000L, (it.durationMs / 10).coerceAtLeast(5_000L)) && it.summary != null
+        }.take(30).map { p ->
             val ep = p.key.seriesKey?.let { s -> Episode(p.key, s, p.key.season ?: 1, p.key.episode ?: 1, p.episodeName ?: "Episode ${p.key.episode}", providerRefs = p.videoRefs) }
             ContinueItem(p, p.summary!!, ep)
         }

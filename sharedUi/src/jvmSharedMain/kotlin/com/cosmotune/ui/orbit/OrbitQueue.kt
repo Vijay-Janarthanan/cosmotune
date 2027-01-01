@@ -172,6 +172,11 @@ fun OrbitQueueList(
                     }
                 }
             }
+            val following = queue.getOrNull(queueIndex + 1)
+            if (!selecting && !controlsLocked && nowPlaying != null && following != null) {
+                com.cosmotune.ui.nowplaying.TransitionPreviewEntry(nowPlaying.song, following,
+                    Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
+            }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 LazyColumn(
                     state = listState, contentPadding = PaddingValues(bottom = if (selecting) 96.dp else 16.dp), modifier = Modifier.testTag("orbit:queue"),

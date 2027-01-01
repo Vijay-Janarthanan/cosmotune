@@ -305,6 +305,7 @@ internal fun OpenPendingVideo(host: VideoHostLinks, navigator: VideoNavigator) {
                 opener.open(listOf(com.cosmotune.video.ui.local.PickedVideo(local, pending.localName ?: com.cosmotune.video.local.LocalVideo.fileName(local))))
             } else {
                 navigator.push(VideoRoute.Watch(pending.videoId, pending.startMs))
+                navigator.songSession = pending.song
             }
             host.onPendingHandled()
         }

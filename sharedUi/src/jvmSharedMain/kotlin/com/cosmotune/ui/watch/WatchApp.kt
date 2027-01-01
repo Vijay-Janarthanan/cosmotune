@@ -64,6 +64,8 @@ import com.cosmotune.watch.model.TitleSummary
 import com.cosmotune.watch.model.TitleType
 import com.cosmotune.watch.WatchKind
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -161,7 +163,7 @@ fun WatchApp(
         }
         // The small player: a film or an episode closed while it plays goes on in the capsule at the foot of every page.
         val keepsPlaying = keptPlayback != null && !pageUnderPlayer
-        val mini = keepsPlaying && top !is WatchRoute.Play && keptPlayback != null && watchMiniShown(keptPlayback)
+        val mini = keepsPlaying && top !is WatchRoute.Play && watchMiniShown(keptPlayback)
         // What the dock takes from the foot of the window (its gap to the edge included), measured.
         var dockPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
         val dock = with(androidx.compose.ui.platform.LocalDensity.current) { dockPx.toDp() }
@@ -241,7 +243,7 @@ fun WatchApp(
                         modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = com.cosmotune.ui.shell.CosmoNav.dockMaxWidth(showTabs)).fillMaxWidth(),
                         // Without a shell (a render, a test) the dock is drawn as Music's, since it draws only for the stored mode.
                         mode = if (com.cosmotune.ui.theme.LocalCosmoShell.current == null) com.cosmotune.design.AppMode.MUSIC else com.cosmotune.design.AppMode.WATCH,
-                        miniPlayer = if (mini && keptPlayback != null) ({ WatchMiniPlayer(keptPlayback, fonts, look, docked = true) }) else null,
+                        miniPlayer = if (mini) ({ WatchMiniPlayer(keptPlayback, fonts, look, docked = true) }) else null,
                         showTabs = showTabs,
                         ownMedia = true,
                     )
@@ -254,7 +256,7 @@ fun WatchApp(
             }
         } else {
             pages()
-            if (mini && keptPlayback != null) WatchMiniPlayer(keptPlayback, fonts, look,
+            if (mini) WatchMiniPlayer(keptPlayback, fonts, look,
                 Modifier.align(Alignment.BottomCenter).padding(bottom = contentPadding.calculateBottomPadding() + 8.dp))
         }
         pending?.let { link -> WatchInstallSheet(link, fonts, look, onDone = { WatchNav.pendingInstall.value = null }) }
@@ -319,14 +321,24 @@ internal class WatchActions(
         WatchNav.open(WatchRoute.Play(target, card, stream))
     }
 
+    private var pendingSeries: Job? = null
+
     /** Play: a film at once (resumed), a series at its next episode. */
     fun play(summary: TitleSummary) {
+        pendingSeries?.cancel()
         if (summary.type == TitleType.FILM) {
             WatchNav.open(WatchRoute.Play(repository.targetOf(summary), summary))
-        } else scope.launch {
-            val revision = repository.sessionRevision.value
+            return
+        }
+        // A provider may take several seconds. A later search or page choice owns the screen.
+        val revision = repository.sessionRevision.value
+        val tab = WatchNav.tab.value
+        val pages = WatchNav.stack.value
+        val search = WatchNav.searchAgain.value
+        pendingSeries = scope.launch {
             val next = repository.nextUp(summary)
-            if (revision != repository.sessionRevision.value) return@launch
+            if (!isActive || revision != repository.sessionRevision.value || tab != WatchNav.tab.value ||
+                pages != WatchNav.stack.value || search != WatchNav.searchAgain.value) return@launch
             if (next == null || next.upcoming) WatchNav.openTitle(summary) else playEpisode(summary, next.episode)
         }
     }

@@ -142,8 +142,7 @@ internal class MpvRenderer(
                 try {
                     val buffer = exchange.beginWrite(width, height)
                     val result = mpv.mpv_render_context_render(context, buffer.params)
-                    exchange.endWrite(buffer, published = result >= 0)
-                    if (result >= 0 && flags and MPV_RENDER_UPDATE_FRAME != 0L) exchange.sourceFrame(buffer)
+                    exchange.endWrite(buffer, published = result >= 0, sample = flags and MPV_RENDER_UPDATE_FRAME != 0L)
                     if (result >= 0) {
                         renderedWidth = width
                         renderedHeight = height
@@ -399,7 +398,7 @@ internal class FrameExchange {
     }
 
     /** The renderer finished [buffer]; [published] says whether it holds a frame to show. Render thread only. */
-    fun endWrite(buffer: FrameBuffer, published: Boolean) {
+    fun endWrite(buffer: FrameBuffer, published: Boolean, sample: Boolean = false) {
         if (!published) return
         var first = false
         synchronized(lock) {
@@ -411,6 +410,9 @@ internal class FrameExchange {
             first = firstOfEpoch
             firstOfEpoch = false
         }
+        // Wake the display clock only after its pair exists. Waking before ingest could leave the
+        // clock asleep after a pause and cause a draw of the previous pair on every decoder tick.
+        if (sample) sourceFrame(buffer)
         sequence.update { it + 1 }
         if (first) onFirstFrame?.invoke()
     }
@@ -524,7 +526,13 @@ internal object FrameGeometry {
 internal fun FrameCanvas(exchange: FrameExchange, modifier: Modifier, scale: VideoScale, aspect: VideoAspect? = null) {
     val painter = remember(exchange) { FramePainter(exchange) }
     val tick = remember { mutableLongStateOf(0L) }
-    LaunchedEffect(exchange) { exchange.frames.collect { tick.longValue = it } }
+    LaunchedEffect(exchange) {
+        exchange.frames.collect {
+            // While interpolating, the display clock alone schedules draws. A decoder tick between
+            // refreshes must not cause an extra warp or bypass a lower user-selected frame cap.
+            if (exchange.smoothing?.animating(System.nanoTime()) != true) tick.longValue = it
+        }
+    }
     val pace = remember { mutableLongStateOf(0L) }
     SmoothingClock(exchange.smoothing, exchange.frames, pace)
     DisposableEffect(painter) { onDispose { painter.dispose() } }
@@ -566,7 +574,7 @@ internal class FramePainter(private val exchange: FrameExchange) {
         }
         if (next !== frame || next.serial != serial) {
             image?.close()
-            image = Image.makeFromPixmap(next.pixmap)
+            image = null
             frame = next
             serial = next.serial
         }
@@ -574,11 +582,11 @@ internal class FramePainter(private val exchange: FrameExchange) {
         val picture = FrameGeometry.pack(next.width, next.height)
         // A local file's aspect choices other than fit and fill: the whole picture drawn at the size AspectMath gives, centred.
         val shaped = aspect != null && aspect != VideoAspect.FIT && aspect != VideoAspect.FILL
-        val shapeKey = if (shaped) aspect!!.ordinal.toLong() + 1 else 0L
+        val shapeKey = if (shaped) aspect.ordinal.toLong() + 1 else 0L
         val video = FrameGeometry.pack(exchange.videoWidthPx, exchange.videoHeightPx)
         if (src == null || placedFor[0] != box || placedFor[1] != picture || placedFor[2] != scale.ordinal.toLong() || placedFor[3] != shapeKey + (video shl 8)) {
             if (shaped) {
-                val drawn = AspectMath.drawnSize(aspect!!, boxWidth, boxHeight, exchange.videoWidthPx.toFloat(), exchange.videoHeightPx.toFloat())
+                val drawn = AspectMath.drawnSize(aspect, boxWidth, boxHeight, exchange.videoWidthPx.toFloat(), exchange.videoHeightPx.toFloat())
                 val left = (boxWidth - drawn.width) / 2f
                 val top = (boxHeight - drawn.height) / 2f
                 src = Rect(0f, 0f, next.width.toFloat(), next.height.toFloat())
@@ -596,7 +604,9 @@ internal class FramePainter(private val exchange: FrameExchange) {
         val canvas = scope.drawContext.canvas.nativeCanvas
         val smoothing = exchange.smoothing
         if (smoothing != null && smoothing.draw(canvas, boxWidth, boxHeight, src!!, dst!!, next.width, next.height, System.nanoTime())) return
-        canvas.drawImageRect(image!!, src!!, dst!!, SamplingMode.LINEAR, paint, true)
+        // Smoothing already owns a snapshot. Copy the plain frame only when it is actually needed.
+        val plain = image ?: Image.makeFromPixmap(next.pixmap).also { image = it }
+        canvas.drawImageRect(plain, src!!, dst!!, SamplingMode.LINEAR, paint, true)
     }
 
     private fun release() {

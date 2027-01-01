@@ -217,6 +217,7 @@ class AddonSource(
             if (!admitted("a search")) return@withContext emptyList()
             val tier = request?.tier ?: AddonClient.TIER_LOSSLESS
             val tracks = client.search(query, tier).getOrElse { failure ->
+                if (failure is AddonRateLimited) throw failure
                 TrackLog.w(TAG, "${config.displayName}: search failed — ${failure.javaClass.simpleName}")
                 return@withContext emptyList()
             }
@@ -278,6 +279,7 @@ class AddonSource(
                 // fault worth a line, and both end the same way: whatever the
                 // search row had, else null so [SourceResolver] moves on.
                 val failure = result.exceptionOrNull()
+                if (failure is AddonRateLimited) throw failure
                 if (failure !is AddonNotFound) {
                     TrackLog.w(TAG, "${config.displayName}: stream failed for $trackId — ${failure?.javaClass?.simpleName}")
                 }
@@ -292,8 +294,7 @@ class AddonSource(
                 // ever actionable if it is said out loud here.
                 TrackLog.w(
                     TAG,
-                    "${config.displayName}: no stream for $trackId" +
-                        (answer.error?.ifBlank { null }?.let { " — $it" } ?: ""),
+                    "${config.displayName}: no stream returned",
                 )
                 return@withContext fromRow(trackId, tier)
             }

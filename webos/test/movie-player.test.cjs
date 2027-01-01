@@ -4,37 +4,97 @@ const vm = require('node:vm')
 const { readFileSync } = require('node:fs')
 
 // Drive the packaged player's remote handler with a deterministic media clock.
-function openMovie(resume = 0) {
+function openMovie(resume = 0, kind = 'movie') {
   const ids = {}
   const timers = new Map()
   let now = 0
   let media
+  const writes = []
+  const classes = new Set()
   const document = { addEventListener() {}, hidden: false }
   const element = tag => {
     const node = {
-      classList: { add() {}, remove() {} }, focus() { document.activeElement = node },
+      classList: { add(name) { classes.add(name) }, remove(name) { classes.delete(name) } }, focus() { document.activeElement = node },
       append() {}, replaceChildren() {}, setAttribute() {}, querySelectorAll: () => [],
       play: async () => {}, pause() {}, removeAttribute() {}, load() {},
       currentTime: 0, duration: NaN, buffered: { length: 0 },
     }
-    if (tag === 'video') media = node
+    if (tag === 'video' || tag === 'audio') media = node
     return node
   }
   const $ = id => ids[id] || (ids[id] = element(id))
   const context = vm.createContext({
-    $, element, document, window: { addEventListener() {} }, clock: String,
-    library: { state: { speed: 1.5 }, write() {}, saved: () => false, progress: () => ({ position: resume }), remember() {} },
+    $, element, document, artwork: () => ({}), downloads: { get: async () => null }, window: { addEventListener() {} }, clock: String,
+    library: { state: { speed: 1.5, queue: [] }, enabled: () => false, dequeue: () => writes.push('complete'), write() {}, saved: () => false, progress: () => ({ position: resume }),
+      remember(_, position) { writes.push(position) }, finishWatching() { writes.push('complete') } },
     setTimeout(fn, ms) { timers.set(fn, now + ms); return fn },
     clearInterval() {}, clearTimeout(fn) { timers.delete(fn) }, Date: { now: () => now },
   })
   const player = vm.runInContext(readFileSync(require.resolve('../app/player.js'), 'utf8') + '\nplayback', context)
-  player.open({ kind: 'movie', title: 'Movie', url: 'https://archive.org/example.mp4' }, () => {})
+  player.open({ kind, title: 'Movie', url: 'https://archive.org/example.mp4' }, () => {})
   const tick = ms => {
     now += ms
     for (const [fn, at] of Array.from(timers)) if (at <= now && timers.delete(fn)) fn()
   }
-  return { player, get media() { return media }, tick, retry: $('retry'), pure: $('pure'), settings: context.library.state }
+  return { player, get media() { return media }, tick, retry: $('retry'), pure: $('pure'), settings: context.library.state,
+    classes, writes, status: $('status'), practice: $('practice'), lead: $('lead-in'), readings: $('readings'), report: $('playback-readings') }
 }
+
+function playingMovie() {
+  const view = openMovie()
+  view.media.duration = 120
+  view.media.onloadedmetadata()
+  view.media.onplaying()
+  view.media.currentTime = 40
+  view.media.ontimeupdate()
+  return view
+}
+
+test('remote keeps the final target visible for a slow seek and fades only after confirmation', () => {
+  const view = playingMovie()
+  view.player.key(39)
+  view.player.key(39)
+  view.media.currentTime = 50
+  view.media.onseeked()
+  view.tick(6400)
+  assert.match(view.status.textContent, /Seeking to 60/)
+  assert.equal(view.classes.has('cinema'), false)
+  assert.deepEqual(view.writes, [40])
+  view.media.currentTime = 60
+  view.media.onseeked()
+  view.tick(4300)
+  assert.equal(view.classes.has('cinema'), true)
+  view.player.key(461)
+  assert.equal(view.writes.at(-1), 60)
+})
+
+test('Back, timeout and a failed seek never commit the speculative video clock', () => {
+  for (const action of ['back', 'timeout', 'error']) {
+    const view = playingMovie()
+    view.player.key(39)
+    view.media.ontimeupdate()
+    if (action === 'back') view.player.key(461)
+    if (action === 'error') view.media.onerror()
+    view.tick(16000)
+    assert.equal(view.writes.at(-1), 40)
+    assert.equal(view.retry.hidden, action === 'back')
+  }
+})
+
+test('an early end retries at the last position while an ordinary ending completes', () => {
+  const view = playingMovie()
+  view.media.onended()
+  view.tick(1100)
+  assert.equal(view.writes.at(-1), 40)
+  view.media.duration = 120
+  view.media.onloadedmetadata()
+  assert.equal(view.media.currentTime, 40)
+  view.media.onseeked()
+  view.media.onplaying()
+  view.media.currentTime = 119
+  view.media.onended()
+  assert.equal(view.writes.at(-1), 'complete')
+})
 
 test('remote skips before metadata accumulate from resume, survive an early update and apply once', () => {
   const { media, player } = openMovie(34)
@@ -144,4 +204,77 @@ test('Back, pause, and unsupported media never trigger automatic playback', () =
     assert.equal(view.player.active(), key !== 461)
     if (key !== 461) assert.equal(view.retry.hidden, false)
   }
+})
+
+test('native episode resumes once at the last decoded audio, independent of clock or volume', async () => {
+  for (const muted of [false, true]) {
+    const view = openMovie(0, 'episode')
+    await new Promise(resolve => setImmediate(resolve))
+    const original = view.media
+    original.duration = 240
+    original.onloadedmetadata()
+    original.onplaying()
+    original.muted = muted
+    for (let i = 1; i <= 30; i++) {
+      original.webkitAudioDecodedByteCount = i * 100
+      original.currentTime = i
+      view.tick(1000)
+      original.ontimeupdate()
+    }
+    original.currentTime = 42
+    view.tick(12000)
+    original.ontimeupdate()
+    view.tick(1100)
+    await new Promise(resolve => setImmediate(resolve))
+    if (muted) {
+      assert.equal(view.media, original)
+      continue
+    }
+    assert.notEqual(view.media, original)
+    assert.equal(view.writes.at(-1), 30)
+    view.media.duration = 240
+    view.media.onloadedmetadata()
+    assert.equal(view.media.currentTime, 30)
+    view.media.onseeked()
+    view.media.onplaying()
+    view.media.onended()
+    assert.equal(view.retry.hidden, false)
+    assert.ok(!view.writes.includes('complete'))
+  }
+})
+
+test('native practice loops with a lead-in until stopped and only reports observed telemetry', () => {
+  const view = playingMovie()
+  const { media, practice, lead, readings, report } = view
+  assert.equal(practice.hidden, false)
+  practice.onclick()
+  assert.equal(practice.textContent, 'Set B')
+  lead.onclick()
+  media.currentTime = 48
+  media.ontimeupdate()
+  practice.onclick()
+  assert.equal(media.currentTime, 38.5)
+  media.onseeked()
+  media.currentTime = 48.2
+  media.ontimeupdate()
+  assert.equal(media.currentTime, 38.5)
+  media.onseeked()
+  practice.onclick()
+  assert.equal(practice.textContent, 'Set A')
+  media.currentTime = 49
+  media.ontimeupdate()
+  assert.equal(media.currentTime, 49)
+  readings.onclick()
+  assert.equal(report.hidden, false)
+  assert.doesNotMatch(report.textContent, /Decoded audio|FLAC|Hi-Res/)
+  media.webkitAudioDecodedByteCount = 70836
+  media.videoWidth = 1280
+  media.videoHeight = 720
+  media.ontimeupdate()
+  assert.match(report.textContent, /Decoded audio 70836 bytes/)
+  assert.match(report.textContent, /1280 . 720/)
+  assert.match(report.textContent, /1.5. speed/)
+  readings.onclick()
+  assert.equal(report.hidden, true)
+  assert.ok(!view.writes.includes('complete'))
 })

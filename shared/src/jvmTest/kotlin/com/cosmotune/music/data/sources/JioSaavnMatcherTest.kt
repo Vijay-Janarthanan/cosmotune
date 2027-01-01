@@ -5,6 +5,17 @@ import com.cosmotune.music.data.model.Song
 import kotlin.test.*
 
 class JioSaavnMatcherTest {
+    @Test fun aShorterAlbumEditDoesNotHideTheCorrectRecordingOnTheNextPage() {
+        val target = TrackMatcher.Target("Ilaya Nila", "Ilaiyaraaja", 280, "Payanangal Mudivathillai")
+        val edit = row(target.title, target.artist, target.album, "4:30")
+        val complete = edit.copy(videoId = "complete", durationText = "4:39", albumName = "Tamil Golden Classic")
+        val selected = sequenceOf(listOf(edit), listOf(edit, complete)).firstNotNullOfOrNull {
+            JioSaavnMatcher.ranked(it, target).firstOrNull()
+        }
+        assertEquals(complete, selected)
+        assertTrue(JioSaavnMatcher.ranked(listOf(complete.copy(recordingIsrc = "INABC2600001")),
+            target.copy(recordingIsrc = "INABC2600002")).isEmpty())
+    }
     private fun row(title: String, artist: String, album: String? = null, duration: String? = null) =
         Song("saavn", title, artist, null, albumName = album, durationText = duration)
 

@@ -78,11 +78,10 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
      * is not one. This used to live inside each tracker; it moved out when they
      * became shared with the desktop build, which unpacks from the jar instead.
      */
-    private val unpackedAssets = ConcurrentHashMap<String, String>()
-
-    private fun unpackedAsset(name: String): String = unpackedAssets.computeIfAbsent(name) {
-        BundledModelFile.install(java.io.File(context.filesDir, name)) { context.assets.open(name) }.absolutePath
-    }
+    private fun unpackedAsset(name: String): String =
+        AudioModel.entries.single { it.asset == name }.path(context.filesDir) {
+            runCatching { context.assets.open(name) }.getOrNull()
+        }
 
     /**
      * Whether analysis is switched off entirely right now.

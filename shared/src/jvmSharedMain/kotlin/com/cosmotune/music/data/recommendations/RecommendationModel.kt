@@ -46,7 +46,7 @@ internal class RecommendationModel private constructor(private val bytes: ByteBu
                 val length = bytes.getInt(row + 16)
                 if (duration == null || length <= 0 || seed.isVideo || abs(duration - length) <= maxOf(10, duration / 20)) {
                     val preferred = if (bytes.getInt(row + 24) and 3 != 0) 100f else 0f
-                    val albumMatch = if (!seed.albumName.isNullOrBlank() && normalize(seed.albumName!!) == normalize(string(bytes.getInt(row + 12)))) 10f else 0f
+                    val albumMatch = if (!seed.albumName.isNullOrBlank() && normalize(seed.albumName) == normalize(string(bytes.getInt(row + 12)))) 10f else 0f
                     matchedRows += lo to (preferred + albumMatch + bytes.getFloat(row + 20))
                 }
             }

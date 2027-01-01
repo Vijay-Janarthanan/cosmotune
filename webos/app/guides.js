@@ -67,6 +67,7 @@ function radioGuide() {
         const show = button('', () => play(item, show))
         show.append(description(slot.title, time + ' · Listen live'))
         row.append(show)
+        if (slot.start > Date.now()) row.append(radioReminders.control(item, slot))
         area.append(row)
       }
     })
@@ -80,3 +81,61 @@ function radioGuide() {
     chips(Object.keys(feeds), 'SR P1', select), actions, area)
   select('SR P1')
 }
+
+const radioReminders = (() => {
+  const state = library.state
+  let busy = false
+  function update(value) {
+    state.radioReminder = value
+    library.write()
+    for (const node of document.querySelectorAll('[data-reminder]')) node.update()
+  }
+  function control(item, slot) {
+    const selected = () => state.radioReminder?.item.id === item.id && state.radioReminder.slot.start === slot.start
+    const node = button('', () => update(selected() ? null : { item, slot }))
+    node.dataset.reminder = ''
+    node.update = () => { node.textContent = selected() ? 'Cancel reminder' : state.radioReminder ? 'Replace reminder' : 'Remind me' }
+    node.update()
+    return node
+  }
+  function live(slot, rows, now) {
+    return now >= slot.start && now < slot.end && rows.some(row => row.start === slot.start && row.end === slot.end && row.title === slot.title)
+  }
+  async function verify({ item, slot }) {
+    if (!library.enabled('schedule')) return false
+    try { return live(slot, await request('browse', { kind: 'schedule', id: item.station }), Date.now()) }
+    catch (_) { return false }
+  }
+  async function check() {
+    const reminder = state.radioReminder
+    const playing = playback.current()
+    if (!reminder || busy || document.hidden || !dialog.hidden || reader.active() ||
+        (playing && !['episode', 'radio'].includes(playing.kind))) return
+    const { item, slot, resume } = reminder
+    if (Date.now() < (resume ? slot.end : slot.start)) return
+    busy = true
+    try {
+      if (resume) {
+        update(null)
+        if (playing?.id === item.id && library.enabled('podcast')) {
+          ask('Return to ' + resume.title + ' at your saved position?', 'Resume', () => playback.switchAudio(resume))
+        }
+      } else {
+        const current = await verify(reminder)
+        if (state.radioReminder !== reminder || !dialog.hidden || document.hidden || reader.active()) return
+        update(null)
+        if (!current) return
+        ask(slot.title + ' is on ' + item.title + ' until ' + programmeTime(slot.end), 'Tune in', async () => {
+          if (!(await verify(reminder)) || document.hidden || reader.active() || playback.current() !== playing) return
+          const podcast = playing?.kind === 'episode' ? playing : library.state.recent.find(row => row.kind === 'episode')
+          playback.switchAudio(item)
+          if (podcast) update({ item, slot, resume: podcast })
+        })
+        const activeDialog = dismiss
+        setTimeout(() => { if (dismiss === activeDialog && !dialog.hidden) dismiss() }, Math.max(0, slot.end - Date.now()))
+      }
+    } finally { busy = false }
+  }
+  function start() { setInterval(check, 10000); document.addEventListener('visibilitychange', check); check() }
+  return { start, control, live }
+})()

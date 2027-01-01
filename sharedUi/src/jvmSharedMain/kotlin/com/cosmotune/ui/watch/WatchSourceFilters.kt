@@ -35,6 +35,7 @@ import com.cosmotune.ui.orbit.OrbitSelectChip
 import com.cosmotune.ui.sheets.CosmoAlertDialog
 import com.cosmotune.watch.WatchStreamFilter
 import com.cosmotune.watch.WatchStreamSort
+import com.cosmotune.watch.WatchSourcePreferences
 import com.cosmotune.watch.model.Stream
 
 private enum class FilterMenu { AUDIO, QUALITY, SORT, MORE }
@@ -42,12 +43,13 @@ private enum class FilterMenu { AUDIO, QUALITY, SORT, MORE }
 @Composable
 internal fun WatchSourceFilters(
     streams: List<Stream>, filter: WatchStreamFilter, count: Int, compact: Boolean,
-    fonts: OrbitFonts, look: OrbitLook, update: (WatchStreamFilter) -> Unit,
+    fonts: OrbitFonts, look: OrbitLook, saved: WatchSourcePreferences, save: (WatchSourcePreferences) -> Unit,
+    update: (WatchStreamFilter) -> Unit,
 ) {
     var menu by remember { mutableStateOf<FilterMenu?>(null) }
     val close = { menu = null }
     val extra = listOfNotNull(filter.providerId, filter.subtitleLanguage).size + if (filter.under4GB) 1 else 0
-    if (streams.isEmpty() && !filter.hasFilters) return
+    if (streams.isEmpty() && !filter.hasFilters && saved == WatchSourcePreferences()) return
     val counts = remember(streams, filter) { filter.qualityCounts(streams) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -90,12 +92,16 @@ internal fun WatchSourceFilters(
                     update(filter.copy(quality = it))
                 }
             }
-            if (filter.hasFilters) SourcePill(null, CosmoIcons.Close, fonts, look, label = "Reset filters") {
+            if (filter.hasFilters && count > 0) SourcePill(null, CosmoIcons.Close, fonts, look, label = "Reset filters") {
                 update(WatchStreamFilter(sort = filter.sort))
             }
         }
+        val order = filter.providerOrder.mapNotNull { id -> streams.firstOrNull { it.source.pluginId == id }?.source?.pluginName }
+        val active = listOfNotNull(filter.audioLanguage, filter.maxHeight?.let { "Up to ${it}p" },
+            filter.subtitleLanguage?.let { "$it subtitles" }, order.takeIf { it.isNotEmpty() }?.joinToString(" → "))
+        if (active.isNotEmpty()) Text(active.joinToString(" · "), style = fonts.body, color = look.dim)
     }
-    if (menu == FilterMenu.MORE) MoreSourceFilters(streams, filter, fonts, look, close) { update(it); close() }
+    if (menu == FilterMenu.MORE) MoreSourceFilters(streams, filter, fonts, look, close, saved, save) { update(it); close() }
 }
 
 @Composable
@@ -120,9 +126,9 @@ private fun FilterChoices(
 @Composable
 private fun MoreSourceFilters(
     streams: List<Stream>, filter: WatchStreamFilter, fonts: OrbitFonts, look: OrbitLook,
-    close: () -> Unit, apply: (WatchStreamFilter) -> Unit,
+    close: () -> Unit, saved: WatchSourcePreferences, save: (WatchSourcePreferences) -> Unit, apply: (WatchStreamFilter) -> Unit,
 ) {
-    var draft by remember { mutableStateOf(filter) }
+    var draft by remember { mutableStateOf(filter.copy(maxHeight = filter.preferences().maxHeight, quality = null)) }
     val count = remember(streams, draft) { draft.copy(sort = WatchStreamSort.RECOMMENDED).applyTo(streams).size }
     val providers = remember(streams) { streams.map { it.source }.distinctBy { it.pluginId } }
     val subtitles = remember(streams) { WatchStreamFilter.subtitleLanguages(streams) }
@@ -131,6 +137,20 @@ private fun MoreSourceFilters(
         onConfirm = { apply(draft) }, dismissLabel = "Clear all", onDismiss = { apply(WatchStreamFilter(sort = filter.sort)) },
     ) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Audio", style = fonts.title, color = look.ink)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OrbitSelectChip("Any", draft.audioLanguage == null, fonts, look, onClick = { draft = draft.copy(audioLanguage = null) })
+                (WatchStreamFilter.audioLanguages(streams) + listOfNotNull("Tamil", "English", draft.audioLanguage)).distinct().forEach { language ->
+                    OrbitSelectChip(language, draft.audioLanguage == language, fonts, look, onClick = { draft = draft.copy(audioLanguage = language) })
+                }
+            }
+            Text("Maximum resolution", style = fonts.title, color = look.ink)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(null, 480, 720, 1080, 1440, 2160).forEach { height ->
+                    OrbitSelectChip(height?.let { "${it}p" } ?: "Any", draft.maxHeight == height, fonts, look,
+                        onClick = { draft = draft.copy(maxHeight = height) })
+                }
+            }
             Text("Provider", style = fonts.title, color = look.ink)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 OrbitSelectChip("All", draft.providerId == null, fonts, look, onClick = { draft = draft.copy(providerId = null) })
@@ -142,12 +162,25 @@ private fun MoreSourceFilters(
             Text("Subtitles", style = fonts.title, color = look.ink)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 OrbitSelectChip("Any", draft.subtitleLanguage == null, fonts, look, onClick = { draft = draft.copy(subtitleLanguage = null) })
-                subtitles.forEach { language ->
+                (subtitles + listOfNotNull("Tamil", "English", draft.subtitleLanguage)).distinct().forEach { language ->
                     OrbitSelectChip(language, draft.subtitleLanguage == language, fonts, look,
                         onClick = { draft = draft.copy(subtitleLanguage = language) })
                 }
             }
             if (subtitles.isEmpty()) Text("No subtitle languages reported.", style = fonts.body, color = look.dim)
+            Text("Provider order", style = fonts.title, color = look.ink)
+            Text("Select in priority order. Select again to remove.", style = fonts.body, color = look.dim)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OrbitSelectChip("Automatic", draft.providerOrder.isEmpty(), fonts, look, onClick = { draft = draft.copy(providerOrder = emptyList()) })
+                providers.forEach { source ->
+                    val id = source.pluginId
+                    val index = draft.providerOrder.indexOf(id)
+                    OrbitSelectChip(if (index < 0) source.pluginName else "${index + 1}. ${source.pluginName}", index >= 0, fonts, look,
+                        onClick = { draft = draft.copy(providerOrder = if (index >= 0) draft.providerOrder - id else draft.providerOrder + id) })
+                }
+            }
+            OrbitSelectChip(if (draft.preferences() == saved) "Saved for this profile" else "Save for this profile",
+                draft.preferences() == saved, fonts, look, onClick = { save(draft.preferences()); apply(draft) })
             OrbitSelectChip("Under 4 GB", draft.under4GB, fonts, look, onClick = { draft = draft.copy(under4GB = !draft.under4GB) })
         }
     }

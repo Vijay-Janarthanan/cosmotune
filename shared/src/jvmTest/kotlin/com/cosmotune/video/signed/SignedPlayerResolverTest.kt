@@ -453,6 +453,17 @@ class SignedPlayerResolverTest {
         assertEquals("https://i.ytimg.com/sb/x/1/M0.jpg?a=b&sigh=s2", board.urls.first())
     }
 
+    @Test fun endedBroadcastOverridesStaleLiveAndZeroLengthFlags() = runTest {
+        val http = FakeSignedHttp()
+        http.answer(SignedPlayerClient.TV_SAMSUNG, PlayerJson.PLAYABLE)
+        val base = SignedFixtures.resolver(SignedFixtures.session(), http).resolve("vid", clients)
+        val player = Json.parseToJsonElement("""{"videoDetails":{"isLive":true,"isLiveContent":true,
+            "isPostLiveDvr":true,"lengthSeconds":"0"}}""").jsonObject
+        val details = SignedPlayerParser.details("vid", SignedPlayback(base.client, player, base.streams), null, SignedFixtures.NOW_MS)
+        assertEquals(StreamKind.POST_LIVE, details.kind)
+        assertFalse(details.item.isLive)
+    }
+
     @Test fun withoutANextAnswerThePageStillPlays() = runTest {
         val http = FakeSignedHttp()
         http.answer(SignedPlayerClient.TV_SAMSUNG, PlayerJson.PLAYABLE)

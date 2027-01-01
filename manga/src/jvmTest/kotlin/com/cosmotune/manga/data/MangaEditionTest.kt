@@ -91,6 +91,38 @@ class MangaEditionTest {
         assertEquals(listOf(book to tamil), mangaNewToDownload(state, setOf(english.id, tamil.id)))
     }
 
+    @Test fun sameEditionRefreshKeepsTheExactUnnumberedChapterAndItsMarks() {
+        val first = chapter("a", 1, volume = 0).copy(title = "Special", number = -1f)
+        val last = first.copy(id = "a:last", url = "/last")
+        val book = atlas("a", listOf(first, last))
+        val updated = last.copy(url = "/updated")
+        val refreshed = book.copy(chapters = listOf(updated, first))
+        val state = MangaLibraryState(readChapters = setOf(first.id), bookmarks = setOf(last.id))
+            .withPlace(MangaProgress(book.id, first.id, 3, 9, chapter = first.hint()))
+        val plan = state.planEdition(book, refreshed, last.translation, last.hint())
+        assertEquals(updated, plan.chapter)
+        assertNull(plan.place, "a different chapter with the same title has its own page")
+        assertEquals(setOf(first.id), plan.read)
+        assertEquals(setOf(last.id), plan.bookmarked)
+        fun resolve(vararg chapters: MangaChapter) =
+            state.planEdition(book, book.copy(chapters = chapters.toList()), last.translation, last.hint()).chapter
+        assertNull(resolve(first), "a withdrawn ID cannot fall back to its namesake")
+        assertNull(resolve(last, updated), "the ID must be unique")
+        assertNull(resolve(last.copy(sourceId = "other")))
+        assertNull(resolve(last.copy(bookId = "other")))
+        assertNull(resolve(last.copy(scanlator = "B")))
+    }
+
+    @Test fun sameIdInAnotherSeriesOrTranslationDoesNotDisambiguateMatchingTitles() {
+        val chapter = chapter("a", 1, volume = 0).copy(title = "Special", number = -1f)
+        val book = atlas("a", listOf(chapter))
+        val state = MangaLibraryState()
+        for (other in listOf(chapter.copy(bookId = "b:atlas", sourceId = "b"), chapter.copy(scanlator = "B"))) {
+            val target = MangaBook(other.bookId, other.sourceId, "Atlas", chapters = listOf(other, other.copy(id = "second")))
+            assertNull(state.planEdition(book, target, other.translation, chapter.hint()).chapter)
+        }
+    }
+
     @Test fun legacyProgressSurvivesFirstRefreshAndAnUnknownPlaceIsNeverGuessed() = runBlocking<Unit> {
         val store = MangaStore(temporary.newFolder())
         val book = atlas("a", listOf(chapter("a", 2)))

@@ -8,7 +8,53 @@ const { browse, secureUrl } = require('../service/catalogue')
 const { sources, archiveRead } = require('../service/archive')
 const { audioItems, stationCode, radioListings } = require('../service/audio')
 const { indexGuide, xmlTime } = require('../service/guide')
-const { publications, text } = require('../service/books')
+const { publications, text, books } = require('../service/books')
+
+test('Read offers only full text for the exact book and rebuilds the next page URL', async () => {
+  const title = { id: 42, title: 'The Coast', media_type: 'Text', copyright: false,
+    formats: { 'text/plain; charset=utf-8': 'https://www.gutenberg.org/ebooks/42.txt.utf-8' } }
+  const calls = []
+  const pages = await books('coast', 2, 'index', async url => {
+    calls.push(url)
+    return JSON.stringify({ next: 'https://invalid.example', results: [
+      title, title, { ...title, id: 55 }, { ...title, title: 'Preview' }, { ...title, copyright: true },
+      { ...title, formats: { 'text/plain': 'https://invalid.example/text' } },
+    ] })
+  })
+  assert.deepEqual(calls, ['https://gutendex.com/books/?page=2&search=coast'])
+  assert.deepEqual(pages.map(row => [row.id, row.title, row.moreBooks]), [['42', 'The Coast', 'index']])
+  await assert.rejects(books('', -2))
+})
+
+test('Read falls back to Gutenberg OPDS and keeps its page size on subsequent requests', async () => {
+  const calls = []
+  const read = async url => {
+    calls.push(url)
+    if (url.startsWith('https://gutendex.com/')) throw new Error('Offline')
+    return '<feed xmlns="atom"><link rel="next"/><entry><title>Book</title><id>https://www.gutenberg.org/ebooks/42.opds</id></entry></feed>'
+  }
+  const first = await books('book', 1, undefined, read)
+  assert.equal(first[0].moreBooks, 'opds')
+  await books('book', 2, first[0].moreBooks, read)
+  assert.equal(calls.length, 3)
+  assert.match(calls[2], /start_index=26&query=book/)
+  assert.deepEqual(await books('Harry Potter', 1, undefined, read), [])
+})
+
+test('Read keeps authors separate in the index and in combined OPDS credits', async () => {
+  const index = async () => JSON.stringify({ results: [{
+    id: 42, title: 'A Child’s Story', copyright: false, media_type: 'Text',
+    authors: [{ name: 'Jeschke, Harry' }, { name: 'Potter, Milton C.' }],
+    formats: { 'text/plain': 'https://www.gutenberg.org/ebooks/42.txt.utf-8' },
+  }] })
+  const opds = async () => '<feed xmlns="atom"><entry><title>A Child’s Story</title>' +
+    '<id>https://www.gutenberg.org/ebooks/42.opds</id><content>Jeschke, Harry, Potter, Milton C., and Gillet, Harry</content></entry></feed>'
+  for (const [source, read] of [['index', index], ['opds', opds]]) {
+    assert.deepEqual(await books('Harry Potter', 1, source, read), [])
+    assert.deepEqual((await books('Milton Potter', 1, source, read)).map(row => row.id), ['42'])
+    assert.deepEqual((await books("A Child's Story", 1, source, read)).map(row => row.id), ['42'])
+  }
+})
 
 test('Archive retries one transient catalogue failure within the bridge deadline', async () => {
   for (const [reason, attempts] of [[{ status: 503 }, 2], [{ code: 'ETIMEDOUT' }, 2],
@@ -88,6 +134,8 @@ test('podcast lookup never substitutes previews, other shows, videos or local UR
   assert.equal(list.length, 1)
   assert.equal(list[0].url, episode.episodeUrl)
   assert.equal(list[0].duration, '2 min')
+  const detail = audioItems([{ ...episode, description: '<p>A short &amp; useful <strong>summary</strong></p>' }], '22')
+  assert.equal(detail[0].summary, 'A short & useful summary')
 })
 
 test('station IDs come from exact broadcaster hosts and paths, without query parameters', () => {
@@ -208,6 +256,49 @@ test('Stremio imports only public host paths and ignores unsupported media and c
   assert.equal(plugin.catalogs.length, 1)
   assert.ok(plugin.catalogs[0].search && plugin.stream && plugin.meta)
   assert.throws(() => addons.manifest(base, { name: 'No', catalogs: [{ type: 'tv', id: 'live' }] }))
+})
+
+test('LG premieres retain an offset, use local date-only midnight and leave undated episodes open', () => {
+  const { premiere } = script('addons', 'addons', { URL })
+  assert.equal(premiere('2026-12-17T02:00:00+05:30').at, Date.parse('2026-12-16T20:30:00Z'))
+  assert.equal(premiere('2026-12-17').at, new Date(2026, 11, 17).getTime())
+  assert.equal(premiere('unknown'), null)
+  assert.equal(premiere(), null)
+})
+
+test('public Watch episode metadata retains each exact Cinemeta release instant',
+  { skip: !process.env.COSMOTUNE_WATCH_LIVE }, async () => {
+    const { premiere, source } = script('addons', 'addons', { URL })
+    const host = source('https://v3-cinemeta.strem.io/manifest.json')
+    const response = await fetch(host + '/meta/series/tt0944947.json', { signal: AbortSignal.timeout(15000) })
+    assert.ok(response.ok)
+    const episodes = (await response.json()).meta.videos.filter(v => v.name && v.id && v.released?.includes('T'))
+    assert.ok(episodes.length > 1)
+    for (const episode of episodes) {
+      const parsed = premiere(episode.released)
+      assert.equal(parsed.at, Date.parse(episode.released))
+      assert.equal(parsed.label, new Date(episode.released).toLocaleString())
+    }
+  })
+
+test('LG Watch source filters survive restart with independent viewer choices and confirmed track labels', () => {
+  let state = { addons: [] }
+  const open = () => script('watch', 'watchChoices', { library: { state, write() {} } })
+  open().save({ audio: 'Tamil', height: 1080, subtitles: 'English', order: ['b', 'a'] })
+  state = JSON.parse(JSON.stringify(state))
+  const filters = open()
+  const source = { audio: ['ta-IN'], height: 720, subtitles: ['eng'] }
+  assert.equal(filters.accepts(source), true)
+  assert.equal(filters.accepts({ ...source, height: 2160 }), false)
+  assert.equal(filters.accepts({ ...source, audio: [] }), false)
+  assert.equal(filters.accepts({ ...source, subtitles: [] }), false)
+  const media = { audioTracks: [{ language: 'en' }, { language: 'tam' }] }
+  filters.tracks(media)
+  assert.equal(media.audioTracks[1].enabled, true)
+  state.watchViewer = 1
+  assert.equal(filters.accepts({}), true)
+  state.watchViewer = 0
+  assert.equal(filters.current().order.join(','), 'b,a')
 })
 
 test('upgrade preserves saved video, episode queue, reading progress and provider choices independently', () => {

@@ -29,6 +29,8 @@ import kotlinx.serialization.Serializable
     val filter: Int = 0,
     /** How many of its latest episodes Following lists; null follows Settings › Podio. */
     val inboxEpisodes: Int? = null,
+    /** Null inherits global download and smart-list defaults. An empty set explicitly allows all. */
+    val episodeTypes: Set<String>? = null,
 ) {
     val isDefault: Boolean get() = this == PodioShowSettings()
 }
@@ -84,7 +86,8 @@ object PodioShowRules {
     data class AfterRefresh(val download: List<PodioRefresh.Found>, val queue: List<PodioRefresh.Found>, val notify: List<PodioRefresh.Found>)
 
     fun afterRefresh(found: List<PodioRefresh.Found>, saved: PodioSaved, maxDownloads: Int = 5): AfterRefresh = AfterRefresh(
-        download = found.filter { autoDownload(saved, it.show.id) }.take(maxDownloads),
+        download = found.filter { autoDownload(saved, it.show.id) &&
+            PodioEpisodeTypes.accepts(it.episode, settings(saved, it.show.id).episodeTypes ?: saved.downloadTypes) }.take(maxDownloads),
         queue = found.filter { settings(saved, it.show.id).autoQueue }.sortedBy { PodioRefresh.publishedAt(it.episode.published) ?: Long.MAX_VALUE },
         notify = found.filter { settings(saved, it.show.id).notify },
     )

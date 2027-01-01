@@ -285,6 +285,10 @@ fun rememberDesktopModeLinks(): ModeLinks? {
  * it as it appears and pauses Music then ([DesktopVideoPage]).
  */
 internal fun desktopModeLinks(settings: CosmoLookSettings): ModeLinks = object : ModeLinks {
+    override fun watchSongVideo(session: com.cosmotune.ui.modes.SongVideoSession, title: String, artist: String) {
+        DesktopModeHost.askedVideo = PendingVideo(session.videoId, session.startMs, song = session)
+        settings.setMode(AppMode.VIDEO)
+    }
     override fun watchMusicVideo(videoId: String, title: String, artist: String, atVideoMs: Long?) {
         DesktopModeHost.askedVideo = PendingVideo(videoId, atVideoMs)
         settings.setMode(AppMode.VIDEO)

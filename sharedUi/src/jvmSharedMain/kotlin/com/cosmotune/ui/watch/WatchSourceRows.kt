@@ -24,7 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ClosedCaption
-import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -254,6 +254,6 @@ internal fun ExternalOffer(name: String, detail: String, fonts: OrbitFonts, look
             Text(name, style = fonts.title, color = look.ink)
             Text(detail, style = fonts.body, color = look.dim)
         }
-        if (open != null) Icon(Icons.Rounded.OpenInNew, "Open outside Cosmotune", tint = look.ink, modifier = Modifier.size(18.dp))
+        if (open != null) Icon(Icons.AutoMirrored.Rounded.OpenInNew, "Open outside Cosmotune", tint = look.ink, modifier = Modifier.size(18.dp))
     }
 }

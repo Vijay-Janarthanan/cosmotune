@@ -17,6 +17,8 @@ class TabReselectTest {
         val phone = SourceContract.read("app/src/main/java/com/cosmotune/music/MainActivity.kt")
         assertTrue("isTabReselect(" in phone && "scrollToTopGently(it)" in phone, "the phone's tab handler")
         val desktop = SourceContract.read("desktopApp/src/main/kotlin/com/cosmotune/music/desktop/DesktopApp.kt")
-        assertTrue("isTabReselect(next.ordinal, destination.ordinal, atRoot)" in desktop && "scrollToTopGently(state)" in desktop, "the desktop's")
+        assertTrue("isTabReselect(next.ordinal, destination.ordinal, navigation.atRoot)" in desktop &&
+            "next != DesktopDestination.SEARCH" in desktop && "scrollToTopGently(state)" in desktop,
+            "the desktop scrolls reselected root tabs and keeps Search available over a detail page")
     }
 }

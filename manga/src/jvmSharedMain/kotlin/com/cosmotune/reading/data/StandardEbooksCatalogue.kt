@@ -7,6 +7,10 @@ import org.jsoup.Jsoup
 
 /** The public Atom feed, which advertises DRM-free editions as enclosures. */
 internal class StandardEbooksCatalogue(client: OkHttpClient) {
+    class VerificationRequired : IllegalStateException(
+        "Standard Ebooks needs browser verification. Download the EPUB on its site, then import it into Read."
+    )
+
     private val catalogue = PersonalOpdsCatalogue(ID, "https://standardebooks.org/feeds/atom/new-releases", client = client)
 
     suspend fun browse(): ReadingCataloguePage {

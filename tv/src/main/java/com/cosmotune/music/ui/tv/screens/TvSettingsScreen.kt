@@ -75,7 +75,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 // Discord Rich Presence is hidden on TV for now; TvDiscordDialog is kept for when it returns.
-private enum class SettingsSheet { Theme, RefreshRate, Equalizer, Scrobbling, LyricsSources, About }
+private enum class SettingsSheet { Providers, HomeSections, AudioModels, ListeningDevice, Theme, RefreshRate, Equalizer, Scrobbling, LyricsSources, About }
 
 private enum class UpdateCheck { Idle, Checking, Checked, Failed }
 
@@ -118,7 +118,33 @@ internal fun TvCommonSettingsScreen(
                                 val graph = remember(context.applicationContext) {
                                     com.cosmotune.video.graph.androidVideoGraph(context.applicationContext)
                                 }
-                                com.cosmotune.video.ui.settings.VideoCommonSettings(graph, wide = true)
+                                var query by remember { mutableStateOf("") }
+                                var previous by remember { mutableStateOf("") }
+                                var result by remember { mutableStateOf<String?>(null) }
+                                val highlight = remember { com.cosmotune.ui.settings.SettingsHighlight() }
+                                androidx.activity.compose.BackHandler(query.isNotBlank() || previous.isNotBlank()) {
+                                    query = previous
+                                    previous = ""
+                                }
+                                com.cosmotune.ui.settings.SettingsSearchPill(query, {
+                                    query = it
+                                    previous = ""
+                                    result = null
+                                }, "Search Video settings")
+                                if (query.isNotBlank()) {
+                                    val index = com.cosmotune.video.ui.settings.videoSettingsItems()
+                                    com.cosmotune.ui.settings.SettingsSearchResults(
+                                        com.cosmotune.ui.settings.SettingsIndex.search(index, query), query,
+                                        onPick = { item ->
+                                            previous = query
+                                            result = item.id
+                                            query = ""
+                                            highlight.flash(item.title)
+                                        }, restoreFocusId = result,
+                                    )
+                                } else androidx.compose.runtime.CompositionLocalProvider(com.cosmotune.ui.settings.LocalSettingsHighlight provides highlight) {
+                                    com.cosmotune.video.ui.settings.VideoCommonSettings(graph, wide = true)
+                                }
                             }
                             SettingsCategory.WATCH -> {
                                 val repository = remember(context) { com.cosmotune.music.watch.AndroidWatch.repository(context) }
@@ -240,6 +266,13 @@ fun TvSettingsScreen(
             }
 
             item { TvListHeader("Connections") }
+            item {
+                TvListRow(
+                    title = "Provider packages", value = "Manage",
+                    onFocused = { blurb = "Review music providers, check updates and manage access on this TV." },
+                    onClick = { sheet = SettingsSheet.Providers },
+                )
+            }
             if (rooms != null) item {
                 TvListRow(title = "Listen Together", value = if (rooms.inRoom) "Open room" else "Create or join",
                     onFocused = { blurb = "Play music together. Join with a code or invite others from the People tab." },
@@ -270,6 +303,22 @@ fun TvSettingsScreen(
                     value = if (pureAudio) "Paused" else onOff(automix),
                     onFocused = { blurb = "Blends one song into the next, matched to their tempo." },
                     onClick = { AppSettings.setSmartFadeEnabled(!automix) },
+                )
+            }
+            item {
+                TvListRow(
+                    title = "Audio models",
+                    value = "Manage",
+                    onFocused = { blurb = "Download or remove beat and vocal detection." },
+                    onClick = { sheet = SettingsSheet.AudioModels },
+                )
+            }
+            item {
+                TvListRow(
+                    title = "Listening device",
+                    value = "Profile",
+                    onFocused = { blurb = "Check your output and compare headphone tuning." },
+                    onClick = { sheet = SettingsSheet.ListeningDevice },
                 )
             }
             item {
@@ -409,6 +458,14 @@ fun TvSettingsScreen(
             item { TvListHeader("Display") }
             item {
                 TvListRow(
+                    title = "Home sections",
+                    value = "Arrange",
+                    onFocused = { blurb = "Show, pin and reorder music shelves." },
+                    onClick = { sheet = SettingsSheet.HomeSections },
+                )
+            }
+            item {
+                TvListRow(
                     title = "Appearance",
                     value = AppThemeOption.fromId(themeId).title,
                     onFocused = { blurb = "The background behind Cosmotune's pages." },
@@ -521,6 +578,18 @@ fun TvSettingsScreen(
     }
 
     when (sheet) {
+        SettingsSheet.Providers -> com.cosmotune.ui.theme.CosmoLookTheme(dark = true, legacy = { it() }) {
+            com.cosmotune.ui.providers.ProviderPackagesDialog(onDismiss = { sheet = null })
+        }
+        SettingsSheet.HomeSections -> androidx.compose.ui.window.Dialog(onDismissRequest = { sheet = null }) {
+            com.cosmotune.ui.theme.CosmoLookTheme(dark = true, legacy = { it() }) {
+                androidx.compose.material3.Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)) {
+                    com.cosmotune.ui.settings.HomeSectionsSetting(Modifier.verticalScroll(rememberScrollState()).padding(16.dp))
+                }
+            }
+        }
+        SettingsSheet.AudioModels -> com.cosmotune.music.ui.player.AndroidAudioModels { sheet = null }
+        SettingsSheet.ListeningDevice -> com.cosmotune.music.ui.player.AndroidListeningDeviceDialog { sheet = null }
         SettingsSheet.Theme -> TvThemeDialog(onDismiss = { sheet = null })
         SettingsSheet.RefreshRate -> TvRefreshRateDialog(onDismiss = { sheet = null })
         SettingsSheet.Equalizer -> TvEqualizerDialog(onDismiss = { sheet = null })

@@ -414,7 +414,11 @@ class ReadingNearby(alias: String, deviceModel: String, deviceType: String, clie
                 if (done) return -1
                 if (left == 0L) {
                     left = line().substringBefore(';').trim().toLongOrNull(16) ?: error("A chunk size is not readable.")
-                    if (left == 0L) { done = true; while (line().isNotEmpty()) Unit; return -1 }
+                    if (left == 0L) {
+                        done = true
+                        while (line().isNotEmpty()) { /* Drain trailer fields. */ }
+                        return -1
+                    }
                 }
                 val n = source.read(b, off, minOf(len.toLong(), left).toInt())
                 check(n >= 0) { "The body was cut short." }

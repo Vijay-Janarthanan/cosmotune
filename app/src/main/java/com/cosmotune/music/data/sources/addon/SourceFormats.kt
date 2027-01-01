@@ -219,7 +219,7 @@ object SourceFormats {
                 if (response.code >= 500) throw AddonUnavailable("HTTP ${response.code}")
                 throw AddonException("HTTP ${response.code}")
             }
-            response.body?.readAddonJsonBody()?.takeIf { it.isNotBlank() }
+            response.body.readAddonJsonBody().takeIf { it.isNotBlank() }
                 ?: throw AddonException("Empty response")
         }
     }.onFailure {

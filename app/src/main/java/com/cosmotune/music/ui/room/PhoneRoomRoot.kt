@@ -1,6 +1,7 @@
 package com.cosmotune.music.ui.room
 
 import android.content.Context
+import com.cosmotune.podio.openPodioPlayer
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -167,14 +168,14 @@ fun PhoneRoomRoot(
                                     open.value = false
                                     com.cosmotune.music.watch.RoomWatch.showControls(item)
                                 }
-                                item.kind == PartyTrack.KIND_PODCAST && onPodcastControls != null -> {
+                                (item.kind == PartyTrack.KIND_PODCAST || item.kind == PartyTrack.KIND_RADIO) && onPodcastControls != null -> {
                                     open.value = false
                                     onPodcastControls()
                                 }
                                 // A station's or an episode's speed and sleep timer are Podio's player.
                                 item.kind != PartyTrack.KIND_MUSIC && shell != null && AppModes.available(AppMode.PODIO) -> {
                                     open.value = false
-                                    shell.settings.setMode(AppMode.PODIO)
+                                    shell.settings.openPodioPlayer()
                                 }
                             }
                         },

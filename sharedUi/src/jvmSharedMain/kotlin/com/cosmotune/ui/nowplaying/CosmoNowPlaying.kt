@@ -203,7 +203,7 @@ fun CosmoNowPlaying(
     DisposableEffect(position) { onDispose { CanvasSyncSource.detach(position) } }
     val canvas = rememberCanvasArtwork(song)
     // "Watch the music video" (Video mode's link): only when Video is available and the canvas is a music video that follows the song.
-    val watchMusicVideo = rememberWatchMusicVideo(song, canvas, position)
+    val watchMusicVideo = rememberWatchMusicVideo(song, canvas, position, isPlaying)
     // True only while the mobile-data guard is the reason there is no video; the media then carries the host's line that says so.
     val blockedByMobileData = rememberCanvasBlockedByMobileData(song)
     // The next song's clip is looked up while this one plays, so skipping to it shows the video at once. Same guards as the
@@ -347,6 +347,12 @@ fun CosmoNowPlaying(
     val abLoop by com.cosmotune.settings.Extras.settings.abLoop.collectAsStateWithLifecycle()
     val looping = abLoop?.let { it.songId == song.videoId && it.endMs != null } == true
     val canMark = com.cosmotune.settings.SongPlaybackMemory.isMusic(song.videoId) && !controlsLocked
+    val canPractice = canMark && !inParty && shownDurationMs > 0 && com.cosmotune.lyrics.SungFraction.isSynced(lyricLines.orEmpty())
+    var practice by remember(song.videoId, lyricLines) { mutableStateOf<Set<Int>?>(null) }
+    if (canPractice) practice?.let { selected ->
+        LyricPracticeDialog(song.videoId, lyricLines.orEmpty(), selected, position.positionMs, shownDurationMs, lyricsOffsetMs,
+            onStart = { onSeek(it); if (!isPlaying) onPlayPause() }, onDismiss = { practice = null })
+    }
     if (marksOpen && canMark) SongMarksDialog(song, { livePlayheadMs(position, isPlaying) }, onSeek, { marksOpen = false })
     var visualsOpen by rememberSaveable { mutableStateOf(false) }
     if (visualsOpen) LocalVisualsPresentation.current({ visualsOpen = false }) { PlayerVisualsContent(song, { visualsOpen = false }) }
@@ -399,9 +405,20 @@ fun CosmoNowPlaying(
     val betweenScenes = wantVideo && !rendered && !videoProblem && timingGap
     val needsVideoHelp = !musicVideo || videoProblem
     val modeLinks = LocalModeLinks.current
+    val songTransport = com.cosmotune.ui.modes.LocalSongVideoTransport.current
+    fun openRecording(videoId: String, title: String, artist: String) {
+        if (canvas?.videoId == videoId && watchMusicVideo != null) return watchMusicVideo()
+        if (modeLinks == null) return
+        // A manually chosen clip may not have a map yet. Preserve the song position without assuming identical edits.
+        if (songTransport != null && songTransport.currentId() == song.videoId) {
+            val session = com.cosmotune.ui.modes.SongVideoSession(song.videoId, videoId, com.opencanvas.core.sync.SyncMap(emptyList()),
+                0L, livePlayheadMs(position, isPlaying), isPlaying)
+            songTransport.pause()
+            modeLinks.watchSongVideo(session, title, artist)
+        } else modeLinks.watchMusicVideo(videoId, title, artist, null)
+    }
     val openSelected: (() -> Unit)? = if (selectedId != null && modeLinks != null && !blockedByMobileData) ({
-        if (canvas?.videoId == selectedId && watchMusicVideo != null) watchMusicVideo()
-        else modeLinks.watchMusicVideo(selectedId, song.title, song.artist, position.positionMs)
+        openRecording(selectedId, song.title, song.artist)
     }) else null
     val chosenVideoLine = when {
         pick == CanvasVideoPicks.NO_VIDEO -> "No video"
@@ -446,6 +463,7 @@ fun CosmoNowPlaying(
             if (needsVideoHelp || betweenScenes) add(OrbitMenuItem("Why no music video?", null, CosmoIcons.Video) { videoHelp = true })
             add(OrbitMenuItem("Player options", "Lyrics, song speed and playback behavior", CosmoIcons.Equaliser) { playerOptionsOpen = true })
             add(OrbitMenuItem("Song options", "Playlists, sharing, quality and the rest", CosmoIcons.MoreVertical, onClick = onOpenMenu))
+            if (canPractice) add(OrbitMenuItem("Practice these lines", "Loop a passage from the lyrics", CosmoIcons.Lyrics) { practice = emptySet() })
             if (canMark) add(OrbitMenuItem("Bookmarks", if (looping) "Repeating a part" else "Mark moments and repeat a part", CosmoIcons.Repeat, selected = looping) { marksOpen = true })
             // Says what is left while one runs ("23:41 left"), rather than going quiet once it is set.
             if (SleepTimerUi.control != null) {
@@ -488,6 +506,7 @@ fun CosmoNowPlaying(
             // No lyrics found: "Search for lyrics" opens the lyrics search, where the listener picks the right ones.
             onSearchLyrics = { sheets.lyricsSearch = true },
             style = style, modifier = m, topPadding = topPadding, share = lyricShare,
+            onPractice = if (canPractice) ({ practice = it }) else null,
             song = lyricStageSong, surface = if (wide) LyricSurface.DESKTOP else LyricSurface.PHONE,
         )
     }
@@ -515,9 +534,9 @@ fun CosmoNowPlaying(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             NowPlayingCover(
                 remoteArt, isPlaying || isLoading || musicVideo && wantVideo, Modifier.fillMaxSize().then(if (musicVideo) Modifier.fadedBy(reveal) else Modifier), onPlaced = coverPlaced,
-                loop = if (wantLoop && canvas != null) { lm -> NowPlayingCoverLoop(canvas, isPlaying, reveal, onRenderedChanged = { rendered = it }, modifier = lm) } else null
+                loop = if (wantLoop) { lm -> NowPlayingCoverLoop(canvas, isPlaying, reveal, onRenderedChanged = { rendered = it }, modifier = lm) } else null
             )
-            if (wantVideo && !cinemaShown && canvas != null) {
+            if (wantVideo && !cinemaShown) {
                 NowPlayingVideo(
                     canvas = canvas, isPlaying = isPlaying, view = keptView, aspect = videoAspect, onAspect = { videoAspect = it },
                     reveal = reveal, onRenderedChanged = { rendered = it }, coverUrl = remoteArt, radius = COVER_RADIUS, glow = false,
@@ -656,7 +675,7 @@ fun CosmoNowPlaying(
     }
 
     // The phone's picture-in-picture window is the app itself: the song's video alone, nothing else of the page.
-    if (pip.active && !pip.manual && musicVideo && canvas != null) {
+    if (pip.active && !pip.manual && musicVideo) {
         NowPlayingPipPicture(canvas, isPlaying, videoAspect, { videoAspect = it }, { rendered = it }, remoteArt, modifier)
         return
     }
@@ -667,7 +686,7 @@ fun CosmoNowPlaying(
                 NowPlayingLayout.LANDSCAPE -> phoneLandscapePage()
                 NowPlayingLayout.WIDE -> widePage()
             }
-            if (cinemaShown && canvas != null) {
+            if (cinemaShown) {
                 NowPlayingCinema(
                     canvas = canvas, isPlaying = isPlaying, aspect = videoAspect, onAspect = { videoAspect = it },
                     reveal = reveal, onRenderedChanged = { rendered = it }, coverUrl = remoteArt, t = transport, onSeek = onSeek,
@@ -685,7 +704,7 @@ fun CosmoNowPlaying(
                 chooseVideoOpen = false
             }, onWatch = if (modeLinks == null || blockedByMobileData) null else { choice ->
                 chooseVideoOpen = false
-                modeLinks.watchMusicVideo(choice.videoId, choice.title, choice.channel.ifBlank { song.artist }, position.positionMs)
+                openRecording(choice.videoId, choice.title, choice.channel.ifBlank { song.artist })
             }) { chooseVideoOpen = false }
             if (videoHelp) {
                 val manualPick = pick
@@ -766,10 +785,15 @@ private fun rememberInParty(): Boolean {
  * then and nothing here recomposes with the position.
  */
 @Composable
-internal fun rememberWatchMusicVideo(song: Song, canvas: CanvasArtwork?, position: PlaybackPosition): (() -> Unit)? {
+internal fun rememberWatchMusicVideo(song: Song, canvas: CanvasArtwork?, position: PlaybackPosition, playing: Boolean): (() -> Unit)? {
     val links = LocalModeLinks.current
-    return remember(links, canvas, song.title, song.artist, position) {
-        musicVideoLink(links, canvas, song.title, song.artist) { position.positionMs }
+    val transport = com.cosmotune.ui.modes.LocalSongVideoTransport.current
+    val timings by com.cosmotune.settings.Extras.settings.videoTimings.collectAsStateWithLifecycle()
+    val timing = canvas?.videoId?.let { timings[it] } ?: 0L
+    return remember(links, canvas, song, position, playing, timing, transport) {
+        musicVideoLink(links, canvas, song.title, song.artist, song.videoId, timing, playing, transport) {
+            livePlayheadMs(position, playing)
+        }
     }
 }
 

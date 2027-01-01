@@ -236,7 +236,7 @@ fun CosmoSearch(
     // "In my library" (the board's 6a): the words looked for in what you keep, not on YouTube. YouTube's source only.
     val libraryScope = myLibrary?.takeIf { !searchingLibrary && !searchingAddons }
     val inMyLibrary = libraryScope?.on == true
-    val libraryFound = if (inMyLibrary) remember(query, filter, libraryScope?.library) { searchMyLibrary(query, filter, requireNotNull(libraryScope).library) } else emptyList()
+    val libraryFound = if (inMyLibrary) remember(query, filter, libraryScope.library) { searchMyLibrary(query, filter, libraryScope.library) } else emptyList()
     val counts = rememberFilterCounts(query, filter, results)
     val status: CosmoSearchStatus = when {
         searchingLibrary -> songsStatus(libraryResults, retry = null, empty = stringResource(Res.string.search_library_no_results, query.trim()))

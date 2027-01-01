@@ -7,7 +7,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 val appVersion: String = providers.gradleProperty("cosmotune.version").orNull
     ?.removePrefix("v")
     ?.takeIf { it.isNotBlank() }
-    ?: "1.0.59"
+    ?: "1.0.60"
 
 /** Which platform this build is *for*, which is the host unless told otherwise. */
 val hostIsWindows = System.getProperty("os.name").contains("Windows", ignoreCase = true)
@@ -147,10 +147,19 @@ val targetFfmpegNatives by tasks.registering(Jar::class) {
     }
     doLast {
         ZipFile(archiveFile.get().asFile).use { zip ->
-            val names = zip.entries().asSequence().map { it.name.substringAfterLast('/') }.toList()
+            // On Unix libjniavcodec is a binding. Its presence says nothing about libavcodec itself.
+            val prefix = "org/bytedeco/ffmpeg/$nativeClassifier/"
+            val names = zip.entries().asSequence()
+                .filter { !it.isDirectory && it.size > 0 && it.name.startsWith(prefix) }
+                .map { it.name.removePrefix(prefix) }.toSet()
             listOf("avformat", "avcodec", "avutil", "swresample", "swscale").forEach { library ->
-                check(names.any { it.contains(library) && !it.startsWith("jni") }) { "FFmpeg natives: $library is missing" }
-                check(names.any { it.startsWith("jni$library") || it.startsWith("libjni$library") }) { "FFmpeg natives: the $library binding is missing" }
+                val (payload, binding) = when (targetOs) {
+                    "windows" -> Regex("""$library(?:-\d+)?\.dll""") to "jni$library.dll"
+                    "linux" -> Regex("""lib$library\.so(?:\.\d+)*""") to "libjni$library.so"
+                    else -> Regex("""lib$library(?:\.\d+)*\.dylib""") to "libjni$library.dylib"
+                }
+                check(names.any(payload::matches)) { "FFmpeg natives: $library is missing for $nativeClassifier" }
+                check(binding in names) { "FFmpeg natives: $binding is missing for $nativeClassifier" }
             }
         }
     }
@@ -230,19 +239,19 @@ dependencies {
     implementation("dev.chrisbanes.haze:haze:$desktopHazeVersion")
     implementation("dev.chrisbanes.haze:haze-materials:$desktopHazeVersion")
 
-    implementation(compose.runtime)
-    implementation(compose.foundation)
-    implementation(compose.material3)
-    implementation(compose.components.resources)
-    implementation(compose.materialIconsExtended)
+    val composeUiVersion = "1.10.3"
+    implementation("org.jetbrains.compose.runtime:runtime:$composeUiVersion")
+    implementation("org.jetbrains.compose.foundation:foundation:$composeUiVersion")
+    implementation("org.jetbrains.compose.material3:material3:1.9.0")
+    implementation("org.jetbrains.compose.components:components-resources:$composeUiVersion")
+    implementation("org.jetbrains.compose.material:material-icons-extended:1.7.3")
     // The Skiko runtime rides in on this, and Skiko is per-platform.
-    implementation(
-        when (targetOs) {
-            "windows" -> compose.desktop.windows_x64
-            "macos" -> if (isArm64) compose.desktop.macos_arm64 else compose.desktop.macos_x64
-            else -> compose.desktop.linux_x64
-        }
-    )
+    val composeTarget = when (targetOs) {
+        "windows" -> "windows-x64"
+        "macos" -> if (isArm64) "macos-arm64" else "macos-x64"
+        else -> "linux-x64"
+    }
+    implementation("org.jetbrains.compose.desktop:desktop-jvm-$composeTarget:$composeUiVersion")
 
     implementation("io.ktor:ktor-client-core:3.0.3")
     implementation("io.ktor:ktor-client-cio:3.0.3")
@@ -263,7 +272,12 @@ dependencies {
 
     // Linux desktop media controls use the standard session-bus MPRIS interfaces.
     implementation("com.github.hypfvieh:dbus-java-core:5.2.0")
-    implementation("com.github.hypfvieh:dbus-java-transport-junixsocket:5.2.0")
+    // junixsocket-core is a POM. Keep its two runtime jars, without passing XML to Kotlin as a zip.
+    implementation("com.github.hypfvieh:dbus-java-transport-junixsocket:5.2.0") {
+        exclude(group = "com.kohlschutter.junixsocket", module = "junixsocket-core")
+    }
+    implementation("com.kohlschutter.junixsocket:junixsocket-common:2.10.1")
+    implementation("com.kohlschutter.junixsocket:junixsocket-native-common:2.10.1")
 
     // Same URL deobfuscation helper used by Android's StreamResolver, as the phone ships it: without its own
     // JavaScript class (shared's QuickJS one replaces it) and so without Rhino. The extractor's other dependencies
@@ -280,6 +294,13 @@ dependencies {
 }
 
 tasks.withType<Test> {
+    // A session diagnosis must execute on the caller's machine. Never use a cached
+    // pass from a run with the opt-in disabled, or cache a result for another user.
+    val sessionCatalogue = System.getenv("COSMOTUNE_SESSION_CATALOGUE") == "1" ||
+        System.getenv("COSMOTUNE_PLAY_OPEN_RECORDING") == "1"
+    inputs.property("sessionCatalogue", sessionCatalogue)
+    outputs.upToDateWhen { !sessionCatalogue }
+    outputs.doNotCacheIf("Live provider catalogue") { sessionCatalogue }
     // The one live check that hooks a real window (DesktopWindowsTaskbarLiveTest) needs a display.
     val windowTest = System.getenv("COSMOTUNE_TASKBAR_LIVE") == "1" || System.getenv("COSMOTUNE_WINDOW_TEST") == "true"
     systemProperty("java.awt.headless", (!windowTest).toString())
@@ -525,9 +546,18 @@ tasks.named<ProcessResources>("processResources") {
         include("*.dll")
         into("native")
     }
-    // The Automix models, taken from the Android module rather than copied into this one.
+    if (providers.gradleProperty("cosmotune.bundleAudioModels").orNull == "true") {
+        from(rootProject.file("app/src/main/assets")) {
+            include("beat_this_int8.onnx")
+            into("models")
+        }
+    }
+}
+
+// Native runtime tests exercise the real model independently of distribution packaging.
+tasks.named<ProcessResources>("processTestResources") {
     from(rootProject.file("app/src/main/assets")) {
-        include("*.onnx")
+        include("beat_this_int8.onnx")
         into("models")
     }
 }

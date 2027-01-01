@@ -15,12 +15,16 @@ class GutenbergBookCatalogue internal constructor(private val client: OkHttpClie
         val url = endpoint.newBuilder().addQueryParameter("sort_order", "downloads").addQueryParameter("start_index", ((page - 1) * 25 + 1).toString())
             .apply { if (query.isNotBlank()) addQueryParameter("query", query.trim()) }.build()
         val result = catalogue().browse(url.toString())
+        val search = BookSearchQuery(query)
         return result.copy(title = if (query.isBlank()) "Popular on Project Gutenberg" else "Project Gutenberg search",
-            publications = result.publications.map { publication ->
-                val number = Regex("/ebooks/(\\d+)(?:\\.opds)?").find(publication.id)?.groupValues?.get(1)
-                publication.copy(id = number?.let { "gutenberg:$it" } ?: publication.id,
-                    authors = publication.authors.ifEmpty { listOfNotNull(publication.description.takeIf { it.isNotBlank() && it.length < 200 }) },
-                    links = publication.links + listOfNotNull(number?.let { ReadingLink("Project Gutenberg", "https://www.gutenberg.org/ebooks/$it", "text/html", "alternate", ReadingLinkKind.DETAILS) }),
+            publications = result.publications.mapNotNull { publication ->
+                // Empty searches contain a navigation entry pointing to /ebooks.opds/, labelled "No records found."
+                val number = Regex("/ebooks/([1-9]\\d{0,6})(?:\\.opds)?/?$").find(publication.id)?.groupValues?.get(1)
+                    ?: return@mapNotNull null
+                val authors = publication.authors.ifEmpty { listOfNotNull(publication.description.takeIf { it.isNotBlank() && it.length < 200 }) }
+                if (!search.matches(publication.title, authors)) return@mapNotNull null
+                publication.copy(id = "gutenberg:$number", authors = authors,
+                    links = publication.links + ReadingLink("Project Gutenberg", "https://www.gutenberg.org/ebooks/$number", "text/html", "alternate", ReadingLinkKind.DETAILS),
                     accessEvidence = "Project Gutenberg catalogue, check source availability", sourceId = "gutenberg")
             })
     }

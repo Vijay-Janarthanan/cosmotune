@@ -49,6 +49,10 @@ private val SHOW_SPEEDS = listOf(1f, 1.25f, 1.5f, 1.75f, 2f)
         Column(Modifier.fillMaxWidth().heightIn(max = 720.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)
             .testTag("podio:show-settings"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OrbitLabel("Show settings", fonts, look.dim)
+            saved.feedChecks[show.id]?.let { check ->
+                val last = check.successMs.takeIf { it > 0 }?.let { "Last success " + PodioFormat.ago(it) } ?: "No successful check yet"
+                Text((if (check.failed) "Feed unavailable · " else "") + last, style = fonts.body, color = look.dim)
+            }
             Text(show.title.ifBlank { "Podcast" }, style = fonts.heroTitle.copy(fontSize = 22.sp, lineHeight = 26.sp), color = look.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
 
             OrbitLabel("New episodes", fonts, look.dim, Modifier.padding(top = 16.dp))
@@ -57,6 +61,10 @@ private val SHOW_SPEEDS = listOf(1f, 1.25f, 1.5f, 1.75f, 2f)
             OrbitSwitchRow("Download new episodes", PodioShowRules.autoDownload(saved, show.id), { on -> change { it.copy(autoDownload = on) } },
                 detail = if (own.autoDownload == null) app(saved.autoDownloadNew) else "For this show", plain = true,
                 switchModifier = Modifier.testTag("podio:show-settings:download"))
+            OrbitSwitchRow("Override types for lists and downloads", own.episodeTypes != null, { on ->
+                change { it.copy(episodeTypes = if (on) saved.downloadTypes else null) }
+            }, plain = true)
+            own.episodeTypes?.let { types -> EpisodeTypes("For this show", types) { selected -> change { it.copy(episodeTypes = selected) } } }
             OrbitSwitchRow("Add new episodes to Up next", own.autoQueue, { on -> change { it.copy(autoQueue = on) } }, detail = "At the end of your queue", plain = true,
                 switchModifier = Modifier.testTag("podio:show-settings:queue"))
 

@@ -60,6 +60,11 @@ fun ReadSettingsSection(modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("settings:read")) {
         error?.let { Text(it, style = ReadType.body(), color = look.accent, modifier = Modifier.padding(horizontal = 20.dp)) }
         ReadOverline("Reader", inset = 16.dp)
+        com.cosmotune.ui.orbit.OrbitSwitchRow("Count reading time", state.countReadingTime, { on -> scope.launch {
+            try { repository.store.update { it.copy(countReadingTime = on) } }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { error = "Reading time preference could not be saved." }
+        } }, Modifier.padding(horizontal = 20.dp), detail = "Pause time and pace statistics. Your reading position is saved separately.")
         ReadingAppearanceChoices(state.preferences, reflowable = true, onChange = ::update, fonts = state.fonts, onAddFont = addFont, profiles = state.profiles,
             onSaveProfile = { name, remove -> scope.launch { try { repository.saveProfile(name, state.preferences, remove) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { error = "The style could not be saved." } } },
             onRemoveFont = { id -> scope.launch { try { repository.removeFont(id) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { error = "The font could not be removed." } } })

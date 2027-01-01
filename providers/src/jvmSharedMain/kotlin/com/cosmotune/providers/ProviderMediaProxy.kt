@@ -16,6 +16,7 @@ internal class ProviderMediaProxy : AutoCloseable {
     /** Either a remote address fetched through [network], or a prepared local [file] released with the lease. */
     private data class Lease(val provider: String, val remote: String?, val headers: JsonObject, val network: ProviderNetwork?,
         val file: java.io.File? = null, val release: AutoCloseable? = null,
+        val playback: ProviderPlaybackFile? = null,
         val created: Long = System.nanoTime(), var active: Int = 0,
         val clients: MutableSet<Socket> = java.util.concurrent.ConcurrentHashMap.newKeySet()) {
         fun dispose() { network?.cancel(); release?.let { runCatching { it.close() } } }
@@ -52,6 +53,9 @@ internal class ProviderMediaProxy : AutoCloseable {
         require(file.isFile && file.length() in 1..MAX_MEDIA_BYTES) { "Provider returned no complete media file" }
         return add(Lease(provider, null, JsonObject(emptyMap()), null, file, release))
     }
+
+    fun registerPlayback(provider: String, file: ProviderPlaybackFile, network: ProviderNetwork): String =
+        add(Lease(provider, null, JsonObject(emptyMap()), network, playback = file))
 
     private fun add(lease: Lease): String {
         val token = UUID.randomUUID().toString().replace("-", "")
@@ -115,9 +119,14 @@ internal class ProviderMediaProxy : AutoCloseable {
             } ?: error("Media lease expired")
             lease = held
             deadline.cancel(false)
-            deadline = deadlines.schedule({ runCatching { socket.close() } }, 5, TimeUnit.MINUTES)
-            if (held.file != null) {
-                serveFile(socket, request[0], held.file, headers["range"]) { sent = true }
+            // An open-ended local request may last the entire song. Reap stalled
+            // readers without cutting a healthy stream off at five minutes.
+            val lastWrite = java.util.concurrent.atomic.AtomicLong(System.nanoTime())
+            deadline = deadlines.scheduleWithFixedDelay({
+                if (System.nanoTime() - lastWrite.get() >= TimeUnit.MINUTES.toNanos(5)) runCatching { socket.close() }
+            }, 5, 1, TimeUnit.MINUTES)
+            if (held.file != null || held.playback != null) {
+                serveFile(socket, request[0], held, headers["range"]) { sent = true; lastWrite.set(System.nanoTime()) }
                 return
             }
             val network = requireNotNull(held.network); val remote = requireNotNull(held.remote)
@@ -153,6 +162,7 @@ internal class ProviderMediaProxy : AutoCloseable {
                         if (count < 0) break
                         require(written <= MAX_MEDIA_BYTES - count)
                         output.write(bytes, 0, count); output.flush(); written += count
+                        lastWrite.set(System.nanoTime())
                     }
                 }
             }
@@ -168,9 +178,15 @@ internal class ProviderMediaProxy : AutoCloseable {
         sockets.forEach { runCatching { it.close() } }; sockets.clear()
         workers.shutdownNow()
     }
-    /** Byte ranges over a prepared file, with the same response hardening as relayed media. */
-    private fun serveFile(socket: Socket, method: String, file: java.io.File, range: String?, onHead: () -> Unit) {
-        val size = file.length()
+    /** A complete local file and a range-backed file expose the same seek and HEAD contract. */
+    private fun serveFile(socket: Socket, method: String, lease: Lease, range: String?, onProgress: () -> Unit) {
+        val playback = lease.playback
+        val size = playback?.size ?: requireNotNull(lease.file).length()
+        val type = when (playback?.info?.format) {
+            "flac" -> "audio/flac"
+            "mp4" -> "audio/mp4"
+            else -> contentType(requireNotNull(lease.file))
+        }
         var start = 0L; var end = size - 1; var status = "200 OK"
         if (range != null) {
             require(RANGE.matches(range))
@@ -185,20 +201,21 @@ internal class ProviderMediaProxy : AutoCloseable {
         val length = if (satisfiable) end - start + 1 else 0L
         val head = buildString {
             append("HTTP/1.1 $status\r\nConnection: close\r\nCache-Control: private, no-store\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'none'; sandbox\r\n")
-            append("Accept-Ranges: bytes\r\nContent-Type: ${contentType(file)}\r\nContent-Length: $length\r\n")
+            append("Accept-Ranges: bytes\r\nContent-Type: $type\r\nContent-Length: $length\r\n")
             if (status.startsWith("206")) append("Content-Range: bytes $start-$end/$size\r\n")
             if (!satisfiable) append("Content-Range: bytes */$size\r\n")
             append("\r\n")
         }
-        output.write(head.toByteArray(Charsets.US_ASCII)); output.flush(); onHead()
+        output.write(head.toByteArray(Charsets.US_ASCII)); output.flush(); onProgress()
         if (method == "HEAD" || !satisfiable) return
-        java.io.RandomAccessFile(file, "r").use { input ->
+        if (playback != null) return playback.copyRange(requireNotNull(lease.network), start, end, output, onProgress)
+        java.io.RandomAccessFile(requireNotNull(lease.file), "r").use { input ->
             input.seek(start)
             val bytes = ByteArray(64 * 1024); var remaining = length
             while (remaining > 0) {
                 val count = input.read(bytes, 0, minOf(bytes.size.toLong(), remaining).toInt())
                 if (count < 0) break
-                output.write(bytes, 0, count); output.flush(); remaining -= count
+                output.write(bytes, 0, count); output.flush(); onProgress(); remaining -= count
             }
         }
     }

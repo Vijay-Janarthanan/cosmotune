@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.sp
 import com.cosmotune.podio.PodcastShow
 import com.cosmotune.podio.PodioSmartList
 import com.cosmotune.podio.PodioSmartLists
+import com.cosmotune.podio.PodioEpisodeTypes
 import com.cosmotune.ui.components.CosmoIcons
 import com.cosmotune.ui.orbit.*
 
@@ -83,6 +84,7 @@ internal fun LazyListScope.smartListItems(m: PodioModel, env: PodioEnv, side: Dp
                     OrbitSelectChip("Started", list.started, fonts, look, { list = list.copy(started = !list.started) }, haptic = false)
                     OrbitSelectChip("Downloaded", list.downloaded, fonts, look, { list = list.copy(downloaded = !list.downloaded) }, haptic = false)
                 }
+                EpisodeTypes("Episode types", list.episodeTypes) { list = list.copy(episodeTypes = it) }
                 OrbitLabel("Words", fonts, look.dim, Modifier.padding(top = 8.dp))
                 OrbitInputField(list.words, { list = list.copy(words = it.take(200)) }, "interview -trailer", modifier = Modifier.fillMaxWidth().testTag("podio:list:words"))
                 Text("Episodes that say these words in their title or notes; a word after - leaves those out.",
@@ -116,4 +118,17 @@ internal fun LazyListScope.smartListItems(m: PodioModel, env: PodioEnv, side: Dp
         },
         confirmLabel = "Save", onConfirm = { onSave(list) }, dismissLabel = "Cancel", onDismiss = onDismiss,
     )
+}
+
+@Composable internal fun EpisodeTypes(label: String, selected: Set<String>, change: (Set<String>) -> Unit) {
+    val fonts = orbitFonts()
+    val look = orbitLook()
+    OrbitLabel(label, fonts, look.dim, Modifier.padding(top = 8.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OrbitSelectChip("All", selected.isEmpty(), fonts, look, { change(emptySet()) }, haptic = false)
+        PodioEpisodeTypes.labels.forEach { (key, text) ->
+            OrbitSelectChip(text, key in selected, fonts, look, { change(if (key in selected) selected - key else selected + key) }, haptic = false)
+        }
+    }
+    Text("Episodes without a publisher label are always included.", style = fonts.body.copy(fontSize = 12.sp), color = look.dim)
 }

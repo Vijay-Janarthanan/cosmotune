@@ -25,7 +25,7 @@ class ListeningStoreTest {
 
     @Test fun queueSurvivesRestartWithDuplicateEntriesAndExactPosition() {
         val file = Files.createTempDirectory("cosmotune-session-").resolve("listening.json").toFile()
-        val songs = listOf(song("one", "தமிழ் பாடல்"), song("one").copy(queueTier = QueueTier.USER_QUEUE), song("two"))
+        val songs = listOf(song("one", "தமிழ் பாடல்").copy(recordingIsrc = "INABC2600001"), song("one").copy(queueTier = QueueTier.USER_QUEUE), song("two"))
         ListeningStore(file).saveSession("  Evening / மாலை  ", songs, 1, 81342, 2, true)
         val saved = ListeningStore(file).state.value.sessions.single()
         assertEquals("Evening / மாலை", saved.name)

@@ -125,6 +125,7 @@ fun main(args: Array<String>) {
 }
 
 private fun runDesktop() {
+    DesktopAudioDecoder.warmUp()
     com.cosmotune.providers.ProviderMediaTools.installed = DesktopProviderMediaTools
     DesktopProviderVerificationBrowser.install()
     DesktopMangaVerificationBrowser.install()

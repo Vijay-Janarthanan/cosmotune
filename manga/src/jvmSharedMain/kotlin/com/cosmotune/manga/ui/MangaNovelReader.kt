@@ -88,15 +88,6 @@ internal fun MangaNovelReader(repository: MangaRepository, chapter: MangaChapter
     onChapter: (MangaChapter) -> Unit = {}, onRecover: (() -> Unit)? = null) {
     val library by repository.store.state.collectAsState()
     ReaderKeepScreenOn(library.readerKeepScreenOn)
-    LaunchedEffect(Unit) {
-        var since = System.currentTimeMillis()
-        try {
-            while (true) { kotlinx.coroutines.delay(60_000); val now = System.currentTimeMillis(); runCatching { repository.store.addReadingTime(now - since) }; since = now }
-        } finally {
-            val left = System.currentTimeMillis() - since
-            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { runCatching { repository.store.addReadingTime(left) } }
-        }
-    }
     key(chapter.id) {
         MangaBackHandler(true, onBack)
         var text by remember { mutableStateOf<MangaNovelChapter?>(null) }
@@ -144,6 +135,11 @@ private fun BoxScope.NovelBody(repository: MangaRepository, chapter: MangaChapte
     val library by repository.store.state.collectAsState()
     val saved = remember { repository.store.state.value.placeFor(chapter) }
     var place by remember { mutableStateOf(MangaNovelLayout.position(saved, text)) }
+    val clock = remember(chapter.id) { com.cosmotune.reading.ui.ReadingClock(idleAfterMs = 180_000L) }
+    LaunchedEffect(place) { clock.move() }
+    com.cosmotune.reading.ui.ReadingTimer(chapter.id, enabled = !library.isPrivate(chapter.bookId), clock = clock) { ms, _ ->
+        repository.store.addReadingTime(ms, chapter.bookId)
+    }
     var finished by remember { mutableStateOf(false) }
     var controls by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
@@ -166,7 +162,7 @@ private fun BoxScope.NovelBody(repository: MangaRepository, chapter: MangaChapte
     fun advance() {
         if (!finished) { go(1); return }
         scope.launch {
-            try { if (!library.incognito) repository.store.markRead(chapter, true); onNext() }
+            try { if (!library.isPrivate(chapter.bookId)) repository.store.markRead(chapter, true); onNext() }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { progressError = true }
         }

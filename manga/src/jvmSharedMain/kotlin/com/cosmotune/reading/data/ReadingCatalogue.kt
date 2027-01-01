@@ -19,6 +19,8 @@ import kotlinx.serialization.Serializable
     val editionFormats: List<String> = emptyList(),
     val publishers: List<String> = emptyList(),
     val publishedDate: String? = null,
+    /** Image count reported by a scanning catalogue. Independent of EPUB sections and printed page numbers. */
+    val scanImages: Int? = null,
 )
 
 @Serializable enum class ReadingLinkKind { BROWSE, SEARCH, ACQUIRE, SAMPLE, BORROW, BUY, DETAILS, OTHER,

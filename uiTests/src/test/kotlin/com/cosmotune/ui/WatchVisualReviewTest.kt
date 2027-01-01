@@ -329,6 +329,19 @@ class WatchVisualReviewTest {
         for (dark in listOf(true, false)) for (size in listOf(phone, wide)) block(dark, size, "${size.name}-${if (dark) "dark" else "light"}")
     }
 
+    @Test fun stageHeaderNeverCoversTheTitleEvenAtDoubleTextSize() = hosts {
+        for (size in listOf(Size("small", 360, 700), Size("window", 910, 590), Size("large", 1344, 840))) {
+            val repository = FakeWatchRepository()
+            WatchNav.go(WatchTab.FILMS)
+            WatchNav.openTitle(film)
+            page(false, size, repository, fontScale = 2f)
+            val header = compose.onNodeWithTag("watch:stage:header").fetchSemanticsNode().boundsInRoot
+            val body = compose.onNodeWithTag("watch:stage:body").fetchSemanticsNode().boundsInRoot
+            check(header.height > 0 && body.height > 0 && header.bottom <= body.top)
+            compose.onNodeWithTag("watch:title:play").performScrollTo().assertIsDisplayed()
+        }
+    }
+
     @Test fun watchPagesInDarkAndLight() = hosts {
         each { dark, size, tag ->
             val repository = FakeWatchRepository()
@@ -633,7 +646,8 @@ class WatchVisualReviewTest {
         compose.onNodeWithText("Under 4 GB").performClick()
         compose.onNodeWithText("Show 0 results").performClick()
         compose.onNodeWithText("No matching sources").assertIsDisplayed()
-        compose.onNodeWithText("Clear filters").performClick()
+        compose.onNodeWithText("Show all").assertIsDisplayed().performClick()
+        compose.onNodeWithText("No matching sources").assertDoesNotExist()
         compose.onNodeWithTag("watch:source:quality").performClick()
         compose.onNodeWithTag("watch:source:option:720p").performClick()
         assertEquals(initial, checks)

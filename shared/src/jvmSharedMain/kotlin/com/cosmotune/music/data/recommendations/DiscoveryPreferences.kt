@@ -83,8 +83,9 @@ object DiscoveryPreferences {
         val destination = file
         if (destination != null) {
             check(readable) { "Existing discovery preferences could not be read" }
-            destination.parentFile.mkdirs()
-            val staged = File.createTempFile("discovery-", ".tmp", destination.parentFile)
+            val parent = requireNotNull(destination.absoluteFile.parentFile)
+            parent.mkdirs()
+            val staged = File.createTempFile("discovery-", ".tmp", parent)
             try {
                 staged.writeText(json.encodeToString(value))
                 Files.move(staged.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)

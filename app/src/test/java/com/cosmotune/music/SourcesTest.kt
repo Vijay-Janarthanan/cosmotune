@@ -1153,6 +1153,8 @@ class SourcesTest {
         override val configId = displayName
         var asked = false
             private set
+        var opens = 0
+            private set
         var cancelled = false
             private set
 
@@ -1183,11 +1185,107 @@ class SourcesTest {
             )
         }
 
-        override suspend fun stream(trackId: String, request: StreamRequest): SourceStream? =
-            format?.let { SourceStream(url = "https://$displayName/$trackId", format = it) }
+        override suspend fun stream(trackId: String, request: StreamRequest): SourceStream? {
+            opens++
+            return format?.let { SourceStream(url = "https://$displayName/$trackId", format = it) }
+        }
     }
 
     private fun raceTarget() = TrackMatcher.Target(RACE_TITLE, RACE_ARTIST, durationSec = 120)
+
+    @Test fun `a fast source stops after the first playable match`() = runBlocking {
+        val rows = (1..3).map {
+            Song(videoId = "copy-$it", title = RACE_TITLE, artist = RACE_ARTIST,
+                thumbnailUrl = null, durationText = "2:00")
+        }
+        val jio = FakeSource("jio", 0, StreamFormat("aac", kbps = 320), candidates = rows)
+        val owner = FakeSource("sflx-test", 0, StreamFormat("flac"), SourceKind.ADDON)
+        val warm = SourceResolver.startFast(this, owner.configId, "exact", raceTarget(), listOf(owner, jio), preload = true)
+        assertEquals("jio", warm?.first?.sourceConfigId)
+        assertEquals(1, jio.opens)
+        assertEquals(0, owner.opens)
+    }
+
+    @Test fun `YouTube first still starts a lossless lookup in fast mode only`() = runBlocking {
+        val youtube = FakeSource("yt", 0, StreamFormat(codec = "opus"), SourceKind.YOUTUBE)
+        val flac = FakeSource("sflx-test", 60, StreamFormat(codec = "flac"), SourceKind.ADDON)
+        val active = listOf(youtube, flac)
+        assertTrue(SourceResolver.canSubstituteForYouTube(active, fast = true))
+        assertFalse(SourceResolver.canSubstituteForYouTube(active, fast = false))
+        assertFalse(SourceResolver.canSubstituteForYouTube(listOf(youtube), fast = true))
+        val warm = SourceResolver.startFast(this, "yt", "exact", raceTarget(), active, preload = true)!!
+        assertEquals("https://yt/exact", warm.first.url)
+        assertNull(warm.upgrade)
+        assertFalse(flac.asked)
+        val playing = SourceResolver.startFast(this, "yt", "exact", raceTarget(), active)!!
+        assertEquals("yt", playing.first.sourceConfigId)
+        assertEquals("sflx-test", playing.upgrade?.await()?.sourceConfigId)
+    }
+
+    @Test fun `a JioSaavn row plays from its id while the matching FLAC finishes`() = runBlocking {
+        val jio = FakeSource("jio", 0, StreamFormat(codec = "aac", kbps = 320))
+        val packageSource = FakeSource("sflx-test", 80, StreamFormat(codec = "flac"), SourceKind.ADDON)
+        val answer = SourceResolver.startFast(this, "jio", "exact", raceTarget(), listOf(packageSource, jio))!!
+        assertEquals("https://jio/exact", answer.first.url)
+        assertEquals("jio", answer.first.sourceConfigId)
+        assertEquals("sflx-test", answer.upgrade?.await()?.sourceConfigId)
+        assertFalse(packageSource.cancelled)
+    }
+
+    @Test fun `preload skips slow packages and refuses the wrong recording`() = runBlocking {
+        val jio = FakeSource("jio", 0, StreamFormat(codec = "aac", kbps = 320), candidates = listOf(
+            Song(videoId = "wrong", title = RACE_TITLE, artist = "Different", thumbnailUrl = null, durationText = "3:15")))
+        val packageSource = FakeSource("sflx-test", 0, StreamFormat(codec = "flac"), SourceKind.ADDON)
+        assertNull(SourceResolver.startFast(this, packageSource.configId, "exact", raceTarget(),
+            listOf(packageSource, jio), preload = true))
+        assertFalse(packageSource.asked)
+        assertNull(SourceResolver.startFast(this, "manual", "track", raceTarget(), listOf(jio)))
+        assertNull(SourceResolver.startFast(this, "jio", "track", raceTarget().copy(isVideo = true), listOf(jio)))
+    }
+
+    @Test fun `a package outage tries another enabled recording and preserves the source of both results`() = runBlocking {
+        val provider = object : MusicSource by FakeSource("sflx-fixture", 0, null, SourceKind.ADDON) {
+            override suspend fun stream(trackId: String, request: StreamRequest): SourceStream = error("HTTP 503")
+        }
+        val alternative = FakeSource("other", 0, StreamFormat("flac"))
+        val answer = SourceResolver.resolvePackage(provider, "row", raceTarget(), StreamRequest.Lossless) {
+            listOf(provider, alternative)
+        }
+        assertEquals("other", answer?.sourceConfigId)
+        val reports = com.cosmotune.music.data.sources.AudioSourceComparisons
+        val original = reports.state.value.getValue(reports.key(raceTarget())).offers.single { it.id == provider.configId }
+        assertEquals(com.cosmotune.music.data.sources.AudioSourceComparisons.Status.SERVICE_UNAVAILABLE, original.status)
+        assertEquals(503, original.httpStatus)
+    }
+
+    @Test fun `a working package and a cancelled package never search elsewhere`() = runBlocking {
+        val live = FakeSource("sflx-ok", 0, StreamFormat("flac"), SourceKind.ADDON)
+        val first = SourceResolver.resolvePackage(live, "row", raceTarget(), StreamRequest.Lossless) { error("unexpected search") }
+        assertEquals(live.configId, first?.sourceConfigId)
+        val cancelled = object : MusicSource by live {
+            override suspend fun stream(trackId: String, request: StreamRequest): SourceStream = throw CancellationException("stopped")
+        }
+        try {
+            SourceResolver.resolvePackage(cancelled, "row", raceTarget(), StreamRequest.Lossless) { error("unexpected search") }
+            error("cancelled stream was accepted")
+        } catch (_: CancellationException) {}
+    }
+
+    @Test
+    fun `a download can skip verification without replacing playback comparisons`() = runBlocking {
+        val locked = object : MusicSource by FakeSource("locked-download", 0, null, SourceKind.ADDON) {
+            override suspend fun search(query: String, limit: Int, waitForAll: Boolean, request: StreamRequest?): List<Song> =
+                error("VERIFY_REQUIRED")
+        }
+        val available = FakeSource("ready-download", 0, StreamFormat("flac"), SourceKind.ADDON)
+        val reports = com.cosmotune.music.data.sources.AudioSourceComparisons.state
+        val before = reports.value
+        val picked = SourceResolver.bestAcross(listOf(locked, available), raceTarget(), StreamRequest.Lossless,
+            waitForAll = true, forDownload = true)
+        assertEquals(available.configId, picked?.first?.configId)
+        assertNull(picked?.second?.comparison)
+        assertEquals(before, reports.value)
+    }
 
     @Test
     fun `a cancelled lookup still cancels the comparison instead of reporting an unavailable song`() = runBlocking {

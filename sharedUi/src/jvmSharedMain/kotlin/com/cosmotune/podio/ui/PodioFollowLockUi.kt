@@ -33,7 +33,7 @@ import com.cosmotune.ui.sheets.CosmoAlertDialog
     val show = m.lockedFollow
     fun submit() { if (m.unlockFollow(pin)) pin = "" else { wrong = true; pin = "" } }
     CosmoAlertDialog(onDismissRequest = m::cancelLockedFollow, title = "Enter the PIN",
-        message = if (show?.title.isNullOrBlank()) "Following new shows is locked on this device." else "Following new shows is locked. Enter the PIN to follow ${show?.title}.",
+        message = if (show?.title.isNullOrBlank()) "Following new shows is locked on this device." else "Following new shows is locked. Enter the PIN to follow ${show.title}.",
         content = {
             Column(Modifier.testTag("podio:follow-lock"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OrbitTextField(pin, { pin = it.filter(Char::isDigit).take(8); wrong = false }, "PIN", fonts, look, Modifier.fillMaxWidth(),

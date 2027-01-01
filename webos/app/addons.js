@@ -9,6 +9,13 @@ const addons = (() => {
   const text = value => typeof value === 'string' ? value.trim().slice(0, 150) : ''
   const id = value => typeof value === 'string' && /^[a-z0-9][\w:.-]{0,119}$/i.test(value)
   const find = base => library.state.addons.find(plugin => plugin.base === base)
+  function premiere(value) {
+    if (typeof value !== 'string') return null
+    const date = /^\d{4}-\d\d-\d\d$/.test(value)
+    if (!date && !/^\d{4}-\d\d-\d\dT.+(?:Z|[+-]\d\d:\d\d)$/i.test(value)) return null
+    const at = Date.parse(date ? value + 'T00:00:00' : value)
+    return Number.isFinite(at) ? { at, label: date ? value : new Date(at).toLocaleString() } : null
+  }
   const validBase = base => base === cinemeta || base === publicDomain ||
     /^https:\/\/[a-z0-9-]{1,63}\.(?:vercel\.app|onrender\.com|netlify\.app|github\.io(?:\/[\w-]{1,64})?)$/.test(base)
 
@@ -134,7 +141,9 @@ const addons = (() => {
 
   function sources() {
     content.append(element('h1', '', 'More sources'))
-    for (const plugin of library.state.addons.filter(item => !item.off)) {
+    const order = watchChoices.current().order || []
+    const rank = plugin => order.includes(plugin.base) ? order.indexOf(plugin.base) : order.length
+    for (const plugin of library.state.addons.filter(item => !item.off).sort((a, b) => rank(a) - rank(b))) {
       const row = element('div', 'row listing')
       const browse = button('Browse', () => detail(browse, () => cataloguePage(plugin)))
       row.append(description(plugin.name, new URL(plugin.base).hostname), browse)
@@ -218,7 +227,19 @@ const addons = (() => {
           const open = button('Open', () => detail(open, () => title(target)))
           const caption = [Number.isInteger(episode.season) && 'Season ' + episode.season,
             Number.isInteger(episode.episode) && 'Episode ' + episode.episode].filter(Boolean).join(' · ')
-          row.append(description(target.title, caption || item.title), open)
+          const info = description(target.title, caption || item.title)
+          const when = premiere(episode.released)
+          if (when) {
+            const refresh = () => {
+              const wait = when.at - Date.now()
+              open.disabled = wait > 0
+              open.textContent = wait > 0 ? 'Upcoming' : 'Open'
+              info.lastChild.textContent = [caption, when.label].filter(Boolean).join(' · ')
+              if (wait > 0) setTimeout(() => { if (row.isConnected) refresh() }, Math.min(wait, 3600000))
+            }
+            refresh()
+          }
+          row.append(info, open)
           area.append(row)
         }
         return
@@ -229,7 +250,12 @@ const addons = (() => {
         for (const stream of data.streams.slice(0, 24)) {
           const url = media(stream.url)
           if (!/\.(mp4|m3u8)$/i.test(url) || stream.behaviorHints?.proxyHeaders) continue
-          sources.push({ url, name: text(stream.name) || plugin.name, note: text(stream.title),
+          const name = text(stream.name) || plugin.name
+          const note = text(stream.title)
+          const height = Number(/\b(360|480|720|1080|1440|2160)p\b/i.exec(name + ' ' + note)?.[1]) || undefined
+          const subtitles = Array.isArray(stream.subtitles) ? stream.subtitles.map(s => text(s?.lang || s?.language)) : []
+          const audio = Array.isArray(stream.audioLanguages) ? stream.audioLanguages.map(text) : [text(stream.language)]
+          sources.push({ url, name, note, height, audio, subtitles,
             format: /\.m3u8$/i.test(url) ? 'HLS' : 'MP4' })
         }
         if (sources.length) sourceList(area, item, sources)
@@ -238,5 +264,5 @@ const addons = (() => {
     } catch (_) { area.append(element('p', '', 'Source unavailable. You can still search the archive.')) }
   }
 
-  return { settings, sources, title, allowed, source, media, manifest }
+  return { settings, sources, title, allowed, source, media, manifest, premiere }
 })()

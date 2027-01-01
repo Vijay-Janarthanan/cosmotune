@@ -184,7 +184,7 @@ object SpotifyLibrary {
                 429 -> error("Spotify is busy. Try again later.")
             }
             check(response.isSuccessful) { "Spotify couldn’t complete this request." }
-            response.body?.string().orEmpty()
+            response.body.string()
         }
     }
 
@@ -253,7 +253,7 @@ object SpotifyLibrary {
             .apply { headers.forEach { (name, value) -> header(name, value) } }
             .build()
         val text = Http.client.newCall(request).execute().use { response ->
-            val payload = response.body?.string().orEmpty()
+            val payload = response.body.string()
             if (!response.isSuccessful) {
                 throw IllegalStateException("Spotify $operation failed (${response.code})")
             }

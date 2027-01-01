@@ -7,6 +7,11 @@ import okhttp3.mockwebserver.MockWebServer
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.net.UnknownHostException
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.*
 
 class TemplateMangaSourceTest {
@@ -96,7 +101,21 @@ class TemplateMangaSourceTest {
             assertFailsWith<IllegalArgumentException> { template.configuration(server.url("/").toString(), "No local grant") }
             val config = template.configuration(server.url("/").toString(), "Fixture", localNetwork = true)
                 .copy(baseUrl = server.url("/").toString().replace("http://", "https://"), settings = mapOf("template" to template.encode(), "allowLocalNetwork" to "false"))
-            assertFails { TemplateMangaSource(config, OkHttpClient()).browse() }
+            val escaped = AtomicReference<Throwable?>()
+            val executor = object : ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, LinkedBlockingQueue()) {
+                override fun afterExecute(task: Runnable, error: Throwable?) {
+                    if (error != null) escaped.set(error)
+                }
+            }
+            try {
+                val client = OkHttpClient.Builder().dispatcher(okhttp3.Dispatcher(executor)).build()
+                val failure = assertFailsWith<UnknownHostException> { TemplateMangaSource(config, client).browse() }
+                assertEquals("This source resolved to a private or unavailable address", failure.message)
+            } finally {
+                executor.shutdown()
+                assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS))
+            }
+            assertNull(escaped.get(), "the refusal must reach the caller without escaping the dispatcher")
             assertEquals(0, server.requestCount)
         }
         MangaHtmlTemplate.presets.forEach { assertEquals(it, MangaHtmlTemplate.parse(it.encode())) }

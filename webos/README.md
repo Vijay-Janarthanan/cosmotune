@@ -77,7 +77,7 @@ Use Node 22 on the build machine. Run from the repository root in a writable che
 node webos/prepare.cjs
 node --test webos/test/*.test.cjs
 npm exec --yes --package=@webos-tools/cli@3.2.6 -- ares-package --no-minify -o build/webos webos/app webos/service
-npm exec --yes --package=@webos-tools/cli@3.2.6 -- ares-package -i build/webos/com.cosmotune.webos_1.0.59_all.ipk
+npm exec --yes --package=@webos-tools/cli@3.2.6 -- ares-package -i build/webos/com.cosmotune.webos_1.0.60_all.ipk
 ```
 
 The [LG CLI](https://webostv.developer.lge.com/develop/tools/cli-dev-guide) should report application `com.cosmotune.webos` and service `com.cosmotune.webos.service` at the same version. Keep `app/appinfo.json` and `service/package.json` in step at release time. The two launcher PNGs are resampled from `app/src/main/ic_launcher-playstore.png` at [LG's required sizes](https://webostv.developer.lge.com/develop/getting-started/app-resources).
@@ -85,7 +85,7 @@ The [LG CLI](https://webostv.developer.lge.com/develop/tools/cli-dev-guide) shou
 For a TV with [Developer Mode and device pairing](https://webostv.developer.lge.com/develop/getting-started/developer-mode-app) already set up, replace `my-tv` with the LG CLI device name.
 
 ```sh
-npm exec --yes --package=@webos-tools/cli@3.2.6 -- ares-install -d my-tv build/webos/com.cosmotune.webos_1.0.59_all.ipk
+npm exec --yes --package=@webos-tools/cli@3.2.6 -- ares-install -d my-tv build/webos/com.cosmotune.webos_1.0.60_all.ipk
 npm exec --yes --package=@webos-tools/cli@3.2.6 -- ares-launch -d my-tv com.cosmotune.webos
 ```
 
@@ -104,10 +104,11 @@ For Gutenberg HTTPS connections on Node versions below 18, the service supplemen
 
 ## Verification
 
-The Node suite runs offline. To run the optional browser test with a local Chrome installation, prepare the fonts first and run the following commands. This test sends real public searches, plays media and writes screenshots and a log to the supplied directory.
+The Node suite runs offline. To run the optional browser tests with a local Chrome installation, prepare the fonts first. The navigation test uses offline fixtures to check focus, Back, search races and the Watch header at three TV sizes. The browser and catalogue tests send real public searches, play media and save screenshots and logs.
 
 ```sh
 npm install --prefix webos --no-save --package-lock=false playwright-core@1.66.1
+node webos/test/navigation-remote.cjs
 node webos/test/browser.cjs build/webos-smoke
 node webos/test/catalogues.cjs build/webos-catalogues
 ```

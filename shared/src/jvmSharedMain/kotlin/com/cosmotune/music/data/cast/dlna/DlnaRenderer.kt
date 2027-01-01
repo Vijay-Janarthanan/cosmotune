@@ -18,7 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.net.HttpURLConnection
-import java.net.URL
+import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
 
 /** What the renderer is doing, as far as its last answer said. */
@@ -204,7 +204,7 @@ class DlnaRenderer(val device: DlnaDevice, private val pollMs: Long = 1_000) {
 
     private fun soap(controlUrl: String, service: String, action: String, args: List<Pair<String, String>>): String {
         val body = envelope(service, action, args).toByteArray(Charsets.UTF_8)
-        val connection = URL(controlUrl).openConnection() as HttpURLConnection
+        val connection = URI(controlUrl).toURL().openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "POST"
             connection.connectTimeout = TIMEOUT_MS

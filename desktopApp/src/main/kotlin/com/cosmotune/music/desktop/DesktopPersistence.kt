@@ -91,11 +91,11 @@ class DesktopPersistence {
 
     fun playlists(): List<DesktopPlaylist> = synchronized(PLAYLIST_LOCK) { readLines(KEY_PLAYLISTS).mapNotNull(::decodePlaylist) }
 
-    fun savePlaylists(playlists: List<DesktopPlaylist>) = synchronized(PLAYLIST_LOCK) { writeLines(KEY_PLAYLISTS, playlists.map(DesktopPlaylist::toPreferenceLine)) }
+    fun savePlaylists(playlists: List<DesktopPlaylist>) = synchronized(PLAYLIST_LOCK) { writeLines(KEY_PLAYLISTS, playlists.map { it.toPreferenceLine(::encodeSong) }) }
 
     /** A reviewed sync cannot replace a newer native edit that committed during IO preparation. */
     fun savePlaylistsIfUnchanged(expected: List<DesktopPlaylist>, next: List<DesktopPlaylist>): Boolean = synchronized(PLAYLIST_LOCK) {
-        val persistedProjection = expected.mapNotNull { decodePlaylist(it.toPreferenceLine()) }
+        val persistedProjection = expected.mapNotNull { decodePlaylist(it.toPreferenceLine(::encodeSong)) }
         if (playlists() != persistedProjection) return@synchronized false
         savePlaylists(next)
         preferences.flush()
@@ -262,7 +262,7 @@ class DesktopPersistence {
     private fun writeLines(key: String, lines: List<String>) =
         DesktopPreferenceChunks.write(preferences, key, lines.joinToString("\n"))
 
-    private fun encodeSong(song: Song): String = listOf(
+    internal fun encodeSong(song: Song): String = listOf(
         song.videoId,
         song.title,
         song.artist,
@@ -283,9 +283,11 @@ class DesktopPersistence {
         song.isExplicit?.toString().orEmpty(),
         sourceJson.encodeToString(song.artists),
         song.podcastChaptersUrl.orEmpty(),
+        song.recordingIsrc.orEmpty(),
+        song.sourceHiRes.toString(),
     ).joinToString(DELIMITER, transform = ::encode)
 
-    private fun decodeSong(value: String): Song? {
+    internal fun decodeSong(value: String): Song? {
         val fields = value.split(DELIMITER).map(::decode)
         if (fields.size < 10 || fields[0].isBlank()) return null
         val isVideo = fields.getOrNull(10)?.toBooleanStrictOrNull() ?: false
@@ -310,6 +312,8 @@ class DesktopPersistence {
             isExplicit = fields.getOrNull(17)?.toBooleanStrictOrNull(),
             artists = fields.getOrNull(18)?.let { runCatching { sourceJson.decodeFromString<List<com.cosmotune.music.data.model.ArtistRef>>(it) }.getOrNull() }.orEmpty(),
             podcastChaptersUrl = fields.getOrNull(19)?.ifBlank { null },
+            recordingIsrc = com.cosmotune.music.data.sources.TrackMatcher.normalizeIsrc(fields.getOrNull(20)),
+            sourceHiRes = fields.getOrNull(21)?.toBooleanStrictOrNull() ?: false,
         )
     }
 
@@ -368,34 +372,9 @@ private fun linkFromPreferenceField(value: String): com.cosmotune.music.data.yts
         com.cosmotune.music.data.ytsync.MirrorBase(f[2], f[5].split(",").filter(String::isNotBlank)), f[3].toLong(), f[4].toLong())
 }.getOrNull()
 
-private fun DesktopPlaylist.toPreferenceLine(): String = listOf(
+private fun DesktopPlaylist.toPreferenceLine(encodeSong: (Song) -> String): String = listOf(
     Base64.getUrlEncoder().withoutPadding().encodeToString(id.toByteArray(StandardCharsets.UTF_8)),
     Base64.getUrlEncoder().withoutPadding().encodeToString(title.toByteArray(StandardCharsets.UTF_8)),
-    songs.joinToString(";") { song ->
-        listOf(
-            song.videoId,
-            song.title,
-            song.artist,
-            song.thumbnailUrl.orEmpty(),
-            song.durationText.orEmpty(),
-            song.artistId.orEmpty(),
-            song.albumId.orEmpty(),
-            song.albumName.orEmpty(),
-            song.localUri.orEmpty(),
-            song.localPath.orEmpty(),
-            song.isVideo.toString(),
-            song.isVideoOrigin.toString(),
-            song.setVideoId.orEmpty(),
-            song.fromAutoplay.toString(),
-            song.localDateAddedSeconds?.toString().orEmpty(),
-            song.localDateModifiedSeconds?.toString().orEmpty(),
-            song.sourceQuality.orEmpty(),
-            song.isExplicit?.toString().orEmpty(),
-            Json.encodeToString(song.artists),
-            song.podcastChaptersUrl.orEmpty(),
-        ).joinToString("|", transform = { field ->
-            Base64.getUrlEncoder().withoutPadding().encodeToString(field.toByteArray(StandardCharsets.UTF_8))
-        })
-    },
+    songs.joinToString(";", transform = encodeSong),
     link?.toPreferenceField().orEmpty(),
 ).joinToString("#")

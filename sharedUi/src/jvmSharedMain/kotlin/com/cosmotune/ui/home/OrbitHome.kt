@@ -178,15 +178,17 @@ fun OrbitHome(
     val lookSettings = LocalCosmoShell.current?.settings
     val hiddenHome = lookSettings?.hiddenHome?.collectAsState()?.value.orEmpty()
     val allShelves = (state as? UiState.Success)?.data.orEmpty()
-    LaunchedEffect(allShelves) { if (allShelves.isNotEmpty()) lookSettings?.rememberHomeShelves(allShelves.filter { it.items.isNotEmpty() }.map { it.title }) }
+    val order = lookSettings?.homeOrder?.collectAsState()?.value
+    LaunchedEffect(allShelves) { lookSettings?.rememberFeed(allShelves) }
     // Songs by an artist the listener blocked, and explicit songs when hidden, are left off the shelves too.
     val blockedArtists = lookSettings?.blockedArtists?.collectAsState()?.value.orEmpty()
     val hideExplicit = lookSettings?.hideExplicit?.collectAsState()?.value ?: false
     val hideAi = lookSettings?.hideAiArtists?.collectAsState()?.value ?: false
     // The AI list arrives after the switch is turned on (or after start): the shelves are filtered again when it does.
     val aiList by com.cosmotune.music.data.recommendations.AiArtists.loaded.collectAsState()
-    val shelves = remember(allShelves, hiddenHome, blockedArtists, hideExplicit, hideAi, aiList) {
-        allShelves.filter { it.title !in hiddenHome }.map { shelf ->
+    val shelves = remember(allShelves, order, hiddenHome, blockedArtists, hideExplicit, hideAi, aiList) {
+        val sorted = order?.sorted(allShelves) { it.preferenceKey } ?: allShelves
+        sorted.filter { it.preferenceKey !in hiddenHome && it.title !in hiddenHome }.map { shelf ->
             if (blockedArtists.isEmpty() && !hideExplicit && !hideAi) shelf
             else shelf.copy(items = shelf.items.filter { item -> item.song?.let(com.cosmotune.music.data.recommendations.MusicBlocks::allows) ?: true })
         }
@@ -307,7 +309,7 @@ fun OrbitHome(
                             when (styles[index]) {
                                 ShelfStyle.SONGS -> Unit
                                 ShelfStyle.ARTISTS -> OrbitPortraitRow(shelf.items, fonts, look, side, open, returning = returnFor(shelf))
-                                ShelfStyle.RANKED -> OrbitRanked(shelf, wide, side, fonts, look, open, onItemLongPress, returnFor(shelf))
+                                ShelfStyle.RANKED -> OrbitRanked(shelf, wide, side, fonts, look, open, onItemLongPress, returnFor(shelf), onShowAll)
                                 ShelfStyle.COVERS -> OrbitRecordRow(shelf.items, fonts, look, side, open, onItemLongPress, returning = returnFor(shelf))
                             }
                         }
@@ -496,7 +498,7 @@ private fun OrbitQuickPicks(
     Column {
         OrbitPageSection(
             title, Modifier.padding(horizontal = side + 4.dp).padding(top = OrbitSpace.section, bottom = OrbitSpace.sectionToContent), subtitle.orEmpty(),
-            action = "Show all".takeIf { onShowAll != null && pages.size > 1 }, onAction = { onShowAll?.invoke(shelf) },
+            action = "Show all".takeIf { onShowAll != null && (pages.size > 1 || shelf.providerPage != null) }, onAction = { onShowAll?.invoke(shelf) },
         )
         if (belowHeading != null) {
             belowHeading()
@@ -547,7 +549,7 @@ private fun YearChips(side: Dp, fonts: OrbitFonts, look: OrbitLook) {
 @Composable
 private fun ShelfHead(shelf: HomeShelf, onShowAll: ((HomeShelf) -> Unit)?, modifier: Modifier) = OrbitPageSection(
     localizeShelfTitle(shelf.title), modifier, localizeShelfSubtitle(shelf.subtitle),
-    action = "Show all".takeIf { onShowAll != null && shelf.items.size > COVERS_IN_VIEW }, onAction = { onShowAll?.invoke(shelf) },
+    action = "Show all".takeIf { onShowAll != null && (shelf.items.size > COVERS_IN_VIEW || shelf.providerPage != null) }, onAction = { onShowAll?.invoke(shelf) },
 )
 
 private const val COVERS_IN_VIEW = 4
@@ -564,6 +566,7 @@ private val RANKED_WORDS = Regex("\\b(top|charts?|trending|hot|viral)\\b", Regex
  */
 private fun planStyles(shelves: List<HomeShelf>): List<ShelfStyle> = shelves.map { s ->
     when {
+        s.ranked -> ShelfStyle.RANKED
         s.items.isNotEmpty() && s.items.all { it.browseId?.startsWith("UC") == true } -> ShelfStyle.ARTISTS
         s.items.isNotEmpty() && s.items.all { it.videoId != null } -> ShelfStyle.SONGS
         RANKED_WORDS.containsMatchIn(s.title) -> ShelfStyle.RANKED
@@ -575,9 +578,9 @@ private fun planStyles(shelves: List<HomeShelf>): List<ShelfStyle> = shelves.map
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun OrbitRanked(shelf: HomeShelf, wide: Boolean, side: Dp, fonts: OrbitFonts, look: OrbitLook, onClick: (ShelfItem) -> Unit,
-    onLongPress: ((ShelfItem) -> Unit)?, returning: OrbitShelfReturn?) {
+    onLongPress: ((ShelfItem) -> Unit)?, returning: OrbitShelfReturn?, onShowAll: ((HomeShelf) -> Unit)?) {
     val first = if (wide) 10 else 5
-    var all by rememberSaveable(shelf.title) {
+    var all by rememberSaveable(shelf.preferenceKey) {
         mutableStateOf(returning != null && shelf.items.indexOfFirst { it.browseId == returning.browseId } >= first)
     }
     val shown = if (all) shelf.items else shelf.items.take(first)
@@ -592,7 +595,8 @@ private fun OrbitRanked(shelf: HomeShelf, wide: Boolean, side: Dp, fonts: OrbitF
     Column(Modifier.padding(horizontal = side)) {
         OrbitPageSection(
             localizeShelfTitle(shelf.title), Modifier.padding(horizontal = 4.dp).padding(top = OrbitSpace.section, bottom = OrbitSpace.sectionToContent),
-            localizeShelfSubtitle(shelf.subtitle), action = (if (all) "Show less" else "Show all").takeIf { shelf.items.size > first }, onAction = { all = !all },
+            localizeShelfSubtitle(shelf.subtitle), action = (if (all) "Show less" else "Show all").takeIf { shelf.items.size > first || shelf.providerPage != null },
+            onAction = { if (onShowAll != null && shelf.providerPage != null) onShowAll(shelf) else all = !all },
         )
         val indexed = shown.withIndex().toList()
         if (wide) {

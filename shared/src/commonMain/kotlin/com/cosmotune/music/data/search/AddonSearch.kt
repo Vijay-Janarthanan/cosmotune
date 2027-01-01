@@ -10,6 +10,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -243,7 +244,7 @@ class AddonSearchSession(
 ) {
     private val _state = MutableStateFlow<AddonSearchProgress?>(null)
     val state: StateFlow<AddonSearchProgress?> = _state.asStateFlow()
-    private var job: Job? = null
+    private var requestScope: CoroutineScope? = null
     private var sources: List<AddonSearchSource> = emptyList()
     // A StateFlow rather than a plain field so a source answering on another thread reads the current value.
     private val generation = MutableStateFlow(0L)
@@ -257,27 +258,27 @@ class AddonSearchSession(
         val run = generation.value + 1
         generation.value = run
         _state.value = AddonSearchProgress(text, sources.map(AddonSearch::searching))
-        val parent = SupervisorJob(scope.coroutineContext[Job])
-        job = parent
-        sources.forEach { source -> scope.launch(parent) { ask(run, text, source) } }
+        val requests = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
+        requestScope = requests
+        sources.forEach { source -> requests.launch { ask(run, text, source) } }
     }
 
     /** Re-asks the source [id] for the current query, if there is one and it is not already searching. */
     fun retry(id: String) {
         val current = _state.value ?: return
-        val parent = job ?: return
+        val requests = requestScope ?: return
         val source = sources.firstOrNull { it.id == id } ?: return
         if (current.source(id)?.status == AddonSourceStatus.SEARCHING) return
         val run = generation.value
         _state.update { progress -> progress?.takeIf { run == generation.value }?.replace(AddonSearch.searching(source)) ?: progress }
-        scope.launch(parent) { ask(run, current.query, source) }
+        requests.launch { ask(run, current.query, source) }
     }
 
     /** Stops every request and forgets the search. */
     fun cancel() {
         generation.value = generation.value + 1
-        job?.cancel()
-        job = null
+        requestScope?.cancel()
+        requestScope = null
         _state.value = null
     }
 

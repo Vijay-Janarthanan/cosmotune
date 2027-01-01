@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.cosmotune.manga.data.*
 import com.cosmotune.ui.blocks.ModeNav
+import com.cosmotune.ui.blocks.BindPage
 import com.cosmotune.ui.components.CosmoIcons
 import com.cosmotune.ui.kit.KitSheet
 import com.cosmotune.ui.orbit.OrbitCardChip
@@ -126,19 +127,23 @@ internal class MangaNavigation(tab: String, book: MangaBook?, chapter: MangaChap
     /** What Search's box holds (kept while a series opened from it stands over it), and its hold on the box. */
     var query by mutableStateOf("")
     val searchFocus = com.cosmotune.ui.search.CosmoSearchFocus()
-    val atRoot: Boolean get() = source == null && page == null && book == null
+    val atRoot: Boolean get() = source == null && page == null && book == null && chapter == null && recoverChapter == null
     val searching: Boolean get() = page == MangaPages.SEARCH
 
     /** The round Search button: opens Search over the tab, or, on it, clears the box and focuses it. */
     fun tapSearch() {
+        chapter = null
+        recoverChapter = null
         if (searching && book == null) query = "" else { book = null; source = null; page = MangaPages.SEARCH }
         searchFocus.request()
     }
 
-    fun select(next: String) { tab = next; source = null; page = null; book = null }
+    fun select(next: String) { tab = next; source = null; page = null; book = null; chapter = null; recoverChapter = null }
 
     /** One step back: the series, then a page, then a catalogue, then Home. False when there is nothing to undo. */
     fun back(): Boolean = when {
+        recoverChapter != null -> { recoverChapter = null; true }
+        chapter != null -> { chapter = null; true }
         book != null -> { book = null; true }
         page != null -> { page = null; true }
         source != null -> { source = null; true }
@@ -169,7 +174,11 @@ internal class MangaScope(
     fun continueReading(book: MangaBook, state: MangaLibraryState) {
         val target = mangaContinue(book, state).chapter
         if (target == null || book.unlinkedSourceName() != null) openBook(book)
-        else action { repository.store.save(book); navigation.book = book; navigation.chapter = target }
+        else action {
+            if (!repository.store.state.value.isPrivate(book.id)) repository.store.save(book)
+            navigation.book = book
+            navigation.chapter = target
+        }
     }
 }
 
@@ -196,6 +205,11 @@ private fun MangaContent(contentPadding: PaddingValues, onMusic: (() -> Unit)?, 
         ModeNav.mangaTab.collect { name -> val next = MangaTabs.of(name); if (next != navigation.tab) navigation.select(next) }
     }
     if (onExitNovels == null) LaunchedEffect(navigation.tab) { ModeNav.mangaTab.value = navigation.tab }
+    if (onExitNovels == null) ModeNav.mangaSearch.BindPage(
+        !navigation.atRoot || navigation.tab != MangaTabs.HOME,
+        onBack = { navigation.back() },
+        onReselect = { navigation.select(MangaTabs.of(it)) },
+    )
     // The desktop sidebar's Search row: lit while Search is open; its tap opens it (or clears and focuses it); another row closes it.
     if (onExitNovels == null) LaunchedEffect(navigation.searching) { ModeNav.mangaSearch.open.value = navigation.searching }
     if (onExitNovels == null) LaunchedEffect(Unit) {
@@ -294,7 +308,10 @@ private fun MangaContent(contentPadding: PaddingValues, onMusic: (() -> Unit)?, 
                 val book = navigation.book
                 when {
                     book != null -> holder.SaveableStateProvider("series:${book.id}") {
-                        MangaDetails(pageScope, book, onRefresh = { openBook(book) }, onRead = { chapter -> pageScope.action { repository.store.save(book); navigation.chapter = chapter } })
+                        MangaDetails(pageScope, book, onRefresh = { openBook(book) }, onRead = { chapter -> pageScope.action {
+                            if (!repository.store.state.value.isPrivate(book.id)) repository.store.save(book)
+                            navigation.chapter = chapter
+                        } })
                     }
                     navigation.page == MangaPages.SEARCH -> MangaSearchPage(pageScope)
                     navigation.page == MangaPages.DOWNLOADS -> MangaDownloadsPage(pageScope)
@@ -390,7 +407,11 @@ internal fun MangaUpdateRow(scope: MangaScope, entry: MangaUpdateEntry) {
     val language = mangaEditionLanguage(entry.book, chapter)
     val subtitle = listOfNotNull(chapter.title, language?.let { "$it edition" }).joinToString(" · ")
     ReadCoverRow(entry.book.title, subtitle, cover, key = entry.book.id, modifier = Modifier.padding(horizontal = ReadMargin),
-        onClick = { scope.action { scope.repository.store.save(entry.book); scope.navigation.book = entry.book; scope.navigation.chapter = chapter } },
+        onClick = { scope.action {
+            if (!scope.repository.store.state.value.isPrivate(entry.book.id)) scope.repository.store.save(entry.book)
+            scope.navigation.book = entry.book
+            scope.navigation.chapter = chapter
+        } },
         trailing = { MangaDownloadButton(scope, entry.book, chapter, state) })
 }
 

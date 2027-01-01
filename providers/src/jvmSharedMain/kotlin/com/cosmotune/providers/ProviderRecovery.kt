@@ -4,10 +4,12 @@ package com.cosmotune.providers
 internal class ProviderRecovery(private val now: () -> Long = { System.nanoTime() / 1_000_000 }) {
     private data class Failure(val attempts: Int, val retryAt: Long)
     private val failures = LinkedHashMap<String, Failure>()
-    @Synchronized fun failed(name: String) {
+    @Synchronized fun failed(name: String, rateLimited: Boolean = false, retryAfterMs: Long = 0L) {
         val attempts = ((failures[name]?.attempts ?: 0) + 1).coerceAtMost(8)
         val delay = if (attempts < 2) 0L else (15_000L shl (attempts - 2)).coerceAtMost(120_000)
-        failures[name] = Failure(attempts, now() + delay)
+        // Respect an explicit throttle on the first response, including parallel quality probes.
+        val wait = maxOf(delay, if (rateLimited) 30_000L else 0L, retryAfterMs.coerceIn(0, 86_400_000L))
+        failures[name] = Failure(attempts, maxOf(failures[name]?.retryAt ?: Long.MIN_VALUE, now() + wait))
     }
     @Synchronized fun remainingMs(name: String): Long = failures[name]?.let { (it.retryAt - now()).coerceAtLeast(0) } ?: 0
     @Synchronized fun due(): List<String> = failures.filterValues { it.retryAt <= now() }.keys.toList()
@@ -27,7 +29,7 @@ internal class ProviderStreamRest(private val now: () -> Long = { System.nanoTim
 
     @Synchronized fun failed(provider: String, trackId: String) {
         val run = runs.getOrPut(provider) { Run() }
-        if (run.songs.size < SONGS) run.songs += trackId
+        if (run.songs.size < SONGS) run.songs += ProviderTrackRequest.retryId(provider, trackId)
         if (run.songs.size < SONGS) return
         run.until = now() + (FIRST_REST_MS shl run.rests.coerceAtMost(8)).coerceAtMost(LONGEST_REST_MS)
         run.rests++
@@ -44,4 +46,8 @@ internal class ProviderStreamRest(private val now: () -> Long = { System.nanoTim
     }
 }
 
-class ProviderBackoffException(val retryAfterMs: Long) : java.io.IOException("Provider is resting after a temporary failure. Try again or wait for automatic reconnect.")
+class ProviderBackoffException(val retryAfterMs: Long) :
+    java.io.IOException("Provider is resting after a temporary failure. Try again or wait for automatic reconnect."),
+    com.cosmotune.music.data.sources.SourceRetry {
+    override val retryAtMs = System.currentTimeMillis() + retryAfterMs
+}

@@ -17,6 +17,8 @@ const sites = {
   },
   'novel-hall': {
     host: 'www.novelhall.com', book: /^\/([\w-]{2,160}-\d+)\/$/,
+    // The complete series index can take over 20 seconds. Leave room for the LG bridge response.
+    indexTimeout: 25000,
     part: /^\/([\w-]{2,160}-\d+)\/\d{1,15}\.html$/, body: 'htmlContent',
   },
   'novel-wuxia': {
@@ -63,10 +65,11 @@ function links(key, id, html) {
   return items
 }
 
-async function page(key, id = '') {
+async function page(key, id = '', fetchPage = read) {
   const spec = site(key)
   if (typeof id !== 'string' || (id && !spec.book.test(id))) throw new Error('Invalid work')
-  const items = links(key, id, await read('https://' + spec.host + (id || '/')))
+  const timeout = id ? spec.indexTimeout : undefined
+  const items = links(key, id, await fetchPage('https://' + spec.host + (id || '/'), null, timeout))
   if (!items.length) throw new Error('No public listings')
   return items
 }

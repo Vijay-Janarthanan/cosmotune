@@ -952,10 +952,11 @@ internal fun CosmoLyricsPanel(
     surface: LyricSurface = LyricSurface.PHONE,
     /** False where the board keeps Orbit Read alone (the desktop's side panel): no Style chip, and the list whatever the choice. */
     offerStyles: Boolean = true,
+    onPractice: ((Set<Int>) -> Unit)? = null,
 ) {
     // "Romanised lyrics only" (Player options): the romanised spelling takes each line's place instead of hanging under it.
     val romanisedOnly by com.cosmotune.settings.Extras.settings.romanisedOnly.collectAsState()
-    val swapped = if (romanisedOnly && translation.showingRomanization) {
+    val swapped = if (romanisedOnly && translation.showingRomanization && !translation.showingTranslation) {
         remember(lyrics, translation.subLines) { com.cosmotune.music.data.lyrics.RomanisedLines.replace(lyrics.orEmpty(), translation.subLines) }
     } else null
     val lines = swapped ?: lyrics.orEmpty()
@@ -1010,7 +1011,11 @@ internal fun CosmoLyricsPanel(
           }
         }
         if (share != null && share.picking) {
-            LyricsPickFooter(shareEnabled = share.shareEnabled, onCancel = share::cancel, onShare = share::share)
+            val picked = share.selection.picked
+            val timed = com.cosmotune.lyrics.LyricPractice.passage(trackKey, lines, picked, 0, Long.MAX_VALUE, true)
+            LyricsPickFooter(shareEnabled = share.shareEnabled, onCancel = share::cancel,
+                onShare = if (share.sharingAvailable) share::share else null,
+                onPractice = onPractice?.let { start -> { start(picked); share.cancel() } }, practiceEnabled = timed != null)
         } else {
             // While the lookup runs the middle of the panel says so; the footer would say the same line again.
             val looking = lyrics == null && !lyricsUnavailable

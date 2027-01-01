@@ -236,6 +236,11 @@ data class MangaLibraryState(
     val updateFailures: Map<String, String> = emptyMap(),
     /** Incognito: reading saves no place, no history and no read marks, and nothing is sent to reading lists. */
     val incognito: Boolean = false,
+    /** Device-only preference, excluded from exports and cloud records. */
+    val privateSeries: Set<String> = emptySet(),
+    /** Read marks from a Mihon series are merged once so a re-import cannot reverse a later local edit. */
+    val mihonImported: Set<String> = emptySet(),
+    val pendingTracks: List<PendingMangaTrack> = emptyList(),
     /** Library updates skip series that are finished and fully read. */
     val updateSkipFinished: Boolean = true,
     /** Reading lists signed in to, by service ([MangaTrackers]). */
@@ -264,6 +269,8 @@ data class MangaLibraryState(
     /** Previously downloaded chapters whose files must be fetched again on this device. */
     val incompleteDownloads: Set<String> = emptySet(),
 )
+
+fun MangaLibraryState.isPrivate(bookId: String?) = incognito || (bookId != null && bookId in privateSeries)
 
 /** A collection (Mihon's category); a [hidden] one keeps its series out of All, and shows them only when it is chosen. */
 @Serializable data class MangaCollection(val id: String, val name: String, val bookIds: Set<String> = emptySet(), val hidden: Boolean = false)

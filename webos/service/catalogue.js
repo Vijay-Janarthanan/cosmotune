@@ -52,10 +52,13 @@ function videos(html) {
     const id = item.videoId
     const title = text(item.title)
     if (!title || !videoId.test(id) || results.has(id) || item.upcomingEventData) return
-    const live = (item.badges || []).some(badge =>
+    const ended = item.isPostLiveDvr || item.liveBroadcastDetails?.endTimestamp
+    const live = !ended && (item.badges || []).some(badge =>
       badge.metadataBadgeRenderer && badge.metadataBadgeRenderer.style === 'BADGE_STYLE_TYPE_LIVE_NOW')
     const byline = item.ownerText || item.shortBylineText
     const card = video(id, title, text(byline), live ? 'LIVE' : text(item.lengthText))
+    if (item.navigationEndpoint?.reelWatchEndpoint || (item.thumbnailOverlays || []).some(overlay =>
+      overlay.thumbnailOverlayTimeStatusRenderer?.style === 'SHORTS')) card.short = true
     const owner = channelId(byline)
     if (owner) card.channel = owner
     results.set(id, card)
@@ -113,7 +116,7 @@ function stations(list) {
   return Array.from(results.values())
 }
 
-async function browse({ kind, query, category, id }) {
+async function browse({ kind, query, category, id, bookPage, bookSource }) {
   const term = clean(query)
   if (kind === 'video' && id) return subscriptions(id)
   if (kind === 'watch') return watch(category, term)
@@ -121,7 +124,7 @@ async function browse({ kind, query, category, id }) {
   if (kind === 'podcast') return podcasts(term)
   if (kind === 'episode' && id) return podcasts('', id)
   if (kind === 'schedule') return schedule(id)
-  if (kind === 'book') return books(term)
+  if (kind === 'book') return books(term, bookPage, bookSource)
   if (typeof kind === 'string' && kind.startsWith('novel-')) return require('./novels').page(kind, id)
   if (kind === 'manga') return manga(term)
   if (kind === 'guide') return guide(category, channels)

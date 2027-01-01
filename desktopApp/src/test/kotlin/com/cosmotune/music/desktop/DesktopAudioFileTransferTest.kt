@@ -32,6 +32,45 @@ class DesktopAudioFileTransferTest {
         val hash = MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).joinToString("") { "%02x".format(it) }
         File(target.parentFile, target.name + ".checkpoint").writeText("""{"urlHash":"$hash","validator":"\"same\""}""")
     }
+
+    @Test fun `verification and a stalled lookup do not prevent a later permitted download`() = runBlocking {
+        val payload = ByteArray(32768) { it.toByte() }
+        val seen = mutableListOf<String>()
+        Server { request ->
+            request.sendResponseHeaders(200, payload.size.toLong())
+            request.responseBody.use { it.write(payload) }
+        }.use { server ->
+            val result = DesktopSourceRegistry.firstDownloadOffer(
+                listOf("locked", "slow", "available", "unused"), perSourceMs = 150,
+            ) { source ->
+                seen += source
+                when (source) {
+                    "locked" -> error("VERIFY_REQUIRED")
+                    "slow" -> awaitCancellation()
+                    else -> DesktopStream(server.url, sourceId = source)
+                }
+            }
+            assertEquals(listOf("locked", "slow", "available"), seen)
+            val saved = DesktopAudioFileTransfer.save(assertNotNull(result).url, emptyMap(),
+                temporary.root.resolve("alternative.flac"), "Test")
+            assertContentEquals(payload, saved.readBytes())
+        }
+    }
+
+    @Test fun `cancelling a download during lookup never selects another source`() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        val attempts = mutableListOf<Int>()
+        val job = launch {
+            DesktopSourceRegistry.firstDownloadOffer(listOf(1, 2)) { source ->
+                attempts += source
+                started.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        withTimeout(5_000) { started.await() }
+        job.cancelAndJoin()
+        assertEquals(listOf(1), attempts)
+    }
     private fun HttpExchange.reply(code: Int, body: String, etag: String = "\"same\"", range: String? = null) {
         responseHeaders.add("ETag", etag); range?.let { responseHeaders.add("Content-Range", it) }
         sendResponseHeaders(code, body.length.toLong()); responseBody.use { it.write(body.toByteArray()) }

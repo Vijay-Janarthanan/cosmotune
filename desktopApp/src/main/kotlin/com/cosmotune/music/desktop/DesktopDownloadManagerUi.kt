@@ -110,7 +110,7 @@ private fun OrbitDownloadRow(item: DesktopDownloadItem) {
     val state = item.state
     val line = when (state) {
         is DesktopDownloadState.Queued -> DesktopStrings["queued", "Queued"]
-        is DesktopDownloadState.Running -> if (state.fraction > 0f) "Downloading, ${(state.fraction * 100).toInt()}%" else "Downloading"
+        is DesktopDownloadState.Running -> state.progressLabel()
         is DesktopDownloadState.Failed -> state.reason
     }
     OrbitSongRow(

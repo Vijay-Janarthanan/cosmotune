@@ -1,5 +1,7 @@
 package com.cosmotune.ui.nowplaying
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -71,6 +73,7 @@ internal class CosmoLyricShare(
     private val card: MutableState<LyricsShareRequest?>,
 ) {
     val picking: Boolean get() = picker.picking
+    val sharingAvailable: Boolean get() = lyricsShareAvailable
 
     /** Share is on once something is picked, and off again when a tap would have pushed the pick past what one card holds. */
     val shareEnabled: Boolean get() = picker.picks.isNotEmpty() && !picker.overBudget
@@ -101,7 +104,7 @@ internal fun rememberCosmoLyricShare(
         onCard = { card.value = it },
     )
     val latest by rememberUpdatedState(picker)
-    val canPick = lyricsShareAvailable
+    val canPick = lyricsShareAvailable || com.cosmotune.lyrics.SungFraction.isSynced(lyrics.orEmpty())
     // The picker's own functions are made anew on every composition; the rows are handed ones that call whichever is the latest.
     val selection = remember(canPick, picker.picking, picker.picks) {
         LyricSelection(canPick, picker.picking, picker.picks, onPick = { latest.pick(it) }, onToggle = { latest.toggle(it) })
@@ -129,13 +132,17 @@ internal fun CosmoLyricShareHost(share: CosmoLyricShare, hazeState: HazeState) {
  * No count and no budget: what is chosen is said by the lines themselves, which light up, and a line that will not fit does not.
  */
 @Composable
-internal fun LyricsPickFooter(shareEnabled: Boolean, onCancel: () -> Unit, onShare: () -> Unit, modifier: Modifier = Modifier) {
+internal fun LyricsPickFooter(shareEnabled: Boolean, onCancel: () -> Unit, onShare: (() -> Unit)?, modifier: Modifier = Modifier,
+    onPractice: (() -> Unit)? = null, practiceEnabled: Boolean = false) {
+    val scroll = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f || onPractice != null && onShare != null
     Row(
-        modifier.fillMaxWidth().padding(top = 4.dp),
+        modifier.fillMaxWidth().padding(top = 4.dp).then(if (scroll) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        OrbitSheetButton(stringResource(Res.string.cancel), onCancel, Modifier.weight(1f))
-        OrbitSheetButton(stringResource(Res.string.share), onShare, Modifier.weight(1f), primary = true, enabled = shareEnabled, icon = CosmoIcons.Share)
+        val item = if (scroll) Modifier else Modifier.weight(1f)
+        OrbitSheetButton(stringResource(Res.string.cancel), onCancel, item)
+        if (onPractice != null) OrbitSheetButton("Practice", onPractice, item, enabled = practiceEnabled)
+        if (onShare != null) OrbitSheetButton(stringResource(Res.string.share), onShare, item, primary = true, enabled = shareEnabled, icon = CosmoIcons.Share)
     }
 }

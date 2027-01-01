@@ -177,7 +177,7 @@ class CloudSync(
             return entries.mapNotNull { (id, raw) ->
                 val e = (raw as? JsonObject) ?: return@mapNotNull null
                 val updatedAt = (e["updatedAt"] as? JsonPrimitive)?.longOrNull ?: return@mapNotNull null
-                id to SyncEntry(id, updatedAt, (e["deleted"] as? JsonPrimitive)?.booleanOrNull ?: false, (e["data"] as? JsonElement)?.let { it as? JsonObject } ?: JsonObject(emptyMap()))
+                id to SyncEntry(id, updatedAt, (e["deleted"] as? JsonPrimitive)?.booleanOrNull ?: false, (e["data"] as? JsonObject) ?: JsonObject(emptyMap()))
             }.toMap()
         }
     }

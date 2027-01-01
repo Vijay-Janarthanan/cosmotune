@@ -17,7 +17,8 @@ import io.ktor.http.appendPathSegments
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
+import com.cosmotune.music.data.sources.AddonCooldown
+import com.cosmotune.music.data.sources.AddonRateLimited
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -321,8 +322,7 @@ internal class DesktopAddonClient(
     private val catalogues = DesktopSharedCalls<JsonObject>(SEARCH_TTL_MS, calls)
 
     /** When this addon may be spoken to again after it said it was being asked too often. */
-    @Volatile
-    private var quietUntilMs = 0L
+    private val cooldown = AddonCooldown.forEndpoint(baseUrl)
 
     /** What the addon says it is, or a failure explaining why it cannot be used. */
     suspend fun manifest(): Result<DesktopAddonManifest> = manifests.get(baseUrl) {
@@ -397,7 +397,6 @@ internal class DesktopAddonClient(
         searches.clear()
         streams.clear()
         catalogues.clear()
-        quietUntilMs = 0L
     }
 
     /** Forces a real retry for completed track calls while retaining work already on the wire. */
@@ -471,32 +470,19 @@ internal class DesktopAddonClient(
 
     /** One GET, with the addon's own back-pressure honoured. */
     private suspend fun body(url: String): String = withContext(Dispatchers.IO) {
-        var attempt = 0
-        while (true) {
-            (quietUntilMs - System.currentTimeMillis()).takeIf { it > 0 }?.let { delay(it) }
-
+        repeat(2) { attempt ->
+            cooldown.checkReady()
             val response = getAddonJson(http, url, USER_AGENT)
-            val code = response.code
-            val wait = when {
-                code in 200..299 -> return@withContext response.text?.takeIf { it.isNotBlank() }
+            when (val code = response.code) {
+                in 200..299 -> return@withContext response.text?.takeIf { it.isNotBlank() }
                     ?: throw DesktopAddonException("Empty response")
-                code == 404 -> throw DesktopAddonNotFound()
-                code >= 500 -> throw DesktopAddonUnavailable("HTTP $code")
-                code != 429 -> throw DesktopAddonException("HTTP $code")
-                attempt >= MAX_RETRIES -> throw DesktopAddonUnavailable("This addon is rate limiting Cosmotune")
-                else -> retryAfterMs(response.retryAfter, attempt)
+                404 -> throw DesktopAddonNotFound()
+                429 -> cooldown.refused(response.retryAfter, attempt != 0)
+                in 500..599 -> throw DesktopAddonUnavailable("HTTP $code")
+                else -> throw DesktopAddonException("HTTP $code")
             }
-            quietUntilMs = System.currentTimeMillis() + wait
-            attempt++
         }
-        @Suppress("UNREACHABLE_CODE")
-        throw DesktopAddonException("unreachable")
-    }
-
-    /** How long to wait after a 429, from the header when it sent one. */
-    private fun retryAfterMs(header: String?, attempt: Int): Long {
-        val stated = header?.trim()?.toDoubleOrNull()?.times(1000)?.toLong()
-        return (stated ?: (BACKOFF_BASE_MS shl attempt)).coerceIn(BACKOFF_BASE_MS, BACKOFF_CAP_MS)
+        error("Retry exhausted")
     }
 
     /** Parts joined length-prefixed, so no byte a part may contain can act as a delimiter. */
@@ -525,10 +511,7 @@ internal class DesktopAddonClient(
         private const val ATMOS_NEVER = "0"
         private val ATMOS_OFF = Regex("0|false|off|no|none|never|stereo", RegexOption.IGNORE_CASE)
         private const val MANIFEST_SUFFIX = "/manifest.json"
-        private const val MAX_RETRIES = 2
-        private const val BACKOFF_BASE_MS = 500L
-        private const val BACKOFF_CAP_MS = 8_000L
-        internal val USER_AGENT = "Cosmotune/v${System.getProperty("cosmotune.version") ?: "1.0.59"}"
+        internal val USER_AGENT = "Cosmotune/v${System.getProperty("cosmotune.version") ?: "1.0.60"}"
         private const val PROBE_QUERY = "music"
 
         private val LOSSLESS_WORDS = listOf("lossless", "flac", "hifi", "hi-res", "hires", "max", "best")
@@ -599,7 +582,7 @@ internal object DesktopAddonSource {
         return DesktopAddonTrackRef(encoded.substring(0, at), encoded.substring(at + SEPARATOR.length))
     }
 
-    private fun client(config: DesktopSourceConfig): DesktopAddonClient {
+    @Synchronized private fun client(config: DesktopSourceConfig): DesktopAddonClient {
         val base = DesktopAddonClient.normalizeBase(config.baseUrl)
         val existing = clients[config.id]
         if (existing != null && existing.baseUrl == base && existing.userSettings == config.userSettings) return existing
@@ -704,7 +687,10 @@ internal object DesktopAddonSource {
         refreshPolicy(config)
         val tracks = client(config)
             .search(query, DesktopAddonClient.TIER_LOSSLESS)
-            .getOrElse { return@runCatching emptyList() }
+            .getOrElse {
+                if (it is AddonRateLimited) throw it
+                return@runCatching emptyList()
+            }
         tracks.asSequence()
             .filter { it.id.isNotBlank() && it.title.isNotBlank() }
             .take(limit)
@@ -742,11 +728,16 @@ internal object DesktopAddonSource {
         song: Song,
         rank: (List<Song>, Song) -> List<Song> = DesktopTrackMatcher::ranked,
         explainAs: String? = null,
+        comparison: com.cosmotune.music.data.sources.AudioSourceComparisons.Ticket? = null,
     ): List<Song> {
         if (song.title.isBlank() || song.isVideo) return emptyList()
         for (query in DesktopTrackMatcher.queries(song)) {
-            val candidates = search(config, query, 25).getOrDefault(emptyList())
+            val candidates = search(config, query, 25).getOrElse {
+                if (it is AddonRateLimited) throw it
+                emptyList()
+            }
                 .mapNotNull { (it as? SearchResult.Track)?.song }
+            if (candidates.isNotEmpty()) comparison?.sawCandidates = true
             rank(candidates, song).ifEmpty { null }?.let { return it }
             explainAs?.let { DesktopTrackLog.log("  $it: '$query' gave ${DesktopTrackMatcher.missSummary(candidates, song)}") }
         }
@@ -774,6 +765,7 @@ internal object DesktopAddonSource {
         if (answer == null) {
             // A 404 is the addon saying it does not hold this one, which is a miss, not a fault.
             val failure = outcome.exceptionOrNull()
+            if (failure is AddonRateLimited) throw failure
             if (failure !is DesktopAddonNotFound) {
                 DesktopTrackLog.log(
                     "${config.displayName}: stream failed for ${reference.trackId} — " +
@@ -786,8 +778,7 @@ internal object DesktopAddonSource {
         if (url == null) {
             // Some addons name a credential the listener has to go and set on their own setup page.
             DesktopTrackLog.log(
-                "${config.displayName}: no stream for ${reference.trackId}" +
-                    (answer.error?.ifBlank { null }?.let { " — $it" } ?: ""),
+                "${config.displayName}: no stream returned",
             )
             return@runCatching fromRow(config, reference.trackId, tier)
         }

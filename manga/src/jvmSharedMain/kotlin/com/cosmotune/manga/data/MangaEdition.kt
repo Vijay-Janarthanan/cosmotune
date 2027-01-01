@@ -3,16 +3,21 @@ package com.cosmotune.manga.data
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 /** A language alone cannot identify a translation. A source can carry several groups in that language. */
 @Serializable data class MangaTranslation(val language: String, val branch: String?, val scanlator: String?, val text: Boolean)
-@Serializable data class MangaChapterHint(val number: Float, val volume: Int, val title: String, val translation: MangaTranslation)
+@Serializable data class MangaChapterHint(
+    val number: Float, val volume: Int, val title: String, val translation: MangaTranslation,
+    // Progress already stores this ID separately. It is meaningful only within the same series and translation.
+    @Transient internal val chapterId: String? = null,
+)
 
 internal val MangaChapter.translation get() = MangaTranslation(language, branch, scanlator, text)
-internal fun MangaChapter.hint() = MangaChapterHint(number, volume, title.take(500), translation)
+internal fun MangaChapter.hint() = MangaChapterHint(number, volume, title.take(500), translation, id)
 internal fun MangaBook.savedHint(state: MangaLibraryState): MangaChapterHint? {
     val saved = state.progress[id] ?: return null
-    return chapters.find { it.id == saved.chapterId }?.hint() ?: saved.chapter
+    return chapters.find { it.id == saved.chapterId }?.hint() ?: saved.chapter?.copy(chapterId = saved.chapterId)
 }
 
 /** Older libraries saved only an opaque chapter ID. Capture its number before replacing the source's list. */
@@ -60,10 +65,14 @@ internal fun MangaLibraryState.placeFor(chapter: MangaChapter): MangaProgress? =
         ?: editionPlaces[chapter.bookId]?.firstOrNull { it.chapterId == chapter.id }
 
 /** Match a unique number in the same volume. With no volume metadata, require a single candidate across all volumes. */
-private class ChapterIndex(chapters: List<MangaChapter>) {
+private class ChapterIndex(chapters: List<MangaChapter>, sameEdition: Boolean) {
+    private val ids = if (sameEdition) chapters.groupBy { it.id } else null
     private val numbers = chapters.filter { it.number > 0f }.groupBy { it.number }
     private val titles = chapters.groupBy { it.title.trim().lowercase() }
     fun find(hint: MangaChapterHint): MangaChapter? {
+        // Some sources publish several unnumbered chapters with identical titles. A withdrawn ID
+        // must not silently turn into whichever of those chapters happens to remain.
+        if (ids != null && hint.chapterId != null) return ids[hint.chapterId]?.singleOrNull()
         val candidates = when {
             hint.number > 0f -> numbers[hint.number]
             hint.title.isNotBlank() -> titles[hint.title.trim().lowercase()]
@@ -83,9 +92,9 @@ internal fun MangaLibraryState.planEdition(from: MangaBook, to: MangaBook, trans
     wanted: MangaChapterHint? = null): MangaEditionPlan {
     val saved = from.savedHint(this)
     val original = wanted?.translation ?: saved?.translation ?: from.listedChapters().firstOrNull()?.translation
-    val source = from.chapters.filter { it.translation == original }
+    val source = from.chapters.filter { it.translation == original && it.bookId == from.id && it.sourceId == from.sourceId }
     val target = to.listedChapters().filter { it.translation == translation && it.bookId == to.id && it.sourceId == to.sourceId }
-    val index = ChapterIndex(target)
+    val index = ChapterIndex(target, from.id == to.id && from.sourceId == to.sourceId && original == translation)
     fun carry(ids: Set<String>) = source.filter { it.id in ids }.mapNotNull { index.find(it.hint())?.id }.toSet()
     val existing = (listOfNotNull(progress[to.id]) + editionPlaces[to.id].orEmpty()).firstOrNull { place ->
         target.any { it.id == place.chapterId }

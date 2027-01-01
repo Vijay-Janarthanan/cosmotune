@@ -7,6 +7,30 @@ import java.nio.file.Files
 import kotlin.test.*
 
 class PodioCatalogueTest {
+    @Test fun oversizedAtomStopsBeforeThePartialEntryAndStillRejectsUnsafeXml() {
+        val first = """<feed xmlns="http://www.w3.org/2005/Atom"><title>Daily</title>
+            <entry><title>News</title><link rel="enclosure" href="/episode.mp3"/></entry>"""
+        val partial = first + "<!-- ignored </entry> --><entry><title>Part"
+        val url = "https://publisher.example/feed"
+        assertEquals("News", PodioCatalogue.parseFeed(completePodcastEntries(partial), url).episodes.single().title)
+        assertFails { completePodcastEntries("<feed><entry><description>") }
+        assertFails { PodioCatalogue.parseFeed(completePodcastEntries("<!DOCTYPE feed>$partial"), url) }
+    }
+
+    @Test fun oversizedPublisherFeedKeepsCompleteEpisodesAndArtworkOnly() = runBlocking {
+        MockWebServer().use { server ->
+            val first = """<rss><channel><title>Daily</title><image><url>/art.jpg</url></image>
+                <item><guid>1</guid><title>Latest</title><enclosure url="/one.mp3"/></item>"""
+            val tail = "<item><description><![CDATA[embedded </item>" + "x".repeat(8 * 1024 * 1024)
+            server.enqueue(MockResponse().setBody(first + tail + "]]></description></item></channel></rss>"))
+            val url = server.url("/daily").toString()
+            val feed = PodioCatalogue().publisherFeed(url)
+            assertEquals("Latest", feed.episodes.single().title)
+            assertEquals(server.url("/art.jpg").toString(), feed.episodes.single().artwork)
+            assertEquals(PodioCatalogue.parseFeed(first + "</channel></rss>", url).episodes.single().id, feed.episodes.single().id)
+        }
+    }
+
     @Test fun languageLabelsAreNormalizedAndFilteredResultsAreNotTruncatedAtOneHundred() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("[]"))

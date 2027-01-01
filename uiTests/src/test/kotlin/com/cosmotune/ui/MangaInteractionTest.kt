@@ -101,6 +101,23 @@ class MangaInteractionTest {
         compose.onNode(hasNavTab("Library")).assertExists()
     }
 
+    @Test fun sidebarBackSearchAndTabReselectionWorkAboveChaptersAndReader() {
+        show(width = 940.dp)
+        val nav = com.cosmotune.ui.blocks.ModeNav
+        compose.runOnIdle { nav.mangaTab.value = "Library" }
+        compose.onNodeWithText("Evening story", substring = false).performClick()
+        compose.onNodeWithTag("manga:chapters").assertExists()
+        compose.runOnIdle { nav.mangaSearch.reselects.tryEmit("Library") }
+        compose.onNodeWithTag("manga:chapters").assertDoesNotExist()
+        compose.onNodeWithText("Evening story", substring = false).performClick()
+        compose.onNode(hasText("Read", substring = false) and hasClickAction()).performClick()
+        compose.runOnIdle { nav.mangaSearch.tap() }
+        compose.onNode(hasSetTextAction()).assertIsDisplayed()
+        compose.onNodeWithTag("manga:chapters").assertDoesNotExist()
+        compose.runOnIdle { nav.mangaSearch.back.tryEmit(Unit) }
+        compose.onNodeWithText("Evening story", substring = false).assertExists()
+    }
+
     @Test fun globalSearchKeepsWorkingSourcesAndOpensTheSeriesOnItsOwnSource() {
         val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
         val lastSource = kotlinx.coroutines.CompletableDeferred<Unit>()

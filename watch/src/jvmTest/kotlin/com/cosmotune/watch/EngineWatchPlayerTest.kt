@@ -291,6 +291,25 @@ class EngineWatchPlayerTest {
         player.stop()
     }
 
+    @Test fun shortFilmsKeepResumeAndUnexpectedEndsDoNotCompleteTheTitle() = runBlocking<Unit> {
+        val mark = WatchProgress(film.key, 40_000, 120_000, 1, film)
+        assertEquals(false, mark.completed)
+        assertTrue(mark.copy(watched = true).completed)
+        assertTrue(mark.copy(positionMs = 5_300_000, durationMs = 5_400_000).completed)
+        val engine = FakeVideoPlayerEngine().apply { durationOnLoadMs = 5_400_000 }
+        val repo = Repo(listOf(stream("one", "https://one/film"), stream("two", "https://two/film")))
+        val player = EngineWatchPlayer(repo, engine, settleMs = 0, tickMs = 10)
+        try {
+            player.open(repo.targetOf(film), film)
+            until("playing") { player.state.value.status == WatchPlayerStatus.PLAYING }
+            engine.seekTo(2_220_000)
+            engine.setSnapshot { it.copy(status = PlayerStatus.ENDED) }
+            until("retry at minute 37") { engine.lastRequest?.startMs == 2_220_000L && repo.savedProgress.isNotEmpty() }
+            assertTrue(repo.savedProgress.all { it.positionMs == 2_220_000L && !it.completed })
+            assertEquals(film.key, player.state.value.target?.key)
+        } finally { player.stop() }
+    }
+
     @Test fun seekDuringMoviePreparationUsesTheLastRequestedPositionOnFirstLoad() = runBlocking<Unit> {
         val engine = FakeVideoPlayerEngine()
         val torrent = stream("addon", "magnet:?xt=urn:btih:" + "e".repeat(40))

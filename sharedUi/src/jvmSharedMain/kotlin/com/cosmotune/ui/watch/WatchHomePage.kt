@@ -332,7 +332,7 @@ private fun HomeStage(
         else -> (frame.height * 0.52f).coerceIn(358.dp, 476.dp)
     } - frame.padding.calculateTopPadding()
     val foot = when { tv -> 28.dp; wide -> 46.dp; else -> if (picks.size > 1) 48.dp else 32.dp }
-    val top = (if (frame.chrome) 70.dp else 6.dp) + 54.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val top = stagePictureRoom(frame)
     LaunchedEffect(pager, memory, picks) {
         snapshotFlow { pager.settledPage.coerceIn(picks.indices) }.collect {
             memory.stage = it
@@ -356,7 +356,7 @@ private fun HomeStage(
                 filters(ON_ART)
             }
         }) {
-        HorizontalPager(pager, Modifier.fillMaxWidth().heightIn(min = height), verticalAlignment = Alignment.Bottom, beyondViewportPageCount = if (tv) 0 else 1) { i ->
+        HorizontalPager(pager, Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, beyondViewportPageCount = if (tv) 0 else 1) { i ->
             val s = picks.getOrNull(i) ?: return@HorizontalPager
             val revision by actions.repository.progressRevision.collectAsState()
             val next = key(s.key) {
@@ -371,7 +371,7 @@ private fun HomeStage(
             val press = remember { MutableInteractionSource() }
             val open = { actions.open(s) }
             Box(
-                Modifier.fillMaxWidth().heightIn(min = height)
+                Modifier.fillMaxWidth()
                     .focusProperties { canFocus = pager.settledPage == i }
                     .pointerInput(s.key) { detectTapGestures { open() } },
                 contentAlignment = Alignment.BottomStart,

@@ -54,7 +54,9 @@ internal fun ReadingBook.acquisitionLink(): ReadingAcquisition? = acquisition
 @Serializable data class ReadingLocator(val resourceHref: String? = null, val progression: Double = 0.0,
     val page: Int = 0, val scrollOffset: Double = 0.0,
     /** A jump to a passage survives a different font, viewport or device. Dropped when the reader scrolls away. */
-    val highlightId: String? = null)
+    val highlightId: String? = null,
+    /** Character offset within this resource, independent of page dimensions. */
+    val textOffset: Int? = null)
 @Serializable data class ReadingProgress(val bookId: String, val locator: ReadingLocator, val updatedAtMs: Long = System.currentTimeMillis(),
     /** Only the reader has the EPUB spine. Keep its title and book-wide fraction beside the chapter-relative locator. */
     val chapterTitle: String = "", val overall: Double? = null)
@@ -114,6 +116,8 @@ internal fun ReadingHighlight.locator() = ReadingLocator(href, progression, high
     val saved: List<ReadingPublication> = emptyList(), val finished: Set<String> = emptySet(),
     val sources: List<ReadingOpdsSource> = emptyList(), val highlights: List<ReadingHighlight> = emptyList(),
     val dictionaries: List<ReadingDictionary> = emptyList(), val lookups: List<String> = emptyList(),
+    val vocabulary: List<ReadingWord> = emptyList(),
+    val countReadingTime: Boolean = true,
     val fonts: List<ReadingFont> = emptyList(),
     /** Sync: when each Finished mark last changed, the removed marks (id to when) and the WebDAV folder books sync through. */
     val finishedAt: Map<String, Long> = emptyMap(), val removed: Map<String, Long> = emptyMap(), val webDav: ReadingWebDav? = null,

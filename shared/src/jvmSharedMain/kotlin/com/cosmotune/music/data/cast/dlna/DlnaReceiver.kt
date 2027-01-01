@@ -224,7 +224,7 @@ class DlnaReceiver(
         private val SEARCH_TARGETS = setOf("ssdp:all", "upnp:rootdevice", "urn:schemas-upnp-org:device:MediaRenderer:1",
             DlnaRenderer.AV_TRANSPORT, DlnaRenderer.RENDERING_CONTROL)
 
-        private fun hostText(address: InetAddress) = address.hostAddress.let { if (':' in it) "[${it.substringBefore('%')}]" else it }
+        private fun hostText(address: InetAddress) = requireNotNull(address.hostAddress).let { if (':' in it) "[${it.substringBefore('%')}]" else it }
 
         /** The unicast answer to an SSDP `M-SEARCH` that asks for a renderer like this one, or null for anything else. */
         fun ssdpReply(request: String, location: String, udn: String): String? {

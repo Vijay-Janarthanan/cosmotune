@@ -70,4 +70,30 @@ class BookEditionTest {
         assertEquals("Other note", repo.state.value.highlights.single { it.bookId == next.id }.note)
         assertEquals(1, repo.state.value.bookmarks.size)
     }
+
+    @Test fun recoveringANoteKeepsTheOtherEditionsExistingPositionAcrossReopen() = runBlocking<Unit> {
+        val repo = ReadingRepository(temporary.newFolder())
+        val first = repo.importFile("Story.txt") { original.byteInputStream() }
+        val next = repo.importFile("Story.txt") { (original + "\nCHAPTER II\n\nOne more.").byteInputStream() }
+        val href = (repo.inspectDocument(first.id) as ReadingDocument.Epub).spine.first().href
+        val mark = repo.saveHighlight(first.id, href, 0, 14, "The white sail", ReadingMarkStyle.BLUE, .1)
+        repo.saveBookmark(first.id, "The sail", mark.locator())
+        repo.saveLocator(first.id, mark.locator())
+        val secondChapter = (repo.inspectDocument(next.id) as ReadingDocument.Epub).spine.last().href
+        val independent = ReadingLocator(secondChapter, .8)
+        repo.saveLocator(next.id, independent, "Second", .94)
+        val plan = repo.reviewEdition(first, next)
+        assertEquals(2, plan.count)
+        repo.copyEdition(plan)
+        assertNull(plan.destination(mark.locator(), repo.state.value))
+        val restored = ReadingRepository(repo.root)
+        for (id in listOf(next.id, first.id, next.id)) assertEquals(id, restored.openDocument(id).book.id)
+        val state = restored.state.value
+        assertEquals(mark.locator(), state.progress.getValue(first.id).locator)
+        assertEquals(independent, state.progress.getValue(next.id).locator)
+        assertEquals(.94, state.progress.getValue(next.id).overall)
+        val copied = state.bookmarks.single { it.bookId == next.id }
+        assertNotEquals(mark.id, copied.locator.highlightId)
+        assertEquals(plan.highlights.getValue(mark).id, copied.locator.highlightId)
+    }
 }

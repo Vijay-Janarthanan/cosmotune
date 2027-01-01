@@ -71,17 +71,23 @@ internal class MangaBackupTransfer(val export: (ByteArray) -> Unit, val restore:
             else "The last check did not finish; use Check for updates to retry.", style = ReadType.meta(), color = look.dim)
         message?.let { Text(it, style = ReadType.meta(), color = look.ink) }
     }
-    mihon?.let { backup -> com.cosmotune.ui.sheets.CosmoAlertDialog(
+    mihon?.let { backup ->
+        val existing = state.books.mapTo(HashSet()) { it.id }
+        val adding = backup.books.count { it.id !in existing }
+        com.cosmotune.ui.sheets.CosmoAlertDialog(
         onDismissRequest = { mihon = null },
         title = mangaText("Add a Mihon backup?"),
-        message = "Add ${backup.books.size} series and ${backup.collections.size} categories with their read chapters? " +
+        message = "Add $adding series and merge ${backup.collections.size} categories? " +
             (if (backup.unlinked == 0) "All of them open with your installed extensions." else if (backup.linked == 0) "Open each series to find it on one of your sources; its read chapters come along."
                 else "${backup.linked} open with your installed extensions. For the other ${backup.unlinked}, open the series to find it on one of your sources.") +
-            " Series already in your library are kept as they are.",
+            " ${backup.books.size - adding} already in your library will keep their progress. " +
+            "Skipped ${backup.skippedSeries} unsupported or excluded series and ${backup.skippedChapters} invalid chapters. " +
+            "Duplicates include ${backup.duplicateSeries} series and ${backup.duplicateChapters} chapters." +
+            (if (backup.overLimit > 0) " The 5,000 chapter limit skips ${backup.overLimit} chapters. The latest available reading place is kept." else ""),
         confirmLabel = mangaText("Add to library"),
         onConfirm = { scope.launch {
             busy = true
-            try { backup.merge(repository.store); mihon = null; message = "Added ${backup.books.size} series from the Mihon backup" }
+            try { backup.merge(repository.store); mihon = null; message = "Added $adding series from the Mihon backup" }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) { message = failure.message }
             finally { busy = false }

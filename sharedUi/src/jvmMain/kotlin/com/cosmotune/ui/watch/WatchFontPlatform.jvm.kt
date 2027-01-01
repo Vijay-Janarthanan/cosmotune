@@ -20,7 +20,7 @@ internal actual fun subtitleFontFamily(path: String): FontFamily? =
 @Composable internal actual fun rememberFontFilePicker(onPicked: (String, ByteArray) -> Unit): () -> Unit {
     val scope = rememberCoroutineScope()
     val latest = rememberUpdatedState(onPicked)
-    return remember(scope) { { scope.launch {
+    return remember<() -> Unit>(scope) { { scope.launch {
         val file = withContext(Dispatchers.IO) {
             var selected: File? = null
             SwingUtilities.invokeAndWait {
@@ -34,5 +34,5 @@ internal actual fun subtitleFontFamily(path: String): FontFamily? =
             selected?.takeIf { it.isFile && it.length() <= 20 shl 20 }
         }
         if (file != null) latest.value(file.name, withContext(Dispatchers.IO) { file.readBytes() })
-    }; Unit } }
+    } } }
 }

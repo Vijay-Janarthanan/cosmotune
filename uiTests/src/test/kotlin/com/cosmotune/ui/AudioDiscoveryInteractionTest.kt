@@ -58,8 +58,10 @@ class AudioDiscoveryInteractionTest {
         val song = Song("fixture-song", "Fixture recording", "Singer", null, durationText = "3:00")
         val ticket = AudioSourceComparisons.start(TrackMatcher.targetOf(song), "flac", "Fixture lossless")
         AudioSourceComparisons.finish(ticket, AudioSourceComparisons.Status.AVAILABLE, listOf(StreamFormat("flac", 900, 96000, 24)))
-        NerdStats.current.value = NerdStats.Snapshot("audio/flac", 900, 96000, 2, 24,
-            sourceName = "Fixture lossless", sourceId = "flac", bitrateProvenance = TelemetryProvenance.MEASURED)
+        fun measurement(mediaId: String) = NerdStats.Snapshot("audio/flac", 900, 96000, 2, 24,
+            sourceName = "Fixture lossless", sourceId = "flac", bitrateProvenance = TelemetryProvenance.MEASURED,
+            mediaId = mediaId)
+        NerdStats.current.value = measurement(song.videoId)
         var pipeline = false
         try {
             compose.setContent { Theme {
@@ -69,6 +71,13 @@ class AudioDiscoveryInteractionTest {
             } }
             compose.onNodeWithTag("audio:stats").assertHasClickAction().performClick()
             compose.onNodeWithText("Audio details").assertExists()
+            compose.onNodeWithText("Source: Fixture lossless").assertExists()
+            // The drawer may stay open across a track change. A different song using
+            // the same provider must not make the original measurement look current.
+            compose.runOnIdle { NerdStats.current.value = measurement("another-recording") }
+            compose.onNodeWithText("Source: Fixture lossless").assertDoesNotExist()
+            compose.onNodeWithText("Source: Not reported yet").assertExists()
+            compose.runOnIdle { NerdStats.current.value = measurement(song.videoId) }
             compose.onNodeWithText("Source: Fixture lossless").assertExists()
             val later = AudioSourceComparisons.start(TrackMatcher.targetOf(song), "aac", "Fixture AAC")
             AudioSourceComparisons.finish(later, AudioSourceComparisons.Status.AVAILABLE, listOf(StreamFormat("aac", 320, 44100)))

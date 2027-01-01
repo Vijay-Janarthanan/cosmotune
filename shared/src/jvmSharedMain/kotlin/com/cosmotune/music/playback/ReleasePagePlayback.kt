@@ -53,7 +53,7 @@ object ReleasePagePlayback {
         if (queue.isEmpty()) return null
         // Matching only the first ID loses a duplicate occurrence. Manual views keep
         // their exact index; a grown canonical snapshot preserves the nth occurrence.
-        val queueIndex = if (bounded && selected != null) {
+        val queueIndex = if (bounded) {
             val key = selected.contextEntryKey()
             val occurrence = tapped.take(index + 1).count { it.contextEntryKey() == key }
             queue.indices.filter { queue[it].contextEntryKey() == key }.getOrNull(occurrence - 1) ?: index

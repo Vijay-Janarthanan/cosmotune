@@ -69,6 +69,11 @@ class MihonBackupImport internal constructor(
     val progress: Map<String, MangaProgress>,
     val collections: Map<String, Set<String>>,
     val linked: Int,
+    val skippedSeries: Int,
+    val duplicateSeries: Int,
+    val skippedChapters: Int,
+    val duplicateChapters: Int,
+    val overLimit: Int,
 ) {
     val unlinked: Int get() = books.size - linked
 
@@ -84,7 +89,10 @@ class MihonBackupImport internal constructor(
             else { require(groups.size < 128) { "The combined library exceeds 128 collections" }; groups + MangaCollection(java.util.UUID.randomUUID().toString(), name, members) }
         }
         val addedIds = added.map { it.id }.toSet()
-        old.copy(books = old.books + added, collections = groups, readChapters = old.readChapters + read,
+        val firstImport = books.filterNot { it.id in old.mihonImported }
+        val addedRead = firstImport.flatMap { book -> book.chapters.map { it.id } }.filter { it in read }
+        old.copy(books = old.books + added, collections = groups, readChapters = old.readChapters + addedRead,
+            mihonImported = old.mihonImported + firstImport.map { it.id },
             progress = progress.filterKeys { it in addedIds } + old.progress)
     }
 
@@ -147,24 +155,44 @@ class MihonBackupImport internal constructor(
             val books = ArrayList<MangaBook>(); val read = HashSet<String>(); val progress = HashMap<String, MangaProgress>()
             val collections = LinkedHashMap<String, MutableSet<String>>()
             var linked = 0
-            backup.manga.filter { it.favorite && it.url.isNotBlank() && it.title.isNotBlank() }.take(10_000).forEach { manga ->
+            var skippedSeries = 0
+            var duplicateSeries = 0
+            var skippedChapters = 0
+            var duplicateChapters = 0
+            var overLimit = 0
+            val seen = HashSet<String>()
+            backup.manga.forEach { manga ->
+                if (!manga.favorite || manga.url.isBlank() || manga.title.isBlank() || books.size >= 10_000) {
+                    skippedSeries++
+                    return@forEach
+                }
                 val config = installed[manga.source]
                 val sourceId = config?.id ?: (MihonIds.UNLINKED + manga.source)
                 val bookId = "$sourceId:series:${MihonIds.key(manga.url)}"
-                if (books.any { it.id == bookId }) return@forEach
+                if (!seen.add(bookId)) { duplicateSeries++; return@forEach }
                 if (config != null) linked++
                 val sourceName = names[manga.source].orEmpty()
-                val chapters = manga.chapters.take(5_000).map { chapter ->
+                val byUrl = LinkedHashMap<String, TachiChapter>()
+                for (chapter in manga.chapters) {
+                    if (chapter.url.isBlank()) skippedChapters++
+                    else if (byUrl.putIfAbsent(chapter.url, chapter) != null) duplicateChapters++
+                }
+                val last = manga.history.asSequence().filter { it.url in byUrl }.maxByOrNull { it.lastRead }
+                val retained = byUrl.values.take(5_000).toMutableList()
+                overLimit += byUrl.size - retained.size
+                if (last != null && retained.none { it.url == last.url }) {
+                    retained[retained.lastIndex] = byUrl.getValue(last.url)
+                }
+                val chapters = retained.map { chapter ->
                     MangaChapter("$sourceId:chapter:${MihonIds.key(chapter.url)}", bookId, sourceId, chapter.name.ifBlank { "Chapter ${chapter.chapterNumber}" },
                         chapter.url, chapter.chapterNumber.coerceAtLeast(0f), config?.language.orEmpty(), scanlator = chapter.scanlator, uploadDate = chapter.dateUpload)
                 }
-                manga.chapters.zip(chapters).filter { it.first.read }.forEach { read += it.second.id }
-                manga.history.maxByOrNull { it.lastRead }?.let { last ->
-                    val index = manga.chapters.indexOfFirst { it.url == last.url }
-                    if (index >= 0) {
-                        val chapter = chapters[index]; val source = manga.chapters[index]
+                chapters.forEach { chapter ->
+                    val source = byUrl.getValue(chapter.url)
+                    if (source.read) read += chapter.id
+                    if (last != null && chapter.url == last.url) {
                         // Mihon keeps the page, not the chapter's length: an unfinished place reopens at its page.
-                        progress[bookId] = MangaProgress(bookId, chapter.id, if (source.read) 0 else source.lastPageRead.toInt().coerceIn(0, 100_000),
+                        progress[bookId] = MangaProgress(bookId, chapter.id, if (source.read) 0 else source.lastPageRead.coerceIn(0, 100_000).toInt(),
                             if (source.read) 1 else 0, updatedAtMs = last.lastRead, reachedEnd = source.read)
                     }
                 }
@@ -176,7 +204,7 @@ class MihonBackupImport internal constructor(
                         else kotlinx.serialization.json.JsonObject(emptyMap()))
                 manga.categories.mapNotNull { categoryNames[it] }.forEach { name -> collections.getOrPut(name) { LinkedHashSet() } += bookId }
             }
-            return MihonBackupImport(books, read, progress, collections, linked)
+            return MihonBackupImport(books, read, progress, collections, linked, skippedSeries, duplicateSeries, skippedChapters, duplicateChapters, overLimit)
         }
     }
 }

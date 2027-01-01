@@ -13,6 +13,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -35,6 +37,9 @@ import java.util.Locale
  * finished sums rather than a pass over history. The cost of that is what any
  * aggregate costs: the raw plays are gone, so a question nobody thought of in
  * advance cannot be answered later. Every question Replay asks is here.
+ *
+ * Imported plays also keep their source event fingerprints alongside their totals
+ * so that a second archive or a restored backup cannot add them a second time.
  *
  * ## One file per month
  *
@@ -87,6 +92,10 @@ object ListeningStats {
      */
     private val writer = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val writeLock = Mutex()
+    // A rollover may revisit this month before its asynchronous write reaches disk.
+    // Only the newest snapshot can win, and failed writes remain available to retry.
+    private val pending = LinkedHashMap<String, StoredBucket>()
+    private val importedMonths = mutableMapOf<String, Boolean>()
 
     /**
      * Bumped by every completed write and every import, so [summary] can tell
@@ -117,8 +126,10 @@ object ListeningStats {
     fun init(context: Context) = init(File(context.filesDir, DIRECTORY))
 
     /** As [init], on a folder of the caller's choosing (the tests' temporary one). */
-    internal fun init(folder: File) {
+    internal fun init(folder: File) = synchronized(lock) {
         directory = folder
+        pending.clear()
+        importedMonths.clear()
         open = null
         dirty = false
         cached = null
@@ -126,41 +137,55 @@ object ListeningStats {
         // ask for one is the playback sampler — on the main thread, a few
         // seconds into the first track. Done here instead, it has happened long
         // before anything is playing.
-        writer.launch { synchronized(lock) { bucketFor(YearMonth.now(clock)) } }
+        writer.launch { synchronized(lock) { if (folder == directory) bucketFor(YearMonth.now(clock)) } }
+        Unit
     }
 
     private val ready: Boolean get() = this::directory.isInitialized
 
     // ── Writing ─────────────────────────────────────────────────────────────
 
-    /**
-     * Adds [playedMs] of [song] to the current month.
-     *
-     * [countsAsPlay] separates the two things a listener means by "played". The
-     * minutes are what actually came out of the speaker and are added on every
-     * sample; a *play* is a whole listen and is counted once, by whoever is
-     * watching the track rather than here — see [ListeningRecorder], which holds
-     * the same threshold the scrobbler uses.
-     */
-    /**
-     * Plays from a Spotify or ListenBrainz history (Listening tools > Listening history), each filed in the month and on the
-     * day it happened, oldest first so each month is written once as the next one opens.
-     */
-    suspend fun importPlays(entries: List<Pair<Song, List<com.cosmotune.listening.ListeningHistoryImport.Play>>>) {
-        entries.flatMap { (song, plays) -> plays.map { song to it } }.sortedBy { it.second.atMs }
-            .forEach { (song, play) -> record(song, play.playedMs, play.counts, play.atMs) }
+    private val importing = Mutex()
+
+    /** Collect across all months. A restore or a change of time zone can move a listen across a month boundary. */
+    private suspend fun readEventIds(): MutableSet<String> {
+        check(ready) { "Replay storage is unavailable." }
+        flushAndAwait()
+        val ids = HashSet<String>()
+        for (month in months()) {
+            val bucket = checkNotNull(read(month.toString())) { "Could not verify the Replay history for $month." }
+            ids.addAll(bucket.importedEvents)
+        }
+        return ids
+    }
+
+    suspend fun importedEvents(): Set<String> = importing.withLock { readEventIds() }
+
+    /** Recheck event identities at confirmation, including changes made since the preview. */
+    suspend fun importPlays(entries: List<Pair<Song, List<com.cosmotune.listening.ListeningHistoryImport.Play>>>) = importing.withLock {
+        val known = readEventIds()
+        val events = entries.filter { it.first.videoId.isNotBlank() }
+            .flatMap { (song, plays) -> plays.map { song to it } }.sortedBy { it.second.atMs }
+        var month: YearMonth? = null
+        for ((song, play) in events) {
+            if (play.eventId.isNotEmpty() && !known.add(play.eventId)) continue
+            val at = YearMonth.from(Instant.ofEpochMilli(play.atMs).atZone(clock.zone))
+            if (month != at) { flushAndAwait(); month = at }
+            record(song, play.playedMs, play.counts, play.atMs, play.eventId)
+        }
         flushAndAwait()
     }
 
-    fun record(song: Song, playedMs: Long, countsAsPlay: Boolean, atMs: Long = clock.millis()) {
+    fun record(song: Song, playedMs: Long, countsAsPlay: Boolean, atMs: Long = clock.millis(), importedEvent: String = "") {
         if (!ready) return
         if (playedMs <= 0 && !countsAsPlay) return
         if (song.videoId.isBlank()) return
         val now = atMs
         val at = Instant.ofEpochMilli(now).atZone(clock.zone)
-        val dayKey = "${at.year}-${"%02d".format(at.monthValue)}-${"%02d".format(at.dayOfMonth)}"
+        val dayKey = at.toLocalDate().toString()
         synchronized(lock) {
-            val bucket = bucketFor(YearMonth.from(at))
+            val bucket = bucketFor(YearMonth.from(at), forImport = importedEvent.isNotBlank())
+            if (importedEvent.isNotBlank() && !bucket.importedEvents.add(importedEvent)) return
             val track = bucket.tracks.getOrPut(song.videoId) {
                 TrackEntry(
                     id = song.videoId,
@@ -180,6 +205,8 @@ object ListeningStats {
             if (track.album == null) track.album = song.albumName
             if (track.albumId == null) track.albumId = song.albumId
             if (track.artistId == null) track.artistId = song.artistId
+            if (track.durationText.isNullOrBlank()) track.durationText = song.durationText
+            if (track.recordingIsrc == null) track.recordingIsrc = com.cosmotune.music.data.sources.TrackMatcher.normalizeIsrc(song.recordingIsrc)
             if (track.art == null) track.art = song.thumbnailUrl
             if (countsAsPlay) track.plays++
 
@@ -268,66 +295,58 @@ object ListeningStats {
      * than re-serialising a month every time a track ticks over.
      */
     fun flush() {
-        pending()?.let { (key, snapshot) -> writer.launch { write(key, snapshot) } }
-    }
-
-    /** As [flush], for a caller that is about to read back what it wrote. */
-    private suspend fun flushAndAwait() {
-        pending()?.let { (key, snapshot) -> writer.launch { write(key, snapshot) }.join() }
-    }
-
-    /** The open month as bytes-to-be, or null when nothing has changed. */
-    private fun pending(): Pair<String, StoredBucket>? {
-        if (!ready) return null
-        return synchronized(lock) {
-            if (!dirty) return null
-            val bucket = open ?: return null
-            dirty = false
-            bucket.key to bucket.snapshot()
+        if (synchronized(lock) { queueOpen(); pending.isNotEmpty() }) {
+            writer.launch {
+                runCatching { drain() }.onFailure { Log.w(TAG, "Could not save Replay history", it) }
+            }
         }
     }
 
-    /**
-     * Serialises a month and swaps it into place.
-     *
-     * Never on the caller's thread. The caller is the playback service's
-     * sampler, which runs on the main thread — see its `reportProgress` — so
-     * encoding a month of listening and writing it there was a JSON pass and a
-     * file write on the UI thread every thirty seconds of playback, growing
-     * with the size of the month.
-     *
-     * Written aside and renamed, so a kill mid-write leaves the previous
-     * month rather than a truncated one.
-     */
-    private suspend fun write(key: String, snapshot: StoredBucket) = writeLock.withLock {
-        runCatching {
-            directory.mkdirs()
-            val file = File(directory, "$key.json")
-            val temporary = File(directory, "$key.json.tmp")
-            temporary.writeText(json.encodeToString(StoredBucket.serializer(), snapshot))
-            if (!temporary.renameTo(file)) {
-                // renameTo will not replace on some filesystems; the delete is
-                // the only thing standing between that and a .tmp per flush.
-                if (file.delete() && temporary.renameTo(file)) Unit else temporary.delete()
-            }
-            version++
-        }.onFailure { Log.w(TAG, "Could not write listening bucket $key", it) }
+    /** Await earlier fire-and-forget writes too. Callers must not report an unsaved import as successful. */
+    private suspend fun flushAndAwait() = withContext(Dispatchers.IO) {
+        synchronized(lock) { queueOpen() }
+        drain()
     }
 
-    /** The bucket for [month], loading or creating it and retiring the last one. */
-    private fun bucketFor(month: YearMonth): OpenBucket {
+    /** Under [lock]. Only immutable snapshots leave the playback thread. */
+    private fun queueOpen() {
+        val bucket = open ?: return
+        if (!dirty) return
+        pending[bucket.key] = bucket.snapshot()
+        dirty = false
+    }
+
+    private suspend fun drain() = writeLock.withLock {
+        while (true) {
+            val (folder, key, snapshot) = synchronized(lock) {
+                val entry = pending.entries.firstOrNull() ?: return@withLock
+                Triple(directory, entry.key, entry.value)
+            }
+            folder.mkdirs()
+            val temporary = File(folder, "$key.json.tmp")
+            temporary.writeText(json.encodeToString(StoredBucket.serializer(), snapshot))
+            synchronized(lock) {
+                // A restore clears the queue. A newer snapshot may also have superseded this one.
+                if (pending[key] === snapshot) {
+                    Files.move(temporary.toPath(), File(folder, "$key.json").toPath(),
+                        StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                    pending.remove(key)
+                    importedMonths[key] = snapshot.importedEvents.isNotEmpty()
+                    version++
+                } else temporary.delete()
+            }
+        }
+    }
+
+    /** Under [lock]. A busy sampler may alternate with an import, even within one month. */
+    private fun bucketFor(month: YearMonth, forImport: Boolean = false): OpenBucket {
         val key = month.toString()
         open?.takeIf { it.key == key }?.let { return it }
-        // The month rolled over mid-session. Whatever the last one still held
-        // has to reach disk before it is dropped on the floor.
-        open?.let { previous ->
-            val stale = previous.snapshot()
-            writer.launch { write(previous.key, stale) }
-        }
-        val loaded = read(key) ?: StoredBucket(month = key)
+        if (dirty) flush()
+        val loaded = pending[key]?.detached() ?: read(key) ?: StoredBucket(month = key)
         return OpenBucket.of(key, loaded).also {
             open = it
-            prune()
+            if (!forImport) prune()
         }
     }
 
@@ -396,7 +415,7 @@ object ListeningStats {
     // ── Housekeeping ────────────────────────────────────────────────────────
 
     /**
-     * Keeps the folder to [KEEP_MONTHS] and each bucket to its entry caps.
+     * Keeps device-only history to [KEEP_MONTHS] and its buckets to their entry caps.
      *
      * Both are the same bet: what survives is what was actually listened to, so
      * eviction is by time played rather than by recency. A track heard once in
@@ -405,12 +424,18 @@ object ListeningStats {
      */
     private fun prune() {
         val existing = months()
+        // Only the rolling history is capped. Evicting imported months or trimming
+        // their charts would detach confirmed plays from their event identities.
         if (existing.size > KEEP_MONTHS) {
-            existing.take(existing.size - KEEP_MONTHS).forEach {
-                File(directory, "$it.json").delete()
+            existing.asReversed().filter { month ->
+                val key = month.toString()
+                key !in pending && !importedMonths.getOrPut(key) { read(key)?.importedEvents?.isEmpty() != true }
+            }.drop(KEEP_MONTHS).forEach {
+                if (File(directory, "$it.json").delete()) importedMonths.remove(it.toString())
             }
         }
         val bucket = open ?: return
+        if (bucket.importedEvents.isNotEmpty()) return
         bucket.tracks.trimTo(MAX_TRACKS) { it.ms }
         bucket.artists.trimTo(MAX_NAMES) { it.ms }
         bucket.albums.trimTo(MAX_NAMES) { it.ms }
@@ -470,6 +495,8 @@ object ListeningStats {
         synchronized(lock) {
             open = null
             dirty = false
+            pending.clear()
+            importedMonths.clear()
             directory.listFiles()?.forEach { it.delete() }
             directory.mkdirs()
             version++
@@ -506,17 +533,19 @@ object ListeningStats {
         val trackDays: MutableMap<String, DayStats> = mutableMapOf(),
         val artistDays: MutableMap<String, DayStats> = mutableMapOf(),
         val albumDays: MutableMap<String, DayStats> = mutableMapOf(),
+        val importedEvents: MutableSet<String> = mutableSetOf(),
     ) {
         fun snapshot() = StoredBucket(
             month = key,
-            tracks = tracks.values.toList(),
-            artists = artists.map { (key, entry) -> entry.copy(key = key) },
-            albums = albums.map { (key, entry) -> entry.copy(key = key) },
+            tracks = tracks.values.map { it.copy(days = it.days.dayCopy()) },
+            artists = artists.map { (key, entry) -> entry.copy(key = key, days = entry.days.dayCopy()) },
+            albums = albums.map { (key, entry) -> entry.copy(key = key, days = entry.days.dayCopy()) },
             hours = hours.toList(),
             days = days.toMap(),
-            trackDays = trackDays.mapValues { it.value },
-            artistDays = artistDays.mapValues { it.value },
-            albumDays = albumDays.mapValues { it.value },
+            trackDays = trackDays.dayCopy(),
+            artistDays = artistDays.dayCopy(),
+            albumDays = albumDays.dayCopy(),
+            importedEvents = importedEvents.toSet(),
         )
 
         companion object {
@@ -535,6 +564,7 @@ object ListeningStats {
                 trackDays = stored.trackDays?.toMutableMap() ?: mutableMapOf(),
                 artistDays = stored.artistDays?.toMutableMap() ?: mutableMapOf(),
                 albumDays = stored.albumDays?.toMutableMap() ?: mutableMapOf(),
+                importedEvents = stored.importedEvents.toMutableSet(),
             )
         }
     }
@@ -640,6 +670,8 @@ object ListeningStats {
                                 artistId = entry.artistId,
                                 albumId = entry.albumId,
                                 albumName = entry.album,
+                                durationText = entry.durationText,
+                                recordingIsrc = entry.recordingIsrc,
                             ),
                             ms = ms,
                             plays = plays,
@@ -658,6 +690,8 @@ object ListeningStats {
                                 artistId = it.artistId,
                                 albumId = it.albumId,
                                 albumName = it.album,
+                                durationText = it.durationText,
+                                recordingIsrc = it.recordingIsrc,
                             ),
                             ms = it.ms,
                             plays = it.plays,
@@ -855,6 +889,17 @@ object ListeningStats {
     private const val MAX_NAMES = 400
 }
 
+private fun Map<String, DayStats>.dayCopy() = mapValuesTo(LinkedHashMap()) { it.value.copy() }
+
+private fun StoredBucket.detached() = copy(
+    tracks = tracks.map { it.copy(days = it.days.dayCopy()) },
+    artists = artists.map { it.copy(days = it.days.dayCopy()) },
+    albums = albums.map { it.copy(days = it.days.dayCopy()) },
+    trackDays = trackDays?.dayCopy(),
+    artistDays = artistDays?.dayCopy(),
+    albumDays = albumDays?.dayCopy(),
+)
+
 /** Daily-level listening for a single track or artist. */
 @Serializable
 public data class DayStats(
@@ -877,6 +922,8 @@ data class TrackEntry(
     var last: Long = 0L,
     /** Per-day breakdown for weekly queries. Key: "YYYY-MM-DD". */
     var days: MutableMap<String, DayStats> = mutableMapOf(),
+    var durationText: String? = null,
+    var recordingIsrc: String? = null,
 ) {
     fun absorb(other: TrackEntry) {
         ms += other.ms
@@ -885,6 +932,8 @@ data class TrackEntry(
         if (album == null) album = other.album
         if (albumId == null) albumId = other.albumId
         if (artistId == null) artistId = other.artistId
+        if (durationText.isNullOrBlank()) durationText = other.durationText
+        if (recordingIsrc == null) recordingIsrc = other.recordingIsrc
         if (art == null) art = other.art
         // Merge per-day sub-buckets.
         if (other.days.isNotEmpty()) {
@@ -998,6 +1047,7 @@ data class StoredBucket(
     val artistDays: Map<String, DayStats>? = null,
     /** Per-day sub-buckets for albums. Key: "YYYY-MM-DD". */
     val albumDays: Map<String, DayStats>? = null,
+    val importedEvents: Set<String> = emptySet(),
 )
 
 /** A row on one of the four charts. */

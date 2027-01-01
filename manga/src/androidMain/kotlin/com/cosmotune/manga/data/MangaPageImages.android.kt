@@ -39,7 +39,7 @@ actual object MangaPageImages {
 
     @Suppress("DEPRECATION")
     actual fun slice(source: File, top: Int, bottom: Int, target: File): Boolean = runCatching {
-        val decoder = android.graphics.BitmapRegionDecoder.newInstance(source.path, false) ?: return@runCatching false
+        val decoder = android.graphics.BitmapRegionDecoder.newInstance(source.path, false)
         try {
             val piece = decoder.decodeRegion(android.graphics.Rect(0, top, decoder.width, bottom), null) ?: return@runCatching false
             try { target.outputStream().use { piece.compress(Bitmap.CompressFormat.JPEG, 92, it) } } finally { piece.recycle() }

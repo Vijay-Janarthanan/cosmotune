@@ -6,6 +6,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -92,7 +96,9 @@ class MangaUpdatesTracker(private val client: OkHttpClient, private val base: St
     }
 
     suspend fun setChapter(account: MangaTrackerAccount, remoteId: String, chapter: Int) {
-        val list = listId(account, remoteId) ?: run { link(account, remoteId); 0 }
+        val item = listItem(account, remoteId)
+        if (((item?.get("status") as? JsonObject)?.get("chapter")?.jsonPrimitive?.intOrNull ?: 0) >= chapter) return
+        val list = item?.get("list_id")?.jsonPrimitive?.intOrNull ?: run { link(account, remoteId); 0 }
         call("POST", "lists/series/update", buildJsonArray { add(buildJsonObject {
             put("series", buildJsonObject { put("id", remoteId.toLong()) }); put("list_id", list)
             put("status", buildJsonObject { put("chapter", chapter) })
@@ -128,8 +134,7 @@ class MangaUpdatesTracker(private val client: OkHttpClient, private val base: St
 
 /**
  * Keeps the reading lists up to date: after a chapter is finished, each linked list gets the series' chapter count, and a Komga
- * series marks the finished book read on the listener's server. Failures stay quiet here (the next finished chapter sends the
- * count again); [MangaLibraryState.trackFailures] says which series could not be sent.
+ * series marks the finished book read on the listener's server. Outstanding writes survive restarts.
  */
 class MangaTracking(private val store: MangaStore, private val client: OkHttpClient, internal val mangaUpdates: MangaUpdatesTracker = MangaUpdatesTracker(client),
     internal val lists: MangaListApi = MangaListApi(client),
@@ -172,8 +177,8 @@ class MangaTracking(private val store: MangaStore, private val client: OkHttpCli
         if (service != MangaTrackers.MYANIMELIST || saved.refresh.isBlank() || ListSignIn.clientId(AnimeTracker.MYANIMELIST) == null) return null
         val renewed = ListSignIn.renew(ListSignIn.Session(saved.token, saved.refresh, saved.expiresAtMs, saved.user), client, now)
         val fresh = saved.copy(token = renewed.token, refresh = renewed.refresh, expiresAtMs = renewed.expiresAtMs)
-        store.update { it.copy(trackerAccounts = it.trackerAccounts + (service to fresh)) }
-        return fresh
+        store.update { if (it.trackerAccounts[service] != saved) it else it.copy(trackerAccounts = it.trackerAccounts + (service to fresh)) }
+        return fresh.takeIf { store.state.value.trackerAccounts[service] == fresh }
     }
 
     private suspend fun listed(account: MangaTrackerAccount, remoteId: String): Int =
@@ -194,9 +199,11 @@ class MangaTracking(private val store: MangaStore, private val client: OkHttpCli
 
     /** Links [book] to [match] on [service] and sends its chapter count when Cosmotune has read further than the list says. */
     suspend fun link(book: MangaBook, match: MangaTrackerMatch, service: String = MangaTrackers.MANGAUPDATES) {
+        check(!store.state.value.isPrivate(book.id)) { "Tracking is paused while reading privately." }
         val account = account(service) ?: error("Sign in to ${MangaTrackers.name(service)} first")
         store.save(book)
         val listed = listed(account, match.remoteId)
+        check(!store.state.value.isPrivate(book.id) && store.state.value.trackerAccounts[service] == account)
         val read = mangaTrackedChapter(book, store.state.value.readChapters)
         if (MangaListApi.shouldSend(read, listed)) setChapter(account, match.remoteId, read)
         val track = MangaTrack(service, match.remoteId, match.title, maxOf(read, listed), match.url)
@@ -208,51 +215,69 @@ class MangaTracking(private val store: MangaStore, private val client: OkHttpCli
         old.copy(tracks = if (left.isEmpty()) old.tracks - bookId else old.tracks + (bookId to left))
     }
 
-    /**
-     * Watches the library: chapters that become read (in the reader, on a series page, from a backup or another device) send
-     * their series on. The state when watching starts is the baseline, so opening the app sends nothing.
-     */
+    private val delivery = Mutex()
+
     fun watch(scope: kotlinx.coroutines.CoroutineScope) = scope.launch {
-        // Manga's AniList and MyAnimeList sign-ins come back through the app's link handler ([ListSignIn.deliver]).
         launch { ListSignIn.returns.collect { back -> if (back.started.asker == ListSignIn.Asker.MANGA) finish(back) } }
-        var known = store.state.value.readChapters
-        store.state.collect { state ->
-            val added = state.readChapters - known
-            known = state.readChapters
-            if (added.isEmpty()) return@collect
-            val chapters = state.books.flatMap { book -> book.chapters.filter { it.id in added } }
-            chapters.groupBy { it.bookId }.forEach { (bookId, read) ->
-                try { send(bookId, read) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
-            }
+        // Retry on startup, when a new chapter is read, and after privacy is turned off.
+        launch {
+            store.state.map { state -> state.pendingTracks.filterNot { state.isPrivate(it.bookId) }.map { it.copy(failed = false) } }
+                .distinctUntilChanged().collect { if (it.isNotEmpty()) retry() }
+        }
+        // Desktop has no connectivity callback. Probe only outstanding records, with a bounded backoff.
+        var wait = 30_000L
+        while (true) {
+            kotlinx.coroutines.delay(wait)
+            if (store.state.value.pendingTracks.isEmpty()) wait = 30_000L
+            else { retry(); wait = (wait * 2).coerceAtMost(300_000L) }
         }
     }
 
-    /** Sends a series on after [read] of its chapters were finished: the new chapter count to each linked list, read marks to Komga. */
+    /** Compatibility for explicitly pushing server marks. Normal completion goes through the durable queue. */
     suspend fun send(bookId: String, read: List<MangaChapter>) {
         val state = store.state.value
+        if (state.isPrivate(bookId)) return
         val book = state.books.find { it.id == bookId } ?: return
-        val failures = ArrayList<String>()
-        if ((book.sourceId.startsWith("komga:") || book.sourceId.startsWith("suwayomi:")) && state.serverWriteBack) {
-            state.sources.find { it.id == book.sourceId }?.let { config ->
-                read.take(200).forEach { chapter ->
-                    try { withContext(Dispatchers.IO) { server(config, chapter.url) } }
-                    catch (cancelled: CancellationException) { throw cancelled }
-                    catch (failure: Exception) { failures += MangaTrackers.KOMGA }
+        val config = state.sources.find { it.id == book.sourceId && it.enabled && it.kind in setOf("komga", "suwayomi") }
+        if (config != null && state.serverWriteBack) read.filterNot { it.id in state.readChapters }.forEach { server(config, it.url) }
+        retry()
+    }
+
+    suspend fun retry() = delivery.withLock {
+        for (item in store.state.value.pendingTracks) {
+            val state = store.state.value
+            if (item !in state.pendingTracks || state.isPrivate(item.bookId)) continue
+            var count = item.chapter
+            val success = try {
+                if (item.service == MangaTrackers.KOMGA) {
+                    if (!state.serverWriteBack || item.remoteId !in state.readChapters) continue
+                    val book = state.books.find { it.id == item.bookId } ?: continue
+                    val config = state.sources.find { it.id == book.sourceId && it.enabled && it.baseUrl == item.user } ?: continue
+                    val chapter = book.chapters.find { it.id == item.remoteId } ?: continue
+                    withContext(Dispatchers.IO) { server(config, chapter.url) }
+                } else {
+                    val signed = account(item.service) ?: error("Sign in again")
+                    if (signed.user != item.user) continue
+                    val remote = if (item.service == MangaTrackers.MANGAUPDATES) 0 else lists.listed(signed, item.remoteId)
+                    val latest = store.state.value
+                    if (item !in latest.pendingTracks || latest.isPrivate(item.bookId) || latest.trackerAccounts[item.service] != signed) continue
+                    if (remote >= count) count = remote
+                    else if (item.service == MangaTrackers.MANGAUPDATES) mangaUpdates.setChapter(signed, item.remoteId, count)
+                    else lists.setChapter(signed, item.remoteId, count, if (item.complete) java.time.LocalDate.parse(item.day) else null)
                 }
+                true
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { false }
+            if (!success && item.failed) continue
+            store.update { old ->
+                if (item !in old.pendingTracks) return@update old
+                if (!success) return@update old.copy(pendingTracks = old.pendingTracks.map { if (it == item) it.copy(failed = true) else it })
+                val tracks = old.tracks[item.bookId]?.map { track ->
+                    if (track.service == item.service && track.remoteId == item.remoteId) track.copy(chapter = maxOf(track.chapter, count)) else track
+                }
+                old.copy(pendingTracks = old.pendingTracks - item,
+                    tracks = if (tracks == null) old.tracks else old.tracks + (item.bookId to tracks))
             }
         }
-        val count = mangaTrackedChapter(book, state.readChapters)
-        val links = state.tracks[book.id].orEmpty()
-        val sent = links.map { track ->
-            if (state.trackerAccounts[track.service] == null || count <= track.chapter) track
-            else try { setChapter(account(track.service) ?: error("Signed out"), track.remoteId, count); track.copy(chapter = count) }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (failure: Exception) { failures += track.service; track }
-        }
-        if (links.isEmpty() && failures.isEmpty() && book.id !in state.trackFailures) return
-        store.update { old -> old.copy(
-            tracks = if (sent.isEmpty() || old.tracks[book.id] == null) old.tracks else old.tracks + (book.id to sent),
-            trackFailures = if (failures.isEmpty()) old.trackFailures - book.id else old.trackFailures + book.id,
-        ) }
     }
 }

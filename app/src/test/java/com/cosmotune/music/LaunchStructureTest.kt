@@ -84,14 +84,39 @@ class LaunchStructureTest {
     @Test fun theAudioCacheOpensBesideTheOtherStoresAndIsOpenBeforeItIsUsed() {
         val body = application.substringAfter("override fun onCreate()").substringBefore("override fun newImageLoader")
         assertEquals("one call opens it", 1, Regex("""AudioCache\.init\(this\)""").findAll(body).count())
-        val open = body.indexOf("openInBackground(\"startup-audio-cache\") { AudioCache.init(this) }")
+        val open = body.indexOf("StartupWork(\"startup-audio-cache\") { AudioCache.init(this) }")
         assertTrue("it opens on its own thread", open >= 0)
         assertTrue("after the settings it reads for its size limit", body.indexOf("AppSettings.init(this, authStore)") < open)
         val join = body.indexOf("audioCacheOpen.join()")
         assertTrue("and is joined", join > open)
         assertTrue("before the version-update wipe that uses it", join < body.indexOf("AudioCache.clear()"))
         assertTrue("before onCreate returns", join < body.indexOf("backgroundInit.join()"))
-        assertTrue("a failure while opening is thrown on the main thread, as it was", "failure?.let { throw it }" in application)
+        val worker = text("app/src/main/java/com/cosmotune/music/StartupWork.kt")
+        assertTrue("a failure while opening is thrown by the joining thread",
+            "worker.join()" in worker && "checkNotNull(result).getOrThrow()" in worker)
+    }
+
+    @Test fun theAccountStoreOpensOnceBeforeTheOtherEncryptedStores() {
+        val begin = application.indexOf("StartupWork(\"startup-accounts\")")
+        val join = application.indexOf("accounts.join()")
+        assertTrue(begin > application.indexOf("LegacyDataMigration.run(this)"))
+        assertTrue(join > begin && join < application.indexOf("SourceRegistry.init(this)"))
+        for (file in listOf("ui/MainViewModel.kt", "auth/SignedIn.kt", "playback/PlaybackService.kt")) {
+            assertTrue("$file reuses the encrypted store",
+                "CosmotuneApplication.authStore" in text("app/src/main/java/com/cosmotune/music/$file"))
+        }
+    }
+
+    @Test fun bothWindowsShareAControllerAcrossTheirPagesAfterTraversal() {
+        val tv = text("tv/src/main/java/com/cosmotune/music/TvActivity.kt")
+        for (source in listOf(activity, tv)) {
+            assertTrue("first traversal signal is installed", "onWindowReady(window.decorView)" in source)
+            assertEquals(1, Regex("""rememberWindowController\(\)""").findAll(source).count())
+        }
+        assertTrue("the window owns a pending connection across mode changes", "LocalWindowController provides" in activity)
+        val connection = text("app/src/main/java/com/cosmotune/music/playback/PlayerConnection.kt")
+        assertTrue("share the pending state even while its controller is null",
+            "LocalWindowController.current ?: rememberControllerConnection(null)" in connection)
     }
 
     @Test fun theBaselineProfileCoversTheCodeThatRunsBeforeTheFirstFrame() {

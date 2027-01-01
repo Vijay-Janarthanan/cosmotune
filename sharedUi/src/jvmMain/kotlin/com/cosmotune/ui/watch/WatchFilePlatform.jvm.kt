@@ -27,22 +27,22 @@ private fun pick(title: String, mode: Int, name: String? = null): File? {
 
 @Composable internal actual fun rememberTextFileSaver(): (name: String, text: String, onDone: (Boolean) -> Unit) -> Unit {
     val scope = rememberCoroutineScope()
-    return remember(scope) { { name, text, done -> scope.launch {
+    return remember<(String, String, (Boolean) -> Unit) -> Unit>(scope) { { name, text, done -> scope.launch {
         val saved = withContext(Dispatchers.IO) {
             val file = pick("Save Watch backup", FileDialog.SAVE, name) ?: return@withContext false
             runCatching { file.writeText(text) }.isSuccess
         }
         done(saved)
-    }; Unit } }
+    } } }
 }
 
 @Composable internal actual fun rememberTextFileOpener(onPicked: (String) -> Unit): () -> Unit {
     val scope = rememberCoroutineScope()
     val latest = rememberUpdatedState(onPicked)
-    return remember(scope) { { scope.launch {
+    return remember<() -> Unit>(scope) { { scope.launch {
         val text = withContext(Dispatchers.IO) {
             pick("Choose a Watch backup", FileDialog.LOAD)?.takeIf { it.isFile && it.length() <= 32 shl 20 }?.let { runCatching { it.readText() }.getOrNull() }
         }
         if (text != null) latest.value(text)
-    }; Unit } }
+    } } }
 }

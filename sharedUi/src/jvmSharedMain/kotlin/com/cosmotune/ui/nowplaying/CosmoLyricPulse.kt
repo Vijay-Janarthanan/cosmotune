@@ -107,7 +107,7 @@ internal fun DrawScope.drawPulse(
     val mid: Float
     val high: Float
     val kick: Float
-    if (live && levels != null) {
+    if (live) {
         val reading = levels.reading
         bass = reading.bass; mid = reading.mid; high = reading.high
         kick = if (reading.beatAtNanos == 0L) 0f else PulseMotion.kick((System.nanoTime() - reading.beatAtNanos) / 1_000_000f)

@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.cosmotune.podio.PodioCatalogue
 import com.cosmotune.podio.PodioGuide
 import com.cosmotune.podio.PodioProgramme
+import com.cosmotune.podio.PodioReminder
 import com.cosmotune.podio.hasPodioGuide
 import com.cosmotune.podio.localInfo
 import com.cosmotune.podio.RadioStation
@@ -155,6 +156,15 @@ internal fun StationPickup(m: PodioModel, env: PodioEnv, station: RadioStation, 
                 if (slot != null) Column {
                     Text("$label · ${slot.timeRange()}", style = fonts.label, color = orbitLook().dim)
                     Text(slot.title, style = fonts.title, color = orbitLook().ink)
+                    if (slot == guide.next) {
+                        val reminder = PodioReminder(station, slot)
+                        val active = env.saved.reminder == reminder
+                        OrbitSelectChip(if (active) "Cancel reminder" else if (env.saved.reminder == null) "Remind me" else "Replace reminder",
+                            active, fonts, orbitLook(), {
+                                m.save { it.copy(reminder = if (active) null else reminder) }
+                            }, haptic = false, modifier = Modifier.testTag("podio:programme:remind"))
+                        Text("Tune in only when you choose. Keep Podio open for in-app alerts.", style = fonts.body, color = orbitLook().dim)
+                    }
                 }
             }
         }

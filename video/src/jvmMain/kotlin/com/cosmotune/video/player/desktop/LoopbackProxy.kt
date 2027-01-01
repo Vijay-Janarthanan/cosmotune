@@ -458,7 +458,7 @@ class LoopbackProxy(
                 if (warmBody != null) openEnd = minOf(openEnd, position + warmBody.contentLength() - 1)
                 val want = openEnd - position + 1
                 val cacheHit = response.body is CachedBody || warmBody != null
-                val cacheBytes = if (!cacheHit && want in 1..GooglevideoRequests.CHUNK_BYTES.toLong() &&
+                val cacheBytes = if (!cacheHit && want in 1L..GooglevideoRequests.CHUNK_BYTES &&
                     cacheable(response, stream, position, openEnd)) ByteArray(want.toInt()) else null
                 val cacheStart = position
                 var got = 0L

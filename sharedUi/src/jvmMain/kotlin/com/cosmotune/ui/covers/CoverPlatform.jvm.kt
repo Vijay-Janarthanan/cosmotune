@@ -44,7 +44,6 @@ private val PHOTO_TYPES = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp")
                 }
                 if (file != null) latest.value(file.toURI().toString())
             }
-            Unit
         }
     }
 }

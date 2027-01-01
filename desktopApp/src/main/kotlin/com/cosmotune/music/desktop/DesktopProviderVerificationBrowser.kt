@@ -133,7 +133,7 @@ internal class DesktopProviderVerificationBrowser private constructor(private va
 
     companion object {
         fun install() { ProviderVerificationWindows.launcher = { manager, provider, target, failed ->
-            if (ProviderChromiumWindow.executable() == null) {
+            DesktopProviderSignInPage.open(manager, provider, target, failed) ?: if (ProviderChromiumWindow.executable() == null) {
                 // Keep the existing supported browser/manual recovery when no compatible engine is installed.
                 check(java.awt.Desktop.isDesktopSupported()) { "No browser is available" }
                 java.awt.Desktop.getDesktop().browse(java.net.URI(target.url))
@@ -141,7 +141,7 @@ internal class DesktopProviderVerificationBrowser private constructor(private va
             } else DesktopProviderVerificationBrowser(manager, provider, target, failed).also { it.start() }
         }
             ProviderVerificationWindows.observedLauncher = { manager, provider, target, failed, closed ->
-                if (ProviderChromiumWindow.executable() == null) {
+                DesktopProviderSignInPage.open(manager, provider, target, failed) ?: if (ProviderChromiumWindow.executable() == null) {
                     check(java.awt.Desktop.isDesktopSupported()) { "No browser is available" }
                     java.awt.Desktop.getDesktop().browse(java.net.URI(target.url))
                     // A system browser has no window to watch; the provider's saved state (or the challenge's expiry) ends it.

@@ -31,7 +31,7 @@ class MangaLiveSourceTest {
             val hint = chapter.hint()
             val plan = store.state.value.planEdition(book, refreshed, chapter.translation, hint)
             assertTrue(plan.chapter?.id == chapter.id, "$name did not uniquely identify the live chapter on a second lookup")
-            val pages = source.pages(chapter)
+            val pages = source.pages(requireNotNull(plan.chapter))
             assertTrue(pages.isNotEmpty(), "$name returned no pages")
             val image = repository.pageFile(pages.first(), config.id)
             assertTrue(image.length() > 0, "$name returned an empty image")

@@ -1,5 +1,8 @@
 package com.cosmotune.providers
 
+import com.cosmotune.music.data.model.Song
+import com.cosmotune.music.data.sources.SourceTrackKeys
+import com.cosmotune.music.data.sources.TrackMatcher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.sync.Mutex
@@ -26,7 +29,11 @@ class RecordingCodes(private val missMs: Long = 10 * 60_000L, private val now: (
     /** Records an ISRC a matched row carried, so nobody has to look for it. */
     suspend fun remember(key: String, isrc: String?) {
         val code = com.cosmotune.music.data.sources.TrackMatcher.normalizeIsrc(isrc) ?: return
-        lock.withLock { known[key] = Known(code, now()) }
+        val waiting = lock.withLock {
+            known[key] = Known(code, now())
+            looking[key]
+        }
+        waiting?.complete(code)
     }
 
     /** [key]'s ISRC: known, being looked for by another caller, or looked for now by [find]. */
@@ -46,12 +53,18 @@ class RecordingCodes(private val missMs: Long = 10 * 60_000L, private val now: (
         val ticket = requireNotNull(mine)
         return try {
             val found = com.cosmotune.music.data.sources.TrackMatcher.normalizeIsrc(find())
-            lock.withLock { known[key] = Known(found, now()); looking.remove(key) }
-            ticket.complete(found)
-            found
+            val resolved = lock.withLock {
+                looking.remove(key)
+                // A simultaneous strict match can supply a code while this search is still waiting.
+                known[key]?.isrc ?: found.also { known[key] = Known(it, now()) }
+            }
+            ticket.complete(resolved)
+            resolved
         } catch (failure: Throwable) {
-            lock.withLock { looking.remove(key) }
-            ticket.cancel(CancellationException("The ISRC lookup stopped", failure))
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                lock.withLock { looking.remove(key) }
+                ticket.cancel(CancellationException("The ISRC lookup stopped", failure))
+            }
             throw failure
         }
     }
@@ -60,8 +73,28 @@ class RecordingCodes(private val missMs: Long = 10 * 60_000L, private val now: (
         /** The one every source shares. */
         val shared = RecordingCodes()
 
-        /** One song's key: its title, its lead credit and its length to the nearest five seconds. */
-        fun key(title: String, artist: String, durationSec: Int?): String =
-            listOf(title.trim().lowercase(), artist.substringBefore(',').trim().lowercase(), ((durationSec ?: 0) / 5).toString()).joinToString("|")
+        /** A previously opened release can still identify a track when a provider's
+         * text search is empty. Never transfer an ID between providers or editions. */
+        internal fun fromCatalogue(provider: String, target: TrackMatcher.Target, songs: List<Song>): String? {
+            val album = target.album?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            val title = target.title.trim()
+            val artist = target.artist.trim()
+            if (target.isVideo || title.isEmpty() || artist.isEmpty() || (target.durationSec ?: 0) <= 0) return null
+            return songs.asSequence().filter { row ->
+                !row.isVideo && row.recordingIsrc != null &&
+                    row.title.trim().equals(title, ignoreCase = true) &&
+                    row.artist.trim().equals(artist, ignoreCase = true) &&
+                    row.albumName?.trim().equals(album, ignoreCase = true) &&
+                    SourceTrackKeys.parse(row.videoId)?.first == "sflx-$provider" &&
+                    TrackMatcher.withinSeconds(row, target, 1) && TrackMatcher.score(row, target) != null
+            }.mapNotNull { TrackMatcher.normalizeIsrc(it.recordingIsrc) }.distinct().singleOrNull()
+        }
+
+        /** A shared film title and composer can describe several different recordings. */
+        fun key(title: String, artist: String, durationSec: Int?, album: String? = null): String =
+            listOf(title, artist, album.orEmpty(), durationSec?.toString().orEmpty()).joinToString("") {
+                val value = it.trim().lowercase()
+                "${value.length}:$value"
+            }
     }
 }

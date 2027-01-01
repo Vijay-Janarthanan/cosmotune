@@ -51,11 +51,23 @@ internal fun ProviderBrowserDialog(manager: ProviderManager, installed: Provider
         override val hasHome = current.manifest.homeFeed
         override suspend fun search(query: String, force: Boolean) = CatalogueSearchPage(manager.search(identity, query, 100, interactive = true))
         override suspend fun catalogue(key: ProviderBrowseKey, force: Boolean) = manager.catalogue(key)
-        override suspend fun home(region: String, language: String, force: Boolean) = manager.home(identity, region, language, force)
+        override suspend fun home(region: String, language: String, force: Boolean) =
+            manager.home(identity, region, language, force, includeMoods = true)
+        override suspend fun section(region: String, language: String, token: String, force: Boolean) =
+            manager.home(identity, region, language, force, sectionToken = token)
         override fun song(track: ProviderTrack) = track.song()
     } }
     CatalogueBrowserDialog(access, onDismiss, onPlay)
 }
+
+/** The heading, action rows and playable rows must describe the same provider response. */
+private data class CatalogueContent(
+    val heading: String,
+    val tracks: List<ProviderTrack> = emptyList(),
+    val sections: List<ProviderHomeSection> = emptyList(),
+    val collection: ProviderCollection? = null,
+    val failed: Boolean = false,
+)
 
 @Composable
 fun CatalogueBrowserDialog(access: CatalogueBrowserAccess, onDismiss: () -> Unit, onPlay: ((List<Song>, Int) -> Unit)?) {
@@ -68,53 +80,63 @@ fun CatalogueBrowserDialog(access: CatalogueBrowserAccess, onDismiss: () -> Unit
     var language by remember(name) { mutableStateOf(languageKey?.let { effective[it]?.jsonPrimitive?.contentOrNull } ?: java.util.Locale.getDefault().language) }
     var query by remember(name) { mutableStateOf("") }
     var submitted by remember(name) { mutableStateOf("") }
+    var expanded by remember(name, access.revision) { mutableStateOf<String?>(null) }
     var path by remember(name) { mutableStateOf(emptyList<ProviderBrowseKey>()) }
     var revision by remember(name) { mutableIntStateOf(0) }
     var lastRevision by remember(name) { mutableIntStateOf(0) }
-    var generation by remember(name) { mutableLongStateOf(0) }
-    var loading by remember(name) { mutableStateOf(false) }
-    var failure by remember(name) { mutableStateOf(false) }
-    var tracks by remember(name) { mutableStateOf(emptyList<ProviderTrack>()) }
-    var sections by remember(name) { mutableStateOf(emptyList<ProviderHomeSection>()) }
-    var collection by remember(name) { mutableStateOf<ProviderCollection?>(null) }
-    var heading by remember(name) { mutableStateOf(access.title) }
     var selectedTrack by remember(name) { mutableStateOf<ProviderTrack?>(null) }
     val key = path.lastOrNull()
+    val search = submitted
+    val sectionToken = expanded
+    val request = remember(name, key, search, sectionToken, revision, access.revision) {
+        mutableStateOf<CatalogueContent?>(null)
+    }
     val save = LocalSaveCataloguePlaylist.current
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
     var savedPlaylist by remember { mutableStateOf<ProviderBrowseKey?>(null) }
     var failedPlaylist by remember { mutableStateOf<ProviderBrowseKey?>(null) }
     LaunchedEffect(access.enabled) { if (!access.enabled) onDismiss() }
-    LaunchedEffect(name, key, submitted, revision, access.revision) {
-        val request = ++generation
+    LaunchedEffect(request) {
         val force = revision != lastRevision
         lastRevision = revision
-        loading = true; failure = false
-        try {
+        val next = try {
             when {
                 key != null -> {
                     val page = access.catalogue(key, force)
-                    currentCoroutineContext().ensureActive()
-                    collection = page; heading = page.title; tracks = page.tracks; sections = emptyList()
+                    CatalogueContent(page.title, tracks = page.tracks, collection = page)
                 }
-                submitted.isNotBlank() -> {
-                    val result = access.search(submitted, force)
-                    currentCoroutineContext().ensureActive()
-                    tracks = result.tracks; sections = emptyList(); collection = ProviderCollection(ProviderBrowseKey(name, "playlist", "search"), "Search results", collections = result.collections); heading = "Search results"
+                search.isNotBlank() -> {
+                    val result = access.search(search, force)
+                    val page = ProviderCollection(ProviderBrowseKey(name, "playlist", "search"), "Search results", collections = result.collections)
+                    CatalogueContent(page.title, tracks = result.tracks, collection = page)
                 }
                 access.hasHome -> {
-                    val feed = access.home(region, language, force)
-                    currentCoroutineContext().ensureActive()
-                    sections = feed; tracks = emptyList(); collection = null; heading = access.title
+                    val feed = if (sectionToken == null) access.home(region, language, force) else
+                        access.section(region, language, sectionToken, force).ifEmpty { error("Section unavailable") }
+                    CatalogueContent(access.title, sections = feed)
                 }
-                else -> { tracks = emptyList(); sections = emptyList(); collection = null; heading = access.title }
+                else -> CatalogueContent(access.title)
             }
         } catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { if (request == generation) failure = true }
-        finally { if (request == generation) loading = false }
+        catch (_: Exception) { CatalogueContent(access.title, failed = true) }
+        currentCoroutineContext().ensureActive()
+        request.value = next
     }
-    fun back() { if (path.isNotEmpty()) path = path.dropLast(1) else onDismiss() }
+    // Capture once in composition. Reading mutable lists from the lazy DSL can change its
+    // item count between measure and key lookup, or send a row click to the next queue.
+    val content = request.value
+    val loading = content == null
+    val failure = content?.failed == true
+    val heading = content?.heading ?: access.title
+    val tracks = content?.tracks.orEmpty()
+    val sections = content?.sections.orEmpty()
+    val collection = content?.collection
+    fun back() {
+        if (path.isNotEmpty()) path = path.dropLast(1)
+        else if (expanded != null) expanded = null
+        else onDismiss()
+    }
     fun open(page: ProviderCollection) { path = path + page.key }
     fun play(rows: List<ProviderTrack>, index: Int) { onPlay?.invoke(rows.map(access::song), index) }
     fun links(track: ProviderTrack): List<Pair<String, ProviderBrowseKey>> = buildList {
@@ -147,23 +169,22 @@ fun CatalogueBrowserDialog(access: CatalogueBrowserAccess, onDismiss: () -> Unit
                 if (path.isEmpty()) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
                         OrbitFormField(query, { query = it }, "Search ${access.title}", Modifier.weight(1f), fieldModifier = Modifier.testTag("provider:query"))
-                        ProviderButton("Search", { submitted = query.trim(); revision++ }, enabled = query.isNotBlank() && !loading, primary = true)
+                        ProviderButton("Search", { expanded = null; submitted = query.trim(); revision++ }, enabled = query.isNotBlank() && !loading, primary = true)
                     }
                     if (access.hasHome) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
                             itemVerticalAlignment = Alignment.Bottom, modifier = Modifier.padding(vertical = 10.dp)) {
                             if (regional != null) OrbitFormField(region, { region = it.take(2) }, "Region", Modifier.width(110.dp), label = "Region")
                             if (languageKey != null) OrbitFormField(language, { language = it.take(100) }, "Language", Modifier.widthIn(min = 140.dp, max = 220.dp), label = "Language")
-                            ProviderButton("Home", { path = emptyList(); submitted = ""; revision++ }, enabled = !loading, icon = CosmoIcons.Home,
+                            ProviderButton("Home", { expanded = null; path = emptyList(); submitted = ""; revision++ }, enabled = !loading, icon = CosmoIcons.Home,
                                 modifier = Modifier.padding(bottom = 4.dp))
                         }
                     }
                 }
                 if (loading) OrbitBusyRing(Modifier.padding(vertical = 8.dp))
                 if (failure) OrbitErrorText("This provider could not load the page. Check its connection settings and retry.", Modifier.padding(vertical = 12.dp))
-                LazyColumn(Modifier.weight(1f).padding(top = 8.dp), contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (save != null && key?.kind == "playlist" && key == collection?.key &&
-                        tracks.isNotEmpty() && !failure && !loading) {
+                if (!loading && !failure) LazyColumn(Modifier.weight(1f).padding(top = 8.dp), contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (save != null && key?.kind == "playlist" && key == collection?.key && tracks.isNotEmpty()) {
                         item(key = "save:${key.encode()}") {
                             val saved = savedPlaylist == key
                             ProviderButton(when {
@@ -191,15 +212,25 @@ fun CatalogueBrowserDialog(access: CatalogueBrowserAccess, onDismiss: () -> Unit
                             }, enabled = !saving && !saved, icon = CosmoIcons.Library, modifier = Modifier.testTag("provider:savePlaylist"))
                         }
                     }
-                    if (tracks.isEmpty() && sections.isEmpty() && collection?.collections.isNullOrEmpty() && !loading && !failure) item {
-                        Text(if (submitted.isNotBlank()) "No songs found." else "Search this provider to find songs.", color = look.dim, modifier = Modifier.padding(vertical = 16.dp))
+                    if (tracks.isEmpty() && sections.isEmpty() && collection?.collections.isNullOrEmpty()) item {
+                        Text(if (search.isNotBlank()) "No songs found." else "Search this provider to find songs.", color = look.dim, modifier = Modifier.padding(vertical = 16.dp))
                     }
                     itemsIndexed(tracks, key = { index, track -> "track:$index:${track.id}" }) { index, track -> TrackRow(track, tracks, index) }
                     items(collection?.collections.orEmpty(), key = { "collection:${it.key.encode()}" }) { page ->
                         CollectionRow(page, Modifier.testTag("provider:collection:${page.key.id}"))
                     }
                     sections.forEachIndexed { sectionIndex, section ->
-                        item("heading:$sectionIndex") { OrbitPageSection(section.title, Modifier.padding(top = 20.dp, bottom = 4.dp)) }
+                        item("heading:$sectionIndex") {
+                            OrbitPageSection(section.title, Modifier.padding(top = 20.dp, bottom = 4.dp),
+                                action = "Show all".takeIf { section.more != null && sectionToken == null },
+                                onAction = { expanded = section.more })
+                            if (section.categories.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                section.categories.forEach { mood ->
+                                    ProviderButton(mood.title, { expanded = mood.id })
+                                }
+                            }
+                        }
                         itemsIndexed(section.tracks, key = { index, track -> "s$sectionIndex:track:$index:${track.id}" }) { index, track -> TrackRow(track, section.tracks, index) }
                         items(section.collections, key = { "s$sectionIndex:collection:${it.key.encode()}" }) { page -> CollectionRow(page) }
                     }

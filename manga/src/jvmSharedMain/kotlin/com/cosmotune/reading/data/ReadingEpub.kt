@@ -34,7 +34,7 @@ internal object ReadingEpub {
                     require(output.toPath().startsWith(staging.canonicalFile.toPath())) { "EPUB resource leaves its package." }
                     if (entry.isDirectory) output.mkdirs() else {
                         require(entry.size <= MAX_RESOURCE) { "EPUB resource exceeds the size limit." }
-                        output.parentFile.mkdirs()
+                        requireNotNull(output.parentFile) { "EPUB resource needs a parent directory." }.mkdirs()
                         var resourceSize = 0L
                         zip.getInputStream(entry).use { input -> output.outputStream().use { target ->
                             val buffer = ByteArray(32 * 1024)

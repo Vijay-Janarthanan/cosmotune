@@ -14,7 +14,9 @@ function request(method, payload) {
       if (response && response.returnValue) resolve(response.data)
       else reject(new Error('Source unavailable'))
     }
-    const timeout = setTimeout(() => finish(null), ['guide', 'watch', 'files', 'manga'].includes(payload.kind) ? 29000 : 21000)
+    const longRequest = ['guide', 'watch', 'files', 'manga'].includes(payload.kind) ||
+      (method === 'browse' && payload.kind === 'novel-hall' && payload.id)
+    const timeout = setTimeout(() => finish(null), longRequest ? 29000 : 21000)
     bridge.onservicecallback = raw => {
       let result
       try { result = JSON.parse(raw) } catch (_) { /* malformed service reply */ }
@@ -121,6 +123,48 @@ const library = (() => {
   } catch (_) { /* Storage is optional on the TV. */ }
   for (const name of ['queue', 'reading', 'disabled', 'addons', 'novels', 'completed']) if (!Array.isArray(state[name])) state[name] = []
   state.pureAudio = state.pureAudio === true
+  // Stable IDs let display titles change without resetting the remote's shelf choices.
+  const shelfLabels = { spotlight: 'Featured', progress: 'Continue', live: 'Live sessions', nature: 'Explore nature' }
+  const shelfIds = Object.keys(shelfLabels)
+  const known = value => Array.isArray(value) ? value.filter(id => shelfIds.includes(id)) : []
+  state.homePins = [...new Set(known(state.homePins))]
+  state.homeOrder = [...new Set([...known(state.homeOrder), ...shelfIds])]
+  function orderedShelves() {
+    return [...state.homePins, ...state.homeOrder.filter(id => !state.homePins.includes(id))]
+  }
+  function arrange(id, delta) {
+    if (!shelfIds.includes(id)) return false
+    const before = [state.homePins, state.homeOrder]
+    const pinned = state.homePins.includes(id)
+    if (!delta) {
+      state.homePins = pinned ? state.homePins.filter(k => k !== id) : [...state.homePins, id]
+    } else {
+      const group = orderedShelves().filter(k => state.homePins.includes(k) === pinned)
+      const index = group.indexOf(id)
+      if (Math.abs(delta) !== 1 || !group[index + delta]) return false
+      group.splice(index + delta, 0, group.splice(index, 1)[0])
+      if (pinned) state.homePins = group
+      else state.homeOrder = group.concat(state.homePins)
+    }
+    if (write()) return true
+    ;[state.homePins, state.homeOrder] = before
+    return false
+  }
+  if (!Array.isArray(state.vocabulary)) state.vocabulary = []
+  if (!Array.isArray(state.privateSeries)) state.privateSeries = []
+  const isPrivate = item => state.privateReading === true || (item.kind === 'manga' && state.privateSeries.includes(item.id))
+  function saveWord(item, word, language, offset) {
+    const value = word.trim().normalize('NFC')
+    if (!value || value.length > 200) return false
+    const previous = state.vocabulary
+    const card = previous.find(entry => entry.language === language && entry.word.toLowerCase() === value.toLowerCase())
+    const passages = (card?.passages || []).filter(place => place.item.id !== item.id || place.offset !== offset)
+    passages.unshift({ item, offset })
+    state.vocabulary = [{ word: value, language, passages }, ...previous.filter(entry => entry !== card)]
+    if (write()) return true
+    state.vocabulary = previous
+    return false
+  }
   state.downloadFormat = state.downloadFormat === 'aac' ? 'aac' : 'source'
   const speeds = [1, 1.25, 1.5, 1.75, 2, 0.75]
   if (!speeds.includes(state.speed)) state.speed = 1
@@ -155,6 +199,7 @@ const library = (() => {
     write()
   }
   function mark(item, position, total) {
+    if (isPrivate(item)) return
     state.reading = state.reading.filter(entry => !same(item, entry))
     if (position > 0 && position < total) {
       state.reading.unshift({ ...item, position, total })
@@ -193,7 +238,8 @@ const library = (() => {
   }
   return {
     state, speeds, saved, progress, toggle, remember, setTheme, write, enabled, switchPlugin,
-    bookmark, mark, queued, enqueue, dequeue,
+    shelves: shelfLabels, orderedShelves, arrange,
+    bookmark, mark, queued, enqueue, dequeue, isPrivate, saveWord,
     completed, finishWatching,
     clear() { state.recent = []; state.reading = []; state.completed = []; write() },
   }

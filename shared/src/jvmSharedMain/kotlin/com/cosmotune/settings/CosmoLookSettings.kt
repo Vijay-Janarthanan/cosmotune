@@ -259,7 +259,7 @@ class CosmoLookSettings(private val store: KeyValueStore) {
     private val hiddenHomeFlow = MutableStateFlow(readShelfTitles(KEY_HOME_HIDDEN).toSet())
 
     /**
-     * What Home leaves out (Look and colours, Home sections; the upstream's Content preferences): shelves by their title, and
+     * What Home leaves out. Stable section IDs survive a provider changing its label.
      * [HOME_PICK_UP] (the top card) and [HOME_CHIPS] (the quick links and moods).
      */
     val hiddenHome: StateFlow<Set<String>> = hiddenHomeFlow.asStateFlow()
@@ -268,6 +268,71 @@ class CosmoLookSettings(private val store: KeyValueStore) {
         val next = if (hidden) hiddenHomeFlow.value + section else hiddenHomeFlow.value - section
         store.putString(KEY_HOME_HIDDEN, next.joinToString("\n"))
         hiddenHomeFlow.value = next
+    }
+
+    data class HomeOrder(val pinned: List<String>, val ordered: List<String>) {
+        fun <T> sorted(items: List<T>, key: (T) -> String): List<T> {
+            if (pinned.isEmpty() && ordered.isEmpty()) return items
+            val positions = (pinned + ordered).distinct().withIndex().associate { it.value to it.index }
+            return items.sortedBy { positions[key(it)] ?: Int.MAX_VALUE }
+        }
+    }
+
+    private val orderFlow = MutableStateFlow(HomeOrder(readLines(KEY_HOME_PINNED), readLines(KEY_HOME_ORDER)))
+    val homeOrder = orderFlow.asStateFlow()
+    private val labelsFlow = MutableStateFlow(readLines(KEY_HOME_LABELS).filter { '\t' in it }
+        .associate { it.substringBefore('\t') to it.substringAfter('\t') })
+    val homeLabels = labelsFlow.asStateFlow()
+
+    /** Keep sections from unavailable sources when another source responds first. */
+    fun rememberFeed(rows: List<com.cosmotune.music.data.model.HomeShelf>) {
+        if (rows.isEmpty()) return
+        val labels = rows.filter { it.items.isNotEmpty() && it.preferenceKey != it.title }
+            .associate { it.preferenceKey to it.title.replace(Regex("[\\r\\n\\t]"), " ").take(160) }
+        val old = hiddenHomeFlow.value
+        val migrated = (old - labels.values.toSet()) + labels.filterValues { it in old }.keys
+        if (migrated != old) {
+            store.putString(KEY_HOME_HIDDEN, migrated.joinToString("\n"))
+            hiddenHomeFlow.value = migrated
+        }
+        val remembered = homeShelvesFlow.value.filterNot { it in labels.values }
+        val keys = rows.filter { it.items.isNotEmpty() }.map { it.preferenceKey }
+        val next = (orderFlow.value.pinned + keys + remembered).map { it.replace('\n', ' ').trim() }
+            .filter { it.isNotEmpty() }.distinct().take(MAX_HOME_SHELVES)
+        val names = (labelsFlow.value + labels).filterKeys { it in next }
+        if (names != labelsFlow.value) {
+            store.putString(KEY_HOME_LABELS, names.entries.joinToString("\n") { (k, v) -> "$k\t$v" })
+            labelsFlow.value = names
+        }
+        if (next != homeShelvesFlow.value) {
+            store.putString(KEY_HOME_SEEN, next.joinToString("\n"))
+            homeShelvesFlow.value = next
+        }
+    }
+
+    fun pinHomeShelf(key: String) {
+        if (key !in homeShelvesFlow.value) return
+        val old = orderFlow.value
+        val pinned = if (key in old.pinned) old.pinned - key else old.pinned + key
+        store.putString(KEY_HOME_PINNED, pinned.joinToString("\n"))
+        orderFlow.value = old.copy(pinned = pinned)
+    }
+
+    fun moveHomeShelf(key: String, change: Int) {
+        val old = orderFlow.value
+        val pinned = key in old.pinned
+        val group = old.sorted(homeShelvesFlow.value) { it }.filter { (it in old.pinned) == pinned }.toMutableList()
+        val from = group.indexOf(key)
+        if (from < 0 || change !in listOf(-1, 1) || from + change !in group.indices) return
+        group.add(from + change, group.removeAt(from))
+        if (pinned) {
+            store.putString(KEY_HOME_PINNED, group.joinToString("\n"))
+            orderFlow.value = old.copy(pinned = group)
+        } else {
+            val order = (group + old.ordered).distinct().take(MAX_HOME_SHELVES)
+            store.putString(KEY_HOME_ORDER, order.joinToString("\n"))
+            orderFlow.value = old.copy(ordered = order)
+        }
     }
 
     private val homeShelvesFlow = MutableStateFlow(readShelfTitles(KEY_HOME_SEEN))
@@ -381,7 +446,10 @@ class CosmoLookSettings(private val store: KeyValueStore) {
         const val KEY_HOME_SEEN = "home_seen_shelves"
         const val HOME_PICK_UP = "@pick-up"
         const val HOME_CHIPS = "@chips"
-        const val MAX_HOME_SHELVES = 24
+        const val MAX_HOME_SHELVES = 200
+        private const val KEY_HOME_PINNED = "home_pinned_ids"
+        private const val KEY_HOME_ORDER = "home_arranged_ids"
+        private const val KEY_HOME_LABELS = "home_section_labels"
         const val KEY_LOCAL_MIN_SECONDS = "local_min_seconds"
         const val KEY_LOCAL_HIDDEN_FOLDERS = "local_hidden_folders"
         const val KEY_SMART_KEPT = "smart_downloads_kept"

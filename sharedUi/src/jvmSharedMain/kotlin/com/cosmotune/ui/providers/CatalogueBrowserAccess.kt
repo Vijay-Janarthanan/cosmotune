@@ -20,5 +20,6 @@ interface CatalogueBrowserAccess {
     suspend fun search(query: String, force: Boolean): CatalogueSearchPage
     suspend fun catalogue(key: ProviderBrowseKey, force: Boolean): ProviderCollection
     suspend fun home(region: String, language: String, force: Boolean): List<ProviderHomeSection> = emptyList()
+    suspend fun section(region: String, language: String, token: String, force: Boolean): List<ProviderHomeSection> = emptyList()
     fun song(track: ProviderTrack): Song
 }

@@ -27,6 +27,9 @@ class ProviderNetwork(private val permissions: ProviderPermissions, private val 
         .connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).callTimeout(20, TimeUnit.SECONDS)
         .cookieJar(okhttp3.CookieJar.NO_COOKIES)
         .dns { host -> baseClient.dns.lookup(host).also { validateAddresses(it, allowLocalNetwork && (!allowPublicArtwork || declared(host))) } }.build()
+    // A stream may need to be prepared after the catalogue returns a descriptor.
+    // Keep search responsive and keep the same DNS, redirect and cancellation rules.
+    private val mediaClient by lazy { client.newBuilder().readTimeout(60, TimeUnit.SECONDS).build() }
 
     private fun declared(host: String): Boolean = publicInternet || permissions.network.any { domain ->
         val allowed = domain.lowercase(java.util.Locale.ROOT)
@@ -71,16 +74,20 @@ class ProviderNetwork(private val permissions: ProviderPermissions, private val 
         repeat(6) {
             check(!cancelled) { "Provider request cancelled" }
             require(visited.add(url.toString())) { "Provider redirect loop" }
-            val builder = Request.Builder().url(url).header("User-Agent", "Cosmotune/1.0.59")
+            val builder = Request.Builder().url(url).header("User-Agent", "Cosmotune/1.0.60")
             headers.forEach { (name, value) -> builder.header(name, value) }
             if (media) builder.header("Accept-Encoding", "identity")
             val held = cookieJar.request(url)
             if (held.header != null && headers.keys.none { it.equals("cookie", true) }) builder.header("Cookie", held.header)
-            builder.method(method, if (method in setOf("GET", "HEAD")) null else body.toRequestBody(
-                headers.entries.firstOrNull { it.key.equals("content-type", true) }?.value?.toMediaTypeOrNull()))
+            // OkHttp's String overload silently appends a charset to an explicit
+            // Content-Type. Honour the package's request and its encoding exactly.
+            val mediaType = headers.entries.firstOrNull { it.key.equals("content-type", true) }?.value?.toMediaTypeOrNull()
+            builder.method(method, if (method in setOf("GET", "HEAD")) null else
+                body.toByteArray(mediaType?.charset() ?: Charsets.UTF_8).toRequestBody(mediaType))
             require(responseTimeoutSeconds == null || responseTimeoutSeconds in 1..60)
             val transport = if (responseTimeoutSeconds != null) client.newBuilder()
-                .readTimeout(responseTimeoutSeconds, TimeUnit.SECONDS).callTimeout(responseTimeoutSeconds, TimeUnit.SECONDS).build() else client
+                .readTimeout(responseTimeoutSeconds, TimeUnit.SECONDS).callTimeout(responseTimeoutSeconds, TimeUnit.SECONDS).build()
+                else if (media) mediaClient else client
             val call = transport.newCall(builder.build())
             if (media) call.timeout().timeout(5, TimeUnit.MINUTES)
             calls.add(call)

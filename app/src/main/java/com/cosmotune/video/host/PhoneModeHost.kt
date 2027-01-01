@@ -28,6 +28,7 @@ import com.cosmotune.design.AppMode
 import com.cosmotune.design.AppModes
 import com.cosmotune.music.auth.SignInRequest
 import com.cosmotune.settings.CosmoLookSettings
+import com.cosmotune.podio.openPhonePlayer
 import com.cosmotune.ui.modes.LocalModeLinks
 import com.cosmotune.ui.modes.ModeLinks
 import com.cosmotune.ui.theme.CosmoShellState
@@ -89,6 +90,28 @@ fun PhoneModeHost(windowWidth: Dp, windowHeight: Dp, music: @Composable () -> Un
     // A video that Music asked for ("Watch the music video", Y-26 sets it); Video opens it first.
     val asked = remember { mutableStateOf<PendingVideo?>(null) }
     OpenVideoFiles(shell, asked)
+    // Route at the common host. A Settings dialog owns a second Music composition,
+    // and must not consume an incoming action or cover the destination underneath.
+    val musicLink by MusicLink.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(musicLink, shell) {
+        val link = musicLink ?: return@LaunchedEffect
+        commonSettings = null
+        if (shell != null && mode != AppMode.MUSIC && (mode != AppMode.VIDEO || belongsToMusic(link))) {
+            shell.settings.setMode(AppMode.MUSIC)
+        }
+    }
+    val jamInvite by com.cosmotune.music.data.listentogether.JamInviteLink.pending.collectAsStateWithLifecycle()
+    val preview by com.cosmotune.music.widget.PreviewTile.pending.collectAsStateWithLifecycle()
+    val openPlayer by com.cosmotune.music.playback.PlayerDeepLink.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(jamInvite, preview, openPlayer, shell) {
+        if (jamInvite != null || preview || openPlayer) {
+            commonSettings = null
+            if (shell != null && mode != AppMode.MUSIC) shell.settings.setMode(AppMode.MUSIC)
+        }
+    }
+    LaunchedEffect(asked.value) {
+        if (asked.value != null) commonSettings = null
+    }
     // A video the room plays ([RoomVideo]) is opened the same way: the video first, then the mode.
     val roomVideo = RoomVideo.opening.collectAsStateWithLifecycle()
     LaunchedEffect(roomVideo.value, shell) {
@@ -102,24 +125,34 @@ fun PhoneModeHost(windowWidth: Dp, windowHeight: Dp, music: @Composable () -> Un
     // A Watch install or pack link opened from another app ([com.cosmotune.music.watch.AndroidWatch.consume]) opens Watch, where
     // its sheet waits.
     val watchLink = com.cosmotune.watch.WatchLinks.pending.collectAsStateWithLifecycle()
-    LaunchedEffect(watchLink.value != null, shell) {
-        if (watchLink.value != null && shell != null && AppModes.available(AppMode.WATCH)) shell.settings.setMode(AppMode.WATCH)
+    LaunchedEffect(watchLink.value, shell) {
+        if (watchLink.value != null && shell != null && AppModes.available(AppMode.WATCH)) {
+            commonSettings = null
+            shell.settings.setMode(AppMode.WATCH)
+        }
     }
     // A radio station link opened from another app ([com.cosmotune.podio.PodioIntentLink]) opens Podio, where Add a station waits.
     val stationLink = com.cosmotune.podio.PodioLinks.pending.collectAsStateWithLifecycle()
-    LaunchedEffect(stationLink.value != null, shell) {
-        if (stationLink.value != null && shell != null && AppModes.available(AppMode.PODIO)) shell.settings.setMode(AppMode.PODIO)
+    LaunchedEffect(stationLink.value, shell) {
+        if (stationLink.value != null && shell != null && AppModes.available(AppMode.PODIO)) {
+            commonSettings = null
+            shell.settings.setMode(AppMode.PODIO)
+        }
     }
     // A book the Reading now widget opens ([com.cosmotune.reading.ReadingWidget]): Read becomes the mode and opens it.
     val readBook = com.cosmotune.reading.ui.ReadingAndroidShelf.pendingBook.collectAsStateWithLifecycle()
-    LaunchedEffect(readBook.value != null, shell) {
-        if (readBook.value != null && shell != null && AppModes.available(AppMode.READ)) shell.settings.setMode(AppMode.READ)
+    LaunchedEffect(readBook.value, shell) {
+        if (readBook.value != null && shell != null && AppModes.available(AppMode.READ)) {
+            commonSettings = null
+            shell.settings.setMode(AppMode.READ)
+        }
     }
     // A Watch item the room opens here ([com.cosmotune.music.watch.RoomWatch]): Watch becomes the mode, its player page attached.
     val roomWatch = com.cosmotune.music.watch.RoomWatch.opening.collectAsStateWithLifecycle()
     LaunchedEffect(roomWatch.value, shell) {
         val (target, summary) = roomWatch.value ?: return@LaunchedEffect
         if (shell != null && AppModes.available(AppMode.WATCH)) {
+            commonSettings = null
             shell.settings.setMode(AppMode.WATCH)
             com.cosmotune.ui.watch.WatchNav.showPlaying(target, summary)
         }
@@ -128,6 +161,20 @@ fun PhoneModeHost(windowWidth: Dp, windowHeight: Dp, music: @Composable () -> Un
     // Music's way into Video: no shell (no theme above) or Video not available, no links. One identity per shell, so the static
     // local does not change from frame to frame.
     val links = remember(shell, asked) { shell?.let { phoneModeLinks(it.settings, asked) } }
+    val songController = com.cosmotune.music.playback.rememberMediaController()
+    val songTransport = remember(songController, shell) {
+        songController?.let { controller ->
+            com.cosmotune.ui.modes.SongVideoTransport(
+                currentId = { controller.currentMediaItem?.mediaId },
+                pause = controller::pause,
+                resume = { ms, play ->
+                    controller.seekTo(ms)
+                    shell?.settings?.setMode(AppMode.MUSIC)
+                    if (play) controller.play()
+                },
+            )
+        }
+    }
     val profileAction: (@Composable () -> Unit)? = if (shell != null && (mode == AppMode.MANGA || mode == AppMode.READ || mode == AppMode.PODIO || mode == AppMode.WATCH)) {
         { com.cosmotune.ui.chrome.PhoneModeProfileButton(shell.settings, mode) }
     } else null
@@ -183,6 +230,7 @@ fun PhoneModeHost(windowWidth: Dp, windowHeight: Dp, music: @Composable () -> Un
     // with the system bars hidden.
     CompositionLocalProvider(
         LocalModeLinks provides links?.takeIf { AppModes.available(AppMode.VIDEO) },
+        com.cosmotune.ui.modes.LocalSongVideoTransport provides songTransport,
         com.cosmotune.ui.fullscreen.LocalFullScreenWindow provides fullScreenWindow,
     ) {
         // The common Settings, over whichever mode is drawn: a second Music root in its own window, asked through
@@ -202,8 +250,6 @@ fun PhoneModeHost(windowWidth: Dp, windowHeight: Dp, music: @Composable () -> Un
         }
         if (shell != null && mode == AppMode.MANGA) holder.SaveableStateProvider("manga") {
             androidx.activity.compose.BackHandler { shell.settings.setMode(AppMode.MUSIC) }
-            val request = MusicLink.pending.collectAsStateWithLifecycle()
-            LaunchedEffect(request.value) { if (request.value != null) shell.settings.setMode(AppMode.MUSIC) }
             // Manga, Read and Watch paint no ground of their own; the window under them is black in both themes. Music's small player
             // stands above their bar, so music (or a podcast) that keeps playing has its control on screen.
             CompositionLocalProvider(com.cosmotune.ui.shell.LocalCosmoMusicMini provides rememberPhoneMusicMini(shell.settings)) {
@@ -212,25 +258,23 @@ fun PhoneModeHost(windowWidth: Dp, windowHeight: Dp, music: @Composable () -> Un
         }
         else if (shell != null && mode == AppMode.READ) holder.SaveableStateProvider("read") {
             androidx.activity.compose.BackHandler { shell.settings.setMode(AppMode.MUSIC) }
-            val request = MusicLink.pending.collectAsStateWithLifecycle()
-            LaunchedEffect(request.value) { if (request.value != null) shell.settings.setMode(AppMode.MUSIC) }
             CompositionLocalProvider(com.cosmotune.ui.shell.LocalCosmoMusicMini provides rememberPhoneMusicMini(shell.settings)) {
                 // Audiobooks play on the app's own player, so they go on with the screen off and show in Music's small player.
-                CompositionLocalProvider(com.cosmotune.reading.ui.LocalReadingAudio provides com.cosmotune.reading.rememberPhoneReadingAudio()) {
+                val readContext = LocalContext.current.applicationContext
+                CompositionLocalProvider(
+                    com.cosmotune.reading.ui.LocalReadingAudio provides com.cosmotune.reading.rememberPhoneReadingAudio(),
+                    com.cosmotune.reading.ui.LocalReadingDownloads provides { com.cosmotune.music.watch.AndroidWatch.downloads(readContext) },
+                ) {
                     com.cosmotune.ui.theme.ModeGround { com.cosmotune.reading.ui.ReadApp(onMusic = { shell.settings.setMode(AppMode.MUSIC) }, showLeave = true) }
                 }
             }
         }
         else if (shell != null && mode == AppMode.PODIO) holder.SaveableStateProvider("podio") {
-            val request = MusicLink.pending.collectAsStateWithLifecycle()
-            LaunchedEffect(request.value) { if (request.value != null) shell.settings.setMode(AppMode.MUSIC) }
             com.cosmotune.podio.PhonePodioPage(onMusic = { shell.settings.setMode(AppMode.MUSIC) })
         }
         else if (shell != null && mode == AppMode.WATCH) holder.SaveableStateProvider("watch") {
             // Back closes Watch's top page, then goes Home, then leaves for Music.
             androidx.activity.compose.BackHandler { if (!com.cosmotune.ui.watch.WatchNav.back()) shell.settings.setMode(AppMode.MUSIC) }
-            val request = MusicLink.pending.collectAsStateWithLifecycle()
-            LaunchedEffect(request.value) { if (request.value != null) shell.settings.setMode(AppMode.MUSIC) }
             val watchContext = LocalContext.current
             WatchSearchInputMode()
             val repository = remember(watchContext) { com.cosmotune.music.watch.AndroidWatch.repository(watchContext).also(com.cosmotune.ui.watch.WatchBackend::install) }
@@ -286,8 +330,7 @@ private fun rememberPhoneMusicMini(settings: CosmoLookSettings): com.cosmotune.u
         onPlayPause = { controller?.let { if (it.isPlaying) it.pause() else it.play() } },
         onNext = { controller?.seekToNextMediaItem() },
         onExpand = {
-            if (state.song?.videoId?.startsWith("podio:") == true) settings.setMode(AppMode.PODIO)
-            else {
+            settings.openPhonePlayer(controller?.currentMediaItem?.mediaId ?: state.song?.videoId) {
                 settings.setMode(AppMode.MUSIC)
                 com.cosmotune.music.playback.PlayerDeepLink.request()
             }
@@ -329,10 +372,6 @@ private fun rememberPhoneWatchPlayback(context: Context): com.cosmotune.ui.watch
 @Composable
 private fun PhoneVideo(shell: CosmoShellState, windowWidth: Dp, windowHeight: Dp, asked: MutableState<PendingVideo?>) {
     val request = MusicLink.pending.collectAsStateWithLifecycle()
-    // A request that Music must serve (a page, a search, "play music"): leave Video; Music's composition picks it up.
-    LaunchedEffect(request.value) {
-        if (belongsToMusic(request.value)) shell.settings.setMode(AppMode.MUSIC)
-    }
     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
     val links = rememberPhoneLinks(shell, asked, request)
     // The room's video follower reaches Video's player through the graph these links build ([RoomVideo.Attach]).
@@ -373,7 +412,10 @@ private fun rememberPhoneLinks(shell: CosmoShellState, asked: MutableState<Pendi
             // Audio focus pauses Music when the video starts (the platform's rule, W2).
             pauseMusic = {},
             pendingVideo = { asked.value ?: if (settings.mode.value == AppMode.VIDEO) videoOf(request.value) else null },
-            onPendingHandled = { if (asked.value != null) asked.value = null else MusicLink.handled() },
+            onPendingHandled = {
+                if (asked.value != null) asked.value = null
+                else (request.value as? LinkRequest.Track)?.let(MusicLink::handled)
+            },
         )
     }
 
@@ -383,6 +425,10 @@ private fun rememberPhoneLinks(shell: CosmoShellState, asked: MutableState<Pendi
  * playing: the video takes audio focus when it starts, and the platform pauses Music then (W2).
  */
 internal fun phoneModeLinks(settings: CosmoLookSettings, asked: MutableState<PendingVideo?>): ModeLinks = object : ModeLinks {
+    override fun watchSongVideo(session: com.cosmotune.ui.modes.SongVideoSession, title: String, artist: String) {
+        asked.value = PendingVideo(session.videoId, session.startMs, song = session)
+        settings.setMode(AppMode.VIDEO)
+    }
     override fun watchMusicVideo(videoId: String, title: String, artist: String, atVideoMs: Long?) {
         asked.value = PendingVideo(videoId, atVideoMs)
         settings.setMode(AppMode.VIDEO)
@@ -434,7 +480,9 @@ private tailrec fun Context.findComponentActivity(): ComponentActivity? = when (
 }
 
 /** The video that a link asks for, or null: only a link to one video ([LinkRequest.Track]) is Video's. */
-internal fun videoOf(request: LinkRequest?): PendingVideo? = (request as? LinkRequest.Track)?.let { PendingVideo(it.videoId, null) }
+internal fun videoOf(request: LinkRequest?): PendingVideo? = (request as? LinkRequest.Track)?.let { link ->
+    PendingVideo(link.videoId, link.positionMs.takeIf { it > 0L })
+}
 
 /** Whether a link that arrived while Video is on screen is Music's (a page, a search, "play music"): the host then leaves Video. */
 internal fun belongsToMusic(request: LinkRequest?): Boolean = request != null && request !is LinkRequest.Track

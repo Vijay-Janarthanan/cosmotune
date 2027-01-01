@@ -8,6 +8,7 @@
   <title>Cosmotune</title>
   <link rel="stylesheet" href="tv.css">
   <script defer src="data.js"></script>
+  <script defer src="watch.js"></script>
   <script defer src="player.js"></script>
   <script defer src="qrcode.js"></script>
   <script defer src="link.js"></script>
@@ -47,6 +48,7 @@
   </div>
   <section id="player" hidden tabindex="-1" aria-label="Player">
     <div id="stage"></div>
+    <div id="playback-readings" hidden></div>
     <footer>
       <div id="details">
         <strong id="now"></strong>
@@ -59,6 +61,9 @@
         <button id="save">+ My list</button>
         <button id="next" hidden>Next</button>
         <button id="pure" hidden>Pure Audio</button>
+        <button id="practice" hidden>Set A</button>
+        <button id="lead-in" hidden>Lead-in</button>
+        <button id="readings" hidden>Info</button>
         <button id="retry">Retry</button>
       </div>
     </footer>

@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -174,7 +175,7 @@ object StreamResolver {
                 response.code,
                 response.message,
                 response.headers.toMultimap(),
-                response.body?.string(),
+                response.body.string(),
                 response.request.url.toString(),
             )
         }
@@ -379,6 +380,7 @@ object StreamResolver {
     fun onSessionChanged() {
         val stale = synchronized(sessionLock) {
             sessionEpoch++
+            musicAccountStarts = MusicAccountStarts()
             UploadedTracks.clear()
             val old = inFlight.values.toList()
             inFlight.clear()
@@ -464,11 +466,39 @@ object StreamResolver {
 
     private val resolverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    @Volatile private var musicAccountStarts = MusicAccountStarts()
+
+    /** Give the listener's own Music session the first chance for regular audio.
+     * Uploads, Premium and downloads keep their dedicated quality and identity rules. */
+    private suspend fun playbackStream(request: PlaybackRequest, epoch: Long): Stream? {
+        val id = request.videoId
+        val policy = musicAccountStarts
+        if (request.premium || UploadedTracks.contains(id) || Innertube.cookie.isNullOrBlank() || !policy.available()) {
+            return innerTubeXStream(id, request.ceiling, premium = request.premium)
+        }
+        return firstPlayableMusic(
+            CoroutineScope(resolverScope.coroutineContext + TrackLog.about(id)), 1_500L,
+            account = {
+                checkSession(epoch)
+                // A tap can beat the startup warm-up. Share its session request.
+                // The regular fallback stays independent of this wait.
+                Innertube.ensureSessionScope()
+                checkSession(epoch)
+                innerTubeXStream(id, request.ceiling, premium = false, musicAccountOnly = true)
+                    .also { policy.record(it != null) }
+            },
+            normal = {
+                checkSession(epoch)
+                innerTubeXStream(id, request.ceiling, premium = false, skipMusicAccount = true)
+            },
+        )
+    }
+
     private suspend fun resolveUncached(request: PlaybackRequest, epoch: Long): Stream {
         val videoId = request.videoId
         val resolveStart = MonotonicClock.nowMs()
         val stream = try {
-            timed("$videoId InnerTubeX") { innerTubeXStream(videoId, request.ceiling, premium = request.premium) }
+            timed("$videoId InnerTubeX") { playbackStream(request, epoch) }
                 ?: run {
                     TrackLog.w(TAG, "InnerTubeX found no usable stream for $videoId; falling back to extraction")
                     timed("$videoId newPipeStream") {
@@ -535,16 +565,19 @@ object StreamResolver {
         maxKbps: Int = maxKbps(),
         requireM4a: Boolean = false,
         premium: Boolean = premiumAudio(),
+        musicAccountOnly: Boolean = false,
+        skipMusicAccount: Boolean = false,
     ): Stream? {
         val skip = mutableSetOf<String>()
+        if (skipMusicAccount) skip += InnerTubeXResolver.MUSIC_ACCOUNT
         val routes = PlaybackRoutes.memory
         var network = if (routes.hasPreference()) PlaybackRoutes.activeNetwork() else null
         var useIpv4 = routes.prefersIpv4(network)
         var triedAlternative = useIpv4
-        repeat(INNERTUBEX_ATTEMPTS) { attempt ->
+        repeat(if (musicAccountOnly) 1 else INNERTUBEX_ATTEMPTS) { attempt ->
             val found = try {
                 InnerTubeXResolver.extract(videoId, maxKbps, skip, requireM4a, uploaded = UploadedTracks.contains(videoId),
-                    premium = premium, ipv4 = useIpv4)
+                    premium = premium, ipv4 = useIpv4, musicAccountOnly = musicAccountOnly)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -561,7 +594,9 @@ object StreamResolver {
                 skip += found.profileId
                 return@repeat
             }
-            val verdict = timed("$videoId InnerTubeX ${found.profileId} probe") { probe(found.url) }
+            val verdict = timed("$videoId InnerTubeX ${found.profileId} probe") {
+                runInterruptible(Dispatchers.IO) { probe(found.url) }
+            }
             if (useIpv4) routes.finish(network, played = verdict == Probe.OK)
             if (verdict == Probe.OK) {
                 TrackLog.d(TAG, "resolved $videoId via InnerTubeX ${found.profileId} @ ${found.kbps}kbps")
@@ -569,7 +604,7 @@ object StreamResolver {
             }
             TrackLog.w(TAG, "InnerTubeX ${found.profileId} minted an unusable URL for $videoId: $verdict")
             // Retry the same client once on a matching IPv4 route, inside the existing attempt budget.
-            if (!triedAlternative && attempt + 1 < INNERTUBEX_ATTEMPTS && verdict == Probe.REFUSED &&
+            if (!musicAccountOnly && !triedAlternative && attempt + 1 < INNERTUBEX_ATTEMPTS && verdict == Probe.REFUSED &&
                 PlaybackRoutes.mayRetry(found.url)) {
                 network = PlaybackRoutes.activeNetwork()
                 if (routes.begin(network)) {
@@ -853,7 +888,7 @@ object StreamResolver {
                     // exactly the shaping this whole path exists to sidestep.
                     // Insisting on the bytes is the point: a trickle that
                     // yields its first byte and stalls is a failure too.
-                    response.body?.source()?.request(PROBE_READ_BYTES) != true -> Probe.UNREACHABLE
+                    !response.body.source().request(PROBE_READ_BYTES) -> Probe.UNREACHABLE
                     else -> Probe.OK
                 }
             }

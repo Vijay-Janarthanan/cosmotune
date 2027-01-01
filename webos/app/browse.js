@@ -39,7 +39,7 @@ function button(label, action, className) {
 }
 
 function focus(node) {
-  if (!node) return
+  if (!node || !node.isConnected || node.disabled || node.closest('[hidden]')) return
   node.focus({ preventScroll: true })
   const row = node.closest('.row')
   if (!row || row === nav || !content.contains(node)) return
@@ -81,7 +81,7 @@ function play(item, node, file) {
       if (!trail.length && page === 'Home') refreshRecent()
       if (!trail.length && page === 'Video') refreshVideo()
       if (!trail.length) refreshContinue()
-      if ($('queue')) return drawQueue(0)
+      if (content.querySelector('#queue')) return drawQueue(0)
       const replacement = [...content.querySelectorAll('[data-item]')].find(tile => tile.dataset.item === item.id)
       focus(node.isConnected ? node : replacement || currentTab())
     }
@@ -197,6 +197,7 @@ async function load(area, params, draw, move) {
   let items
   try {
     items = await catalogue(params)
+    if (params.kind === 'video' && library.state.hideShorts) items = items.filter(item => !item.short)
   } catch (_) {
     if (!busy.isConnected) return
     const source = plugins[plugin].name
@@ -226,13 +227,57 @@ function refreshRecent() {
   section(holder, 'Continue reading', library.state.reading, 5)
 }
 
+function homeSections() {
+  const panel = element('section')
+  function render(selected, action) {
+    panel.replaceChildren()
+    const order = library.orderedShelves()
+    for (const id of order) {
+      const pinned = library.state.homePins.includes(id)
+      const row = element('div', 'row')
+      const name = library.shelves[id]
+      const group = order.filter(key => library.state.homePins.includes(key) === pinned)
+      const controls = []
+      for (const [label, delta] of [[(pinned ? 'Unpin ' : 'Pin ') + name, 0], ['Move up', -1], ['Move down', 1]]) {
+        if (delta && !group[group.indexOf(id) + delta]) continue
+        const control = button(label, () => {
+          if (library.arrange(id, delta)) render(id, delta)
+          else control.textContent = 'Could not save · Retry'
+        })
+        if (delta) control.setAttribute('aria-label', label + ' · ' + name)
+        controls.push({ control, delta })
+        row.append(control)
+      }
+      panel.append(row)
+      if (id === selected) focus((controls.find(c => c.delta === action) || controls[0]).control)
+    }
+  }
+  render()
+  return panel
+}
+
+function homeRow(parent, title, items) {
+  section(parent, title, items, 4)
+  if (items.length <= 4) return
+  const row = element('div', 'row')
+  const more = button('Show all ' + items.length, () => {
+    const first = parent.querySelectorAll('button').length - 1
+    row.remove()
+    grid(parent, items.slice(4))
+    focus(parent.querySelectorAll('button')[first])
+  })
+  row.append(more)
+  parent.append(row)
+}
+
 function home(move) {
   const featured = element('section')
   const recent = element('section')
   recent.id = 'recent'
   const concerts = element('section')
   const videos = element('section')
-  content.append(featured, recent, concerts, videos)
+  const sections = { spotlight: featured, progress: recent, live: concerts, nature: videos }
+  content.append(...library.orderedShelves().map(id => sections[id]))
   refreshRecent()
   if (!library.enabled('video')) return unavailable(featured, 'video')
   const seen = new Set(library.state.recent.filter(item => item.kind === 'video').slice(0, 4).map(item => 'video:' + item.id))
@@ -240,10 +285,10 @@ function home(move) {
     const items = discoverVideo.unique(results, seen).map(item => ({ ...item, mode: 'Music' }))
     if (!items.length) return
     featured.append(spotlight(items.slice(0, 5), 'Featured · YouTube', 'Home'))
-    section(concerts, 'Live sessions', items.slice(1), 4)
+    homeRow(concerts, 'Live sessions', items.slice(1))
   }, move)
   load(videos, { kind: 'video', query: topics.Video.Nature }, items => {
-    section(videos, 'Explore nature', discoverVideo.unique(items.slice(0, 4), seen))
+    homeRow(videos, 'Explore nature', discoverVideo.unique(items, seen))
   })
 }
 
@@ -320,14 +365,17 @@ function searchBox(placeholder, run) {
     field.readOnly = false
     field.focus()
   }
-  const submit = button('Search', () => run(true), 'accent')
+  const submit = button('Search', () => {
+    if (content.contains(field) && !row.hidden) run(true)
+  }, 'accent')
   row.append(field, submit)
   field.onkeydown = event => {
     if (event.keyCode !== 13 || field.readOnly || event.isComposing) return
     event.preventDefault()
     event.stopPropagation()
+    if (event.repeat || !content.contains(field) || row.hidden) return
     focus(submit)
-    run(true)
+    submit.click()
   }
   return { row, field, submit }
 }
@@ -393,7 +441,51 @@ function showList() {
   if (typeof renderPaired === 'function') renderPaired(content)
 }
 
-function settings() {
+let returnToSettingsSearch
+
+function settings(previousSearch) {
+  returnToSettingsSearch = null
+  const options = element('div', 'row')
+  function preference(title, key) {
+    const option = button('', () => {
+      library.state[key] = !library.state[key]
+      library.write()
+      update()
+    })
+    function update() {
+      option.textContent = title + ' · ' + (library.state[key] ? 'On' : 'Off')
+      option.setAttribute('aria-pressed', String(!!library.state[key]))
+    }
+    update()
+    options.append(option)
+    return option
+  }
+  const shorts = preference('Hide Shorts', 'hideShorts')
+  const captions = preference('Caption background', 'captionBackground')
+  const results = element('section', 'settings-results')
+  const search = searchBox('Search settings', findSettings)
+  function findSettings(move) {
+    returnToSettingsSearch = null
+    const words = search.field.value.toLowerCase().trim().split(/\s+/).filter(Boolean)
+    results.replaceChildren()
+    const synonyms = new Map([[shorts, 'video remove disable short videos reels'], [captions, 'subtitles cc contrast text watch']])
+    if (!words.length) return
+    for (const target of content.querySelectorAll('button')) {
+      if (results.contains(target) || target === search.submit || !target.offsetWidth) continue
+      const name = target.textContent.toLowerCase() + ' ' + (synonyms.get(target) || '')
+      if (!words.every(word => name.includes(word))) continue
+      const row = element('div', 'row')
+      const result = button(target.textContent, () => {
+        returnToSettingsSearch = result
+        focus(target)
+      })
+      row.append(result)
+      results.append(row)
+    }
+    if (!results.children.length) results.append(element('p', '', 'No matching settings.'))
+    if (move) focus(results.querySelector('button') || search.field)
+  }
+  search.field.oninput = () => { returnToSettingsSearch = null; results.replaceChildren() }
   const themes = { 'Dynamic artwork': 'dynamic', 'Pure black': 'oled', 'Midnight': 'midnight' }
   const selected = Object.keys(themes).find(label => themes[label] === library.state.theme)
   const actions = element('div', 'row')
@@ -407,15 +499,26 @@ function settings() {
   })
   actions.append(clear)
   content.append(element('span', 'label', 'Cosmotune · webOS TV'), element('h1', '', 'Settings'),
+    search.row, results,
     element('h2', '', 'Theme'), chips(Object.keys(themes), selected, label => library.setTheme(themes[label])),
+    element('h2', '', 'Home sections'), homeSections(),
     element('h2', '', 'Library, sources and updates'), tools,
     queueDownloads.formatOptions(),
     element('h2', '', 'History'), element('p', '', 'Manage playback and reading progress on this TV.'), actions,
+    element('h2', '', 'Video'), options,
+    element('p', '', 'Caption background applies to built-in Watch subtitles. YouTube has its own caption controls.'),
     element('h2', '', 'Playback'), playback.audioOptions(),
     element('p', '', 'Pure Audio plays on-demand titles at 1×. Turn it off to return to your saved speed where supported. YouTube keeps the video visible.'),
     element('p', '', 'Use OK to play or pause. Press ← or → to seek, ↓ for controls and Back to return.'),
     element('p', '', 'Playback depends on the source, TV and region.'))
   if (typeof renderLink === 'function') renderLink(content)
+  if (previousSearch) {
+    search.field.value = previousSearch.query
+    if (previousSearch.submitted) {
+      findSettings(false)
+      returnToSettingsSearch = results.querySelectorAll('button')[previousSearch.index] || null
+    }
+  }
 }
 
 function updates() {
@@ -459,6 +562,7 @@ function updates() {
 }
 
 function navigate(name, move) {
+  returnToSettingsSearch = null
   for (const prior of trail) prior.previous.remove()
   trail.length = 0
   page = name
@@ -480,7 +584,28 @@ function navigate(name, move) {
   else if (page === 'Podio' || page === 'Read' || page === 'Manga') discover()
   else if (topics[page]) collection()
   else search('video')
-  if (move) focus(content.querySelector('input,button'))
+  if (move) focus(cells(content)[0])
+}
+
+// A detail page keeps the search behind it mounted. Unwind to the closest
+// search for this mode, or enter the global Search tab when none is available.
+function openSearch(edit = true) {
+  const fieldIn = root => root.querySelector('.search:not([hidden]) input:not([placeholder^="https:"])')
+  if (!fieldIn(content)) {
+    const source = [...trail].reverse().find(entry => fieldIn(entry.previous))
+    if (source) {
+      while (trail.includes(source)) returnFromDetail()
+    } else {
+      // Saved hides the local search row. Reopen Discover in this mode.
+      navigate(['Watch', 'Podio', 'Read', 'Manga', 'Settings'].includes(page) ? page : 'Search', false)
+    }
+  }
+  const field = fieldIn(content)
+  if (field) {
+    lastControl = null
+    focus(field)
+    if (edit) field.click()
+  }
 }
 
 function back() {
@@ -491,6 +616,11 @@ function back() {
     return focus(field)
   }
   if (trail.length) return returnFromDetail()
+  if (page === 'Settings' && returnToSettingsSearch) {
+    const restore = returnToSettingsSearch
+    returnToSettingsSearch = null
+    return focus(restore)
+  }
   if (page !== 'Home') return navigate('Home', false)
   if (content.contains(document.activeElement)) {
     content.scrollTop = 0
@@ -500,8 +630,11 @@ function back() {
   ask('Exit Cosmotune?', 'Exit', () => window.close())
 }
 
+function cells(row) {
+  return [...row.querySelectorAll('button,input')].filter(node => !node.disabled && node.offsetWidth)
+}
+
 function move(code) {
-  const cells = row => [...row.querySelectorAll('button,input')].filter(node => !node.disabled && node.offsetWidth)
   const active = document.activeElement
   const row = active.closest('.row')
   if (!row) return focus(dialog.hidden ? currentTab() : dialog.querySelector('button'))
@@ -509,6 +642,7 @@ function move(code) {
     if (code === 38 || code === 40) return focus(tabs[tabs.indexOf(active) + (code === 38 ? -1 : 1)])
     if (code !== 39) return
     if (active !== currentTab()) return active.click()
+    if (page === 'Search' && trail.length) return openSearch(false)
     if (lastControl && content.contains(lastControl) && lastControl.offsetWidth) return focus(lastControl)
     return focus(content.querySelector('.feature') || cells(content)[0])
   }
@@ -527,7 +661,7 @@ function move(code) {
     if (dialog.hidden) rows.unshift(nav)
     const next = rows[rows.indexOf(row) + (code === 38 ? -1 : 1)]
     if (!next) return
-    const list = next.classList.contains('grid') ? next.querySelectorAll('.tile') : cells(next)
+    const list = next.classList.contains('grid') ? cells(next).filter(cell => cell.classList.contains('tile')) : cells(next)
     if (next === nav) focus(currentTab())
     else if (next.classList.contains('chips')) focus(next.querySelector('[aria-pressed=true]') || list[0])
     else focus(list[next.classList.contains('grid') ? Math.min(column, list.length - 1) : 0])
@@ -538,12 +672,18 @@ document.addEventListener('keydown', event => {
   const code = event.keyCode
   const editing = event.target.tagName === 'INPUT' && !event.target.readOnly
   if (editing && (event.isComposing || [8, 37, 39, 32].includes(code))) return
-  if (reader.active()) {
+  if (!dialog.hidden) {
+    if ([461, 27, 8].includes(code)) dismiss()
+    else if ([37, 38, 39, 40].includes(code)) move(code)
+    else if ((code === 13 || code === 32) && !event.repeat) document.activeElement.click()
+  } else if (reader.active()) {
     if (event.repeat && [13, 32].includes(code)) event.preventDefault()
     else if (!reader.key(code)) return
   } else if (playback.active()) {
     if (event.repeat && [13, 32, 179].includes(code)) event.preventDefault()
     else if (!playback.key(code)) return
+  } else if (event.key === 'Search' || event.key === 'BrowserSearch' || (event.ctrlKey && code === 75)) {
+    if (!event.repeat) openSearch()
   } else if ([461, 27, 8].includes(code)) {
     if (!event.repeat) back()
   } else if ([37, 38, 39, 40].includes(code)) move(code)
@@ -562,6 +702,7 @@ document.addEventListener('mousemove', event => {
 })
 navigate('Home', false)
 queueDownloads.start()
+radioReminders.start()
 setInterval(() => {
   if (!document.hidden && !playback.active()) {
     for (const label of content.querySelectorAll('.guide .subtitle')) if (label.update) label.update()

@@ -54,7 +54,8 @@ internal val LocalOpenAudioDetails = staticCompositionLocalOf<(() -> Unit)?> { n
 /** A tap reads existing resolver evidence. Opening this sheet never starts provider requests. */
 @Composable
 fun AudioDetailsSheet(song: Song, hazeState: HazeState, onDismiss: () -> Unit, onPipeline: () -> Unit) {
-    val stats by NerdStats.current.collectAsStateWithLifecycle()
+    val measured by NerdStats.current.collectAsStateWithLifecycle()
+    val stats = measured?.takeIf { it.mediaId == song.videoId }
     val reports by AudioSourceComparisons.state.collectAsStateWithLifecycle()
     val hub by ProviderHub.state.collectAsStateWithLifecycle()
     val installed = hub.manager?.store?.state?.collectAsStateWithLifecycle()?.value?.installed.orEmpty()
@@ -63,6 +64,15 @@ fun AudioDetailsSheet(song: Song, hazeState: HazeState, onDismiss: () -> Unit, o
     val report = reports[AudioSourceComparisons.key(TrackMatcher.targetOf(song))]
     val source = stats?.sourceName
     val current = AudioSourceComparisons.playingOffer(report, stats?.sourceId, source)
+    val pinned = AudioSourceComparisons.originalPinned(song.videoId)
+    val retryAt = report?.offers?.mapNotNull { it.retryAtMs }?.maxOrNull() ?: 0L
+    val now by androidx.compose.runtime.produceState(System.currentTimeMillis(), retryAt) {
+        value = System.currentTimeMillis()
+        while (value < retryAt) {
+            kotlinx.coroutines.delay(1_000)
+            value = System.currentTimeMillis()
+        }
+    }
     val name = current?.name ?: ProviderHub.sourceName(source) ?: source ?: "Not reported yet"
     val fonts = orbitFonts()
     val look = orbitLook()
@@ -89,14 +99,15 @@ fun AudioDetailsSheet(song: Song, hazeState: HazeState, onDismiss: () -> Unit, o
                 DetailSection("Source comparison", fonts, look)
                 val checking = report?.offers?.count { it.status == AudioSourceComparisons.Status.SEARCHING } ?: 0
                 if (checking > 0) Text("Still checking $checking source(s); the current stream keeps playing.", style = small, color = look.ink)
-                Text("The first usable stream can start immediately while enabled sources look for the same recording. Lossless is preferred; known depth and rate break lossless ties. Bitrates are compared within the same lossy codec. A different master or codec is not automatically better. An enabled Atmos mix preference can take priority without proving immersive output.", style = small, color = look.dim)
+                Text(if (pinned) "Your original recording is pinned." else "The current recording keeps playing while alternatives are checked.", style = small, color = look.dim)
                 if (report?.offers.isNullOrEmpty()) {
                     Text("No automatic comparison recorded for this item. Local files, video uploads and explicitly selected versions can keep their original source.", style = small, color = look.dim)
                 }
                 report?.offers.orEmpty().forEach { offer ->
                     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(offer.name + if (offer == current) ", Playing" else "", style = strong, color = if (offer == current) look.accent else look.ink)
-                        Text(offer.status.label + (offer.httpStatus?.let { " (HTTP $it)" } ?: ""), style = small, color = look.dim)
+                        Text(AudioSourceComparisons.explanation(offer, current, pinned, now) +
+                            (offer.httpStatus?.takeIf { offer != current }?.let { " (HTTP $it)" } ?: ""), style = small, color = look.dim)
                         val recovery = when (offer.status) {
                             AudioSourceComparisons.Status.ACCESS_REQUIRED -> "Open Sources to reconnect this provider."
                             AudioSourceComparisons.Status.TIMEOUT, AudioSourceComparisons.Status.RATE_LIMITED,
@@ -131,9 +142,6 @@ fun AudioDetailsSheet(song: Song, hazeState: HazeState, onDismiss: () -> Unit, o
                         }
                         checks[offer.id]?.let { Text(it, style = small, color = look.ink) }
                         offer.formats.forEach { Text("Offered: ${it.summary}", style = small, color = look.ink) }
-                        if (offer.status == AudioSourceComparisons.Status.AVAILABLE && offer != current) {
-                            Text("Alternative found; the playing stream is shown above. An offer does not confirm successful decoding or justify an audible switch. Compare its values with the decoder input above.", style = small, color = look.dim)
-                        }
                     }
                 }
             }

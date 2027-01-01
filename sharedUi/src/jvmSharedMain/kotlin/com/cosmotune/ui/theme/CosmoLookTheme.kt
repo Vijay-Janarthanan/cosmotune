@@ -166,7 +166,7 @@ private fun PaletteFollower(shell: CosmoShellState, dark: Boolean, reduced: Bool
         // No address yet: give it time, unless the palette on screen is the other theme's, which cannot wait.
         if (coverColours && url == null && shell.palette.targetDark == dark) delay(COVER_GRACE_MS)
         val missing = !coverColours || url == null
-        val fresh = if (missing) null else CoverPaletteLoader.load(context, url!!, dark, amoled = amoled, intensity = intensity)
+        val fresh = if (missing) null else CoverPaletteLoader.load(context, url, dark, amoled = amoled, intensity = intensity)
         val sameAlbum = album != null && album == lastAlbum
         // The intensity changed since the palette on screen was made: its twin for this cover is shown even though it is close.
         // After the stand-in (the setting turned on again, say) the cover is shown whatever it is close to: the system accent
@@ -190,7 +190,7 @@ private fun PaletteFollower(shell: CosmoShellState, dark: Boolean, reduced: Bool
             next == null -> null
             dark -> next
             missing -> CosmoBrandPalettes.of(true, false, if (coverColours) null else systemSeed)
-            else -> CoverPaletteLoader.load(context, url!!, true, intensity = intensity)
+            else -> CoverPaletteLoader.load(context, url, true, intensity = intensity)
         }
         coroutineScope {
             launch { if (player != null) shell.coverPalette.show(player, true, reducedNow, animate) else shell.coverPalette.finishFade(reducedNow, animate) }

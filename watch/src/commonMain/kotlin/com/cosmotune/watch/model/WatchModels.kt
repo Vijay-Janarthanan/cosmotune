@@ -346,11 +346,14 @@ data class WatchProgress(
     /** Only this episode's provider video IDs. Never carried over to the next episode. */
     val videoRefs: List<ProviderRef> = emptyList(),
 ) {
-    /** Watched to the credits: 92% or within 3 minutes of the end. */
-    val completed: Boolean get() = watched || durationMs > 0 && (positionMs >= durationMs * 92 / 100 || durationMs - positionMs < 180_000)
+    /** Keep the credits window for feature-length releases, capped at a fifth of short titles. */
+    val completed: Boolean get() = watched || atCredits(positionMs, durationMs)
     val fraction: Float get() = if (watched) 1f else if (durationMs <= 0) 0f else (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
     val remainingMs: Long get() = (durationMs - positionMs).coerceAtLeast(0)
 }
+
+internal fun atCredits(positionMs: Long, durationMs: Long): Boolean =
+    durationMs > 0 && (positionMs >= durationMs * 92 / 100 || durationMs - positionMs < minOf(180_000L, durationMs / 5))
 
 @Serializable data class MyListEntry(val key: WatchKey, val addedAtMs: Long, val summary: TitleSummary)
 

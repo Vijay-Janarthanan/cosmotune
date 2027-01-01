@@ -82,10 +82,10 @@ fun BookReader(repository: ReadingRepository, document: ReadingDocument, onBack:
     var error by remember { mutableStateOf<String?>(null) }
     var tools by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
-    var lastMove by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val readingClock = remember(book.id) { ReadingClock(idleAfterMs = 180_000) }
     fun saveLocation(value: ReadingLocator) {
         locator = value
-        lastMove = System.currentTimeMillis()
+        readingClock.move()
         scope.launch {
             try {
                 val section = epub?.spine?.find { it.href == value.resourceHref?.substringBefore('#') }
@@ -115,6 +115,7 @@ fun BookReader(repository: ReadingRepository, document: ReadingDocument, onBack:
     var editing by remember(document) { mutableStateOf<String?>(null) }
     var noting by remember(document) { mutableStateOf<ReadingSelection?>(null) }
     var lookingUp by remember(document) { mutableStateOf<String?>(null) }
+    var passage by remember(document) { mutableStateOf<ReadingLocator?>(null) }
     var footnote by remember(document) { mutableStateOf<String?>(null) }
     var autoScrolling by remember(document) { mutableStateOf(false) }
     var speedReading by remember(document) { mutableStateOf(false) }
@@ -159,8 +160,8 @@ fun BookReader(repository: ReadingRepository, document: ReadingDocument, onBack:
             if (event.selection != selection) selection = event.selection
             event.tapped?.let { editing = it }
             event.noteText?.let { footnote = it }
-            event.noteAddress?.let { address -> footnote = epub?.let { readingNoteText(it, address) } ?: "This note could not be found in the book." }
-            event.image?.let { address -> picture = epub?.let { readingResourceFile(it, address) } }
+            event.noteAddress?.let { address -> footnote = readingNoteText(epub, address) ?: "This note could not be found in the book." }
+            event.image?.let { address -> picture = readingResourceFile(epub, address) }
         }
     }
     fun highlight(words: ReadingSelection, style: ReadingMarkStyle, note: String = "") {
@@ -197,20 +198,10 @@ fun BookReader(repository: ReadingRepository, document: ReadingDocument, onBack:
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(30_000); now = System.currentTimeMillis() } }
     val battery = rememberReadingBattery(ReadingFooterItem.BATTERY in preferences.footer)
-    val latestOverall by rememberUpdatedState(overall)
-    // Reading time: counted while the page moved in the last three minutes (or is being read aloud), saved each minute.
-    LaunchedEffect(book.id) {
-        var pending = 0L
-        var from = latestOverall
-        while (true) {
-            kotlinx.coroutines.delay(15_000)
-            if (System.currentTimeMillis() - lastMove < 180_000 || aloud?.playing == true) pending += 15_000
-            if (pending >= 60_000) {
-                val to = latestOverall
-                runCatching { repository.recordReading(book.id, pending, to - from) }
-                from = to; pending = 0
-            }
-        }
+    val speaking = aloud?.playing == true
+    SideEffect { readingClock.speech(speaking) }
+    ReadingTimer(book.id, enabled = state.countReadingTime, clock = readingClock, progress = overall) { ms, covered ->
+        repository.recordReading(book.id, ms, covered)
     }
     // The page's own ways of turning: side taps, keys and pedals, the brightness swipe; e-ink flashes the page every few turns.
     SideEffect {
@@ -353,7 +344,10 @@ fun BookReader(repository: ReadingRepository, document: ReadingDocument, onBack:
                     if (aloud != null) com.cosmotune.ui.orbit.OrbitReaderButton(androidx.compose.material.icons.Icons.Rounded.RecordVoiceOver, "Read aloud from here", ink, fill,
                         { scope.launch { page.run(ReadingEpubScripts.clearSelection); selection = null }; aloud.start(words.start) }, Modifier.testTag("books:selection:aloud"))
                 },
-                    onLookUp = { lookingUp = words.text }, onCopy = {
+                    onLookUp = {
+                        passage = ReadingLocator(page.href, words.progression, textOffset = words.start)
+                        lookingUp = words.text
+                    }, onCopy = {
                         clipboard.setText(androidx.compose.ui.text.AnnotatedString(words.text))
                         scope.launch { page.run(ReadingEpubScripts.clearSelection); selection = null }
                     })
@@ -533,7 +527,8 @@ fun BookReader(repository: ReadingRepository, document: ReadingDocument, onBack:
             }
         }
     }
-    lookingUp?.let { words -> LookupSheet(repository, words, book.language, onDismiss = { lookingUp = null }) }
+    lookingUp?.let { words -> LookupSheet(repository, words, book.language, ReadingPassage(book.id, passage ?: locator),
+        onDismiss = { lookingUp = null; passage = null }) }
     noting?.let { words -> NoteSheet(words.text, onSave = { note -> highlight(words, ReadingMarkStyle.YELLOW, note) }, onDismiss = { noting = null }) }
 }
 

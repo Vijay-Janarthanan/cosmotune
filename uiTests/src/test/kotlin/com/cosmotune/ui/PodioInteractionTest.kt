@@ -166,6 +166,49 @@ class PodioInteractionTest {
         }
     }
 
+    @Test fun episodeTitleOpensThePlayingEpisodeWithoutRestartingItOnDesktopAndTablet() {
+        Fixture().use { fixture ->
+            val file = temporary.newFile("episode-open.json")
+            val nav = com.cosmotune.ui.blocks.ModeNav
+            nav.podioTab.value = "Home"
+            nav.podioSaved.value = false
+            nav.podioDetail.value = false
+            val viewport = mutableStateOf(1060)
+            var restarts = 0
+            val episode = PodioPlayback("podio:episode:daily", "The daily episode", "Show", true, positionMs = 17_000, durationMs = 1_475_000)
+            compose.setContent { PodioTestTheme { Box(Modifier.size(viewport.value.dp, 740.dp)) {
+                // A resized desktop still takes Back from the shell, even where it draws the narrow dock.
+                PodioApp(file, episode, { _, _ -> restarts++ }, {}, {}, {}, {},
+                    showNavigation = viewport.value < 1060, followModeNav = true, directory = fixture.catalogue)
+            } } }
+            compose.onAllNodesWithTag("podio:player").assertCountEquals(1)
+            compose.onNodeWithTag("podio:mini").assertDoesNotExist()
+            snapshot("podio-desktop-playing.png")
+            compose.onNodeWithTag("podio:open-player").assertIsDisplayed().performClick()
+            compose.onNodeWithTag("podio:episode-player").assertIsDisplayed()
+            compose.onNodeWithTag("podio:player").assertDoesNotExist()
+            snapshot("podio-desktop-expanded.png")
+            compose.runOnIdle { nav.podioSearch.back.tryEmit(Unit) }
+            compose.onNodeWithTag("podio:episode-player").assertDoesNotExist()
+            compose.runOnIdle { nav.podioOpenPlayer.value = true }
+            compose.onNodeWithTag("podio:episode-player").assertIsDisplayed()
+            compose.runOnIdle { nav.podioSearch.back.tryEmit(Unit) }
+            compose.onNodeWithTag("podio:episode-player").assertDoesNotExist()
+            compose.runOnIdle { viewport.value = 710 }
+            compose.onNodeWithTag("podio:open-player").assertIsDisplayed().performClick()
+            compose.onNodeWithTag("podio:episode-player").assertIsDisplayed()
+            compose.runOnIdle { nav.podioSearch.back.tryEmit(Unit) }
+            compose.onNodeWithTag("podio:episode-player").assertDoesNotExist()
+            compose.runOnIdle { viewport.value = 390 }
+            compose.onNodeWithTag("podio:player").assertDoesNotExist()
+            compose.onAllNodesWithTag("podio:mini").assertCountEquals(1)
+            compose.onNodeWithText(episode.title).assertIsDisplayed().performClick()
+            compose.onNodeWithTag("podio:episode-player").assertIsDisplayed()
+            compose.onNodeWithTag("podio:mini").assertDoesNotExist()
+            assertEquals(0, restarts)
+        }
+    }
+
     @Test fun closingPodcastSearchRestoresTheCharts() {
         Fixture().use { fixture ->
             val file = temporary.newFile("search-close.json")

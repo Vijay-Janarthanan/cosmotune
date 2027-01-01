@@ -238,7 +238,8 @@ Visit the [Cosmotune website](https://cosmotune.shutterisland.in/), [official do
       <h3>Read: books, audiobooks and manga</h3>
       <p>Import EPUB, PDF, Kindle, FB2, Word, text or comic files, or get public-domain books from Standard Ebooks, Project Gutenberg
       and the Internet Archive. The reader keeps highlights in four colours, underlines and notes, looks up a word, and reads the
-      book aloud. Audiobooks play from LibriVox or your own Audiobookshelf server, and Manga has a feed, downloads and a reader that
+      book aloud. Listen supports LibriVox, Internet Archive community recordings and your own Audiobookshelf server.
+      Manga has a feed, downloads and a reader that
       crops and splits pages. Check book access and chapter notes on the shelf. Saved manga series show edition language,
       page and unread chapter counts when known.</p>
       <p>For web novels, go to <b>Settings → Read → iReader providers</b>. Search by name or language, choose <b>Add</b>,
@@ -293,8 +294,8 @@ Cosmotune works with no account. If you want your playlists to follow you from p
 
 ## Download
 
-Version 1.0.59. The links below always fetch the newest release.
-[1.0.59 release notes](docs/releases/1.0.59.md) · [All releases](https://github.com/Vijay-Janarthanan/cosmotune/releases) · [Report a bug](https://github.com/Vijay-Janarthanan/cosmotune/issues)
+The links below always fetch the newest published release.
+[1.0.60 release notes](docs/releases/1.0.60.md) · [Verification and known issues](docs/RELEASE_PLAN.md) · [All releases](https://github.com/Vijay-Janarthanan/cosmotune/releases) · [Report a bug](https://github.com/Vijay-Janarthanan/cosmotune/issues)
 
 ### Android
 
@@ -561,6 +562,7 @@ services, including every one that 1.0.4 added; the paragraphs below it say what
 | New releases daily check | YouTube Music | Once a day (desktop: while the app is open; phone: also in the background) | Off | Listening tools > New releases |
 | Provider packages, repositories, HTTP add-ons, Subsonic | Only the ones you add, and the sites a package declares | When you use them | None added | Sources |
 | Book discovery | Standard Ebooks supplies the first shelf of public-domain editions | On an empty Read home or when browsing that catalogue | No account | Read > Home / Browse |
+| Book and recording search | Project Gutenberg, Gutendex, LibriVox and Internet Archive | A title search can continue to Internet Archive community uploads when the first catalogue has no results. Listen checks recording metadata before listing matches. | No account | Read > Search / Listen |
 | Manga discovery | AniList supplies public series metadata and covers | On a first visit with no library or configured sources | No account | Manga > Home |
 | Manga sources and Komga | Official MANGA Plus on the first visit to Sources when none are configured, and sources or servers you add | When you browse, read or download | None added | Manga > Settings > Manage sources |
 | Podio radio and podcast discovery | Radio Browser mirrors, Famelack on `raw.githubusercontent.com`, Apple/iTunes, fyyd, selected station and publisher hosts, NASA GIBS, Open-Meteo and Wikipedia for station pages and maps | When Podio is opened or used | No account | Podio > Radio / Podcasts |
@@ -643,7 +645,9 @@ requests for streams and pages, and the settings you saved for them. A Subsonic 
 name with a salted password token, or your API key, on every request; redirects are not followed, so these never reach
 another host. Prefer HTTPS for servers carrying credentials. Android now permits HTTP public radio/feed URLs for Podio; provider packages retain their own HTTPS checks. Disable or remove a configured source under Sources.
 
-**Read → Books** imports EPUB/PDF files into device-local storage. Browse uses Open Library for metadata and trending, Project Gutenberg and Standard Ebooks for public-domain editions, Internet Archive for historical library editions, Global Grey for recently added classics, OpenStax for textbooks, textos.info for Spanish books, Project Madurai for Tamil literature, and any OPDS server you connect. Search terms go to the selected catalogue. Download saves a full EPUB or PDF offered by the source. Borrow, sample and purchase links open with their provider. OPDS credentials are stored with the platform protection used by Manga and sent only to the configured origin. Local book pages render from local resources. Paperback and hardcover describe physical editions. Availability depends on the title and provider. [Reader and sources](docs/READING_BOOKS_PLAN_2026-11-02.md).
+**Read → Books** imports EPUB/PDF files into device-local storage. Browse uses Open Library for metadata and trending, Project Gutenberg and Standard Ebooks for public-domain editions, Internet Archive for historical library editions, Global Grey for recently added classics, OpenStax for textbooks, textos.info for Spanish books, Project Madurai for Tamil literature, and any OPDS server you connect. Selecting a specific source sends your search to that catalogue. Borrow, sample and purchase links open with their provider. OPDS credentials are stored with the platform protection used by Manga and sent only to the configured origin. Local book pages render from local resources. Paperback and hardcover describe physical editions. Availability depends on the title and provider. [Reader and sources](docs/READING_BOOKS_PLAN_2026-11-02.md).
+
+**Read → Search** on desktop and Android phones can also check Internet Archive community uploads when a general title search finds no Gutenberg edition. To search them directly, select **Source → Internet Archive · Community**. Open a result to check individual EPUB and PDF files. Choose EPUB for the device's **Read aloud** voice. **Read → Listen** checks for single-file spoken recordings when LibriVox has no match. Search loads metadata and covers. Opening a book or playing a recording retrieves its content. Community files can change or disappear, and their labels and completeness are unverified. Only use editions you have permission to access.
 
 **Read → Manga** reads local files without a catalogue request. A first visit can load public series metadata from AniList without signing in. The listing does not guarantee chapter availability. Configured disabled sources stay disabled. Additional catalogue sites, a website source you define, or a Mihon extension (Android only) are contacted when you browse, search,
 open a series or chapter, show your library's covers, download chapters or press "Check for updates"; it gets your

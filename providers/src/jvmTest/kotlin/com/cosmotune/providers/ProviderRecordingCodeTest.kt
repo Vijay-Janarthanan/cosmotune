@@ -17,6 +17,51 @@ import kotlin.test.*
 
 /** A catalogue whose search a region refuses can still be asked for one recording by its ISRC. */
 class ProviderRecordingCodeTest {
+    @Test fun aKnownCatalogueRowCanFillInOnlyAnUnambiguousMissingRecordingCode() {
+        val target = com.cosmotune.music.data.sources.TrackMatcher.Target("Studio Song", "One Artist", 125, "One Album", true)
+        val row = ProviderTrack("deezer", "777", target.title, target.artist, emptyList(), target.album, "123",
+            null, 124000, null, kotlinx.serialization.json.JsonObject(emptyMap())).song()
+            .copy(recordingIsrc = "USABC2312345", isExplicit = true)
+        fun find(vararg songs: com.cosmotune.music.data.model.Song) =
+            RecordingCodes.fromCatalogue("deezer", target, songs.asList())
+        assertEquals(row.recordingIsrc, find(row, row))
+        assertNull(find(row, row.copy(recordingIsrc = "USABC2312346")))
+        assertNull(find(row.copy(videoId = "src:sflx-tidal-web::777")))
+        assertNull(find(row.copy(albumName = "One Album (Live)")))
+        assertNull(find(row.copy(artist = "Somebody else")))
+        assertNull(find(row.copy(title = "Studio Song Remix")))
+        assertNull(find(row.copy(durationText = "2:32")))
+        assertNull(find(row.copy(isExplicit = false)))
+        assertNull(RecordingCodes.fromCatalogue("deezer", target.copy(isVideo = true), listOf(row)))
+        assertNull(RecordingCodes.fromCatalogue("deezer", target.copy(album = null), listOf(row)))
+    }
+
+    @Test fun aConcurrentVerifiedResultWinsOverASlowerMiss() = runBlocking<Unit> {
+        val codes = RecordingCodes()
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val search = async { codes.isrcFor("key") { started.complete(Unit); release.await(); null } }
+        started.await()
+        val waiter = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            codes.isrcFor("key") { error("Duplicate lookup") }
+        }
+        codes.remember("key", "INABC0112345")
+        release.complete(Unit)
+        assertEquals("INABC0112345", search.await())
+        assertEquals("INABC0112345", waiter.await())
+        assertEquals("INABC0112345", codes.isrcFor("key") { error("Verified hit lost") })
+    }
+
+    @Test fun differentRuntimeOrFullCreditsNeverReuseARecordingId() {
+        assertNotEquals(RecordingCodes.key("Song", "Composer", 200, "Film A"),
+            RecordingCodes.key("Song", "Composer", 200, "Film B"))
+        assertEquals(RecordingCodes.key("Song", "Composer", 200, "Film A"),
+            RecordingCodes.key(" Song", "COMPOSER", 200, "film a "))
+        assertNotEquals(RecordingCodes.key("Song", "Composer, Singer A", 200),
+            RecordingCodes.key("Song", "Composer, Singer B", 200))
+        assertNotEquals(RecordingCodes.key("Song", "Composer", 200),
+            RecordingCodes.key("Song", "Composer", 204))
+    }
     @get:Rule val temporary = TemporaryFolder()
 
     private fun packageBytes(name: String, script: String, features: String = ""): ByteArray = ByteArrayOutputStream().use { output ->
@@ -25,6 +70,87 @@ class ProviderRecordingCodeTest {
             zip.putNextEntry(ZipEntry(entry)); zip.write(value.toByteArray()); zip.closeEntry()
         } }
         output.toByteArray()
+    }
+
+    private val releaseOnly = """
+        registerExtension({
+          checkAvailability:function(){return {available:false};},
+          customSearch:function(q,opts){
+            if(q!=='Collected Pieces (Vol. 1)' || opts.filter!=='albums')return [];
+            return [
+              {id:'B000000011',name:q,item_type:'track'},
+              {id:'B000000012',name:'Collected Pieces (Vol. 2)',item_type:'album'},
+              {id:'B000000013',name:'Collected Pieces - Vol. 1',item_type:'album'}
+            ];
+          },
+          getAlbum:function(id){
+            if(id!=='B000000013')throw Error('Wrong album');
+            return {id:id,name:'Collected Pieces (Vol. 1)',tracks:[
+              {id:'B000000014',name:'Overture',artists:'Sample Player',duration_ms:192000},
+              {id:'B000000015',name:'Overture (Live)',artists:'Sample Player',duration_ms:192000},
+              {id:'B000000016',name:'Overture da Capo',artists:'Sample Player',duration_ms:192000}
+            ]};
+          }
+        });
+    """.trimIndent()
+
+    @Test fun exactAlbumFindsTheRightMovementWhenBothCodeAndSongSearchMiss() = runBlocking<Unit> {
+        ProviderManager(ProviderStore(temporary.newFolder(), UnsealedProviderFiles)).use { manager ->
+            manager.trust(manager.inspect { packageBytes("amazon", releaseOnly).inputStream() })
+            val wanted = com.cosmotune.music.data.sources.TrackMatcher.Target("Suite: Overture", "Sample Player",
+                193, "Collected Pieces (Vol. 1)", recordingIsrc = "USABC2312345")
+            assertTrue(manager.search("amazon", wanted.title).isEmpty())
+            assertEquals("B000000014", manager.recording("amazon", wanted)?.id)
+            assertEquals("B000000014", manager.recording("amazon", wanted.copy(recordingIsrc = null))?.id)
+            assertNull(manager.recording("amazon", wanted.copy(durationSec = 195)))
+            assertNull(manager.recording("amazon", wanted.copy(artist = "Unrelated Musician")))
+            assertNull(manager.recording("amazon", wanted.copy(album = null)))
+            assertNull(manager.recording("amazon", wanted.copy(isVideo = true)))
+        }
+    }
+
+    @Test fun releaseMatchRejectsAmbiguityWrongEditionsAndConflictingCodes() {
+        val lookup = ProviderAlbumLookup()
+        val target = com.cosmotune.music.data.sources.TrackMatcher.Target("Intro", "Sample Player", 125,
+            "Collected Pieces", isExplicit = true, recordingIsrc = "USABC2312345")
+        val row = ProviderTrack("amazon", "B000000021", "Intro", target.artist, emptyList(), target.album,
+            "B000000020", null, 125000, null, kotlinx.serialization.json.JsonObject(emptyMap()))
+        fun find(vararg tracks: ProviderTrack) = lookup.match(ProviderCollection(
+            ProviderBrowseKey("amazon", "album", "B000000020"), "Collected Pieces", tracks = tracks.toList()), target)
+        fun raw(json: String) = kotlinx.serialization.json.Json.parseToJsonElement(json) as kotlinx.serialization.json.JsonObject
+        assertEquals(row, find(row))
+        assertNull(find(row, row.copy(id = "B000000022")))
+        assertNull(find(row.copy(album = "Collected Pieces (Remastered)")))
+        assertNull(find(row.copy(albumId = "B000000029")))
+        assertNull(find(row.copy(title = "Intro (Live)")))
+        assertNull(find(row.copy(raw = raw("""{"explicit":false}"""))))
+        assertNull(find(row.copy(raw = raw("""{"isrc":"USABC2312346"}"""))))
+    }
+
+    @Test fun onlyTheOriginalAlbumCanSupplyANumericLinkAndAnAmazonAlbumKey() {
+        val lookup = ProviderAlbumLookup()
+        val wanted = com.cosmotune.music.data.sources.TrackMatcher.Target("Suite: Intro", "Performer",
+            150, "The Collection", recordingIsrc = "USABC2312345")
+        val index = """{"isrc":"USABC2312345","album":{"id":314159,"title":"The Collection"}}"""
+        val page = """<script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"pageData":{
+            "entityUniqueId":"deezer|album|314159","sections":[{"links":[
+             {"platform":"amazonMusic","uniqueId":"amazon|album|B000000020","url":"https://music.amazon.com/albums/B000000020"}
+            ]}]}}}}</script>"""
+        fun find(metadata: String = index, html: String = page) = lookup.linkedAlbum(wanted) { url ->
+            when (url) {
+                "https://api.deezer.com/track/isrc:USABC2312345" -> metadata
+                "https://album.link/d/314159" -> html
+                else -> fail("The index must never pick a request URL")
+            }
+        }
+        assertEquals(ProviderBrowseKey("amazon", "album", "B000000020"), find())
+        assertNull(find(index.replace("USABC2312345", "USABC2312346")))
+        assertNull(find(index.replace("The Collection", "The Collection (Remastered)")))
+        assertNull(find(index.replace("314159", "\"123/other\"")))
+        assertNull(find(html = page.replace("deezer|album", "deezer|song")))
+        assertNull(find(html = page.replace("music.amazon.com", "music.amazon.com.example.org")))
+        assertNull(find(html = page.replace("albums/B000000020", "albums/B000000099")))
+        assertNull(find(html = "no linked release"))
     }
 
     private val refusesSearch = """
@@ -64,6 +190,41 @@ class ProviderRecordingCodeTest {
             manager.trust(manager.inspect { packageBytes("plain", searchOnly).inputStream() })
             assertFalse(manager.looksUpByIsrc("plain"))
             assertNull(manager.byIsrc("plain", "USUG11904206", "Blinding Lights", "The Weeknd"))
+        }
+    }
+
+    @Test fun aBareAvailabilityIdRetainsThePackagesQualifiedTrackMetadataAndOriginalLookupId() = runBlocking<Unit> {
+        val script = """
+            registerExtension({
+              checkAvailability:function(){return {available:true,track_id:'42'};},
+              getTrack:function(){return {id:'deezer:42',deezer_id:'42',provider_id:'deezer',
+                name:'Catalogue title', artists:'Singer', duration_ms:247000, isrc:'INABC0112345'};}
+            });
+        """.trimIndent()
+        ProviderManager(ProviderStore(temporary.newFolder(), UnsealedProviderFiles)).use { manager ->
+            manager.trust(manager.inspect { packageBytes("deezer", script).inputStream() })
+            val found = assertNotNull(manager.byIsrc("deezer", "INABC0112345", "Queue title", "Singer", 237_000))
+            assertEquals("Catalogue title", found.title)
+            assertEquals(247_000L, found.durationMs)
+            assertEquals("42", found.id)
+            assertEquals("deezer:42", manager.track("deezer", "deezer:42")?.id)
+            assertNull(manager.byIsrc("deezer", "USUG11904206", "Queue title", "Singer"))
+        }
+    }
+
+    @Test fun conflictingTrackIdsCannotBeSubstitutedByTheQueueMetadata() = runBlocking<Unit> {
+        for (value in listOf("other:42", "deezer:420", "420")) {
+            val script = """
+                registerExtension({
+                  checkAvailability:function(){return {available:true,track_id:'42'};},
+                  getTrack:function(){return {id:'$value',deezer_id:'42',provider_id:'deezer',name:'Another recording'};}
+                });
+            """.trimIndent()
+            ProviderManager(ProviderStore(temporary.newFolder(), UnsealedProviderFiles)).use { manager ->
+                manager.trust(manager.inspect { packageBytes("deezer", script).inputStream() })
+                assertNull(manager.track("deezer", "42"))
+                assertNull(manager.byIsrc("deezer", "INABC0112345", "Song", "Singer"))
+            }
         }
     }
 

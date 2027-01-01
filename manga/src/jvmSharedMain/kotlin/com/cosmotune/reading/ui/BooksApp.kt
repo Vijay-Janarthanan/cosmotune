@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.dp
 import com.cosmotune.manga.ui.*
 import com.cosmotune.reading.data.*
 import com.cosmotune.ui.blocks.ModeNav
+import com.cosmotune.ui.blocks.BindPage
+import kotlinx.coroutines.ensureActive
 import com.cosmotune.ui.components.CosmoIcons
 import com.cosmotune.ui.orbit.OrbitCardChip
 import com.cosmotune.ui.orbit.LocalOrbitUndo
@@ -137,31 +139,59 @@ fun readingGlances(): Map<com.cosmotune.design.AppMode, com.cosmotune.ui.kit.Mod
 }
 
 /** Where Read is: its tab and what is pushed over it. */
-internal class ReadNavigation(tab: String) {
+internal class ReadNavigation(tab: String,
+    val browseCategory: MutableState<String> = mutableStateOf(FullBookCatalogue.NAME),
+    val browseQuery: MutableState<String> = mutableStateOf("")) {
     var novels by mutableStateOf(false)
     val returnFocus = ReadingReturnFocus()
     var tab by mutableStateOf(tab)
     var book by mutableStateOf<ReadingBook?>(null)
     var recovery by mutableStateOf<RecoverBook?>(null)
     var publication by mutableStateOf<ReadingPublication?>(null)
+    private val editionHistory = ArrayDeque<ReadingPublication>()
+    var audioEdition by mutableStateOf<String?>(null)
+        private set
+    fun openEdition(edition: ReadingPublication) {
+        publication?.let { current ->
+            if (current.id == edition.id) return
+            if (editionHistory.size >= 12) editionHistory.removeFirst()
+            editionHistory.addLast(current)
+        }
+        publication = edition
+    }
+    fun openRecording(id: String) { audioEdition = id }
+    private fun clearEditions() {
+        editionHistory.clear()
+        audioEdition = null
+        publication = null
+    }
     var search by mutableStateOf(false)
     /** What Search's box holds (kept while a result's page stands over it), and its hold on the box. */
     var query by mutableStateOf("")
     val searchFocus = com.cosmotune.ui.search.CosmoSearchFocus()
-    val atRoot: Boolean get() = book == null && publication == null && !search && !novels
+    val atRoot: Boolean get() = book == null && publication == null && !search && !novels && recovery == null
 
     /** The round Search button: opens Search, or, on it, clears the box and focuses it. */
     fun tapSearch() {
         novels = false
-        if (search && book == null && publication == null) query = "" else { book = null; publication = null; search = true }
+        recovery = null
+        if (search && book == null && publication == null) query = "" else { book = null; clearEditions(); search = true }
         searchFocus.request()
     }
 
-    fun select(next: String) { tab = next; book = null; publication = null; search = false; novels = false }
+    fun select(next: String) { tab = next; book = null; clearEditions(); search = false; novels = false; recovery = null }
+
+    fun showFreeBooks() {
+        browseCategory.value = FullBookCatalogue.NAME
+        browseQuery.value = ""
+        select(BookTabs.BROWSE)
+    }
 
     fun back(): Boolean = when {
+        recovery != null -> { recovery = null; true }
         novels -> { novels = false; true }
-        publication != null -> { publication = null; true }
+        audioEdition != null -> { audioEdition = null; true }
+        publication != null -> { publication = editionHistory.removeLastOrNull(); true }
         book != null -> { book = null; true }
         search -> { search = false; true }
         tab != BookTabs.HOME -> { tab = BookTabs.HOME; true }
@@ -194,7 +224,9 @@ private fun ReadContent(repository: ReadingRepository, pages: PageCache, content
     showNavigation: Boolean, showAccount: Boolean) {
     val scope = rememberUiCoroutineScope()
     var savedTab by rememberSaveable { mutableStateOf(BookTabs.HOME) }
-    val navigation = remember { ReadNavigation(savedTab) }
+    val category = rememberSaveable { mutableStateOf(FullBookCatalogue.NAME) }
+    val browseQuery = rememberSaveable { mutableStateOf("") }
+    val navigation = remember { ReadNavigation(savedTab, category, browseQuery) }
     LaunchedEffect(navigation.tab) { savedTab = navigation.tab }
     var document by remember { mutableStateOf<ReadingDocument?>(null) }
     var beside by remember { mutableStateOf<ReadingDocument?>(null) }
@@ -215,18 +247,41 @@ private fun ReadContent(repository: ReadingRepository, pages: PageCache, content
                 val opened = try { repository.openDocument(book.id) }
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (failure: Exception) {
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
                     if (repository.state.value.books.none { it.id == book.id }) throw failure
                     navigation.recovery = RecoverBook(book, failure.message ?: "This file could not be opened.", locator, second)
                     return@action
                 }
                 // Never replace a good saved position just because a tap on a note failed to open the file.
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 if (locator != null) repository.saveLocator(book.id, locator)
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 if (second) beside = opened else document = opened
             }
             finally { busy = false }
         }
     }
     fun open(book: ReadingBook) = openAt(book, null)
+    fun leaveReader() {
+        loading?.cancel()
+        choosingBeside = false
+        beside = null
+        document = null
+    }
+    fun selectTab(tab: String) { leaveReader(); navigation.select(tab) }
+    fun searchBooks() { leaveReader(); navigation.tapSearch() }
+    ModeNav.mangaSearch.BindPage(
+        document != null || !navigation.atRoot || navigation.tab != BookTabs.HOME,
+        onBack = {
+            when {
+                choosingBeside -> choosingBeside = false
+                beside != null -> beside = null
+                document != null -> leaveReader()
+                else -> { loading?.cancel(); navigation.back() }
+            }
+        },
+        onReselect = { selectTab(BookTabs.of(it)) },
+    )
     LaunchedEffect(repository) {
         resumeBook.collect { id ->
             if (id != null && resumeBook.compareAndSet(id, null)) {
@@ -239,14 +294,14 @@ private fun ReadContent(repository: ReadingRepository, pages: PageCache, content
     // The page states where it starts before it listens to the desktop sidebar's rows.
     LaunchedEffect(Unit) {
         ModeNav.mangaTab.value = navigation.tab
-        ModeNav.mangaTab.collect { name -> val next = BookTabs.of(name); if (next != navigation.tab) navigation.select(next) }
+        ModeNav.mangaTab.collect { name -> val next = BookTabs.of(name); if (next != navigation.tab) selectTab(next) }
     }
     LaunchedEffect(navigation.tab) { ModeNav.mangaTab.value = navigation.tab }
     // The desktop sidebar's Search row: lit while Search is open; its tap opens it (or clears and focuses it); another row closes it.
     LaunchedEffect(navigation.search) { ModeNav.mangaSearch.open.value = navigation.search }
     LaunchedEffect(Unit) {
         val seen = ModeNav.mangaSearch.taps.value
-        launch { ModeNav.mangaSearch.taps.collect { if (it != seen) navigation.tapSearch() } }
+        launch { ModeNav.mangaSearch.taps.collect { if (it != seen) searchBooks() } }
         ModeNav.mangaSearch.open.drop(1).collect { open -> if (!open && navigation.search) navigation.search = false }
     }
     LaunchedEffect(document != null) { onReaderVisibility(document != null) }
@@ -299,11 +354,13 @@ private fun ReadContent(repository: ReadingRepository, pages: PageCache, content
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth >= 840.dp
             val second = beside?.takeIf { wide && it.book.id != current.book.id }
-            if (second == null) BookReader(repository, current, onBack = { document = null; beside = null }, onBeside = if (wide) ({ choosingBeside = true }) else null)
+            if (second == null) key(current.book.id) {
+                BookReader(repository, current, onBack = { document = null; beside = null }, onBeside = if (wide) ({ choosingBeside = true }) else null)
+            }
             else Row(Modifier.fillMaxSize()) {
-                BookReader(repository, current, onBack = { document = second; beside = null }, Modifier.weight(1f))
+                key(current.book.id) { BookReader(repository, current, onBack = { document = second; beside = null }, Modifier.weight(1f)) }
                 Box(Modifier.fillMaxHeight().width(1.dp).background(orbitLook().dim.copy(alpha = 0.3f)))
-                BookReader(repository, second, onBack = { beside = null }, Modifier.weight(1f))
+                key(second.book.id) { BookReader(repository, second, onBack = { beside = null }, Modifier.weight(1f)) }
             }
         }
         if (choosingBeside) BesideSheet(repository.state.collectAsUiState().value.books.filter { it.id != current.book.id }, onPick = { book ->
@@ -312,15 +369,15 @@ private fun ReadContent(repository: ReadingRepository, pages: PageCache, content
         }, onDismiss = { choosingBeside = false })
         return
     }
-    MangaBackHandler(!navigation.atRoot || navigation.tab != BookTabs.HOME) { navigation.back() }
+    MangaBackHandler(!navigation.atRoot || navigation.tab != BookTabs.HOME) { loading?.cancel(); navigation.back() }
     if (navigation.novels) {
         MangaApp(contentPadding = contentPadding, showHeader = false, showNavigation = false,
             onReaderVisibility = onReaderVisibility, onExitNovels = { navigation.novels = false })
         return
     }
-    ReadModeFrame(BookTabs.bar, navigation.tab, { navigation.select(it) }, showNavigation, showNavigation && navigation.atRoot, onMusic, showAccount,
+    ReadModeFrame(BookTabs.bar, navigation.tab, ::selectTab, showNavigation, showNavigation && navigation.atRoot, onMusic, showAccount,
         modifier = Modifier.testTag("books:root").padding(top = contentPadding.calculateTopPadding()),
-        search = com.cosmotune.ui.shell.CosmoNavSearch("Search", selected = navigation.search, onClick = navigation::tapSearch)) { chrome ->
+        search = com.cosmotune.ui.shell.CosmoNavSearch("Search", selected = navigation.search, onClick = ::searchBooks)) { chrome ->
         val bottom = chrome.calculateBottomPadding() + contentPadding.calculateBottomPadding()
         val page = ReadScope(repository, pages, navigation, onMusic, showAccount, bottom, ::action, ::open, { book, locator -> openAt(book, locator) },
             { error = it }, busy, pick, addFolder, { scanFolders(quiet = false) })
@@ -333,9 +390,9 @@ private fun ReadContent(repository: ReadingRepository, pages: PageCache, content
                 val publication = navigation.publication
                 val book = navigation.book
                 when {
-                    publication != null -> BookDetails(page, publication)
-                    book != null -> BookLocalDetails(page, book)
-                    navigation.search -> BookSearchPage(page)
+                    publication != null -> androidx.compose.runtime.key(publication.id) { BookDetails(page, publication) }
+                    book != null -> key(book.id) { BookLocalDetails(page, book) }
+                    navigation.search -> holder.SaveableStateProvider("tab:search") { BookSearchPage(page) }
                     navigation.tab == BookTabs.BROWSE -> holder.SaveableStateProvider("tab:browse") { BookDiscover(page) }
                     navigation.tab == BookTabs.SHELVES -> holder.SaveableStateProvider("tab:shelves") { BookShelves(page) }
                     navigation.tab == BookTabs.NOTES -> holder.SaveableStateProvider("tab:notes") { BookNotes(page) }
@@ -394,7 +451,8 @@ private fun BookCard(scope: ReadScope, book: ReadingBook, width: Dp? = null) {
 
 @Composable
 internal fun PublicationCard(scope: ReadScope, publication: ReadingPublication, width: Dp? = null) {
-    ReadCoverCard(publication.title, publication.authors.firstOrNull(), publication.coverUrl, onClick = { scope.navigation.publication = publication }, width = width, key = publication.id)
+    ReadCoverCard(publication.title, publication.editionLine(compact = true).ifBlank { null }, publication.coverUrl,
+        onClick = { scope.navigation.publication = publication }, width = width, key = publication.id)
 }
 
 /** The order of Shelves: the latest read or added first, the title, or when it was added. */
@@ -447,6 +505,7 @@ private fun BookShelves(scope: ReadScope) {
     var tag by rememberSaveable { mutableStateOf<String?>(null) }
     val tags = state.books.flatMap { it.tags }.distinct().sortedBy { it.lowercase() }
     val books = state.shelf(shelf, "").filter { tag == null || tag in it.tags }.ordered(order, state)
+    val transfer = readingTransferMenu(scope)
     // Choosing several books at once, to tag them or mark them finished together; the list shows a tick on each row.
     var selecting by rememberSaveable { mutableStateOf(false) }
     var chosen by remember { mutableStateOf(emptySet<String>()) }
@@ -472,6 +531,7 @@ private fun BookShelves(scope: ReadScope) {
                     ReadIconButton(CosmoIcons.Plus, "Add books", { if (!scope.busy) adding = true }, Modifier.testTag("books:import"))
                     com.cosmotune.ui.orbit.OrbitMenu(adding, { adding = false }, listOfNotNull(
                         com.cosmotune.ui.orbit.OrbitMenuItem("Import a book file", detail = "EPUB, PDF, Kindle, FB2, Word, text, CBZ or CHM help", icon = CosmoIcons.Plus) { scope.importBooks() },
+                        transfer,
                         com.cosmotune.ui.orbit.OrbitMenuItem("Add a folder of books", detail = "New books in it are added each time Read opens", icon = CosmoIcons.Library) { scope.addFolder() },
                         com.cosmotune.ui.orbit.OrbitMenuItem("Check folders for new books", icon = CosmoIcons.Repeat) { scope.scanFolders() }.takeIf { state.folders.isNotEmpty() },
                         com.cosmotune.ui.orbit.OrbitMenuItem("Save a web page", detail = "An article's text and pictures, to read later", icon = CosmoIcons.Explore) { clipping = "page" },
@@ -730,9 +790,11 @@ internal fun bookFacts(book: ReadingBook, zone: java.time.ZoneId = java.time.Zon
 /** What Read's search asks: books (their titles and authors) or authors alone. */
 internal enum class BookSearchKind(val id: String, val label: String) { BOOKS("books", "Books"), AUTHORS("authors", "Authors") }
 
-/** Where Read's search looks: everywhere it can, the books on this device, Open Library, or Project Gutenberg. */
+/** Bibliographic searches are available separately. */
 internal enum class BookSearchSource(val id: String, val label: String) {
-    ALL("all", "All sources"), MINE("mine", "Your books"), OPEN_LIBRARY("openlibrary", "Open Library"), GUTENBERG("gutenberg", "Project Gutenberg");
+    ALL("all", "Ebooks"), MINE("mine", "Your books"), TAMIL(FullBookCatalogue.TAMIL, FullBookCatalogue.TAMIL_NAME),
+    COMMUNITY(ArchiveBookCatalogue.COMMUNITY, ArchiveBookCatalogue.COMMUNITY_NAME),
+    OPEN_LIBRARY("openlibrary", "Open Library"), GUTENBERG("gutenberg", "Project Gutenberg");
     companion object { fun of(id: String) = entries.firstOrNull { it.id == id } ?: ALL }
 }
 
@@ -768,12 +830,7 @@ internal fun ReadingState.searchBooks(query: String, kind: BookSearchKind, langu
 /** The key of Read's recent searches. */
 private const val READ_RECENT = "read"
 
-/**
- * Search (the round Search button), on the shared page ([com.cosmotune.ui.search.CosmoSearchPage]): Books or Authors; the language
- * (Open Library's own filter, and each book's metadata on this device) and the source (your books, Open Library, Project
- * Gutenberg). Project Gutenberg's search matches titles and authors together, so it is offered for Books only, and has no language
- * filter. Before anything is typed: the recent searches and what is trending on Open Library. A result opens its own page.
- */
+/** Search ebook listings and owned files by default. Open Library metadata is an explicit source. */
 @Composable
 private fun BookSearchPage(scope: ReadScope) {
     val state by scope.repository.state.collectAsUiState()
@@ -783,42 +840,69 @@ private fun BookSearchPage(scope: ReadScope) {
     var sourceId by rememberSaveable { mutableStateOf(BookSearchSource.ALL.id) }
     var language by rememberSaveable { mutableStateOf("") }
     val kind = BookSearchKind.entries.first { it.id == kindId }
-    val sources = if (kind == BookSearchKind.AUTHORS) BookSearchSource.entries - BookSearchSource.GUTENBERG else BookSearchSource.entries
+    val sources = if (kind == BookSearchKind.AUTHORS)
+        BookSearchSource.entries - setOf(BookSearchSource.GUTENBERG, BookSearchSource.COMMUNITY) else BookSearchSource.entries
     val source = BookSearchSource.of(sourceId).takeIf { it in sources } ?: BookSearchSource.ALL
-    val languageOffered = source != BookSearchSource.GUTENBERG
+    val languageOffered = source != BookSearchSource.GUTENBERG && source != BookSearchSource.TAMIL
     val shownLanguage = if (languageOffered) language else ""
     var results by remember { mutableStateOf(emptyList<ReadingPublication>()) }
     var searching by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
     val term = query.trim()
-    LaunchedEffect(term, kind, source, shownLanguage, retry) { withContext(Dispatchers.Main.immediate) {
-        results = emptyList(); failure = null
+    var offset by remember(term, kind, source, shownLanguage) { mutableIntStateOf(0) }
+    var more by remember(term, kind, source, shownLanguage) { mutableStateOf<Int?>(null) }
+    val useTamil = source == BookSearchSource.TAMIL || (source == BookSearchSource.ALL &&
+        (shownLanguage == "tam" || (shownLanguage.isEmpty() && FullBookCatalogue.tamilQuery(term))))
+    var resultSource by remember(term, kind, source, shownLanguage) { mutableStateOf("") }
+    val remoteName = when {
+        useTamil -> FullBookCatalogue.TAMIL_NAME
+        source == BookSearchSource.COMMUNITY || resultSource == ArchiveBookCatalogue.COMMUNITY -> ArchiveBookCatalogue.COMMUNITY_NAME
+        source == BookSearchSource.OPEN_LIBRARY -> "Open Library"
+        else -> "Project Gutenberg"
+    }
+    LaunchedEffect(term, kind, source, shownLanguage, retry, offset) { withContext(Dispatchers.Main.immediate) {
+        if (offset == 0) results = emptyList()
+        failure = null
         if (term.length < 2 || source == BookSearchSource.MINE) { searching = false; return@withContext }
         searching = true
         try {
-            kotlinx.coroutines.delay(400)
-            val openLibrary = source == BookSearchSource.ALL || source == BookSearchSource.OPEN_LIBRARY
-            results = if (openLibrary) scope.repository.search(term, 0, author = kind == BookSearchKind.AUTHORS, language = shownLanguage.ifBlank { null }).publications
-                else scope.repository.gutenberg(term).publications
+            if (offset == 0) kotlinx.coroutines.delay(400)
+            val page = when {
+                useTamil -> scope.repository.freeTamilBooks(term, offset)
+                source == BookSearchSource.COMMUNITY || (offset > 0 && resultSource == ArchiveBookCatalogue.COMMUNITY) ->
+                    scope.repository.communityBooks(term, offset, shownLanguage.ifBlank { null })
+                source == BookSearchSource.OPEN_LIBRARY ->
+                    scope.repository.search(term, offset, author = kind == BookSearchKind.AUTHORS, language = shownLanguage.ifBlank { null })
+                else -> scope.repository.freeBooks(term, offset, BOOK_SEARCH_LANGUAGES.find { it.first == shownLanguage }?.second,
+                    official = source == BookSearchSource.GUTENBERG || (offset > 0 && resultSource == "gutenberg"),
+                    includeCommunity = source == BookSearchSource.ALL && kind == BookSearchKind.BOOKS)
+            }
+            resultSource = page.sourceId
+            val rows = if (kind == BookSearchKind.AUTHORS && source != BookSearchSource.OPEN_LIBRARY) {
+                val words = term.split(Regex("""\s+"""))
+                page.publications.filter { row -> row.authors.any { name -> words.all { name.contains(it, ignoreCase = true) } } }
+            } else page.publications
+            results = if (offset == 0) rows else results + rows
+            more = page.nextOffset?.takeIf { it > offset }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (error: Exception) { failure = error.message ?: "The catalogue could not be searched." }
         finally { searching = false }
     } }
     val mine = if (source == BookSearchSource.ALL || source == BookSearchSource.MINE) state.searchBooks(term, kind, shownLanguage) else emptyList()
-    val found = results.distinctBy { it.id }
+    val found = remember(results) { results.distinctBy { it.id } }
+    val count = mine.size + found.size
     val recent by com.cosmotune.ui.search.CosmoRecentSearches.of(READ_RECENT).collectAsState()
-    val trending = remember(scope.pages, scope.repository) { readTrending(scope.pages, scope.repository) }
-    LaunchedEffect(trending) { trending.restore(); if (!trending.isFresh) runCatching { trending.fetchNow() } }
-    val trendingPage by trending.state.collectAsState()
+    val shelf = remember(scope.pages, scope.repository) { readFreeBooks(scope.pages, scope.repository) }
+    LaunchedEffect(shelf) { shelf.load() }
+    val shelfPage by shelf.state.collectAsUiState()
     fun keep(text: String) { if (text.isNotBlank()) com.cosmotune.ui.search.CosmoRecentSearches.add(READ_RECENT, text) }
     val status = when {
         term.length < 2 -> com.cosmotune.ui.search.CosmoSearchStatus.Idle
-        searching && mine.isEmpty() -> com.cosmotune.ui.search.CosmoSearchStatus.Searching
-        failure != null && mine.isEmpty() -> com.cosmotune.ui.search.CosmoSearchStatus.Failed(failure.orEmpty()) { retry++ }
         searching -> com.cosmotune.ui.search.CosmoSearchStatus.Searching
-        mine.isEmpty() && found.isEmpty() -> com.cosmotune.ui.search.CosmoSearchStatus.Empty()
-        else -> com.cosmotune.ui.search.CosmoSearchStatus.Results(mine.size + found.size, com.cosmotune.ui.search.searchCountLabel(mine.size + found.size, "book", "books"))
+        failure != null && count == 0 -> com.cosmotune.ui.search.CosmoSearchStatus.Failed(failure.orEmpty()) { retry++ }
+        count == 0 && more == null -> com.cosmotune.ui.search.CosmoSearchStatus.Empty()
+        else -> com.cosmotune.ui.search.CosmoSearchStatus.Results(count, com.cosmotune.ui.search.searchCountLabel(count, "book", "books"))
     }
     val filters = buildList {
         if (languageOffered) add(com.cosmotune.ui.search.CosmoSearchFilter("language", "Language",
@@ -848,8 +932,8 @@ private fun BookSearchPage(scope: ReadScope) {
             onRemove = { com.cosmotune.ui.search.CosmoRecentSearches.remove(READ_RECENT, it.title) },
             onClear = { com.cosmotune.ui.search.CosmoRecentSearches.clear(READ_RECENT) },
         ),
-        browseTitle = "Trending on Open Library",
-        browse = trendingPage.data?.publications?.takeIf { it.isNotEmpty() }?.let { books -> { side ->
+        browseTitle = FullBookCatalogue.NAME,
+        browse = shelfPage.data?.publications?.takeIf { it.isNotEmpty() }?.let { books -> { side ->
             item(key = "browse:trending") {
                 LazyRow(contentPadding = PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(ReadGutter)) {
                     items(books.take(15), key = { "trending:${it.id}" }) { publication -> PublicationCard(scope, publication, width = 112.dp) }
@@ -866,9 +950,17 @@ private fun BookSearchPage(scope: ReadScope) {
             }
             if (found.isNotEmpty()) {
                 item(key = "catalogue", span = { GridItemSpan(maxLineSpan) }) {
-                    ReadOverline(if (source == BookSearchSource.GUTENBERG) "Project Gutenberg" else "Open Library", Modifier.readBleed(side), inset = side)
+                    ReadOverline(remoteName, Modifier.readBleed(side), inset = side)
                 }
                 items(found, key = { "result:${it.id}" }) { publication -> PublicationCard(scope, publication) }
+            }
+            if (failure != null) item(key = "retry-page", span = { GridItemSpan(maxLineSpan) }) {
+                ReadInlineBanner("The catalogue could not be searched.", actionLabel = "Try again", onAction = { retry++ })
+            } else more?.let { next ->
+                item(key = "more-results", span = { GridItemSpan(maxLineSpan) }) {
+                    ReadButton(if (searching) "Loading…" else "More from $remoteName", { offset = next },
+                        modifier = Modifier.testTag("books:more-results"), enabled = !searching, kind = ReadKind.TONAL)
+                }
             }
         }
     }
@@ -880,6 +972,9 @@ private fun BookSearchPage(scope: ReadScope) {
  */
 internal fun readTrending(pages: PageCache, repository: ReadingRepository): CachedLoad<com.cosmotune.reading.data.ReadingSearchPage> =
     pages.entry("read:trending", SLOW_FRESH_MS, CacheCodec.json(com.cosmotune.reading.data.ReadingSearchPage.serializer())) { repository.trending(0) }
+
+internal fun readFreeBooks(pages: PageCache, repository: ReadingRepository) =
+    pages.entry("read:full-editions", SLOW_FRESH_MS, CacheCodec.json(ReadingSearchPage.serializer())) { repository.freeBooks() }
 
 /** A book's own tags: the tags already used as chips to toggle, and a field for a new one. */
 @Composable

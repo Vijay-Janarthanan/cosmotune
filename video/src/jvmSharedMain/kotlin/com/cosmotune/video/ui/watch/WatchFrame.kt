@@ -62,6 +62,10 @@ internal fun watchFrameHeight(width: Dp, max: Dp, aspect: Float, fill: Boolean):
     return (width / shape).coerceAtMost(max).coerceAtLeast(0.dp)
 }
 
+/** Theatre has its own wide, height-constrained frame. It must not inherit the crop chosen for a normal card. */
+internal fun watchFrameScale(fill: Boolean, theatre: Boolean): VideoScale =
+    if (fill && !theatre) VideoScale.FILL else VideoScale.FIT
+
 /**
  * The video in its frame with the one player's controls on it (`VideoPlayerBox`, the player-controls board the owner approved on
  * 2026-11-30): fitted whole or cut to fill as [WatchSession.fill] says, on [ground]. [onCinema] is full screen (its button, the
@@ -95,7 +99,7 @@ internal fun WatchVideoFrame(
             onEnterPip = onEnterPip,
             onBoundsChanged = onBounds,
             title = title,
-            scale = if (WatchSession.fill) VideoScale.FILL else VideoScale.FIT,
+            scale = watchFrameScale(WatchSession.fill, theatre?.on == true),
             ground = ground,
             poster = poster,
             theatre = theatre,

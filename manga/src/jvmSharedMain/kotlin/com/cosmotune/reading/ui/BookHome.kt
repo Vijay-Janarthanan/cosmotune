@@ -113,6 +113,8 @@ internal fun BookHome(scope: ReadScope) {
     val saved = remember(state.books, state.saved) { state.savedForShelf().takeLast(16).asReversed() }
     var stats by remember { mutableStateOf(false) }
     var history by remember { mutableStateOf(false) }
+    var vocabulary by remember { mutableStateOf(false) }
+    if (vocabulary) VocabularySheet(scope) { vocabulary = false }
     var files by remember { mutableStateOf(false) }
     if (stats) ReadingStatsSheet(state, onDismiss = { stats = false })
     if (history) BookHistorySheet(scope, onDismiss = { history = false })
@@ -123,6 +125,7 @@ internal fun BookHome(scope: ReadScope) {
         LazyColumn(Modifier.fillMaxSize().directionalFocus().testTag("books:home"), contentPadding = PaddingValues(bottom = scope.bottom)) {
             item(key = "heading") { ReadPageHead("Read", readHomeLabel(state, today)) }
             if (state.books.isEmpty() && saved.isEmpty()) {
+                item(key = "free-books") { FreeBooksShelf(scope) }
                 item(key = "classics") { Classics(scope) }
                 item(key = "empty") {
                     ReadWelcome("Find your next read", "Import books and comics from your device or browse free classics.",
@@ -142,6 +145,7 @@ internal fun BookHome(scope: ReadScope) {
                 item(key = "shelf:title") { ReadSection("On your shelf", onSeeAll = { scope.navigation.select(BookTabs.SHELVES) }) }
                 item(key = "shelf") { Ledge(scope, saved, shelf, state) }
             }
+            if (state.books.isNotEmpty() || saved.isNotEmpty()) item(key = "free-books") { FreeBooksShelf(scope) }
             // The yearly recap, through December and the first week of January.
             com.cosmotune.recap.YearRecaps.season(today)?.let { year -> com.cosmotune.recap.YearRecaps.of(year, state.readingDays).takeIf { !it.isEmpty } }?.let { recap ->
                 item(key = "recap") {
@@ -152,6 +156,7 @@ internal fun BookHome(scope: ReadScope) {
             item(key = "more:title") { ReadSection("More") }
             item(key = "more:listen") { HomeRow(Icons.Outlined.Headphones, "Listen", "Audiobooks, yours and free ones") { scope.navigation.select(BookTabs.LISTEN) } }
             item(key = "more:history") { HomeRow(CosmoIcons.Clock, "History", "What you opened, by day") { history = true } }
+            item(key = "more:vocabulary") { HomeRow(CosmoIcons.Translate, "Vocabulary", "${state.vocabulary.size} words saved on this device") { vocabulary = true } }
             item(key = "more:files") { HomeRow(CosmoIcons.Library, "Files", "Every book file on this device") { files = true } }
         }
     }
@@ -251,6 +256,22 @@ private fun WeekOfMoons(state: ReadingState, today: LocalDate, onOpen: () -> Uni
     }
 }
 
+@Composable
+private fun FreeBooksShelf(scope: ReadScope) {
+    val entry = remember(scope.pages, scope.repository) { readFreeBooks(scope.pages, scope.repository) }
+    val result by entry.state.collectAsUiState()
+    LaunchedEffect(entry) { entry.load() }
+    val books = result.data?.publications.orEmpty()
+    Column(Modifier.testTag("books:free-books")) {
+        ReadSection(FullBookCatalogue.NAME, subtitle = "Complete editions from Project Gutenberg", onSeeAll = scope.navigation::showFreeBooks)
+        when {
+            books.isNotEmpty() -> Ledge(scope, books.take(12), focusPrefix = "free-books")
+            result.refreshing || result.error == null -> ReadLoadingShelf(106.dp, 160.dp, ReadMargin + 4.dp, 14.dp)
+            else -> ReadInlineBanner("The book catalogue is unavailable.", actionLabel = "Try again", onAction = { entry.refresh() })
+        }
+    }
+}
+
 /** Standard Ebooks supplies verified EPUB links in its feed. Cache the listings just like Browse, without downloading a book. */
 @Composable
 private fun Classics(scope: ReadScope) {
@@ -287,7 +308,8 @@ private fun Classics(scope: ReadScope) {
 
 /** The ledge stays just below the covers, including when larger text wraps the access labels. */
 @Composable
-private fun Ledge(scope: ReadScope, publications: List<ReadingPublication>, books: List<ReadingBook> = emptyList(), state: ReadingState? = null) {
+private fun Ledge(scope: ReadScope, publications: List<ReadingPublication>, books: List<ReadingBook> = emptyList(), state: ReadingState? = null,
+    focusPrefix: String = "listing") {
     val look = orbitLook()
     Box(Modifier.fillMaxWidth().testTag("books:shelf-row")) {
         Box(Modifier.fillMaxWidth().padding(horizontal = ReadMargin - 4.dp).padding(top = 157.dp).height(13.dp).clip(RoundedCornerShape(5.dp))
@@ -301,9 +323,10 @@ private fun Ledge(scope: ReadScope, publications: List<ReadingPublication>, book
                 }
             }
             items(publications, key = { "publication:${it.sourceId}:${it.id}" }) { publication ->
+                val focus = "$focusPrefix:${publication.id}"
                 ShelfBook(publication.id, publication.title, publication.coverUrl, publication.accessLabel(),
-                    modifier = scope.navigation.returnFocus.card("listing:${publication.id}")) {
-                    scope.navigation.returnFocus.pending = "listing:${publication.id}"; scope.navigation.publication = publication
+                    modifier = scope.navigation.returnFocus.card(focus)) {
+                    scope.navigation.returnFocus.pending = focus; scope.navigation.publication = publication
                 }
             }
         }
@@ -324,7 +347,9 @@ private fun ShelfBook(id: String, title: String, cover: Any?, access: String, fr
             Box(Modifier.width(5.dp).height(160.dp).background(Color.Black.copy(alpha = 0.18f)))
             fraction?.let { OrbitMoon(it, look, Modifier.align(Alignment.BottomEnd).padding(8.dp), size = 18.dp, color = Color.White) }
         }
-        Text(access, style = ReadType.meta(), color = look.dim, modifier = Modifier.padding(top = 15.dp))
+        if (id.startsWith("gutenberg:")) Text(title, style = ReadType.rowTitle(), color = look.ink,
+            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 15.dp))
+        Text(access, style = ReadType.meta(), color = look.dim, modifier = Modifier.padding(top = if (id.startsWith("gutenberg:")) 2.dp else 15.dp))
     }
 }
 

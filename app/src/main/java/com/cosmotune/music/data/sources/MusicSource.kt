@@ -52,6 +52,8 @@ data class SourceStream(
      * reproduces the stream already playing.
      */
     val sourceConfigId: String? = null,
+    /** Prevent a late decoder result from overwriting a newer lookup for the same provider. */
+    val comparison: AudioSourceComparisons.Ticket? = null,
 )
 
 /**

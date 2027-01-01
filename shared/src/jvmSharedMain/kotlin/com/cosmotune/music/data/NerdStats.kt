@@ -280,7 +280,9 @@ object NerdStats {
     private val declared = ConcurrentHashMap<String, StreamFormat>()
 
     /** Authoritative source name that supplied the stream, keyed by media/track id. */
-    private val sources = ConcurrentHashMap<String, String>()
+    data class SourceIdentity(val name: String, val id: String?,
+        val comparison: com.cosmotune.music.data.sources.AudioSourceComparisons.Ticket?)
+    private val sources = ConcurrentHashMap<String, SourceIdentity>()
 
     fun onStreamPicked(videoId: String, kbps: Int, source: String? = null) {
         if (kbps > 0) {
@@ -290,7 +292,7 @@ object NerdStats {
         }
         if (!source.isNullOrBlank()) {
             if (sources.size >= MAX_REMEMBERED) sources.clear()
-            sources[videoId] = source
+            recordSource(videoId, source)
         }
     }
 
@@ -301,22 +303,24 @@ object NerdStats {
         declared[trackId] = format
         if (!source.isNullOrBlank()) {
             if (sources.size >= MAX_REMEMBERED) sources.clear()
-            sources[trackId] = source
+            recordSource(trackId, source)
         }
     }
 
-    fun recordSource(mediaId: String?, source: String?) {
+    fun recordSource(mediaId: String?, source: String?, id: String? = null,
+        comparison: com.cosmotune.music.data.sources.AudioSourceComparisons.Ticket? = null) {
         if (mediaId.isNullOrBlank() || source.isNullOrBlank()) return
         if (sources.size >= MAX_REMEMBERED) sources.clear()
-        sources[mediaId] = source
+        sources[mediaId] = SourceIdentity(source, id ?: "youtube".takeIf { source == "YouTube" }, comparison)
     }
 
-    fun exactSourceFor(mediaId: String?): String? = mediaId?.let { sources[it] }
+    fun sourceIdentity(mediaId: String?): SourceIdentity? = mediaId?.let { sources[it] }
+    fun exactSourceFor(mediaId: String?): String? = sourceIdentity(mediaId)?.name
 
     fun sourceFor(mediaId: String?): String? {
         val key = mediaId ?: return null
-        return sources[key]
-            ?: SourceTrackKeys.parse(key)?.second?.let { sources[it] }
+        return sources[key]?.name
+            ?: SourceTrackKeys.parse(key)?.second?.let { sources[it]?.name }
     }
 
     fun pickedBitrateKbps(videoId: String?): Int? = videoId?.let { picked[it] }

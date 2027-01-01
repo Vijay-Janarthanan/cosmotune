@@ -237,8 +237,9 @@ class ParserBundleUpdates internal constructor(
             }
         }
         fun atomicWrite(file: File, text: String) {
-            file.parentFile.mkdirs()
-            val tmp = File(file.parentFile, file.name + ".tmp")
+            val parent = requireNotNull(file.absoluteFile.parentFile) { "The parser record needs a parent directory." }
+            parent.mkdirs()
+            val tmp = File(parent, file.name + ".tmp")
             tmp.outputStream().use { it.write(text.toByteArray(Charsets.UTF_8)); it.fd.sync() }
             atomicMove(tmp, file)
         }
@@ -258,7 +259,7 @@ private suspend fun fetchParserBytes(url: String, limit: Long): ByteArray = susp
     val call = parserHttp.newCall(Request.Builder().url(url).get().build())
     continuation.invokeOnCancellation { call.cancel() }
     call.enqueue(object : okhttp3.Callback {
-      override fun onFailure(call: okhttp3.Call, failure: java.io.IOException) { if (continuation.isActive) continuation.resumeWith(Result.failure(failure)) }
+      override fun onFailure(call: okhttp3.Call, e: java.io.IOException) { if (continuation.isActive) continuation.resumeWith(Result.failure(e)) }
       override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
         val result = runCatching { response.use {
             check(response.isSuccessful) { "Parser channel returned HTTP ${response.code}." }

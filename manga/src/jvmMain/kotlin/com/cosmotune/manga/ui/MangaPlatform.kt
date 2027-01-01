@@ -46,7 +46,7 @@ import com.cosmotune.manga.data.MangaImageImport
             selected
         }
         if (file != null) latest.value(file.name) { file.inputStream() }
-    }; Unit } }
+    } } }
 }
 @Composable internal actual fun MangaBackHandler(enabled: Boolean, onBack: () -> Unit) = Unit
 
@@ -73,7 +73,7 @@ import com.cosmotune.manga.data.MangaImageImport
             }
         } }
         result.fold(onSuccess = { if (it != null) latest.value(Result.success(it)) }, onFailure = { latest.value(Result.failure(it)) })
-    }; Unit } }
+    } } }
 }
 
 // A computer locks Manga behind Windows Hello or Touch ID where it has them, otherwise behind Manga's own PIN.
@@ -191,7 +191,7 @@ private fun desktopFrames(file: File): List<Pair<androidx.compose.ui.graphics.Im
             picked
         }
         chosen?.let { latest.value(it) }
-    }; Unit } }
+    } } }
 }
 
 @Composable internal actual fun MangaOpdsControls(state: com.cosmotune.manga.data.MangaLibraryState, update: ((com.cosmotune.manga.data.MangaLibraryState) -> com.cosmotune.manga.data.MangaLibraryState) -> Unit) {

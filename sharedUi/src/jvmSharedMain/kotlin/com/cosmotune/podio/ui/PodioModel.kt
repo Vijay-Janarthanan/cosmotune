@@ -35,11 +35,11 @@ internal val LANGUAGES = listOf("" to "All languages", "Tamil" to "Tamil", "Telu
 
 /** Keep Podio's familiar choices first, then expose the rest of the radio directories to every host. */
 val radioRegions by lazy {
-    (REGIONS + java.util.Locale.getISOCountries().map { it to java.util.Locale("", it).getDisplayCountry(java.util.Locale.ENGLISH) }
+    (REGIONS + java.util.Locale.getISOCountries().map { it to java.util.Locale.Builder().setRegion(it).build().getDisplayCountry(java.util.Locale.ENGLISH) }
         .sortedBy { it.second }).distinctBy { it.first }
 }
 val radioLanguages by lazy {
-    (LANGUAGES + java.util.Locale.getISOLanguages().map { java.util.Locale(it).getDisplayLanguage(java.util.Locale.ENGLISH) }
+    (LANGUAGES + java.util.Locale.getISOLanguages().map { java.util.Locale.forLanguageTag(it).getDisplayLanguage(java.util.Locale.ENGLISH) }
         .sorted().map { it to it }).distinctBy { it.first }
 }
 
@@ -55,7 +55,6 @@ internal data class InboxEpisode(val episode: PodcastEpisode, val show: PodcastS
 internal data class DirectoryPage(val title: String = "", val stations: List<RadioStation> = emptyList(), val shows: List<PodcastShow> = emptyList())
 
 private val DIRECTORY_CODEC = CacheCodec.json(DirectoryPage.serializer())
-private val INBOX_CODEC = CacheCodec.json(kotlinx.serialization.builtins.ListSerializer(InboxEpisode.serializer()))
 
 /**
  * The catalogue Podio uses when the host hands in none: one for the process, so the page caches that are kept by catalogue
@@ -593,38 +592,37 @@ internal class PodioModel(
 
     fun pasteOpml() { opmlText = ""; opmlError = null; importingOpml = true }
 
-    /**
-     * The newest episodes of the followed shows (up to 40 shows, four feeds at a time), newest first. A show
-     * that fails is left out; only when every one fails is it an error. The same follows are not fetched twice unless [force].
-     */
+    /** One rotating batch per refresh, retaining successful snapshots for every other show. */
     suspend fun loadInbox(follows: List<PodcastShow>, force: Boolean, episodeLimit: Int = 12) {
         val limit = episodeLimit.coerceIn(1, 24)
-        val key = listOf(limit.toString()) + follows.map { it.id }
+        val key = listOf(limit.toString()) + follows.map { it.id + ":" + library.state.value.showSettings[it.id]?.inboxEpisodes }
         if (!force && key == inboxFor && inboxError == null) return
         val generation = ++inboxGeneration
-        if (follows.isEmpty()) { inbox = emptyList(); inboxFor = key; inboxError = null; return }
-        // The episodes these follows showed last time come back at once (from memory, or the disk after a restart); they are
-        // fetched again only when older than the freshness window, or on Refresh.
-        val cacheKey = "podio:inbox:" + follows.joinToString(",") { it.id }.hashCode() + if (limit == 12) "" else ":$limit"
-        val entry = pages.entry(cacheKey, FEED_FRESH_MS, INBOX_CODEC) { fetchInbox(follows, limit) }
-        entry.restore()
-        if (generation != inboxGeneration) return
-        entry.state.value.data?.let { inbox = it }
-        if (!force && entry.isFresh) { inboxFor = key; inboxError = null; return }
-        inboxLoading = true; inboxError = null
+        inboxError = null
+        if (follows.isEmpty()) { inbox = emptyList(); inboxFor = key; inboxLoading = false; return }
+        suspend fun snapshots() = withContext(Dispatchers.IO) {
+            val saved = library.state.value
+            follows.flatMap { show ->
+                library.cachedEpisodes(show).take(saved.showSettings[show.id]?.inboxEpisodes ?: limit).map { InboxEpisode(it, show) }
+            }.distinctBy { it.episode.id }.sortedByDescending { PodioFormat.publishedAt(it.episode.published) ?: Long.MIN_VALUE }
+        }
+        inboxLoading = true
         try {
-            entry.fetchNow()
+            val cached = snapshots()
             if (generation != inboxGeneration) return
-            val state = entry.state.value
-            if (state.error != null) inboxError = "Couldn't refresh your shows. Check your connection and try again."
-            else { inbox = state.data.orEmpty(); inboxFor = key; learn(inbox) }
+            inbox = cached
+            val checks = library.state.value.feedChecks
+            if (!force && follows.all { show -> checks[show.id]?.let { !it.failed && System.currentTimeMillis() - it.successMs in 0L..FEED_FRESH_MS } == true }) {
+                inboxFor = key
+                return
+            }
+            PodioRefresh.refreshBatch(library, catalogue, follows, inbox = true)
+            val latest = snapshots()
+            if (generation == inboxGeneration) { inbox = latest; inboxFor = key }
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) {
+            if (generation == inboxGeneration) inboxError = "Couldn't refresh this batch. Previous episodes are still available."
         } finally { if (generation == inboxGeneration) inboxLoading = false }
-    }
-
-    /** What Following just fetched is what the background refresh need not announce again ([PodioRefresh.learn]). */
-    private fun learn(entries: List<InboxEpisode>) {
-        val seen = entries.groupBy { it.show.id }.map { (_, list) -> list.first().show to list.map { it.episode } }
-        save { it.copy(knownEpisodes = PodioRefresh.learn(it.knownEpisodes, seen), lastRefreshMs = System.currentTimeMillis()) }
     }
 
     /** Marks an episode heard (or not), as its row's or sheet's "Mark played" does. */
@@ -633,26 +631,7 @@ internal class PodioModel(
         else old.copy(progress = old.progress - item.id, completedEpisodes = old.completedEpisodes - item.id)
     }
 
-    private suspend fun fetchInbox(follows: List<PodcastShow>, episodeLimit: Int): List<InboxEpisode> {
-        val permits = Semaphore(4)
-        val fetched = coroutineScope {
-            follows.take(40).map { show -> async { permits.withPermit {
-                try {
-                    val feed = catalogue.feed(show.feed)
-                    val shown = if (show.artwork.isBlank()) show.copy(artwork = feed.show.artwork) else show
-                    // A show's own count (its settings sheet) before the app's.
-                    val own = PodioShowRules.settings(library.state.value, show.id).inboxEpisodes ?: episodeLimit
-                    feed.episodes.sortedByDescending { PodioFormat.publishedAt(it.published) ?: Long.MIN_VALUE }
-                        .take(own).map { InboxEpisode(it, shown) }
-                }
-                catch (e: CancellationException) { throw e }
-                catch (_: Exception) { null }
-            } } }.awaitAll()
-        }
-        if (fetched.all { it == null }) error("Every followed show failed")
-        return fetched.filterNotNull().flatten().distinctBy { it.episode.id }
-            .sortedByDescending { PodioFormat.publishedAt(it.episode.published) ?: Long.MIN_VALUE }.take(200)
-    }
+
 
     /** Fetches what the current section or search scope shows: the stations, or the podcast chart or results. */
     suspend fun loadDirectory(stations: Boolean) {

@@ -312,6 +312,9 @@ private const val FIND_EPISODE_FROM = 8
     val openLink: (String) -> Unit = { url -> PodioCatalogue.httpUrl(url)?.let { runCatching { uri.openUri(it) } } }
     BoxWithConstraints(Modifier.fillMaxSize().testTag("podio:show")) {
         val side = orbitPageSide(maxWidth)
+        // Reserve room for the show name before letting a large cover split words on a phone.
+        val textScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
+        val disc = ((maxWidth - side * 2) * 0.34f / textScale).coerceIn(68.dp, OrbitHeaderSize.PAGE.disc)
         val episodes = feed?.episodes.orEmpty()
         val unplayed = episodes.filter { !env.isPlayed(it.item().id, it.durationSeconds * 1000) }
         val inboxIds = remember(m.inbox) { m.inbox.map { it.episode.id }.toSet() }
@@ -333,6 +336,7 @@ private const val FIND_EPISODE_FROM = 8
             if (show != null) item(key = "card") {
                 OrbitPageHeader(
                     cover = art, label = PodioFormat.episodeMeta("Podcast", episodeCount(episodes.size)), title = title,
+                    lead = { Disc(art, disc) },
                     subtitle = loaded?.let { "Playing: ${it.title}" } ?: show.author.ifBlank { null },
                     playing = showsPause, onPlay = play,
                     modifier = Modifier.padding(horizontal = side).padding(top = 6.dp).fillMaxWidth().testTag("podio:show-card"),
@@ -513,6 +517,15 @@ private const val FIND_EPISODE_FROM = 8
                     }
                 }
                 return@LazyColumn
+            }
+            val failed = shows.filter { env.saved.feedChecks[it.id]?.failed == true }
+            if (failed.isNotEmpty()) item(key = "failed-feeds") {
+                val first = failed.first()
+                val last = env.saved.feedChecks[first.id]?.successMs?.takeIf { it > 0 }?.let { "Last success " + PodioFormat.ago(it) } ?: "No successful check yet"
+                Text("${failed.size} unavailable · ${first.title} · $last", style = fonts.body, color = look.dim, modifier = Modifier.padding(horizontal = side))
+            }
+            if (shows.size > 40) item(key = "rotation") {
+                PodioTextAction("Check next 40 shows", look, fonts, { if (!m.inboxLoading) onRefresh() }, Modifier.padding(horizontal = side))
             }
             item(key = "segments") {
                 OrbitChipRow(side, Modifier.padding(top = 16.dp)) {
@@ -848,8 +861,8 @@ private const val PODIO_RECENT = "podio"
     val queued = env.queue.entries.any { it.id == item.id }
     val art = item.artwork.takeIf(String::isNotBlank)
     val (fill, ink) = coverFill(art, episode.title)
-    KitSheet(onDismiss) {
-        Column(Modifier.fillMaxWidth().heightIn(max = 720.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)
+    KitSheet(onDismiss, expanded = true) {
+        Column(Modifier.fillMaxWidth().heightIn(max = 720.dp).navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)
             .testTag("podio:episode-sheet"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             OrbitBiteCard(fill, Modifier.fillMaxWidth(), bite = {
                 OrbitPlayButton(now && env.playback.playing, { if (now) env.onToggle() else { m.playEpisode(entry); onDismiss() } }, look)
@@ -868,13 +881,16 @@ private const val PODIO_RECENT = "podio"
                                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
                         }
                     }
-                    Text(episode.title, style = fonts.heroTitle.copy(fontSize = 22.sp, lineHeight = 26.sp), color = ink, maxLines = 4, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 16.dp, end = 70.dp))
-                    PodioFormat.releasedAt(episode.published)?.let { out ->
-                        Text("Out $out", style = fonts.body.copy(fontSize = 13.sp), color = ink.copy(alpha = 0.75f), modifier = Modifier.padding(top = 6.dp).testTag("podio:episode:released"))
+                    Text(episode.title, style = fonts.heroTitle.copy(fontSize = 22.sp, lineHeight = 26.sp), color = ink,
+                        modifier = Modifier.padding(top = 16.dp))
+                    // Reserve the Play corner in the footer so long titles can use the entire width above it.
+                    Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(end = 60.dp)) {
+                        PodioFormat.releasedAt(episode.published)?.let { out ->
+                            Text("Out $out", style = fonts.body.copy(fontSize = 13.sp), color = ink.copy(alpha = 0.75f), modifier = Modifier.padding(top = 6.dp).testTag("podio:episode:released"))
+                        }
+                        val state = when { now -> "Playing now"; resumable -> PodioFormat.episodeMeta("Resume", PodioFormat.remaining(progress, episode.durationSeconds * 1000)); played -> "Played"; else -> "" }
+                        if (state.isNotBlank()) Text(state, style = fonts.body, color = ink.copy(alpha = 0.8f), modifier = Modifier.padding(top = 6.dp))
                     }
-                    val state = when { now -> "Playing now"; resumable -> PodioFormat.episodeMeta("Resume", PodioFormat.remaining(progress, episode.durationSeconds * 1000)); played -> "Played"; else -> "" }
-                    if (state.isNotBlank()) Text(state, style = fonts.body, color = ink.copy(alpha = 0.8f), modifier = Modifier.padding(top = 6.dp, end = 70.dp))
                 }
             }
             OrbitChipRow(0.dp) {

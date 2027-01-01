@@ -6,7 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.cosmotune.StartupRetry
 import com.cosmotune.music.R
 import com.cosmotune.music.auth.AndroidAccountHost
-import com.cosmotune.music.auth.AuthStore
+import com.cosmotune.music.CosmotuneApplication
 import com.cosmotune.video.account.AccountHostRegistry
 import com.cosmotune.music.auth.SignedIn
 import com.cosmotune.music.auth.GoogleAccountSession
@@ -116,7 +116,7 @@ enum class SearchSource { YOUTUBE, LIBRARY, ADDONS }
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
-    private val authStore = AuthStore(app)
+    private val authStore = CosmotuneApplication.authStore
 
     // Process-wide, so the playback service offers Like on the same tracks.
     private val _signedIn = SignedIn.state(app)
@@ -1639,7 +1639,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             // Home as it settles is kept for the next start, per listener (never the copy shown before the feed answered).
-            _home.debounce(2_000).collect { state ->
+            _home.collectLatest { state ->
+                delay(2_000)
                 if (state is UiState.Success && homeStaged == null && state.data.isNotEmpty()) MusicPages.saveHome(listenerKey(), state.data)
             }
         }
@@ -1690,8 +1691,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 AppSettings.smbPassword,
             ) { fields -> fields.toList() }
                 .drop(1)
-                .debounce(300)
-                .collect { reloadRemoteDetail(com.cosmotune.music.data.smb.SmbConfig.BROWSE_ID) }
+                .collectLatest {
+                    delay(300)
+                    reloadRemoteDetail(com.cosmotune.music.data.smb.SmbConfig.BROWSE_ID)
+                }
         }
         viewModelScope.launch {
             // A leftover APK only means "Install Now" for the session that
@@ -2030,10 +2033,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun publishProviderHomeShelves(shelves: List<HomeShelf>) {
         homeStaged?.let { staged -> staged += { publishProviderHomeShelves(shelves) }; return }
         val (kept, removed) = com.cosmotune.providers.ProviderHome.replacing((_home.value as? UiState.Success)?.data.orEmpty(), shelves)
-        removed.forEach { homeSeenTitles.remove(it.title.lowercase(Locale.ROOT)) }
-        _home.value = UiState.Success(kept)
-        publishHomeShelves(shelves)
-        _home.value = UiState.Success(com.cosmotune.music.data.recommendations.DiscoveryFeed.order((_home.value as? UiState.Success)?.data.orEmpty()))
+        removed.forEach { homeSeenTitles.remove(it.preferenceKey.lowercase()) }
+        val unique = shelves.distinctBy { it.preferenceKey }
+        homeSeenTitles.addAll(unique.map { it.preferenceKey.lowercase() })
+        _home.value = UiState.Success(com.cosmotune.music.data.recommendations.DiscoveryFeed.order(kept + unique))
     }
 
     /** Refreshes the core feed without blanking the current Play page first. */

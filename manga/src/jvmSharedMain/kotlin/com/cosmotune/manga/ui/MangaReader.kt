@@ -21,10 +21,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.ChromeReaderMode
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.ChromeReaderMode
 import androidx.compose.material.icons.rounded.ScreenLockRotation
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material.icons.rounded.ZoomOut
@@ -83,16 +83,6 @@ internal fun MangaReader(repository: MangaRepository, chapter: MangaChapter, boo
     onChapter: (MangaChapter) -> Unit = {}, onRecover: (() -> Unit)? = null) {
     val reading by repository.store.state.collectAsState()
     ReaderKeepScreenOn(reading.readerKeepScreenOn)
-    // Time with the reader open counts toward Statistics, a minute at a time (the last part minute when it closes).
-    LaunchedEffect(Unit) {
-        var since = System.currentTimeMillis()
-        try {
-            while (true) { kotlinx.coroutines.delay(60_000); val now = System.currentTimeMillis(); runCatching { repository.store.addReadingTime(now - since) }; since = now }
-        } finally {
-            val left = System.currentTimeMillis() - since
-            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { runCatching { repository.store.addReadingTime(left) } }
-        }
-    }
     key(chapter.id) {
         MangaBackHandler(true, onBack)
         var pages by remember { mutableStateOf(emptyList<MangaPage>()) }
@@ -280,6 +270,11 @@ private fun BoxScope.ReaderPages(repository: MangaRepository, chapter: MangaChap
     // A swipe or a drag means reading has started: the chrome steps aside (a tap on the middle brings it back).
     val pagerDragged by pager.interactionSource.collectIsDraggedAsState()
     val listDragged by scroll.interactionSource.collectIsDraggedAsState()
+    val clock = remember(chapter.id) { com.cosmotune.reading.ui.ReadingClock(idleAfterMs = 180_000L) }
+    LaunchedEffect(page, listDragged, pagerDragged) { clock.move() }
+    com.cosmotune.reading.ui.ReadingTimer(chapter.id, enabled = !library.isPrivate(chapter.bookId), clock = clock) { ms, _ ->
+        repository.store.addReadingTime(ms, chapter.bookId)
+    }
     LaunchedEffect(pagerDragged || listDragged) { if (pagerDragged || listDragged) hideControls() }
     LaunchedEffect(page) {
         // Fetch the next pages ahead of the reader (none on mobile data when that is asked); failures surface when the page is shown.
@@ -381,7 +376,7 @@ private fun BoxScope.ReaderPages(repository: MangaRepository, chapter: MangaChap
     fun advance() {
         if (mode == MangaReaderMode.WEBTOON && !webtoonFinished) scrollScreen(1)
         else if (lastShown || mode == MangaReaderMode.WEBTOON && webtoonFinished) scope.launch {
-            try { if (!library.incognito) repository.store.markRead(chapter, true); onNext() }
+            try { if (!library.isPrivate(chapter.bookId)) repository.store.markRead(chapter, true); onNext() }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { progressError = true }
         }
@@ -503,7 +498,7 @@ private fun BoxScope.ReaderPages(repository: MangaRepository, chapter: MangaChap
                 mangaText(if (!finished) "Next" else if (hasNext) "Next chapter" else "Finish"), ink, solidFill, ::advance)
             Spacer(Modifier.weight(1f))
             OrbitReaderButton(CosmoIcons.List, mangaText("Chapters"), ink, solidFill, actions.chapters, Modifier.testTag("manga:reader:chapters-button"))
-            OrbitReaderButton(Icons.Rounded.ChromeReaderMode, mangaText("Reading mode"), ink, solidFill, actions.mode, Modifier.testTag("manga:reader:mode"))
+            OrbitReaderButton(Icons.AutoMirrored.Rounded.ChromeReaderMode, mangaText("Reading mode"), ink, solidFill, actions.mode, Modifier.testTag("manga:reader:mode"))
             if (pointer) {
                 OrbitReaderButton(Icons.Rounded.ZoomOut, mangaText("Zoom out"), ink, solidFill, { zoomBy(0.8f) })
                 OrbitReaderButton(Icons.Rounded.ZoomIn, mangaText("Zoom in"), ink, solidFill, { zoomBy(1.25f) })

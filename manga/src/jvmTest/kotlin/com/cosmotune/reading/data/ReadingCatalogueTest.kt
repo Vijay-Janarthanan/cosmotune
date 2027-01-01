@@ -226,6 +226,15 @@ class ReadingCatalogueTest {
         }
     }
 
+    @Test fun emptyGutenbergSearchHasNoBookToOpen() = runBlocking<Unit> {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""<feed><title>Books: Missing</title>
+                <entry><id>https://www.gutenberg.org/ebooks.opds/</id><title>No records found.</title></entry></feed>"""))
+            val catalogue = GutenbergBookCatalogue(okhttp3.OkHttpClient(), server.url("/ebooks/search.opds/"))
+            assertTrue(catalogue.browse("Missing").publications.isEmpty())
+        }
+    }
+
     @Test fun gutenbergUsesDocumentedMetadataAndOnlyOffersOfficialFullFileLinks() = runBlocking<Unit> {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("""<feed><title>Books: Alice</title><entry><id>${server.url("/ebooks/11.opds")}</id>

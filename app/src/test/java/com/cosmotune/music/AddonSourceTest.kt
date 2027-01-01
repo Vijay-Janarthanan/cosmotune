@@ -911,6 +911,23 @@ class AddonSourceTest {
 
     // ── Rate limiting ─────────────────────────────────────────────────────
 
+    @Test
+    fun `retry after survives clearing answers and a second client`() = runBlocking {
+        route("/manifest.json", manifest())
+        route("/stream/t1", MockResponse().setResponseCode(429).setHeader("Retry-After", "60"))
+        val addon = AddonClient(config().baseUrl)
+        val first = addon.stream("t1", "lossless").exceptionOrNull()
+        assertTrue(first is com.cosmotune.music.data.sources.AddonRateLimited)
+        val count = server.requestCount
+        addon.clearCompletedTrackCalls()
+        addon.clear()
+        val second = AddonClient(config().baseUrl + "/manifest.json")
+        val again = second.search("different", "lossless").exceptionOrNull()
+        assertTrue(again is com.cosmotune.music.data.sources.AddonRateLimited)
+        assertTrue(second.searchCatalogue("forced", force = true).exceptionOrNull() is com.cosmotune.music.data.sources.AddonRateLimited)
+        assertEquals(count, server.requestCount)
+    }
+
     /**
      * A 429 must not read as "this addon does not have the track" — that is a
      * different and wrong conclusion, and it drops a working source out of the

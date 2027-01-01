@@ -4,19 +4,42 @@ import com.cosmotune.reading.data.*
 
 /** The label describes a provider's offer. A catalogue record or a protected licence alone says nothing about full text. */
 internal fun ReadingPublication.accessLabel(): String = when {
+    sourceId == ArchiveBookCatalogue.COMMUNITY -> "Check edition"
     links.any { it.downloadFormat != null } -> "Full text"
     links.any { it.kind == ReadingLinkKind.STREAM && it.count > 0 } -> "Page stream"
     links.any { it.kind == ReadingLinkKind.BORROW } -> "Library loan"
     links.any { it.kind == ReadingLinkKind.SAMPLE } -> "Sample"
     links.any { it.kind == ReadingLinkKind.BUY } -> "Buy at source"
     links.any { it.requiresExternalReader } -> "Protected"
+    sourceId == "gutenberg" -> "Check edition"
     else -> "Catalogue"
+}
+
+/** Show the source's scan count as such. It cannot establish the length or completeness of an EPUB. */
+internal fun ReadingPublication.editionLine(compact: Boolean = false): String {
+    val credit = if (compact) authors.firstOrNull().orEmpty() else authors.joinToString(", ")
+    if (sourceId != ArchiveBookCatalogue.COMMUNITY) return credit
+    val scans = scanImages?.let { if (it == 1) "1 scan image" else "$it scan images" }
+    return listOfNotNull(credit, scans, publishedDate, languages.firstOrNull()).filter(String::isNotBlank).joinToString(" · ")
+}
+
+/** A single Archive record may contain a whole series. Reopen only an unambiguous file of that record. */
+internal fun ReadingState.ownedEdition(publication: ReadingPublication, link: ReadingLink): ReadingBook? {
+    val format = link.downloadFormat ?: return null
+    val acquisition = ReadingAcquisition(publication.sourceId, publication.id, link.url)
+    return books.singleOrNull { it.format == format && it.acquisition == acquisition }
 }
 
 /** Do not repeat a downloaded publication on the shelf. A shared title or author cannot identify an edition. */
 internal fun ReadingState.savedForShelf(): List<ReadingPublication> {
     val downloaded = books.mapNotNull { it.sourceUrl?.takeIf(String::isNotBlank) }.toSet()
-    return saved.filterNot { publication -> publication.links.any { it.kind == ReadingLinkKind.DETAILS && it.url in downloaded } }
+    val acquired = books.mapNotNull { it.acquisition }.toSet()
+    return saved.filterNot { publication ->
+        if (publication.sourceId == ArchiveBookCatalogue.COMMUNITY) {
+            val offers = publication.links.filter { it.downloadFormat != null }
+            offers.isNotEmpty() && offers.all { ReadingAcquisition(publication.sourceId, publication.id, it.url) in acquired }
+        } else publication.links.any { it.kind == ReadingLinkKind.DETAILS && it.url in downloaded }
+    }
 }
 
 /** One item in Notes, whether opened from the whole library or a single chapter. */

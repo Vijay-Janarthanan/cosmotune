@@ -104,7 +104,7 @@ class Presence(
                     DebugLog.w(TAG, "presence ping refused: HTTP ${response.code}")
                     return
                 }
-                val text = response.body?.string().orEmpty()
+                val text = response.body.string()
                 runCatching { Json.parseToJsonElement(text).jsonObject["intervalSec"]?.jsonPrimitive?.intOrNull }
                     .getOrNull()
                     ?.let { intervalSec = it }

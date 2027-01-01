@@ -50,6 +50,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
@@ -146,6 +147,7 @@ import com.cosmotune.music.data.sources.SourceResolver
 import com.cosmotune.music.data.sources.SourceStream
 import com.cosmotune.music.data.sources.StreamFormat
 import com.cosmotune.music.data.sources.TrackMatcher
+import com.cosmotune.music.playback.smart.TransitionAudition
 import com.cosmotune.music.playback.smart.AutomixAnalysisSource
 import com.cosmotune.music.playback.smart.VersionAudioAligner
 import com.cosmotune.music.widget.MediaWidget
@@ -410,6 +412,9 @@ class PlaybackService : MediaLibraryService() {
             requestOutputReconfiguration()
         }
         override fun onAudioDevicesRemoved(removedDevices: Array<AudioDeviceInfo>) {
+            if (removedDevices.any { it.id == AudioOutputStatus.current.value.activeDeviceId }) {
+                com.cosmotune.audio.HeadphoneComparison.stop()
+            }
             if (removedDevices.filter { knownBluetoothOutputs.remove(it.id) }.isNotEmpty() && knownBluetoothOutputs.isEmpty()) {
                 val id = player?.currentMediaItem?.mediaId
                 bluetoothReconnect.disconnected(id, player?.playWhenReady == true || id == lastBluetoothPlayingId &&
@@ -564,6 +569,9 @@ class PlaybackService : MediaLibraryService() {
     private val failedSinceAudible = mutableSetOf<String>()
 
     /** Catches a track that says it is playing while its position stands still. */
+    private val deliveredBytes = java.util.concurrent.atomic.AtomicLong()
+    private val audioDelivery = com.cosmotune.music.playback.recovery.AudioDelivery()
+    private var emptyWidgetJob: Job? = null
     private val progressWatchdog = PlaybackProgressWatchdog(now = SystemClock::elapsedRealtime)
     private var watchdogJob: Job? = null
 
@@ -1036,6 +1044,7 @@ class PlaybackService : MediaLibraryService() {
             newPosition: Player.PositionInfo,
             reason: Int,
         ) {
+            audioDelivery.suspendSampling()
             if (oldPosition.mediaItem?.mediaId != newPosition.mediaItem?.mediaId) {
                 podioPositions.trySend(PodioPosition(oldPosition.mediaItem?.mediaId, oldPosition.positionMs, false))
             }
@@ -1147,6 +1156,23 @@ class PlaybackService : MediaLibraryService() {
             // session is currently pointed at.
             val exoPlayer = player ?: return
             if (state == Player.STATE_ENDED) {
+                val id = exoPlayer.currentMediaItem?.mediaId
+                if (id != null && exoPlayer.playWhenReady && exoPlayer.volume > 0f && !exoPlayer.isCurrentMediaItemLive &&
+                    !castPlayback.active && !WearBridge.watchSession.value && swappingMediaId == null &&
+                    crossfade?.isTransitioning() != true && exoPlayer.duration > 0L) {
+                    when (val action = audioDelivery.ended(id, exoPlayer.currentPosition, exoPlayer.duration, deliveredBytes.get())) {
+                        is com.cosmotune.music.playback.recovery.AudioDelivery.Action.Reopen -> {
+                            recoverStall(exoPlayer, PlaybackProgressWatchdog.Verdict.Recover(1, 0), action.positionMs)
+                            return
+                        }
+                        com.cosmotune.music.playback.recovery.AudioDelivery.Action.Stop -> {
+                            exoPlayer.pause()
+                            Toast.makeText(this@PlaybackService, "Audio ended early again. Choose another source.", Toast.LENGTH_LONG).show()
+                            return
+                        }
+                        else -> Unit
+                    }
+                }
                 SleepTimer.cancel()
                 // The queue ran dry, so no transition will ever close the last
                 // track out. Without this its history entry keeps whatever
@@ -1227,6 +1253,20 @@ class PlaybackService : MediaLibraryService() {
             // stage switches to that track on its own at the boundary.
             activeLoudness().nextMediaId = nextMediaIdOf(exoPlayer)
             if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) {
+                // Media3 also reports transient gaps while the current source is being replaced.
+                // Confirm the same session is still empty after the replacement callbacks settle.
+                emptyWidgetJob?.cancel()
+                if (timeline.isEmpty && exoPlayer.mediaItemCount == 0) {
+                    emptyWidgetJob = scope.launch {
+                        delay(350)
+                        if (exoPlayer !== player) return@launch
+                        if (com.cosmotune.music.playback.recovery.confirmedQueueRemoval(
+                            samePlayer = exoPlayer === player, count = exoPlayer.mediaItemCount,
+                            currentId = exoPlayer.currentMediaItem?.mediaId, replacingSource = swappingMediaId != null,
+                            hadSnapshot = MediaWidgetSnapshot.load(this@PlaybackService).hasTrack,
+                        )) publishEmptyWidgetState(exoPlayer)
+                    }
+                }
                 speakers.onLocalQueueChanged()
                 saveQueueSnapshot(exoPlayer)
                 refreshCustomLayouts()
@@ -1374,6 +1414,7 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
+        val serviceStarted = android.os.SystemClock.elapsedRealtime()
         AudioCache.playingUri = { id ->
             player?.currentMediaItem?.takeIf { it.mediaId == id }?.localConfiguration?.uri
         }
@@ -1397,7 +1438,7 @@ class PlaybackService : MediaLibraryService() {
         if (com.cosmotune.music.data.innertube.Innertube.cookie == null) {
             // The active session of the account registry, and the channel it acts as, the way the application restores it. The
             // legacy single cookie this used to read is not kept current by a profile switch or a renewal.
-            com.cosmotune.music.auth.AndroidYouTubeSession.publishActive(com.cosmotune.music.auth.AuthStore(this))
+            com.cosmotune.music.auth.AndroidYouTubeSession.publishActive(com.cosmotune.music.CosmotuneApplication.authStore)
         }
 
         // First, because everything below assumes it is standing up fresh and
@@ -1496,10 +1537,18 @@ class PlaybackService : MediaLibraryService() {
             if (dataSpec.uri.authority == "source") {
                 val directYouTube =
                     dataSpec.uri.getQueryParameter(DIRECT_YOUTUBE_PARAMETER) == "1"
+                val fullMediaId = mediaIdIn(dataSpec.uri)
+                val forced = QualityUpgrade.forcedStream(dataSpec.uri)
                 val stream = runBlocking(about) {
                     withTimeout(RESOLVE_TIMEOUT_MS) {
                         if (directYouTube) {
                             SourceResolver.youtubeFallback(SourceResolver.targetIn(dataSpec.uri))
+                        } else if (forced != null) {
+                            forced
+                        } else if (fullMediaId != null && SourceResolver.canUpgradeSource(fullMediaId) &&
+                            !OriginalVersion.isPinned(fullMediaId) &&
+                            dataSpec.uri.getQueryParameter(SourceResolver.MIX_PARAM) == null) {
+                            fastSource(fullMediaId, dataSpec.uri)
                         } else {
                             SourceResolver.resolve(dataSpec.uri)
                         }
@@ -1521,12 +1570,16 @@ class PlaybackService : MediaLibraryService() {
                         ?: "Source"
                 }
                 val trackParam = dataSpec.uri.getQueryParameter("t")
-                val fullMediaId = mediaIdIn(dataSpec.uri)
+                val actualSource = if (directYouTube) "youtube" else stream.sourceConfigId ?: configId
+                if (forced != null && fullMediaId != null && QualityUpgrade.isAuditioning(fullMediaId)) {
+                    return@Resolver dataSpec.buildUpon().setUri(Uri.parse(stream.url))
+                        .setHttpRequestHeaders(stream.headers).build()
+                }
                 NerdStats.onSourceStream(fullMediaId ?: trackParam, stream.format, sourceName)
                 if (fullMediaId != null) {
-                    NerdStats.recordSource(fullMediaId, sourceName)
+                    NerdStats.recordSource(fullMediaId, sourceName, actualSource, stream.comparison)
                 }
-                NerdStats.recordSource(trackParam, sourceName)
+                NerdStats.recordSource(trackParam, sourceName, actualSource, stream.comparison)
                 return@Resolver dataSpec.buildUpon()
                     .setUri(Uri.parse(stream.url))
                     .setHttpRequestHeaders(
@@ -1608,7 +1661,7 @@ class PlaybackService : MediaLibraryService() {
                 if (!proving) {
                     upgradedLoudnessRenditions.add(videoId)
                     NerdStats.onSourceStream(videoId, upgraded.format, sourceName)
-                    NerdStats.recordSource(videoId, sourceName)
+                    NerdStats.recordSource(videoId, sourceName, upgraded.sourceConfigId, upgraded.comparison)
                 }
                 // Logged because the alternative — a swap that silently never
                 // reached its stream — is indistinguishable in the logs from
@@ -1662,7 +1715,7 @@ class PlaybackService : MediaLibraryService() {
                 if (serving.format != StreamFormat()) {
                     NerdStats.onSourceStream(videoId, serving.format, sourceName)
                 }
-                NerdStats.recordSource(videoId, sourceName)
+                NerdStats.recordSource(videoId, sourceName, serving.sourceConfigId, serving.comparison)
                 // Read-ahead can pin JioSaavn's quick 320kbps answer before
                 // this track becomes current.  It is the right answer for an
                 // immediate start, but it is not the final quality verdict:
@@ -1733,7 +1786,7 @@ class PlaybackService : MediaLibraryService() {
                     val sourceName = won.stream.sourceConfigId?.let { SourceRegistry.config(it)?.displayName }
                         ?: "Module"
                     NerdStats.onSourceStream(videoId, won.stream.format, sourceName)
-                    NerdStats.recordSource(videoId, sourceName)
+                    NerdStats.recordSource(videoId, sourceName, won.stream.sourceConfigId, won.stream.comparison)
                     StreamChoice.remember(videoId, won.stream, substituted = true)
                     dataSpec.buildUpon()
                         .setUri(Uri.parse(won.stream.url))
@@ -1806,6 +1859,7 @@ class PlaybackService : MediaLibraryService() {
             .setLoadErrorHandlingPolicy(PermanentAwareLoadErrorPolicy())
         // The watch, when it is the speaker, reads tracks through this same chain.
         WearBridge.attachStreams(AudioCache.playbackFactory(defaultDataSourceFactory))
+        TransitionAudition.host = joinPreview
 
         configuredFloatOutput = shouldEnableFloatOutput()
         val exoPlayer = buildPlayer(
@@ -1859,8 +1913,7 @@ class PlaybackService : MediaLibraryService() {
         if (restored) {
             publishWidgetState()
         } else {
-            MediaWidgetSnapshot.save(this, MediaWidgetSnapshot.EMPTY)
-            MediaWidget.refresh(this)
+            publishEmptyWidgetState(exoPlayer)
         }
         // History pings fire once a track is actually audible — both when
         // playback starts and when the queue moves on while already playing.
@@ -1932,6 +1985,7 @@ class PlaybackService : MediaLibraryService() {
         // whose queue is already restored.
         CastController.ensureStarted(this)
         CastController.attach(castPlayback)
+        com.cosmotune.music.logStartupTime("playback-service", serviceStarted)
     }
 
     private fun newSessionPlayer(player: Player, crossfade: CrossfadeController) = SessionPlayer(
@@ -2337,7 +2391,7 @@ class PlaybackService : MediaLibraryService() {
                 val canCrossfade = !com.cosmotune.settings.Extras.settings.pureAudioFor(mediaId) && standbyPlayer != null &&
                     (activePlayer.isPlaying || activePlayer.playbackState == Player.STATE_READY)
 
-                if (!canCrossfade || standbyPlayer == null) {
+                if (!canCrossfade) {
                     val pos = (activePlayer.currentPosition + alignmentOffsetMs).coerceAtLeast(0L)
                     val wasPlaying = activePlayer.playWhenReady
                     activePlayer.replaceMediaItem(swapIndex, targetMediaItem)
@@ -4116,7 +4170,8 @@ class PlaybackService : MediaLibraryService() {
         if (failure == PlaybackFailureKind.OTHER) {
             com.cosmotune.music.data.NerdStats.current.value?.takeIf { it.mediaId == mediaId }?.sourceId?.let { sourceId ->
                 com.cosmotune.music.data.sources.AudioSourceComparisons.playbackFailed(
-                    com.cosmotune.music.data.sources.TrackMatcher.targetOf(item.toSong()), sourceId)
+                    com.cosmotune.music.data.sources.TrackMatcher.targetOf(item.toSong()), sourceId,
+                    NerdStats.sourceIdentity(mediaId)?.comparison)
             }
         }
         if (!networkGaveUp && fallbackFailedAlternativeToYouTube(item, uri, position, error)) return
@@ -4703,7 +4758,24 @@ class PlaybackService : MediaLibraryService() {
                 val exoPlayer = player ?: continue
                 // A blend has two players moving at once and its own stall guard; a receiver or the
                 // watch as the speaker leaves the local position meaningless.
-                val watched = crossfade?.isTransitioning() != true && !castPlayback.active
+                val watched = crossfade?.isTransitioning() != true && !castPlayback.active && !WearBridge.watchSession.value &&
+                    exoPlayer.volume > 0f && swappingMediaId == null
+                when (val action = audioDelivery.sample(
+                    exoPlayer.currentMediaItem?.mediaId,
+                    watched && exoPlayer.isPlaying && exoPlayer.playbackState == Player.STATE_READY,
+                    exoPlayer.currentPosition, deliveredBytes.get(), SystemClock.elapsedRealtime(),
+                )) {
+                    is com.cosmotune.music.playback.recovery.AudioDelivery.Action.Reopen -> {
+                        recoverStall(exoPlayer, PlaybackProgressWatchdog.Verdict.Recover(1, 12_000), action.positionMs)
+                        continue
+                    }
+                    com.cosmotune.music.playback.recovery.AudioDelivery.Action.Stop -> {
+                        exoPlayer.pause()
+                        Toast.makeText(this@PlaybackService, "Audio output stopped. Check your device and resume.", Toast.LENGTH_LONG).show()
+                        continue
+                    }
+                    else -> Unit
+                }
                 val verdict = progressWatchdog.sample(
                     songId = exoPlayer.currentMediaItem?.mediaId,
                     playing = watched && exoPlayer.isPlaying,
@@ -4725,6 +4797,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun stopProgressWatchdog() {
+        audioDelivery.suspendSampling()
         watchdogJob?.cancel()
         watchdogJob = null
     }
@@ -4734,17 +4807,19 @@ class PlaybackService : MediaLibraryService() {
      * re-prepared where it stands, on a freshly resolved link. stop() is what makes prepare() do
      * anything to a player that believes it is ready, and it keeps playWhenReady.
      */
-    private fun recoverStall(exoPlayer: ExoPlayer, verdict: PlaybackProgressWatchdog.Verdict.Recover) {
+    private fun recoverStall(exoPlayer: ExoPlayer, verdict: PlaybackProgressWatchdog.Verdict.Recover,
+        resumeMs: Long = exoPlayer.currentPosition,
+    ) {
         val item = exoPlayer.currentMediaItem ?: return
         val mediaId = item.mediaId
-        val position = exoPlayer.currentPosition.coerceAtLeast(0L)
+        val position = resumeMs.coerceAtLeast(0L)
         TrackLog.w(
             "Cosmotune",
             "$mediaId is playing but has not moved from ${position}ms for ${verdict.stalledMs}ms; " +
                 "re-preparing it (stall recovery ${verdict.attempt} of ${PlaybackProgressWatchdog.MAX_RECOVERIES_PER_SONG})",
             about = mediaId,
         )
-        val videoId = item.localConfiguration?.uri?.getQueryParameter("v") ?: mediaId
+        val videoId = item.localConfiguration?.uri?.takeIf { it.isHierarchical }?.getQueryParameter("v") ?: mediaId
         StreamChoice.forget(videoId)
         StreamResolver.forgetResolved(videoId)
         retryingMediaId = mediaId
@@ -5037,7 +5112,7 @@ class PlaybackService : MediaLibraryService() {
                 ?.audioFormat
         } ?: return false
         val mime = format.sampleMimeType ?: return false
-        val videoId = uri.getQueryParameter("v") ?: return false
+        val videoId = mediaIdIn(uri) ?: return false
         val downloaded = com.cosmotune.music.download.Downloads.savedUri(this, videoId) != null
         if (downloaded) return false
         val target = SourceResolver.targetIn(uri)
@@ -5127,7 +5202,13 @@ class PlaybackService : MediaLibraryService() {
      */
     private suspend fun swapIn(mediaId: String, stream: SourceStream) {
         val at = withContext(Dispatchers.Main) { swapPointFor(mediaId) } ?: return
+        val original = withContext(Dispatchers.Main) { player?.currentMediaItem?.takeIf { it.mediaId == mediaId }?.toSong() }
+        fun explain(reason: com.cosmotune.music.data.sources.AudioSourceComparisons.Decision) {
+            original?.let { com.cosmotune.music.data.sources.AudioSourceComparisons.explain(
+                com.cosmotune.music.data.sources.TrackMatcher.targetOf(it), stream.sourceConfigId, reason, ticket = stream.comparison) }
+        }
         if (at.duration > 0 && at.duration - at.position < UPGRADE_MIN_REMAINING_MS) {
+            explain(com.cosmotune.music.data.sources.AudioSourceComparisons.Decision.LATE)
             TrackLog.d("Cosmotune", "upgrade abandoned: only ${at.duration - at.position}ms of the track left")
             return
         }
@@ -5145,8 +5226,11 @@ class PlaybackService : MediaLibraryService() {
         // reaches its bytes through the same resolving data source the real one
         // does, and that is where a marked URI is turned back into a stream.
         QualityUpgrade.force(mediaId, stream)
-        val warmedThrough = auditionUpgrade(mediaId, at, upgradedUri, stream, alreadyFilled)
+        explain(com.cosmotune.music.data.sources.AudioSourceComparisons.Decision.VERIFYING)
+        var rejection = com.cosmotune.music.data.sources.AudioSourceComparisons.Decision.DECODER
+        val warmedThrough = auditionUpgrade(mediaId, at, upgradedUri, stream, alreadyFilled) { rejection = it }
         if (warmedThrough == null) {
+            explain(rejection)
             // Nothing was cut, so there is nothing to put back: the listener
             // keeps the stream they already had and never learns this
             // happened. Which is the point — this is the failure that used to
@@ -5241,6 +5325,7 @@ class PlaybackService : MediaLibraryService() {
                 // for next time rather than throwing away, exactly like the
                 // "queue moved on" case just below.
                 QualityUpgrade.shelve(mediaId, stream)
+                explain(com.cosmotune.music.data.sources.AudioSourceComparisons.Decision.RETAINED)
                 TrackLog.d("Cosmotune", "upgrade for $mediaId shelved: a crossfade was still running")
                 return@withContext
             }
@@ -5253,11 +5338,13 @@ class PlaybackService : MediaLibraryService() {
                 // and from the logs "found a FLAC, cached it, swapped nothing"
                 // was indistinguishable from never having looked.
                 QualityUpgrade.shelve(mediaId, stream)
+                explain(com.cosmotune.music.data.sources.AudioSourceComparisons.Decision.RETAINED)
                 TrackLog.d("Cosmotune", "upgrade for $mediaId proved but the queue moved on; shelved")
                 return@withContext
             }
             val player = player ?: return@withContext
             if (now.duration > 0 && now.duration - now.position < UPGRADE_MIN_REMAINING_MS) {
+                explain(com.cosmotune.music.data.sources.AudioSourceComparisons.Decision.LATE)
                 TrackLog.d("Cosmotune", "upgrade abandoned: only ${now.duration - now.position}ms of the track left")
                 QualityUpgrade.forget(mediaId)
                 return@withContext
@@ -5270,6 +5357,7 @@ class PlaybackService : MediaLibraryService() {
             // into the rendition entry the audition just filled — two files,
             // one key, which is the corruption the audition exists to avoid.
             if (QualityUpgrade.forcedStream(Uri.parse(upgradedUri)) == null) {
+                explain(com.cosmotune.music.data.sources.AudioSourceComparisons.Decision.RETAINED)
                 TrackLog.d("Cosmotune", "upgrade abandoned: its stream was dropped while it was being proved")
                 return@withContext
             }
@@ -5287,7 +5375,7 @@ class PlaybackService : MediaLibraryService() {
             // NerdStats cleanup for why the pre-upgrade claim has to be
             // captured here rather than looked up again on revert.
             val previousFormat = NerdStats.declaredFormat(mediaId)
-            val previousSource = NerdStats.sourceFor(mediaId)
+            val previousSource = NerdStats.sourceIdentity(mediaId)
             swappingMediaId = mediaId
             swapCutAt = SystemClock.elapsedRealtime()
             val upgradedMetadata = now.item.mediaMetadata.buildUpon()
@@ -5306,7 +5394,8 @@ class PlaybackService : MediaLibraryService() {
             val upgradedSourceName = stream.sourceConfigId?.let { SourceRegistry.config(it)?.displayName }
                 ?: "Upgrade"
             NerdStats.onSourceStream(mediaId, stream.format, upgradedSourceName)
-            NerdStats.recordSource(mediaId, upgradedSourceName)
+            NerdStats.recordSource(mediaId, upgradedSourceName, stream.sourceConfigId, stream.comparison)
+            explain(com.cosmotune.music.data.sources.AudioSourceComparisons.Decision.READY)
             player.seekTo(player.currentMediaItemIndex, (now.position + (paddingOffset ?: 0)).coerceAtLeast(0))
             player.prepare()
             QualityUpgrade.unshelve(mediaId)
@@ -5427,6 +5516,7 @@ class PlaybackService : MediaLibraryService() {
         upgradedUri: String,
         stream: SourceStream,
         renditionAlreadyFilled: Boolean,
+        rejected: (com.cosmotune.music.data.sources.AudioSourceComparisons.Decision) -> Unit,
     ): Long? {
         QualityUpgrade.beginAudition(mediaId)
         val startedAt = SystemClock.elapsedRealtime()
@@ -5484,6 +5574,7 @@ class PlaybackService : MediaLibraryService() {
                     when (verdict) {
                         is Audition.Ready -> return@withTimeoutOrNull verdict.bufferedTo
                         is Audition.Rejected -> {
+                            rejected(verdict.decision)
                             TrackLog.w("Cosmotune", "upgrade dropped before it was heard: ${verdict.why}")
                             return@withTimeoutOrNull null
                         }
@@ -5543,7 +5634,8 @@ class PlaybackService : MediaLibraryService() {
         /** Good, and buffered through this position in the track. */
         class Ready(val bufferedTo: Long) : Audition
 
-        class Rejected(val why: String) : Audition
+        class Rejected(val why: String, val decision: com.cosmotune.music.data.sources.AudioSourceComparisons.Decision =
+            com.cosmotune.music.data.sources.AudioSourceComparisons.Decision.DECODER) : Audition
     }
 
     /** User-selected duration tolerance, exposed in seconds and applied here in milliseconds. */
@@ -5576,7 +5668,8 @@ class PlaybackService : MediaLibraryService() {
         val length = audition.duration
         if (length <= 0) return Audition.Waiting
         if (previousDuration > 0 && abs(length - previousDuration) > upgradeLengthSlackMs) {
-            return Audition.Rejected("replacement is ${length}ms against ${previousDuration}ms")
+            return Audition.Rejected("replacement is ${length}ms against ${previousDuration}ms",
+                com.cosmotune.music.data.sources.AudioSourceComparisons.Decision.LENGTH)
         }
         // What the decoder was actually configured with, against what the
         // source said it was sending. The one failure mode a claim cannot
@@ -5616,6 +5709,79 @@ class PlaybackService : MediaLibraryService() {
             return Audition.Ready(buffered)
         }
         return Audition.Waiting
+    }
+
+    private val joinPreview: TransitionAudition.Host = object : TransitionAudition.Host {
+        private fun installed() = TransitionAudition.host === this
+        override fun canPrepare(join: TransitionAudition.Join): Boolean {
+            val live = player ?: return false
+            val next = live.nextMediaItemIndex
+            return join.valid && live.currentMediaItem?.mediaId == join.from && next != C.INDEX_UNSET &&
+                live.getMediaItemAt(next).mediaId == join.to && live.repeatMode != Player.REPEAT_MODE_ONE &&
+                live.isCurrentMediaItemSeekable && live.duration > 18_000L && live.playbackState == Player.STATE_READY &&
+                !ListenTogether.state.value.inParty && !castPlayback.active && !WearBridge.watchSession.value &&
+                !com.cosmotune.settings.Extras.settings.pureAudio.value && !SleepTimer.afterTrack.value &&
+                crossfade?.isTransitioning() != true && swappingMediaId == null
+        }
+
+        // Detached players have no media session, listen tracker, Replay or scrobble callbacks.
+        override suspend fun preview(edit: TransitionAudition.Edit): Boolean = withContext(Dispatchers.Main.immediate) {
+            if (!canPrepare(edit.join)) return@withContext false
+            val live = player ?: return@withContext false
+            val current = live.currentMediaItem ?: return@withContext false
+            val incoming = live.getMediaItemAt(live.nextMediaItemIndex)
+            val playing = live.playWhenReady
+            val device = AudioOutputStatus.current.value.activeDeviceId
+            val fade = edit.choice.fadeMs
+            val lead = TransitionAudition.LEAD_MS
+            val meter = DefaultBandwidthMeter.getSingletonInstance(this@PlaybackService)
+            val players = mutableListOf<ExoPlayer>()
+            live.pause()
+            val resume = live.currentPosition
+            fun valid() = installed() && player === live &&
+                AudioOutputStatus.current.value.activeDeviceId == device && !live.playWhenReady &&
+                kotlin.math.abs(live.currentPosition - resume) <= 100L && canPrepare(edit.join)
+            try {
+                fun create(item: MediaItem, start: Long) = buildAuditionPlayer(meter).also {
+                    players.add(it)
+                    it.setAudioAttributes(AUDIO_ATTRIBUTES, false)
+                    it.setMediaItem(item, start)
+                    it.prepare()
+                }
+                val out = create(current, live.duration - fade - lead)
+                val into = create(incoming, 0)
+                val ready = withTimeoutOrNull(12_000L) {
+                    while (valid() && players.all { it.playerError == null }) {
+                        if (players.all { it.playbackState == Player.STATE_READY && it.isCurrentMediaItemSeekable }) return@withTimeoutOrNull true
+                        delay(40)
+                    }
+                    false
+                }
+                if (ready != true || into.duration < fade + lead || !valid()) return@withContext false
+                val gain = live.volume.coerceIn(0f, 1f) * 0.70f
+                out.volume = gain
+                out.play()
+                val start = SystemClock.elapsedRealtime()
+                var incomingStarted = false
+                while (valid() && players.all { it.playerError == null }) {
+                    val elapsed = SystemClock.elapsedRealtime() - start
+                    if (elapsed >= fade + 2 * lead) return@withContext incomingStarted && into.currentPosition > 0
+                    if (elapsed >= lead && !incomingStarted) {
+                        incomingStarted = true
+                        into.play()
+                    }
+                    out.volume = edit.outgoingGain(elapsed) * gain
+                    into.volume = edit.incomingGain(elapsed) * gain
+                    delay(16)
+                }
+                false
+            } finally {
+                players.forEach { runCatching { it.release() } }
+                if (playing && player === live && live.currentMediaItem == current && kotlin.math.abs(live.currentPosition - resume) <= 100L &&
+                    !castPlayback.active && !WearBridge.watchSession.value &&
+                    AudioOutputStatus.current.value.activeDeviceId == device && installed()) live.play()
+            }
+        }
     }
 
     /**
@@ -5674,7 +5840,7 @@ class PlaybackService : MediaLibraryService() {
         position: Long,
         previousDuration: Long,
         previousFormat: StreamFormat?,
-        previousSource: String?,
+        previousSource: NerdStats.SourceIdentity?,
         offsetMs: Long,
     ) {
         upgradeProof?.cancel()
@@ -5714,20 +5880,25 @@ class PlaybackService : MediaLibraryService() {
                     "${previousDuration}ms (state=${player.playbackState}, " +
                     "buffered=${player.bufferedPosition}ms)",
             )
+            val rejected = NerdStats.sourceIdentity(mediaId)
+            com.cosmotune.music.data.sources.AudioSourceComparisons.explain(
+                com.cosmotune.music.data.sources.TrackMatcher.targetOf(item.toSong()), rejected?.id,
+                if (player.duration > 0) com.cosmotune.music.data.sources.AudioSourceComparisons.Decision.LENGTH
+                else com.cosmotune.music.data.sources.AudioSourceComparisons.Decision.DECODER, ticket = rejected?.comparison)
             QualityUpgrade.forget(mediaId)
             // The FLAC/whatever claim recorded when the swap went out is no
             // longer what's playing — restore what was declared before it
             // (or clear it, if nothing was), so "stats for nerds" doesn't
             // keep calling the fallback lossless after the upgrade it
             // borrowed that claim from got reverted.
-            val prevSource = previousSource ?: StreamChoice.of(mediaId)?.sourceConfigId?.let { SourceRegistry.config(it)?.displayName }
+            val prevSource = previousSource?.name ?: StreamChoice.of(mediaId)?.sourceConfigId?.let { SourceRegistry.config(it)?.displayName }
                 ?: if (StreamChoice.isSubstitute(mediaId)) "Module" else "YouTube"
             if (previousFormat != null) {
                 NerdStats.onSourceStream(mediaId, previousFormat, prevSource)
             } else {
                 NerdStats.clearDeclared(mediaId)
-                NerdStats.recordSource(mediaId, prevSource)
             }
+            NerdStats.recordSource(mediaId, prevSource, previousSource?.id, previousSource?.comparison)
             swappingMediaId = mediaId
             val abandoned = item.localConfiguration?.uri
             // Restore the previous MIME, cache key and upgrade badge together and preserve a listener's seek.
@@ -5813,6 +5984,22 @@ class PlaybackService : MediaLibraryService() {
         throw failure
     }
 
+    private suspend fun fastSource(mediaId: String, uri: Uri): SourceStream? {
+        val (owner, track) = SourceRegistry.parseTrackKey(mediaId) ?: return null
+        val active = SourceRegistry.activeForPlayback()
+        val target = SourceResolver.targetIn(uri)
+        StreamChoice.of(mediaId)?.takeIf { choice -> active.any { it.configId == choice.sourceConfigId } }?.let { return it }
+        if (QualityUpgrade.cacheTag(uri) != null || target.isVideo || target.title.isBlank() ||
+            target.artist.isBlank() || (target.durationSec ?: 0) <= 0)
+            return SourceResolver.resolve(uri)
+        val race = SourceResolver.startFast(CoroutineScope(scope.coroutineContext + Dispatchers.IO + TrackLog.about(mediaId)),
+            owner, track, target, active) ?: return null
+        val first = race.first
+        StreamChoice.remember(mediaId, first, substituted = first.sourceConfigId != owner)
+        if (race.upgrade != null) QualityUpgrade.settledForLess(mediaId, target, race.upgrade, first.format, first.sourceConfigId)
+        return first
+    }
+
     private suspend fun resolveWithModulePriority(
         videoId: String,
         target: TrackMatcher.Target,
@@ -5832,6 +6019,21 @@ class PlaybackService : MediaLibraryService() {
             val chosen = SourceResolver.bestForStart(target.copy(videoId = videoId))
             if (chosen != null) return Resolved.Module(chosen)
             return youTubeOrStandIn(videoId, target, runCatching { StreamResolver.resolve(videoId) })
+        }
+        if (SourceResolver.fastPlaybackEnabled() && !target.isVideo && target.title.isNotBlank() &&
+            target.artist.isNotBlank() && (target.durationSec ?: 0) > 0 && !OriginalVersion.isPinned(videoId)) {
+            val active = SourceRegistry.activeForPlayback()
+            val youtube = active.firstOrNull { it.kind == com.cosmotune.music.data.sources.SourceKind.YOUTUBE }
+            if (youtube != null && active.any { it.kind.canServeLossless }) {
+                val failed = java.util.concurrent.atomic.AtomicReference<Throwable?>()
+                val race = SourceResolver.startFast(CoroutineScope(scope.coroutineContext + Dispatchers.IO + TrackLog.about(videoId)),
+                    youtube.configId, videoId, target.copy(videoId = videoId), active,
+                    onFailure = { failed.compareAndSet(null, it) })
+                    ?: return youTubeOrStandIn(videoId, target, Result.failure(failed.get() ?: java.io.IOException("No usable audio")))
+                val first = race.first
+                if (race.upgrade != null) QualityUpgrade.settledForLess(videoId, target, race.upgrade, first.format, first.sourceConfigId)
+                return if (first.sourceConfigId == youtube.configId) Resolved.YouTube(first.url) else Resolved.Module(first)
+            }
         }
         NerdStats.onLosslessRaceStart(videoId)
         // Both legs are parented to the service's scope rather than to the
@@ -6303,6 +6505,7 @@ class PlaybackService : MediaLibraryService() {
             claimed = NerdStats.declaredFormat(mediaId),
             mediaId = mediaId,
             sourceName = currentSourceName(mediaId, player.currentMediaItem),
+            sourceId = NerdStats.sourceIdentity(mediaId)?.id?.takeUnless { isLocalPlayback(mediaId ?: "", player.currentMediaItem) },
             container = when (format?.containerMimeType) {
                 "audio/x-dsf" -> "DSF"
                 "audio/x-dff" -> "DFF"
@@ -6574,6 +6777,13 @@ class PlaybackService : MediaLibraryService() {
      * better than it does — teardown, where the player is still nominally set to
      * play right up to the moment it is released.
      */
+    private fun publishEmptyWidgetState(exoPlayer: ExoPlayer) {
+        MediaWidgetSnapshot.save(this, MediaWidgetSnapshot.EMPTY)
+        MediaWidget.refresh(this)
+        com.cosmotune.music.widget.LyricWidget.show(this, com.cosmotune.music.data.lyrics.LyricWidgetState.idle())
+        WearBridge.publish(this, MediaWidgetSnapshot.EMPTY, exoPlayer, false)
+    }
+
     private fun publishWidgetState(playing: Boolean? = null) {
         val exoPlayer = player ?: return
         val song = exoPlayer.currentMediaItem?.toSong() ?: return
@@ -6673,7 +6883,7 @@ class PlaybackService : MediaLibraryService() {
             if (preferredPrefetchRequest != null) cancelPrefetch()
             return
         }
-        val depth = if (qualityFirst) 1 else AudioCache.QUEUE_DEPTH
+        val depth = if (qualityFirst || SourceResolver.fastPlaybackEnabled()) 1 else AudioCache.QUEUE_DEPTH
         val upcomingSongs = if (nextIndex != C.INDEX_UNSET) {
             val end = (nextIndex + depth - 1).coerceAtMost(player.mediaItemCount - 1)
             (nextIndex..end).map { index -> player.getMediaItemAt(index).toSong() }
@@ -6698,9 +6908,10 @@ class PlaybackService : MediaLibraryService() {
                     AudioCache.Upcoming(
                         mediaId = song.videoId,
                         target = TrackMatcher.targetOf(song),
+                        uri = song.toMediaItem().localConfiguration?.uri,
                     )
                 },
-                warmWholeTrack = !qualityFirst,
+                warmWholeTrack = !qualityFirst && !SourceResolver.fastPlaybackEnabled(),
             )
         }
 
@@ -6793,7 +7004,7 @@ class PlaybackService : MediaLibraryService() {
                     val playingRemotely = speakers.isPlaying
                     if (playingRemotely) {
                         player?.currentMediaItem?.toSong()?.takeUnless { com.cosmotune.podio.PodioPlaybackPolicy.isPodio(it.videoId) }?.let {
-                            val length = speakers.durationMs.takeIf { d -> d != C.TIME_UNSET && d > 0 } ?: (player?.duration ?: 0L)
+                            val length = speakers.durationMs.takeIf { d -> d != C.TIME_UNSET && d > 0 } ?: player.duration
                             ListeningRecorder.onSample(it, length)
                         }
                     } else if (remoteSampling) {
@@ -6982,8 +7193,7 @@ class PlaybackService : MediaLibraryService() {
             enableFloatOutput: Boolean,
             enableAudioTrackPlaybackParams: Boolean,
         ): AudioSink {
-            val defaultSink = DefaultAudioSink.Builder(context)
-                .setEnableFloatOutput(enableFloatOutput)
+            val outputProvider = AudioTrackAudioOutputProvider.Builder(context)
                 .setAudioTrackBufferSizeProvider { minimum, encoding, mode, frameSize, rate, bitrate, speed ->
                     val standard = DefaultAudioSink.AudioTrackBufferSizeProvider.DEFAULT.getBufferSizeInBytes(
                         minimum, encoding, mode, frameSize, rate, bitrate, speed,
@@ -6993,6 +7203,10 @@ class PlaybackService : MediaLibraryService() {
                         UsbBuffering.size(UsbBuffering.targetMs.value, minimum, standard, frameSize, rate, speed)
                     } else standard
                 }
+                .build()
+            val defaultSink = DefaultAudioSink.Builder(context)
+                .setEnableFloatOutput(enableFloatOutput)
+                .setAudioOutputProvider(outputProvider)
                 // Speed handled by the AudioTrack itself on a float-capable
                 // route, rather than by Sonic. `DefaultAudioSink.configure`
                 // appends `audioProcessorChain.getAudioProcessors()` — which is
@@ -7007,7 +7221,7 @@ class PlaybackService : MediaLibraryService() {
                 // such escape hatch; the equaliser screen says so, and the
                 // equaliser itself is unaffected because it runs upstream in
                 // [PrecisionAudioSink], not here.
-                .setEnableAudioTrackPlaybackParams(
+                .setEnableAudioOutputPlaybackParameters(
                     enableAudioTrackPlaybackParams || enableFloatOutput,
                 )
                 .setAudioProcessorChain(
@@ -7035,7 +7249,16 @@ class PlaybackService : MediaLibraryService() {
             // one handoff and has to have the last word on it.
             val dspChain = DspChain(spatial, equalizer, transition, loudness)
             return PrecisionAudioSink(
-                delegate = defaultSink,
+                delegate = object : androidx.media3.exoplayer.audio.ForwardingAudioSink(defaultSink) {
+                    override fun handleBuffer(buffer: java.nio.ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
+                        val start = buffer.position()
+                        val consumed = super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+                        if (transition === activeFilter && buffer.position() > start) {
+                            deliveredBytes.addAndGet((buffer.position() - start).toLong())
+                        }
+                        return consumed
+                    }
+                },
                 dspChain = dspChain,
                 enableFloatOutput = enableFloatOutput,
                 preferredOutputEncodingProvider = { format -> resolvePreferredOutputEncoding(format) },
@@ -7574,7 +7797,7 @@ class PlaybackService : MediaLibraryService() {
             // equaliser reads the settings it wants directly — because seven
             // sources of one curve is seven chances to destructure them in the
             // wrong order.
-            combine<Any, Unit>(
+            combine<Any?, Unit>(
                 AppSettings.equalizerEnabled,
                 AppSettings.equalizerFullHeadroom,
                 AppSettings.equalizerMode,
@@ -7583,6 +7806,8 @@ class PlaybackService : MediaLibraryService() {
                 AppSettings.equalizerFocused,
                 AppSettings.equalizerBalance,
                 AppSettings.equalizerBands,
+                com.cosmotune.audio.HeadphoneComparison.current,
+                com.cosmotune.settings.Extras.settings.pureAudio,
             ) { }.collect { applyEqualizer() }
         }
     }
@@ -7601,6 +7826,13 @@ class PlaybackService : MediaLibraryService() {
      * audio thread is the one place that must not do that.
      */
     private fun applyEqualizer() {
+        val comparison = com.cosmotune.audio.HeadphoneComparison
+        if (com.cosmotune.settings.Extras.settings.pureAudio.value) comparison.stop()
+        comparison.current.value?.takeIf { it.pairing.route == AndroidListeningDevices.route.value.first }?.let {
+            equalizerProcessorA.setTuning(true, it.curve, 0f)
+            equalizerProcessorB.setTuning(true, it.curve, 0f)
+            return
+        }
         val enabled = AppSettings.equalizerEnabled.value
         val curve = when (AppSettings.equalizerMode.value) {
             EqualizerMode.DYNAMIC -> toneCurve(
@@ -8099,6 +8331,8 @@ class PlaybackService : MediaLibraryService() {
 
 
     override fun onDestroy() {
+        if (TransitionAudition.host === joinPreview) TransitionAudition.host = null
+        com.cosmotune.audio.HeadphoneComparison.stop()
         AudioCache.playingUri = null
         unregisterNetworkCallback()
         endReconnect()
@@ -8499,37 +8733,30 @@ class PlaybackService : MediaLibraryService() {
             if (cast.active) cast.setVolume(volume / 100f) else super.setDeviceVolume(volume, flags)
         }
 
-        @Suppress("DEPRECATION")
-        override fun setDeviceVolume(volume: Int) {
-            if (cast.active) cast.setVolume(volume / 100f) else super.setDeviceVolume(volume)
-        }
+        // Older controllers use these overloads. Keep ExoPlayer's default volume panel behavior.
+        @Deprecated("Use setDeviceVolume(volume, flags)")
+        override fun setDeviceVolume(volume: Int) = setDeviceVolume(volume, C.VOLUME_FLAG_SHOW_UI)
 
         override fun increaseDeviceVolume(flags: Int) {
             if (cast.active) nudgeReceiverVolume(+VOLUME_STEP) else super.increaseDeviceVolume(flags)
         }
 
-        @Suppress("DEPRECATION")
-        override fun increaseDeviceVolume() {
-            if (cast.active) nudgeReceiverVolume(+VOLUME_STEP) else super.increaseDeviceVolume()
-        }
+        @Deprecated("Use increaseDeviceVolume(flags)")
+        override fun increaseDeviceVolume() = increaseDeviceVolume(C.VOLUME_FLAG_SHOW_UI)
 
         override fun decreaseDeviceVolume(flags: Int) {
             if (cast.active) nudgeReceiverVolume(-VOLUME_STEP) else super.decreaseDeviceVolume(flags)
         }
 
-        @Suppress("DEPRECATION")
-        override fun decreaseDeviceVolume() {
-            if (cast.active) nudgeReceiverVolume(-VOLUME_STEP) else super.decreaseDeviceVolume()
-        }
+        @Deprecated("Use decreaseDeviceVolume(flags)")
+        override fun decreaseDeviceVolume() = decreaseDeviceVolume(C.VOLUME_FLAG_SHOW_UI)
 
         override fun setDeviceMuted(muted: Boolean, flags: Int) {
             if (!cast.active) super.setDeviceMuted(muted, flags)
         }
 
-        @Suppress("DEPRECATION")
-        override fun setDeviceMuted(muted: Boolean) {
-            if (!cast.active) super.setDeviceMuted(muted)
-        }
+        @Deprecated("Use setDeviceMuted(muted, flags)")
+        override fun setDeviceMuted(muted: Boolean) = setDeviceMuted(muted, C.VOLUME_FLAG_SHOW_UI)
 
         private fun nudgeReceiverVolume(delta: Float) =
             cast.setVolume(cast.deviceVolume / 100f + delta)
@@ -8931,7 +9158,7 @@ class PlaybackService : MediaLibraryService() {
                 .add(queueDragCommand)
                 .add(closeCommand)
                 .build()
-            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
                 .setAvailablePlayerCommands(MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)
                 .setAvailableSessionCommands(sessionCommands)
                 .build()
@@ -9022,7 +9249,7 @@ class PlaybackService : MediaLibraryService() {
                         .setTitle(getString(R.string.app_name))
                         .setIsBrowsable(true)
                         .setIsPlayable(false)
-                        .setFolderType(MediaMetadata.FOLDER_TYPE_MIXED)
+                        .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
                         .setExtras(rootExtras)
                         .build(),
                 )
@@ -9052,22 +9279,22 @@ class PlaybackService : MediaLibraryService() {
             val items: List<MediaItem> = when (parentId) {
                 // Android Auto draws at most four tabs: Recents leads More rather than falling off the bar.
                 MEDIA_ROOT_ID -> listOf(
-                    createFolderItem(MEDIA_QUICK_PICKS_ID, getString(R.string.auto_quick_picks), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS),
-                    createFolderItem(MEDIA_PLAYLISTS_ID, getString(R.string.playlists), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS, isGrid = true),
-                    createFolderItem(MEDIA_LIKED_ID, getString(R.string.auto_liked), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS),
-                    createFolderItem(MEDIA_MORE_ID, getString(R.string.more), folderType = MediaMetadata.FOLDER_TYPE_MIXED),
+                    createFolderItem(MEDIA_QUICK_PICKS_ID, getString(R.string.auto_quick_picks), folderMediaType = MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS),
+                    createFolderItem(MEDIA_PLAYLISTS_ID, getString(R.string.playlists), folderMediaType = MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS, isGrid = true),
+                    createFolderItem(MEDIA_LIKED_ID, getString(R.string.auto_liked), folderMediaType = MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS),
+                    createFolderItem(MEDIA_MORE_ID, getString(R.string.more), folderMediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
                 )
                 MEDIA_MORE_ID -> listOf(
-                    createFolderItem(MEDIA_RECENTS_ID, getString(R.string.auto_recents), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS),
-                    createFolderItem(MEDIA_DOWNLOADS_ID, getString(R.string.downloads), folderType = MediaMetadata.FOLDER_TYPE_MIXED),
-                    createFolderItem(MEDIA_LOCAL_MUSIC_ID, getString(R.string.local_music), folderType = MediaMetadata.FOLDER_TYPE_MIXED),
-                    createFolderItem(MEDIA_PODIO_ID, "Podcasts and radio", folderType = MediaMetadata.FOLDER_TYPE_MIXED),
-                    createFolderItem(MEDIA_AUDIOBOOKS_ID, getString(R.string.auto_audiobooks), folderType = MediaMetadata.FOLDER_TYPE_MIXED),
+                    createFolderItem(MEDIA_RECENTS_ID, getString(R.string.auto_recents), folderMediaType = MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS),
+                    createFolderItem(MEDIA_DOWNLOADS_ID, getString(R.string.downloads), folderMediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
+                    createFolderItem(MEDIA_LOCAL_MUSIC_ID, getString(R.string.local_music), folderMediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
+                    createFolderItem(MEDIA_PODIO_ID, "Podcasts and radio", folderMediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
+                    createFolderItem(MEDIA_AUDIOBOOKS_ID, getString(R.string.auto_audiobooks), folderMediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
                 )
                 MEDIA_PODIO_ID -> listOf(
-                    createFolderItem(MEDIA_PODIO_FOR_YOU_ID, "For you", folderType = MediaMetadata.FOLDER_TYPE_MIXED),
-                    createFolderItem(MEDIA_PODIO_STATIONS_ID, "Saved stations", folderType = MediaMetadata.FOLDER_TYPE_MIXED),
-                    createFolderItem(MEDIA_PODIO_RECENT_ID, "Stations played lately", folderType = MediaMetadata.FOLDER_TYPE_MIXED),
+                    createFolderItem(MEDIA_PODIO_FOR_YOU_ID, "For you", folderMediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
+                    createFolderItem(MEDIA_PODIO_STATIONS_ID, "Saved stations", folderMediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
+                    createFolderItem(MEDIA_PODIO_RECENT_ID, "Stations played lately", folderMediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
                 )
                 MEDIA_PODIO_FOR_YOU_ID, MEDIA_PODIO_STATIONS_ID, MEDIA_PODIO_RECENT_ID -> {
                     val songs = podioBrowseSongs(parentId)
@@ -9267,20 +9494,20 @@ class PlaybackService : MediaLibraryService() {
                             .setTitle(getString(R.string.app_name))
                             .setIsBrowsable(true)
                             .setIsPlayable(false)
-                            .setFolderType(MediaMetadata.FOLDER_TYPE_MIXED)
+                            .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
                             .build(),
                     ).build()
-                MEDIA_RECENTS_ID -> createFolderItem(MEDIA_RECENTS_ID, getString(R.string.auto_recents), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS)
-                MEDIA_QUICK_PICKS_ID -> createFolderItem(MEDIA_QUICK_PICKS_ID, getString(R.string.auto_quick_picks), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS)
-                MEDIA_PLAYLISTS_ID -> createFolderItem(MEDIA_PLAYLISTS_ID, getString(R.string.playlists), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS, isGrid = true)
-                MEDIA_MORE_ID -> createFolderItem(MEDIA_MORE_ID, getString(R.string.more), folderType = MediaMetadata.FOLDER_TYPE_MIXED)
-                MEDIA_LIKED_ID -> createFolderItem(MEDIA_LIKED_ID, getString(R.string.auto_liked), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS)
+                MEDIA_RECENTS_ID -> createFolderItem(MEDIA_RECENTS_ID, getString(R.string.auto_recents), folderMediaType = MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS)
+                MEDIA_QUICK_PICKS_ID -> createFolderItem(MEDIA_QUICK_PICKS_ID, getString(R.string.auto_quick_picks), folderMediaType = MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS)
+                MEDIA_PLAYLISTS_ID -> createFolderItem(MEDIA_PLAYLISTS_ID, getString(R.string.playlists), folderMediaType = MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS, isGrid = true)
+                MEDIA_MORE_ID -> createFolderItem(MEDIA_MORE_ID, getString(R.string.more), folderMediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
+                MEDIA_LIKED_ID -> createFolderItem(MEDIA_LIKED_ID, getString(R.string.auto_liked), folderMediaType = MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS)
                 MEDIA_DOWNLOADS_ID -> createFolderItem(MEDIA_DOWNLOADS_ID, getString(R.string.downloads))
                 MEDIA_LOCAL_MUSIC_ID -> createFolderItem(MEDIA_LOCAL_MUSIC_ID, getString(R.string.local_music))
-                MEDIA_PODIO_ID -> createFolderItem(MEDIA_PODIO_ID, "Podcasts and radio", folderType = MediaMetadata.FOLDER_TYPE_MIXED)
-                MEDIA_PODIO_FOR_YOU_ID -> createFolderItem(MEDIA_PODIO_FOR_YOU_ID, "For you", folderType = MediaMetadata.FOLDER_TYPE_MIXED)
-                MEDIA_PODIO_STATIONS_ID -> createFolderItem(MEDIA_PODIO_STATIONS_ID, "Saved stations", folderType = MediaMetadata.FOLDER_TYPE_MIXED)
-                MEDIA_PODIO_RECENT_ID -> createFolderItem(MEDIA_PODIO_RECENT_ID, "Stations played lately", folderType = MediaMetadata.FOLDER_TYPE_MIXED)
+                MEDIA_PODIO_ID -> createFolderItem(MEDIA_PODIO_ID, "Podcasts and radio", folderMediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
+                MEDIA_PODIO_FOR_YOU_ID -> createFolderItem(MEDIA_PODIO_FOR_YOU_ID, "For you", folderMediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
+                MEDIA_PODIO_STATIONS_ID -> createFolderItem(MEDIA_PODIO_STATIONS_ID, "Saved stations", folderMediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
+                MEDIA_PODIO_RECENT_ID -> createFolderItem(MEDIA_PODIO_RECENT_ID, "Stations played lately", folderMediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
                 MEDIA_AUDIOBOOKS_ID -> createFolderItem(MEDIA_AUDIOBOOKS_ID, getString(R.string.auto_audiobooks))
                 "msg:login_required" -> createLoginPromptItem()
                 else -> {
@@ -9298,7 +9525,7 @@ class PlaybackService : MediaLibraryService() {
                             createGridPlaylistItem(
                                 mediaId = mediaId,
                                 title = if (mediaId.contains("MPREb_")) "Album" else getString(R.string.playlists),
-                                folderType = if (mediaId.contains("MPREb_")) MediaMetadata.FOLDER_TYPE_ALBUMS else MediaMetadata.FOLDER_TYPE_PLAYLISTS,
+                                folderMediaType = if (mediaId.contains("MPREb_")) MediaMetadata.MEDIA_TYPE_FOLDER_ALBUMS else MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS,
                             )
                         } else {
                             createInfoItem(
@@ -9317,6 +9544,7 @@ class PlaybackService : MediaLibraryService() {
         override fun onPlaybackResumption(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
+            isForPlayback: Boolean,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future(Dispatchers.IO) {
             val library = currentLibrary()
             // 1. If player currently holds items in its queue, resume from it
@@ -9618,7 +9846,7 @@ class PlaybackService : MediaLibraryService() {
         title: String,
         subtitle: String? = null,
         artworkUrl: String? = null,
-        folderType: Int = MediaMetadata.FOLDER_TYPE_PLAYLISTS,
+        folderMediaType: Int = MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS,
     ): MediaItem = MediaItem.Builder()
         .setMediaId(mediaId)
         .setMediaMetadata(
@@ -9628,7 +9856,7 @@ class PlaybackService : MediaLibraryService() {
                 .setArtworkUri(artworkUrl?.artworkAt(NOTIFICATION_ART_PX)?.let(Uri::parse))
                 .setIsBrowsable(true)
                 .setIsPlayable(false)
-                .setFolderType(folderType)
+                .setMediaType(folderMediaType)
                 .setExtras(buildContentStyleBundle(CONTENT_STYLE_GRID_ITEM_HINT_VALUE, CONTENT_STYLE_LIST_ITEM_HINT_VALUE))
                 .build(),
         )
@@ -9673,14 +9901,14 @@ class PlaybackService : MediaLibraryService() {
         title = item.title,
         subtitle = item.subtitle,
         artworkUrl = item.thumbnailUrl,
-        folderType = if (item.browseId.startsWith("MPREb_")) MediaMetadata.FOLDER_TYPE_ALBUMS else MediaMetadata.FOLDER_TYPE_PLAYLISTS,
+        folderMediaType = if (item.browseId.startsWith("MPREb_")) MediaMetadata.MEDIA_TYPE_FOLDER_ALBUMS else MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS,
     )
 
     private fun createFolderItem(
         mediaId: String,
         title: String,
         subtitle: String? = null,
-        folderType: Int = MediaMetadata.FOLDER_TYPE_MIXED,
+        folderMediaType: Int = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED,
         isGrid: Boolean = false,
     ): MediaItem {
         val style = if (isGrid) CONTENT_STYLE_GRID_ITEM_HINT_VALUE else CONTENT_STYLE_LIST_ITEM_HINT_VALUE
@@ -9693,7 +9921,7 @@ class PlaybackService : MediaLibraryService() {
                     .setSubtitle(subtitle)
                     .setIsBrowsable(true)
                     .setIsPlayable(false)
-                    .setFolderType(if (isGrid && folderType == MediaMetadata.FOLDER_TYPE_MIXED) MediaMetadata.FOLDER_TYPE_ALBUMS else folderType)
+                    .setMediaType(if (isGrid && folderMediaType == MediaMetadata.MEDIA_TYPE_FOLDER_MIXED) MediaMetadata.MEDIA_TYPE_FOLDER_ALBUMS else folderMediaType)
                     .setExtras(extras)
                     .build(),
             )
@@ -9721,7 +9949,7 @@ class PlaybackService : MediaLibraryService() {
                 mediaMetadata.buildUpon()
                     .setIsBrowsable(true)
                     .setIsPlayable(true)
-                    .setFolderType(MediaMetadata.FOLDER_TYPE_ALBUMS)
+                    .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_ALBUMS)
                     .setExtras(newExtras)
                     .build(),
             )
@@ -9751,7 +9979,7 @@ class PlaybackService : MediaLibraryService() {
                         .setArtworkUri(thumbnailUrl.artworkAt(NOTIFICATION_ART_PX)?.let { Uri.parse(it) })
                         .setIsBrowsable(true)
                         .setIsPlayable(false)
-                        .setFolderType(MediaMetadata.FOLDER_TYPE_ALBUMS)
+                        .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_ALBUMS)
                         .build(),
                 )
                 .build()

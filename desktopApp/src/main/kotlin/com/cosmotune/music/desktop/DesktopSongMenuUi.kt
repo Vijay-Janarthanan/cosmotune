@@ -26,7 +26,7 @@ import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Album
-import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.DownloadDone
@@ -75,7 +75,7 @@ internal data class DesktopSongActions(
     val signedIn: Boolean,
     val disliked: Boolean,
     val downloaded: Boolean,
-    val downloadInProgress: Boolean,
+    val downloadState: DesktopDownloadState?,
     val sleepTimerMinutes: Int?,
     val sleepAfterTrack: Boolean,
     val onToggleDislike: (Song) -> Unit,
@@ -144,7 +144,7 @@ internal fun DesktopSongMenuFor(
             else -> LikeStatus.INDIFFERENT
         },
         downloaded = actions.downloaded,
-        downloadInProgress = actions.downloadInProgress,
+        downloadState = actions.downloadState,
         sleepTimerMinutes = actions.sleepTimerMinutes,
         sleepAfterTrack = actions.sleepAfterTrack,
         onRevertToOriginal = onRevertToOriginal?.let { { it(); close() } },
@@ -178,7 +178,7 @@ internal fun DesktopSongMenu(
     signedIn: Boolean,
     likeStatus: LikeStatus,
     downloaded: Boolean,
-    downloadInProgress: Boolean,
+    downloadState: DesktopDownloadState?,
     onRemoveDownload: () -> Unit,
     sleepTimerMinutes: Int?,
     sleepAfterTrack: Boolean,
@@ -294,10 +294,17 @@ internal fun DesktopSongMenu(
         // being played *is* a local file, and hiding the row there left no way to remove it.
         // Only starting a new download needs a YouTube identity behind it.
         when {
-            downloadInProgress -> DesktopMenuRow(
+            downloadState is DesktopDownloadState.Running || downloadState == DesktopDownloadState.Queued -> DesktopMenuRow(
                 icon = CosmotuneIcons.Download,
                 label = DesktopStrings["cancel_download", "Cancel download"],
-                busy = true,
+                value = if (downloadState is DesktopDownloadState.Running) downloadState.progressLabel()
+                    else DesktopStrings["queued", "Queued"],
+                onClick = onDownload,
+            )
+            downloadState is DesktopDownloadState.Failed && !downloaded -> DesktopMenuRow(
+                icon = CosmotuneIcons.Download,
+                label = DesktopStrings["retry_download", "Retry download"],
+                value = DesktopStrings["failed", "Failed"],
                 onClick = onDownload,
             )
             downloaded -> DesktopMenuRow(
@@ -451,7 +458,7 @@ private fun DesktopMenuHeader(title: String, onBack: () -> Unit) {
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Rounded.ArrowBack, DesktopStrings["back", "Back"], tint = DesktopSecondary, modifier = Modifier.size(15.dp))
+        Icon(Icons.AutoMirrored.Rounded.ArrowBack, DesktopStrings["back", "Back"], tint = DesktopSecondary, modifier = Modifier.size(15.dp))
         Spacer(Modifier.width(10.dp))
         Text(
             title,
@@ -476,7 +483,6 @@ private fun DesktopMenuRow(
     value: String = "",
     selected: Boolean = false,
     enabled: Boolean = true,
-    busy: Boolean = false,
     onClick: () -> Unit,
 ) {
     // Orbit: the shared menu row, its state said at its end (the choice in force, a download under way).
@@ -484,7 +490,6 @@ private fun DesktopMenuRow(
         icon = icon,
         label = label,
         value = when {
-            busy -> "Working…"
             selected -> "On"
             else -> value.ifBlank { null }
         },

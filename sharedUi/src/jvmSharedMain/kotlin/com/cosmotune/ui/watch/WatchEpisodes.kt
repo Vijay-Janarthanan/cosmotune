@@ -60,6 +60,7 @@ import com.cosmotune.ui.orbit.WatchProgressLine
 import com.cosmotune.ui.orbit.WatchSkeleton
 import com.cosmotune.watch.NextUp
 import com.cosmotune.watch.isReleased
+import com.cosmotune.watch.localAirDate
 import com.cosmotune.watch.model.Episode
 import com.cosmotune.watch.model.Title
 import com.cosmotune.watch.model.WatchKey
@@ -166,7 +167,7 @@ internal fun LazyListScope.episodeRows(
                 val e = list.getOrNull(row * columns + column)
                 if (e == null) Spacer(Modifier.weight(1f)) else {
                     val progress = season.progress[e.key] ?: nextUp?.takeIf { it.episode.key == e.key }?.progress
-                    EpisodeRow(e, progress, e.key == nextUp?.episode?.key && nextUp?.resume == true, e.isReleased(season.today),
+                    EpisodeRow(e, progress, e.key == nextUp?.episode?.key && nextUp.resume, e.isReleased(season.today),
                         fonts, look, Modifier.weight(1f), play = { actions.playEpisode(page, e) }, sources = { sources(e) },
                         mark = { season.mark(listOf(e), progress?.completed != true) })
                 }
@@ -229,7 +230,7 @@ private fun EpisodeRow(
 }
 
 private fun episodeLine(e: Episode, progress: WatchProgress?, watched: Boolean, released: Boolean): String {
-    if (!released) return "Airs ${e.airDate?.take(10)}"
+    if (!released) return "Airs ${e.localAirDate}"
     val remaining = progress?.takeIf { !watched && it.fraction > 0f }?.let { leftText(it.remainingMs) }
     return listOfNotNull("Watched".takeIf { watched }, remaining ?: runtimeText(e.runtimeMin),
         e.rating?.let { "★ %.1f".format(it) }, e.kind?.label).joinToString(" · ")

@@ -35,7 +35,28 @@ data class WatchPreferences(val density: WatchDensity = WatchDensity.BALANCED, v
     /** Cache a short rewind window for compatible live channels on this device. */
     val localLiveRewind: Boolean = false,
     /** Home, Films and Series have independent layouts. Playback source order is unchanged. */
-    val shelves: Map<HomeFilter, ShelfLayout> = emptyMap())
+    val shelves: Map<HomeFilter, ShelfLayout> = emptyMap(),
+    val sources: WatchSourcePreferences = WatchSourcePreferences())
+
+/** Only stable preferences travel with the profile. Never persist addresses or a one-title provider restriction. */
+@kotlinx.serialization.Serializable
+data class WatchSourcePreferences(
+    val audio: String? = null,
+    val maxHeight: Int? = null,
+    val subtitles: String? = null,
+    val providerOrder: List<String> = emptyList(),
+) {
+    fun filter() = WatchStreamFilter(audioLanguage = audio, maxHeight = maxHeight,
+        subtitleLanguage = subtitles, providerOrder = providerOrder)
+
+    /** Surface matching copies first without discarding fallbacks from the explicit source picker. */
+    fun prioritize(ranked: List<com.cosmotune.watch.model.Stream>): List<com.cosmotune.watch.model.Stream> {
+        val preferred = filter()
+        if (!preferred.hasFilters && providerOrder.isEmpty()) return ranked
+        val matches = preferred.applyTo(ranked)
+        return matches + ranked.filterNot { it in matches }
+    }
+}
 
 /** A picture look the player's Picture menu offers, in its words. */
 data class WatchPictureChoice(val filter: com.cosmotune.video.player.PictureFilter, val label: String, val detail: String?) {

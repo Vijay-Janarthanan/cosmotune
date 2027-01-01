@@ -41,7 +41,7 @@ class StreamSelector : StreamChooser {
         durationMs: Long,
     ): Selection {
         val hls = streams.hlsUrl
-        if (hls != null && streams.videoOnly.isEmpty()) {
+        if (!hls.isNullOrBlank() && streams.videoOnly.isEmpty() && streams.muxed.isEmpty()) {
             return Selection(option = null, input = MediaInput.Hls(hls), video = null, audio = null, ladder = emptyList())
         }
 

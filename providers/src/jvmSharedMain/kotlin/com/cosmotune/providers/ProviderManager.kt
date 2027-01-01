@@ -45,6 +45,49 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
     val errors = mutableErrors.asStateFlow()
     private val recovery = ProviderRecovery()
     private val streamRest = ProviderStreamRest()
+    private val albumLookup = ProviderAlbumLookup()
+    private data class AccessHold(val packageHash: String, val authVersion: Int, val sinceNs: Long)
+    private val accessHolds = ConcurrentHashMap<String, AccessHold>()
+    private data class RefusedStream(val atNs: Long, val authVersion: Int, val type: String?, val status: Int) {
+        // Keep the same per-recording deadline on repeated checks. This is
+        // independent of an explicit Retry-After applying to the whole service.
+        val retryAtMs = if (status == 503) System.currentTimeMillis() + HOLD_MS else null
+        fun active() = System.nanoTime() - atNs < HOLD_MS * 1_000_000L
+        private companion object { const val HOLD_MS = 30_000L }
+    }
+    private val refusedStreams = object : LinkedHashMap<Pair<String, String>, RefusedStream>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<String, String>, RefusedStream>) = size > 64
+    }
+
+    private fun packageKey(name: String) =
+        name + "@" + store.state.value.installed.find { it.manifest.name == name }?.sha256
+
+    private fun clearHolds(name: String) {
+        accessHolds.remove(name)
+        synchronized(refusedStreams) { refusedStreams.keys.removeAll { it.first.startsWith("$name@") } }
+    }
+
+    /** A second quality pass cannot solve a human challenge. Manual verification and
+     * catalogue browsing stay available, and a changed session takes effect at once. */
+    fun checkAutomaticAccess(name: String, trackId: String? = null) {
+        if (trackId != null) synchronized(refusedStreams) {
+            val version = packageKey(name)
+            val key = version to ProviderTrackRequest.retryId(version, trackId)
+            refusedStreams[key]?.let { failure ->
+                if (failure.active() && store.state.value.auth[name].hashCode() == failure.authVersion)
+                    throw ProviderResolutionException(failure.type, failure.status).also { it.retryAtMs = failure.retryAtMs }
+                refusedStreams.remove(key)
+            }
+        }
+        val held = accessHolds[name] ?: return
+        val state = store.state.value
+        val pkg = state.installed.firstOrNull { it.manifest.name == name }
+        val auth = state.auth[name]
+        if (pkg != null && pkg.sha256 == held.packageHash && auth.hashCode() == held.authVersion &&
+            (providerAccessState(pkg, auth) == ProviderAccessState.VERIFICATION_REQUIRED ||
+                System.nanoTime() - held.sinceNs < 90_000_000_000L)) throw ProviderAccessRequiredException()
+        accessHolds.remove(name, held)
+    }
     private val recoveryJob = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
     init {
         recoveryJob.launch {
@@ -67,15 +110,15 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
 
     /** Manual recovery and network-return recovery re-initialize only failed enabled packages. */
     suspend fun retryProvider(name: String, resetBackoff: Boolean = true) {
-        if (resetBackoff) { recovery.clear(name); streamRest.clear() }
+        if (resetBackoff) { recovery.clear(name); streamRest.clear(); clearHolds(name) }
         operation(name) { Unit }
     }
 
     fun networkRestored() {
         streamRest.clear()
         recoveryJob.launch {
-            for (name in recovery.names()) {
-                try { retryProvider(name) }
+            for (name in recovery.due()) {
+                try { retryProvider(name, resetBackoff = false) }
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { }
             }
@@ -84,12 +127,28 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
 
     private fun recordFailure(name: String, error: Exception, startup: Boolean = false) {
         if (error is ProviderBackoffException || error is ProviderSearchUnsupportedException) return
-        if (!error.needsProviderAccess() && (startup || error is java.io.IOException || error is ProviderResolutionException &&
-            (error.httpStatus in setOf(408, 429, 500, 502, 503, 504) ||
-                error.errorType in setOf("api_error", "network_error", "timeout", "rate_limited", "service_unavailable")))) recovery.failed(name)
+        if (error.needsProviderAccess()) {
+            val state = store.state.value
+            state.installed.firstOrNull { it.manifest.name == name }?.let { pkg ->
+                accessHolds[name] = AccessHold(pkg.sha256, state.auth[name].hashCode(), System.nanoTime())
+            }
+        }
+        if (!error.needsProviderAccess() && (startup || error is java.io.IOException ||
+            SESSION_FAILURE.containsMatchIn(error.message.orEmpty()) || error is ProviderResolutionException &&
+            (error.retryAfterMs > 0 || error.httpStatus in setOf(408, 429, 500, 502, 503, 504) ||
+                error.errorType in setOf("api_error", "network_error", "timeout", "rate_limit", "rate_limited", "service_unavailable")))) {
+            recovery.failed(name, rateLimited = error is ProviderResolutionException &&
+                (error.httpStatus == 429 || error.errorType in setOf("rate_limit", "rate_limited")),
+                retryAfterMs = (error as? ProviderResolutionException)?.retryAfterMs ?: 0L)
+        }
         val message = when (error) {
             is ProviderAccessRequiredException -> "Provider sign-in or verification required"
-            is ProviderResolutionException -> "This recording could not be resolved" +
+            is ProviderResolutionException -> when {
+                error.httpStatus == 429 || error.errorType == "server_busy" -> "The provider is busy"
+                error.httpStatus == 503 || error.errorType == "provider_unavailable" -> "The provider is temporarily unavailable"
+                error.errorType == "upstream_failure" -> "The provider's upstream service failed"
+                else -> "This recording could not be resolved"
+            } +
                 (error.httpStatus?.let { " (HTTP $it)" } ?: "") + ". The provider remains enabled."
             // A package may fail before it can search. Only expose a bounded status, never the raw script error.
             else -> SESSION_FAILURE.find(error.message.orEmpty())?.groupValues?.get(1)?.let { status ->
@@ -241,6 +300,12 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
                 settings = old.settings - name, storage = old.storage - name,
                 held = old.held - name, updateStatus = old.updateStatus - name,
                 credentials = if (forgetConnection) old.credentials - name else old.credentials,
+                deviceVerification = old.deviceVerification?.takeUnless {
+                    forgetConnection && old.installed.none { other ->
+                        other.manifest.name != name && MornyeCatalogue.reviewed[other.manifest.name]?.sha256 == other.sha256 &&
+                            other.manifest.signedSession?.get("sharedDeviceVerification") == JsonPrimitive(true)
+                    }
+                },
                 auth = if (forgetConnection) old.auth - name else old.auth) }
             revokedNames.remove(name); enableIntents.remove(name)
             withContext(Dispatchers.IO) { removeUnusedArchive(installed.sha256); removeWorkspace(name) }
@@ -363,8 +428,7 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
             require(installed.manifest.signedSession != null && installed.manifest.permissions.storage)
             val network = ProviderNetwork(installed.manifest.permissions, installed.allowLocalNetwork, httpClient)
             try { providerRuntimeWork(network::cancel) {
-                ProviderSignedSession(installed, store, network).call("beginVerification", JsonArray(emptyList()))
-                    .jsonObject["authenticated"] == JsonPrimitive(true)
+                ProviderSignedSession(installed, store, network).verifyInteractively()
             } } finally { network.cancel(); retire(name) }
         }
     }
@@ -398,7 +462,13 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
         requireNotNull(store.state.value.installed.find { it.manifest.name == name })
         browserCallbacks.stop(name)
         // This is the native user's disconnect action, including after a package drops its storage grant.
-        store.update { old -> old.copy(auth = old.auth + (name to buildJsonObject { put("_epoch", java.util.UUID.randomUUID().toString()) })) }
+        store.update { old -> old.copy(auth = old.auth + (name to buildJsonObject {
+            put("_epoch", java.util.UUID.randomUUID().toString())
+            if (old.installed.any { it.manifest.name == name &&
+                    it.manifest.signedSession?.get("sharedDeviceVerification") == JsonPrimitive(true) }) {
+                put("deviceDisconnected", true)
+            }
+        })) }
         ProviderCookieJar.clear(store, name)
         retire(name)
     }
@@ -420,12 +490,18 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
                 if (method == "customSearch") add(buildJsonObject { put("limit", limit.coerceIn(1, 100)); put("filter", store.state.value.installed.first { it.manifest.name == name }.manifest.trackSearchFilter) })
                 else add(limit.coerceIn(1, 100))
             }
-            Json.parseToJsonElement(runtime.session.invoke(method, args)).also { result ->
-                (result as? JsonObject)?.let(::requireProviderSuccess)
+            val answer = Json.parseToJsonElement(runtime.session.invoke(method, args))
+            (answer as? JsonObject)?.let { requireProviderSuccess(it, runtime.host.lastUnavailableStatus) }
+            ProviderCatalogue.tracks(name, answer).also { tracks ->
+                if (tracks.isEmpty() && runtime.host.verificationRequested) throw ProviderAccessRequiredException()
             }
         } }
-        return ProviderCatalogue.tracks(name, result).take(limit.coerceIn(1, 100)).map { artwork?.decorate("provider:$name", it) ?: it }
-            .also { tracks -> tracks.forEach { remember(it.song()) } }
+        return result.take(limit.coerceIn(1, 100)).map { artwork?.decorate("provider:$name", it) ?: it }
+            .also { tracks -> tracks.forEach {
+                if (name == "amazon" && !it.album.isNullOrBlank() && !it.albumId.isNullOrBlank())
+                    albumLookup.remember(ProviderBrowseKey(name, "album", it.albumId), it.album)
+                rememberCatalogueTrack(it)
+            } }
     }
 
     /**
@@ -455,7 +531,10 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
                         if (failure.needsProviderAccess()) throw com.cosmotune.music.data.search.AddonSearchAccessRequired()
                         throw IllegalStateException(when (failure) {
                             is ProviderResolutionException -> "Provider search failed" + (failure.httpStatus?.let { " (HTTP $it)" } ?: "")
-                            else -> "Provider search failed"
+                            is ProviderBackoffException -> "Provider resting. Try again in ${(failure.retryAfterMs + 999) / 1000} s."
+                            else -> SESSION_FAILURE.find(failure.message.orEmpty())?.groupValues?.get(1)?.let {
+                                "Provider session unavailable (HTTP $it)"
+                            } ?: "Provider search failed"
                         })
                     }
                 }
@@ -470,15 +549,33 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
         }
 
     /** Resolve sparse search metadata before an automatic recording substitution. Never trust a different returned ID. */
-    suspend fun track(name: String, id: String): ProviderTrack? {
+    suspend fun track(name: String, id: String): ProviderTrack? =
+        readTrack(name, id)?.takeIf { it.id == id }?.let(::rememberTrack)
+
+    private suspend fun readTrack(name: String, id: String): ProviderTrack? {
         val raw = operation(name) { runtime ->
             if ("getTrack" !in runtime.session.methods) return@operation null
             val result = Json.parseToJsonElement(runtime.session.invoke("getTrack", buildJsonArray { add(id) })) as? JsonObject ?: return@operation null
-            requireProviderSuccess(result)
+            requireProviderSuccess(result, runtime.host.lastUnavailableStatus)
             (result["track"] as? JsonObject) ?: result
         } ?: return null
-        val track = ProviderCatalogue.track(name, raw)?.takeIf { it.id == id } ?: return null
-        return (artwork?.decorate("provider:$name", track) ?: track).also { remember(it.song()) }
+        val track = ProviderCatalogue.track(name, raw) ?: return null
+        // Availability can use a bare ID while getTrack qualifies it (e.g. Deezer).
+        // Require both explicit identity fields before normalising. Preserve the lookup
+        // ID so the prepared context and any subsequent request still share a key.
+        return if (ProviderTrackRequest.sameId(name, id, track)) track.copy(id = id) else track
+    }
+
+    private fun rememberTrack(track: ProviderTrack): ProviderTrack =
+        (artwork?.decorate("provider:${track.provider}", track) ?: track).also(::rememberCatalogueTrack)
+
+    private fun rememberCatalogueTrack(track: ProviderTrack) {
+        if (track.provider == "qobuz-web" &&
+            ProviderTrackRequest.sameId(track.provider, ProviderTrackRequest.nativeId(track.provider, track.id), track)) {
+            // Reuse the package's own formatted row rather than looking up the same track again.
+            rememberPrepared(track.provider, track.id, buildJsonObject { put("host_track", track.raw) })
+        }
+        remember(track.song())
     }
 
     /** Whether [name] can be asked for one recording by its ISRC ([byIsrc]). */
@@ -510,16 +607,23 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
                     put("spotify_id", ""); put("deezer_id", ""); put("tidal_id", ""); put("qobuz_id", "")
                     put("duration_ms", durationMs?.takeIf { it > 0 } ?: 0L); put("track", host)
                 }
-            })) as? JsonObject ?: return@operation null
-            if ((result["available"] as? JsonPrimitive)?.booleanOrNull != true) return@operation null
+            })) as? JsonObject
+            if (result == null || (result["available"] as? JsonPrimitive)?.booleanOrNull != true) {
+                if (runtime.host.verificationRequested) throw ProviderAccessRequiredException()
+                // A plain availability miss must still allow the package's text search.
+                if (result != null) requireProviderAccess(result)
+                return@operation null
+            }
             val id = ((result["track_id"] ?: result["id"]) as? JsonPrimitive)?.contentOrNull?.trim()
                 ?.takeIf { it.isNotEmpty() && it.length <= 8_192 } ?: return@operation null
             id to (result["prepared_context"] as? JsonObject)
         } } ?: return null
         val (id, prepared) = answer
-        val details = try { track(name, id) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { null }
-        val own = details?.song()?.recordingIsrc
-        if (own != null && own != code) return null
+        val row = try { readTrack(name, id) } catch (cancelled: CancellationException) { throw cancelled }
+            catch (e: Exception) { if (e.needsProviderAccess()) throw e else null }
+        // Missing optional details and a contradictory identity are different outcomes.
+        if (row != null && (row.id != id || row.song().recordingIsrc?.let { it != code } == true)) return null
+        val details = row?.let(::rememberTrack)
         // What the download is handed, as the host app does: the package's own answer, the recording's details when they
         // were read (so the package need not read them again), and the host's copy of the track.
         rememberPrepared(name, id, JsonObject((prepared ?: JsonObject(emptyMap())) +
@@ -543,17 +647,31 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
     suspend fun stream(name: String, trackId: String, maxKbps: Int? = null, lossless: Boolean = false, forDownload: Boolean = false,
         providerQualityId: String? = null): ProviderAudioStream {
         // By its package too: an update may be what makes it work again.
-        val key = name + "@" + store.state.value.installed.find { it.manifest.name == name }?.sha256
+        val key = packageKey(name)
+        val recording = key to ProviderTrackRequest.retryId(key, trackId)
         val resting = streamRest.remainingMs(key)
         if (resting > 0 && !forDownload) throw ProviderBackoffException(resting)
         return try {
             reportingAccess(name) { streamUnreported(name, trackId, maxKbps, lossless, forDownload, providerQualityId) }
-                .also { streamRest.worked(key) }
+                .also {
+                    streamRest.worked(key)
+                    accessHolds.remove(name)
+                    synchronized(refusedStreams) { refusedStreams.remove(recording) }
+                }
         }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: ProviderResolutionException) {
+            // The upgrade loop must not resubmit the same rejected request on each pass.
+            // Other tracks and deliberate retries still go through.
+            val status = failure.httpStatus
+            if (!forDownload && status != null && status in setOf(400, 401, 403, 503) && failure.retryAfterMs == 0L) {
+                val held = RefusedStream(System.nanoTime(), store.state.value.auth[name].hashCode(), failure.errorType, status)
+                failure.retryAtMs = held.retryAtMs
+                synchronized(refusedStreams) { refusedStreams[recording] = held }
+            }
             // A recording the provider does not have says nothing about the next one.
-            if (failure.errorType != "not_found" && failure.errorType != "duration_mismatch") streamRest.failed(key, trackId)
+            if (failure.retryAfterMs == 0L && failure.errorType != "not_found" && failure.errorType != "duration_mismatch")
+                streamRest.failed(key, trackId)
             throw failure
         }
     }
@@ -565,7 +683,11 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
         val quality = providerQualityId?.let { requested ->
             require(install.manifest.qualityOptions.any { it.id == requested }) { "The provider no longer offers this download quality" }
             requested
-        } ?: ProviderAudioQuality.choose(install.manifest.qualityOptions, maxKbps, lossless)
+        } ?: ProviderAudioQuality.choose(install.manifest.qualityOptions, maxKbps, lossless).let { requested ->
+            if (forDownload || !lossless || maxKbps != null || name != "qobuz-web" ||
+                MornyeCatalogue.reviewed[name]?.sha256 != install.sha256) requested
+            else ProviderTrackRequest.quality(name, requested, install.manifest.qualityOptions, preparedFor(name, trackId))
+        }
         if ("download_provider" in install.manifest.type && "getDownloadUrl" !in runtime.session.methods &&
             "download" in runtime.session.methods && install.manifest.permissions.file) {
             return@operation preparedStream(name, install, runtime, trackId, quality, maxKbps, lossless, forDownload)
@@ -576,7 +698,7 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
         val direct = Json.parseToJsonElement(runtime.session.invoke("getDownloadUrl", buildJsonArray {
             add(trackId); add(quality); addJsonObject { put("purpose", if (forDownload) "download" else "playback") }
         })) as? JsonObject
-        direct?.let(::requireProviderSuccess)
+        direct?.let { requireProviderSuccess(it, runtime.host.lastUnavailableStatus) }
         val directUrl = (direct?.get("url") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
         // Some real packages advertise a null getDownloadUrl stub and implement only download.
         if (directUrl == null && "download" in runtime.session.methods && install.manifest.permissions.file) {
@@ -606,21 +728,26 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
         ProviderAudioStream(local, install.manifest.title, codec, kbps,
             (raw["track"] as? JsonObject)?.get("duration_ms")?.let { (it as? JsonPrimitive)?.longOrNull?.takeIf { duration -> duration in 1..86_400_000 } }, container,
             ((raw["sample_rate"] ?: raw["sampleRate"]) as? JsonPrimitive)?.intOrNull?.takeIf { it in 8_000..768_000 },
-            ((raw["bit_depth"] ?: raw["bitDepth"]) as? JsonPrimitive)?.intOrNull?.takeIf { it in 1..64 })
+            ((raw["bit_depth"] ?: raw["bitDepth"]) as? JsonPrimitive)?.intOrNull?.takeIf { it in 1..64 }, onDemand = true)
     }
 
     /**
-     * The SDK's file-only route: `download(trackId, quality, outputPath)` writes a complete file into the
-     * provider's own workspace and answers with its `file_path`. The file is checked (inside the
-     * workspace, complete, a recognised audio container by its bytes, not its suffix), given a disposable
-     * leased copy, and served to the player over the same loopback relay as remote media. The lease is
-     * revoked with the provider, which deletes the copy.
+     * A file-only package may use the read-only range view for playback after the
+     * reviewed script has accepted the recording. Downloads, segmented media and
+     * conversions still run through the full workspace validation and preparation.
      */
     private suspend fun preparedStream(name: String, install: ProviderInstall, runtime: Runtime, trackId: String, quality: String,
                                maxKbps: Int?, lossless: Boolean, forDownload: Boolean, direct: JsonObject? = null): ProviderAudioStream {
         val prepared = ProviderPreparedMedia.create(runtime.host.files)
         try {
             runtime.host.allowPreparedMedia()
+            if (direct == null && !forDownload && maxKbps == null &&
+                name in setOf("amazon", "apple-music", "beatport", "qobuz-web", "tidal-web") &&
+                MornyeCatalogue.reviewed[name]?.sha256 == install.sha256) {
+                // The Apple lossless endpoint prepares a whole ALAC file and ignores Range.
+                runtime.host.files.allowPlaybackM4a = (name == "apple-music" && !lossless) || name == "beatport"
+                runtime.host.files.playbackDirectory = prepared.directory
+            }
             val requested = prepared.outputPath + if (lossless) ".flac" else ".m4a"
             val raw = if (direct != null) {
                 val downloaded = if (ProviderManifestMedia.isManifest(direct)) {
@@ -643,16 +770,48 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
                 JsonObject(direct + downloaded)
             } else Json.parseToJsonElement(runtime.session.invoke("download", buildJsonArray {
                 // The compatibility bootstrap inserts the progress callback before these options.
-                add(trackId); add(quality); add(requested)
+                val nativeId = if (MornyeCatalogue.reviewed[name]?.sha256 == install.sha256)
+                    ProviderTrackRequest.nativeId(name, trackId) else trackId
+                add(nativeId); add(quality); add(requested)
                 addJsonObject {
                     put("purpose", if (forDownload) "download" else "playback"); put("resolutionTimeoutMs", 120_000)
                     preparedFor(name, trackId)?.let { put("preparedContext", it) }
                 }
             }, timeoutMs = 120_000)) as? JsonObject ?: error("Provider returned no media file")
-            try { requireProviderSuccess(raw) } catch (error: ProviderResolutionException) {
-                throw ProviderResolutionException(error.errorType, error.httpStatus, runtime.host.lastFailedApi, runtime.host.lastFailureKind)
+            try { requireProviderSuccess(raw, runtime.host.lastUnavailableStatus) } catch (error: ProviderResolutionException) {
+                if (runtime.host.lastFailureKind == "SocketTimeoutException" && error.errorType in setOf(null, "network", "download_error")) {
+                    throw java.net.SocketTimeoutException("Provider audio transfer timed out")
+                }
+                throw ProviderResolutionException(error.errorType, error.httpStatus, runtime.host.lastFailedApi,
+                    runtime.host.lastFailureKind, maxOf(error.retryAfterMs / 1000L, runtime.host.retrySeconds))
             }
             val returned = ((raw["file_path"] ?: raw["path"]) as? JsonPrimitive)?.contentOrNull ?: requested
+            val expectedDuration = ((raw["track"] as? JsonObject)?.get("duration_ms") ?: raw["duration_ms"])?.let { (it as? JsonPrimitive)?.longOrNull?.takeIf { duration -> duration in 1..86_400_000 } }
+            val streaming = if (runtime.host.files.playbackDirectory != null && !returned.startsWith("file:", true))
+                runtime.host.files.streaming(runtime.host.files.path(returned)) else null
+            if (streaming != null) {
+                val conversion = (raw["requires_container_conversion"] ?: raw["requiresContainerConversion"]) == JsonPrimitive(true)
+                if (!needsAudioProcessing(raw) && !conversion) {
+                    val info = streaming.info
+                    if (expectedDuration != null && kotlin.math.abs(expectedDuration - info.durationMs) > 12_000)
+                        throw ProviderResolutionException("duration_mismatch", null)
+                    val transport = runtime.host.network.fork()
+                    val local = try {
+                        synchronized(cacheLock) {
+                            check(!closed && name !in revokedNames && store.state.value.installed.any {
+                                it.manifest.name == name && it.enabled && it.sha256 == install.sha256
+                            }) { "Provider media access changed" }
+                            media.registerPlayback(name, streaming, transport)
+                        }
+                    } catch (error: Throwable) { transport.cancel(); throw error }
+                    prepared.close()
+                    return ProviderAudioStream(local, install.manifest.title, info.codec, (info.bitrate / 1000).toInt(),
+                        info.durationMs, if (info.format == "mp4") "m4a" else info.format,
+                        info.sampleRate, info.bitDepth.takeIf { it > 0 }, onDemand = true)
+                }
+                runtime.host.files.playbackDirectory = null
+                kotlinx.coroutines.runInterruptible { streaming.materialize(runtime.host.network) { _, _ -> } }
+            }
             val accepted = prepared.accept(returned) { runtime.host.network.isCancelled }
             val preparation = if (direct != null && ProviderManifestMedia.isManifest(direct)) {
                 val extension = raw["output_extension"] ?: JsonPrimitive(if ((raw["audio_codec"] ?: raw["codec"]) == JsonPrimitive("flac")) ".flac" else ".m4a")
@@ -663,7 +822,6 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
             val container = ProviderPreparedMedia.container(file)
             val delivered = com.cosmotune.audio.DeliveredAudio.inspect(file)
             val measured = if (runtime.host.mediaProcessing.available) kotlinx.coroutines.runInterruptible { runtime.host.mediaProcessing.probe(file.absolutePath) } else null
-            val expectedDuration = ((raw["track"] as? JsonObject)?.get("duration_ms") ?: raw["duration_ms"])?.let { (it as? JsonPrimitive)?.longOrNull?.takeIf { duration -> duration in 1..86_400_000 } }
             if (expectedDuration != null && measured != null && measured.durationMs > 0 && kotlin.math.abs(expectedDuration - measured.durationMs) > 12_000)
                 throw ProviderResolutionException("duration_mismatch", null)
             val declared = ((raw["audio_codec"] ?: raw["codec"]) as? JsonPrimitive)?.contentOrNull
@@ -683,9 +841,10 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
                 if (container == "mp4") "m4a" else container, measured?.sampleRate?.takeIf { it > 0 } ?: delivered?.sampleRate,
                 measured?.bitDepth?.takeIf { it > 0 } ?: delivered?.bitsPerSample)
         } catch (error: Throwable) { prepared.close(); throw error }
+        finally { runtime.host.files.playbackDirectory = null }
     }
 
-    private fun requireProviderSuccess(raw: JsonObject) {
+    private fun requireProviderAccess(raw: JsonObject) {
         val type = ((raw["error_type"] ?: raw["errorType"]) as? JsonPrimitive)?.contentOrNull.orEmpty().lowercase(java.util.Locale.ROOT)
         val code = ((raw["error_code"] ?: raw["error"] ?: raw["code"]) as? JsonPrimitive)?.contentOrNull.orEmpty().lowercase(java.util.Locale.ROOT)
         val access = setOf("verification_required", "verify_required", "auth_required", "not_authenticated", "access_required", "authentication_error")
@@ -693,11 +852,24 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
             raw["requires_verification"] == JsonPrimitive(true) || raw["verification_required"] == JsonPrimitive(true)) {
             throw ProviderAccessRequiredException()
         }
+    }
+
+    private fun requireProviderSuccess(raw: JsonObject, unavailableStatus: Int?) {
+        requireProviderAccess(raw)
         if (raw["success"] == JsonPrimitive(false)) {
-            val safeType = type.takeIf { it in setOf("api_error", "download_error", "not_found", "timeout", "rate_limited", "invalid_input", "authentication_error", "cancelled", "runtime_error", "duration_mismatch") }
+            val type = ((raw["error_type"] ?: raw["errorType"]) as? JsonPrimitive)?.contentOrNull.orEmpty().lowercase(java.util.Locale.ROOT)
+            val safeType = type.takeIf { it in setOf("api_error", "download_error", "not_found", "timeout", "rate_limited",
+                "invalid_input", "authentication_error", "cancelled", "runtime_error", "duration_mismatch",
+                "quality_unavailable", "provider_unavailable", "server_busy", "network", "expired_stream", "rate_limit") }
             val status = Regex("\\bHTTP\\s+([45][0-9]{2})\\b", RegexOption.IGNORE_CASE)
                 .find((raw["error_message"] as? JsonPrimitive)?.contentOrNull.orEmpty())?.groupValues?.get(1)?.toIntOrNull()
-            throw ProviderResolutionException(safeType, status)
+                ?: unavailableStatus?.takeIf { safeType in setOf(null, "api_error", "runtime_error", "provider_unavailable", "server_busy", "network", "rate_limited", "rate_limit") }
+            if (unavailableStatus == 400 && (status == null || status == 400) &&
+                safeType in setOf(null, "api_error", "runtime_error", "network")) {
+                throw ProviderResolutionException("upstream_failure", 400)
+            }
+            val retrySeconds = ((raw["retry_after_seconds"] ?: raw["retryAfterSeconds"]) as? JsonPrimitive)?.longOrNull ?: 0L
+            throw ProviderResolutionException(safeType, status, retrySeconds = retrySeconds)
         }
     }
 
@@ -718,6 +890,70 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
         }
     }
 
+    /** A failed album index is optional. A blocked provider must stop here, before song search. */
+    suspend fun recording(name: String, target: com.cosmotune.music.data.sources.TrackMatcher.Target): ProviderTrack? {
+        (target.recordingIsrc ?: ProviderHub.knownRecordingCode(this, name, target))?.let { code ->
+            byIsrc(name, code, target.title, target.artist, target.durationSec?.times(1000L), target.album)?.let { return it }
+        }
+        return try { albumRecording(name, target) }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (failure: Exception) {
+            if (failure.needsProviderAccess() || failure is ProviderBackoffException ||
+                failure is ProviderResolutionException && failure.httpStatus == 429) throw failure
+            null
+        }
+    }
+
+    private suspend fun linkedRelease(target: com.cosmotune.music.data.sources.TrackMatcher.Target): ProviderBrowseKey? {
+        if (target.recordingIsrc == null) return null
+        val install = store.state.value.installed.firstOrNull {
+            it.manifest.name == "amazon" && it.enabled && it.manifest.name !in revokedNames &&
+                it.sha256 == MornyeCatalogue.reviewed["amazon"]?.sha256
+        } ?: return null
+        // No provider cookies, signed headers or user identifiers go to the index.
+        val network = ProviderNetwork(install.manifest.permissions, false, httpClient)
+        return try {
+            kotlinx.coroutines.withTimeoutOrNull(6_500L) {
+                providerRuntimeWork(network::cancel) {
+                    albumLookup.linkedAlbum(target) { url ->
+                        val reply = network.request(url, JsonObject(emptyMap()), followRedirects = false, responseTimeoutSeconds = 4)
+                        (reply["body"] as? JsonPrimitive)?.contentOrNull?.takeIf { reply["ok"] == JsonPrimitive(true) }
+                    }
+                }
+            }
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { null }
+        finally { network.cancel() }
+    }
+
+    /** Amazon's songs index can omit a recording listed on the release. Stay inside the
+     * installed package, and re-read even a previously seen release through its current session. */
+    private suspend fun albumRecording(name: String, target: com.cosmotune.music.data.sources.TrackMatcher.Target): ProviderTrack? {
+        val album = target.album?.trim()?.takeIf { it.length in 2..500 } ?: return null
+        if (name != "amazon" || target.isVideo || target.title.isBlank() || target.artist.isBlank() ||
+            (target.durationSec ?: 0) <= 0) return null
+        checkAutomaticAccess(name)
+        val known = albumLookup.known(album).ifEmpty { listOfNotNull(linkedRelease(target)) }
+        val keys = known.ifEmpty {
+            reportingAccess(name) { operation(name) { runtime ->
+                if ("customSearch" !in runtime.session.methods || "getAlbum" !in runtime.session.methods)
+                    return@operation emptyList()
+                val result = Json.parseToJsonElement(runtime.session.invoke("customSearch", buildJsonArray {
+                    add(album)
+                    addJsonObject { put("limit", 25); put("filter", "albums") }
+                }))
+                (result as? JsonObject)?.let { requireProviderSuccess(it, runtime.host.lastUnavailableStatus) }
+                albumLookup.keys(result, album).also {
+                    if (it.isEmpty() && runtime.host.verificationRequested) throw ProviderAccessRequiredException()
+                }
+            } }
+        }
+        return keys.take(2).mapNotNull { key ->
+            val page = reportingAccess(name) { catalogue(key) }
+            albumLookup.match(page, target)
+        }.distinctBy { it.id }.singleOrNull()
+    }
+
     suspend fun catalogue(key: ProviderBrowseKey): ProviderCollection {
         require(key.namespace == "provider") { "This catalogue belongs to an HTTP add-on" }
         val result = operation(key.provider) { runtime ->
@@ -728,10 +964,12 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
         }
         val raw = (result as? JsonObject)?.let { (it[key.kind] as? JsonObject) ?: it } ?: error("Provider returned no catalogue page")
         val page = ProviderCatalogue.collection(key.provider, key.kind, raw, key.id) ?: error("Provider catalogue page is incomplete")
-        return (artwork?.decorate("provider:${key.provider}", page) ?: page).also { it.tracks.forEach { track -> remember(track.song()) } }
+        albumLookup.remember(page.key, page.title)
+        return (artwork?.decorate("provider:${key.provider}", page) ?: page).also { it.tracks.forEach(::rememberCatalogueTrack) }
     }
 
-    suspend fun home(name: String, region: String, language: String, force: Boolean = false): List<ProviderHomeSection> {
+    suspend fun home(name: String, region: String, language: String, force: Boolean = false,
+        sectionToken: String? = null, includeMoods: Boolean = false): List<ProviderHomeSection> {
         val installed = requireNotNull(store.state.value.installed.find { it.manifest.name == name && it.enabled && name !in revokedNames }) { "Enable this provider first" }
         require(installed.manifest.homeFeed) { "This provider does not offer a home feed" }
         val overrides = buildJsonObject {
@@ -739,18 +977,27 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
             if (setting != null) put(setting, region.uppercase(java.util.Locale.ROOT))
             installed.manifest.settings.firstOrNull { it.key in setOf("lang", "language", "locale") }?.let { put(it.key, language) }
         }
-        val key = cacheKey(installed, overrides) + "|$region|$language"
+        val moods = name == "ytmusic-spotiflac" && includeMoods && sectionToken == null
+        val key = cacheKey(installed, overrides) + buildJsonArray {
+            add(region); add(language); add(sectionToken.orEmpty()); add(moods)
+        }.toString()
         val cached = synchronized(cacheLock) { homes[key] }
         if (!force && cached != null && System.nanoTime() / 1_000_000 - cached.fetchedAt < HOME_TTL_MS) return cached.sections
         return try {
             val raw = operation(name, overrides) { runtime ->
                 require("getHomeFeed" in runtime.session.methods) { "Provider advertises a home feed without its implementation" }
-                runtime.session.invoke("getHomeFeed", JsonArray(emptyList()))
+                runtime.session.invoke("getHomeFeed", buildJsonArray {
+                    if (sectionToken != null) add(buildJsonObject { put("section", sectionToken) })
+                    else if (moods) add(buildJsonObject { put("layouts", buildJsonArray { add("moods") }) })
+                })
             }
             val sections = ProviderCatalogue.home(name, Json.parseToJsonElement(raw)).map { section -> section.copy(
                 tracks = section.tracks.map { artwork?.decorate("provider:$name", it) ?: it },
                 collections = section.collections.map { artwork?.decorate("provider:$name", it) ?: it }) }
-                .also { pages -> pages.forEach { page -> page.tracks.forEach { remember(it.song()) } } }
+                .also { pages -> pages.forEach { page ->
+                    page.collections.forEach { albumLookup.remember(it.key, it.title) }
+                    page.tracks.forEach(::rememberCatalogueTrack)
+                } }
             synchronized(cacheLock) {
                 homes[key] = HomeCache(sections, System.nanoTime() / 1_000_000, raw.toByteArray().size)
                 while (homes.size > 16 || homes.values.sumOf { it.bytes } > 4 * 1024 * 1024) homes.remove(homes.keys.first())
@@ -791,8 +1038,24 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
                         }
                     } catch (cancelled: CancellationException) { retire(name, clearHome = false); throw cancelled }
                     catch (error: Exception) {
-                        recordFailure(name, error)
-                        retire(name, clearHome = false); throw error
+                        // QuickJS closes its host on any script exception, including a rejected
+                        // challenge. Check actual cancellation and revocation independently.
+                        val challenged = runtime.host.verificationRequested && isActive && synchronized(cacheLock) {
+                            !closed && name !in revokedNames && runtimes[name] === runtime
+                        }
+                        // A package can also throw a generic script error after a failed signed fetch.
+                        // Keep the bounded status, never a remote message, and preserve explicit access errors.
+                        val status = runtime.host.lastUnavailableStatus
+                        val failure = when {
+                            challenged -> ProviderAccessRequiredException()
+                            status != null && error is IllegalStateException && !error.needsProviderAccess() ->
+                                ProviderResolutionException(if (status == 400) "upstream_failure" else "api_error", status,
+                                    retrySeconds = runtime.host.retrySeconds)
+                            else -> error
+                        }
+                        recordFailure(name, failure)
+                        retire(name, clearHome = false)
+                        throw failure
                     } finally {
                         kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { observer?.cancel(); observer?.join() }
                         mutableProgress.update { it - name }
@@ -889,6 +1152,9 @@ class ProviderManager(val store: ProviderStore, private val artwork: CatalogueAr
         if (clearHome) artwork?.cancel("provider:$name")
         val old = synchronized(cacheLock) {
             if (onlyIf != null && enableIntents[name] !== onlyIf) return
+            if (clearHome) clearHolds(name)
+            if (clearHome) synchronized(preparedContexts) { preparedContexts.keys.removeAll { it.startsWith("$name\u0000") } }
+            if (clearHome && name == "amazon") albumLookup.clear()
             if (clearHome && mediaDelegate.isInitialized()) media.revoke(name)
             if (clearHome) homes.keys.filter { it.startsWith("$name|") }.forEach { homes.remove(it) }
             runtimes.remove(name) to startingHosts.remove(name)

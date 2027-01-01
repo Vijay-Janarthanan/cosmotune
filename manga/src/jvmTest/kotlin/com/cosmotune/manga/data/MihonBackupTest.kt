@@ -14,6 +14,27 @@ import kotlin.test.*
 class MihonBackupTest {
     @get:Rule val temporary = TemporaryFolder()
 
+    @Test fun retainLatestChapterBeyondLimitAndRepeatWithoutChangingLocalMarks() = runBlocking {
+        val long = TachiManga(url = "long", title = "Long", chapters = (1..5001).map {
+            TachiChapter("/$it", "Chapter $it", read = it == 1, lastPageRead = 13)
+        }, history = listOf(TachiHistory("/5001", 100), TachiHistory("/absent", 120)))
+        val result = MihonBackupImport.convert(TachiBackup(listOf(long, long, TachiManga(), backup.manga[1])), emptyList())
+        assertEquals(1, result.overLimit)
+        assertEquals(1, result.duplicateSeries)
+        assertEquals(1, result.skippedSeries)
+        val book = result.books.first()
+        assertEquals(5000, book.chapters.size)
+        assertEquals("/5001", book.chapters.last().url)
+        assertEquals(book.chapters.last().id, result.progress.getValue(book.id).chapterId)
+        assertEquals(13, result.progress.getValue(book.id).page)
+        val store = MangaStore(temporary.newFolder())
+        result.merge(store)
+        store.markRead(book.chapters.first(), false)
+        result.merge(store)
+        assertEquals(2, store.state.value.books.size)
+        assertFalse(book.chapters.first().id in store.state.value.readChapters)
+    }
+
     private fun packed(backup: TachiBackup): ByteArray = ByteArrayOutputStream().also { out ->
         GZIPOutputStream(out).use { it.write(ProtoBuf.encodeToByteArray(backup)) }
     }.toByteArray()

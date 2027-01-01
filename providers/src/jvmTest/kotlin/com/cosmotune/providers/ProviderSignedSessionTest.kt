@@ -18,6 +18,77 @@ import kotlin.test.*
 class ProviderSignedSessionTest {
     @get:Rule val temporary = TemporaryFolder()
     private val fixedNow = 1_792_800_000_123L
+
+    private suspend fun withCatalogue(f: Fixture, check: suspend (ProviderManager) -> Unit) {
+        val script = """
+            registerExtension({
+              searchTracks: function(q) {
+                if (q === 'ordinary') return [];
+                var answer = session.signedFetch('GET', '/songs');
+                if (q === 'throws') throw new Error('provider refused');
+                if (q === 'generic') return {success:false, error_type:'api_error'};
+                if (q === 'fallback') return [{id:'1', title:'Alternative', artist:'Singer'}];
+                return [];
+              },
+              checkAvailability: function() {
+                session.signedFetch('GET', '/songs');
+                return {available:false};
+              }
+            });
+        """.trimIndent()
+        val bytes = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(bytes).use { zip ->
+            val manifest = Json.encodeToString(ProviderManifest.serializer(), f.install.manifest)
+            for ((file, content) in listOf("manifest.json" to manifest, "index.js" to script)) {
+                zip.putNextEntry(java.util.zip.ZipEntry(file))
+                zip.write(content.toByteArray())
+                zip.closeEntry()
+            }
+        }
+        ProviderManager(ProviderStore(temporary.newFolder(), UnsealedProviderFiles), httpClient = f.http).use { manager ->
+            manager.trust(manager.inspect { bytes.toByteArray().inputStream() })
+            manager.saveSwitches("fixture", enabled = true, localNetwork = true, artwork = false)
+            check(manager)
+        }
+    }
+
+    @Test fun signedCatalogueOutageSurvivesScriptErrorsAndDoesNotTriggerVerification() = runBlocking<Unit> {
+        Fixture().use { f ->
+            f.clock = System.currentTimeMillis()
+            f.enqueue()
+            withCatalogue(f) { manager ->
+                for (query in listOf("generic", "throws")) {
+                    f.enqueue(buildJsonObject { put("code", "PROVIDER_UNAVAILABLE"); put("origin", "provider") }, 503)
+                    val failure = assertFailsWith<ProviderResolutionException> { manager.search("fixture", query) }
+                    assertEquals(503, failure.httpStatus)
+                    assertFalse(failure.needsProviderAccess())
+                    assertTrue(manager.search("fixture", "ordinary").isEmpty())
+                }
+                f.enqueue(buildJsonObject { put("code", "PROVIDER_UNAVAILABLE"); put("origin", "provider") }, 503)
+                assertEquals("Alternative", manager.search("fixture", "fallback").single().title)
+                assertNull(ProviderAutoVerification.coordinator.request.value)
+            }
+        }
+    }
+
+    @Test fun catalogueVerificationSurvivesAPackageThrowOrAnEmptySearchWithoutPoisoningFallbacks() = runBlocking<Unit> {
+        Fixture().use { f ->
+            f.enqueue(buildJsonObject { put("challenge_id", "verify-this-device") })
+            withCatalogue(f) { manager ->
+                for (query in listOf("throws", "empty")) {
+                    assertFailsWith<ProviderAccessRequiredException> { manager.search("fixture", query) }
+                    assertEquals("Provider sign-in or verification required", manager.errors.value["fixture"])
+                }
+                assertFailsWith<ProviderAccessRequiredException> {
+                    manager.byIsrc("fixture", "INABC0112345", "Song", "Artist")
+                }
+                assertEquals("Alternative", manager.search("fixture", "fallback").single().title)
+                assertTrue(manager.search("fixture", "ordinary").isEmpty())
+                assertEquals(1, f.server.requestCount)
+                assertNull(ProviderAutoVerification.coordinator.request.value)
+            }
+        }
+    }
     private inner class Fixture(refresh: Boolean = false) : AutoCloseable {
         val server = MockWebServer()
         var clock = fixedNow
@@ -294,6 +365,32 @@ class ProviderSignedSessionTest {
         }
     }
 
+    @Test fun recheckingAfterExpiredChallengeRetainsInstallationAndRequiresFreshCallback() {
+        Fixture().use { f ->
+            f.enqueue()
+            f.enqueue(buildJsonObject { put("origin", "gateway"); put("code", "VERIFY_REQUIRED"); put("action", "verify") }, 428)
+            f.enqueue(buildJsonObject { put("challenge_id", "expired-check") })
+            val expired = f.fetch()["open_auth_url"]
+            val installId = f.received().requestUrl!!.queryParameter("install_id")
+            assertFalse(installId.isNullOrBlank())
+            f.received()
+            f.received()
+            f.clock += 180_001
+            f.enqueue(buildJsonObject { put("challenge_id", "fresh-check") })
+            assertFalse(f.session.verifyInteractively())
+            assertEquals(installId, f.received().requestUrl!!.queryParameter("install_id"))
+            val fresh = f.fetch().getValue("open_auth_url")
+            assertNotEquals(expired, fresh)
+            assertEquals(JsonPrimitive(false), f.session.call("status", JsonArray(emptyList())).jsonObject["authenticated"])
+            val state = java.net.URI(fresh.jsonPrimitive.content.toHttpUrl().queryParameter("cb")).rawQuery.substringAfter("state=")
+            f.session.completeCallback("cosmotune://provider-auth/session-grant?grant=fixture-grant&state=$state")
+            f.enqueue(f.record("new-session"))
+            assertTrue(f.session.verifyInteractively())
+            val reopened = ProviderSignedSession(f.install, f.store, f.network) { f.clock }
+            assertEquals(JsonPrimitive(true), reopened.call("status", JsonArray(emptyList())).jsonObject["authenticated"])
+        }
+    }
+
     @Test fun failedChallengeMintRetainsVerificationForMissingExpiredAndBlockedSessions() {
         for (state in listOf("missing", "expired", "blocked")) Fixture().use { f ->
             if (state == "expired") {
@@ -332,6 +429,81 @@ class ProviderSignedSessionTest {
         }
     }
 
+    @Test fun upstreamFailureIsNotTreatedAsABadTokenOrAsAnOrdinaryBadRequest() = runBlocking<Unit> {
+        Fixture().use { f ->
+            f.clock = System.currentTimeMillis()
+            f.enqueue()
+            withCatalogue(f) { manager ->
+                f.enqueue(buildJsonObject { put("error", "upstream stream request failed") }, 400)
+                val upstream = assertFailsWith<ProviderResolutionException> { manager.search("fixture", "generic") }
+                assertEquals(400, upstream.httpStatus)
+                assertEquals("upstream_failure", upstream.errorType)
+                assertFalse(upstream.needsProviderAccess())
+                f.enqueue(buildJsonObject { put("error", "invalid track") }, 400)
+                val invalid = assertFailsWith<ProviderResolutionException> { manager.search("fixture", "generic") }
+                assertEquals("api_error", invalid.errorType)
+            }
+        }
+    }
+
+    @Test fun unavailableStatusIsScopedToTheLastSignedFetchInOneOperation() {
+        Fixture().use { f ->
+            f.clock = System.currentTimeMillis()
+            val host = ProviderMetadataHost(f.install, f.store, f.network)
+            fun fetch(status: Int) {
+                f.enqueue(buildJsonObject {
+                    if (status == 503) { put("origin", "provider"); put("code", "PROVIDER_UNAVAILABLE") }
+                }, status)
+                val answer = Json.parseToJsonElement(host.bridge("session.signedFetch", """["GET","/songs"]"""))
+                assertEquals(status, answer.jsonObject.getValue("value").jsonObject.getValue("status").jsonPrimitive.int)
+            }
+            host.beginOperation()
+            f.enqueue()
+            fetch(503)
+            assertEquals(503, host.lastUnavailableStatus)
+            assertFalse(host.verificationRequested)
+            fetch(200)
+            assertNull(host.lastUnavailableStatus)
+            fetch(429)
+            assertEquals(429, host.lastUnavailableStatus)
+            host.beginOperation()
+            assertNull(host.lastUnavailableStatus)
+            fetch(404)
+            assertNull(host.lastUnavailableStatus)
+        }
+    }
+
+    @Test fun theOperatorBusyContractCanOmitOptionalFieldsAndLimitsEachRetryChain() {
+        Fixture().use { f ->
+            f.enqueue()
+            val busy = buildJsonObject { put("code", "V2_BUSY") }
+            repeat(4) { f.enqueue(busy, 429) }
+            f.enqueue(buildJsonObject { put("ready", true) })
+            assertEquals(JsonPrimitive(true), f.fetch()["ok"])
+            f.enqueue(JsonObject(busy + ("retryable" to JsonPrimitive(false))), 429)
+            assertEquals(JsonPrimitive(429), f.fetch()["status"])
+            assertEquals(7, f.server.requestCount)
+        }
+    }
+
+    @Test fun packagesReceiveCanonicalErrorFieldsAndBothRetryAfterSpellings() {
+        Fixture().use { f ->
+            f.enqueue()
+            f.enqueue(buildJsonObject {
+                put("code", "RATE_LIMITED"); put("origin", "gateway")
+                put("retryable", false); put("retry_mode", "never"); put("retry_after", 31)
+            }, 429)
+            val result = f.fetch()
+            assertEquals(JsonPrimitive("RATE_LIMITED"), result["code"])
+            assertEquals(result["code"], result["error_code"])
+            assertEquals(JsonPrimitive("never"), result["retryMode"])
+            assertEquals(JsonPrimitive(false), result["retryHandled"])
+            assertEquals(JsonPrimitive(31), result["retryAfterSeconds"])
+            assertEquals(result["retryAfterSeconds"], result["retry_after_seconds"])
+            assertEquals(2, f.server.requestCount)
+        }
+    }
+
     @Test fun providerRetriesPreserveTheOperationAndUseFreshNonces() {
         Fixture().use { f ->
             f.enqueue()
@@ -345,6 +517,28 @@ class ProviderSignedSessionTest {
             val requests = (1..3).map { f.received() }
             assertTrue(requests.all { it.method == "POST" && it.path == "/v2/songs" && it.body.readUtf8() == "{}" })
             assertEquals(3, requests.map { it.getHeader("X-Test-Nonce") }.distinct().size)
+        }
+    }
+
+    @Test fun busyGatewayCanAskToRepeatTheSameOperationButRateLimitsAreFinal() {
+        Fixture().use { f ->
+            f.enqueue()
+            val busy = buildJsonObject {
+                put("origin", "gateway"); put("code", "V2_BUSY"); put("retryable", true)
+                put("retry_mode", "same_operation"); put("retry_after_seconds", 1)
+            }
+            f.enqueue(busy, 503)
+            f.enqueue(buildJsonObject { put("ready", true) })
+            assertEquals(JsonPrimitive(true), f.fetch("POST", "/dl/fixture", "{}")["ok"])
+            f.received()
+            repeat(2) { assertEquals("/v2/dl/fixture", f.received().path) }
+            f.enqueue(JsonObject(busy + ("code" to JsonPrimitive("RATE_LIMITED"))), 429)
+            f.enqueue(JsonObject(busy + ("retry_mode" to JsonPrimitive("never"))), 503)
+            f.enqueue(JsonObject(busy + ("retry_after_seconds" to JsonPrimitive(3600))), 503)
+            assertEquals(JsonPrimitive(429), f.fetch()["status"])
+            assertEquals(JsonPrimitive(503), f.fetch()["status"])
+            assertEquals(JsonPrimitive(503), f.fetch()["status"])
+            assertEquals(6, f.server.requestCount)
         }
     }
 

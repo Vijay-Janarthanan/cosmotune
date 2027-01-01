@@ -155,6 +155,7 @@ import com.cosmotune.music.ui.haptics.Haptic
 import com.cosmotune.music.ui.haptics.rememberHaptics
 import com.cosmotune.music.ui.icons.CosmotuneIcons
 import com.cosmotune.music.ui.player.CanvasArtworkPlayer
+import com.cosmotune.ui.pages.ArtistHeaderMedia
 import com.cosmotune.music.ui.theme.ArtworkPalette
 import com.cosmotune.music.ui.theme.rememberArtworkPalette
 import kotlin.math.roundToInt
@@ -1201,7 +1202,8 @@ private fun PageBackground(
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     // Not under a canvas: a still blurred over the foot of a moving clip would
     // freeze the bottom of the video into the wrong picture.
-    val softenFoot = canvas == null && !reduceDynamicBlur &&
+    val isArtist = page.type == BrowseType.ARTIST
+    val softenFoot = !isArtist && canvas == null && !reduceDynamicBlur &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val art = heroUrl ?: page.thumbnailUrl.artworkAt(HEADER_ART_PX)
 
@@ -1212,25 +1214,25 @@ private fun PageBackground(
                 .height(artHeight)
                 .offset { IntOffset(0, listState.headerTop(artHeight.toPx()).roundToInt()) },
         ) {
-            AsyncImage(
-                model = art,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(palette.elevated),
-            )
-
-            // Above the still art but below the scrim, so the scrim that
-            // settles the header into the page still sits over it. Always
-            // running: unlike the player's sleeve there is no transport here
-            // to follow, and the page is only up while it's being read.
-            canvas?.let { clip ->
-                CanvasArtworkPlayer(
-                    canvas = clip,
-                    isPlaying = true,
+            if (isArtist) {
+                ArtistHeaderMedia(
+                    photo = page.thumbnailUrl.artworkAt(HEADER_ART_PX),
+                    hero = heroUrl,
+                    clip = canvas,
+                    identity = page.browseId,
+                    fill = palette.elevated,
                     modifier = Modifier.matchParentSize(),
                 )
+            } else {
+                AsyncImage(
+                    model = art,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize().background(palette.elevated),
+                )
+                canvas?.let { clip ->
+                    CanvasArtworkPlayer(canvas = clip, isPlaying = true, modifier = Modifier.matchParentSize())
+                }
             }
 
             // The same sleeve, blurred and faded in over the lower half, so the
@@ -1265,7 +1267,11 @@ private fun PageBackground(
                 Modifier
                     .matchParentSize()
                     .background(
-                        Brush.verticalGradient(
+                        if (isArtist) Brush.verticalGradient(
+                            0.70f to Color.Transparent,
+                            0.95f to palette.wash.copy(alpha = 0.95f),
+                            1.00f to palette.wash,
+                        ) else Brush.verticalGradient(
                             0.45f to Color.Transparent,
                             0.65f to palette.wash.copy(alpha = 0.30f),
                             0.82f to palette.wash.copy(alpha = 0.72f),

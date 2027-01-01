@@ -33,6 +33,7 @@ import com.cosmotune.music.playback.PlaybackPosition
 import com.cosmotune.music.ui.player.PlayerBackHandler
 import com.cosmotune.podio.*
 import com.cosmotune.ui.blocks.ModeNav
+import com.cosmotune.ui.blocks.BindPage
 import com.cosmotune.ui.components.CosmoIcons
 import com.cosmotune.ui.room.roomItem
 import com.cosmotune.ui.shell.CosmoBottomChrome
@@ -138,6 +139,8 @@ fun PodioApp(storage: File, playback: PodioPlayback, onPlay: (PodioItem, Long) -
     LaunchedEffect(recorder?.error) { recorder?.error?.let { m.error = "Recording stopped: $it"; PodioRecorder.dismissError() } }
     m.undoBar = com.cosmotune.ui.orbit.LocalOrbitUndo.current
     val queued by m.queue.state.collectAsUiState()
+    ProgrammeReminder(library, catalogue, playback.id, playback.positionMs,
+        tune = { m.playStation(it) }, resume = { entry, position -> m.playEpisodeAt(InboxEpisode(entry.episode, entry.show), position) })
 
     // The section: the dock's or the rail's tab here, the sidebar's row on the desktop (the same channel in a narrow desktop window).
     val local = showNavigation && !followModeNav
@@ -145,18 +148,35 @@ fun PodioApp(storage: File, playback: PodioPlayback, onPlay: (PodioItem, Long) -
     val sidebarTab by ModeNav.podioTab.collectAsState()
     val sidebarSaved by ModeNav.podioSaved.collectAsState()
     val section = if (local) localSection else PodioFormat.section(sidebarTab, sidebarSaved)
+    var previousSection by remember { mutableStateOf(section) }
     val globeView = rememberGlobeView()
     var compactLayout by remember { mutableStateOf(false) }
-    fun chooseSection(next: PodioSection) {
-        // The phone has no Globe tab: the Globe opens full screen over Radio.
-        val shown = if (next == PodioSection.GLOBE && compactLayout) PodioSection.RADIO else next
-        if (local) localSection = shown else { ModeNav.podioTab.value = shown.label; ModeNav.podioSaved.value = false }
-        if (shown != next) m.globeFull = true
-    }
     var localDetail by rememberSaveable { mutableStateOf(false) }
     val sidebarDetail by ModeNav.podioDetail.collectAsState()
     val detailOpen = if (local) localDetail else sidebarDetail
     fun setDetail(open: Boolean) { if (local) localDetail = open else ModeNav.podioDetail.value = open }
+    fun leavePanels() {
+        setDetail(false)
+        m.globeFull = false
+        m.queueOpen = false
+        m.playerSheet = false
+        m.browse()
+    }
+    fun showSection() {
+        leavePanels()
+        m.searching = false
+        m.query = ""
+    }
+    fun chooseSection(next: PodioSection) {
+        // The phone has no Globe tab: the Globe opens full screen over Radio.
+        val shown = if (next == PodioSection.GLOBE && compactLayout) PodioSection.RADIO else next
+        // Clear synchronously. A feed opened in the same click must survive the tab event.
+        showSection()
+        if (section != shown) m.genre = ""
+        previousSection = shown
+        if (local) localSection = shown else { ModeNav.podioTab.value = shown.label; ModeNav.podioSaved.value = false }
+        if (shown != next) m.globeFull = true
+    }
     val searchFocus = com.cosmotune.ui.search.rememberCosmoSearchFocus(focusOnOpen = false)
     // Read when the search opens: a reference to a local function equals the older one, so the sidebar's tap kept the section the
     // page was first drawn with and searched podcasts from Radio.
@@ -169,19 +189,32 @@ fun PodioApp(storage: File, playback: PodioPlayback, onPlay: (PodioItem, Long) -
     fun closeSearch() { m.searching = false; m.query = ""; m.browse() }
     // The round Search button (the dock's, the rail's, the desktop sidebar's row): opens the search, or, on it, clears the box and
     // focuses it.
-    fun tapSearch() { if (m.searching) { m.query = ""; m.browse(); searchFocus.request() } else openSearch() }
+    fun tapSearch() {
+        val visible = m.searching && m.requestedFeed == null && !m.queueOpen && !detailOpen && !m.globeFull
+        leavePanels()
+        if (!m.searching) openSearch() else {
+            if (visible) m.query = ""
+            searchFocus.request()
+        }
+    }
     val searchNav = com.cosmotune.ui.shell.CosmoNavSearch("Search", selected = m.searching, onClick = ::tapSearch)
     LaunchedEffect(m.searching) { ModeNav.podioSearch.open.value = m.searching }
     // A sidebar row chosen while searching (the section shown, too) closes the search.
     LaunchedEffect(Unit) { ModeNav.podioSearch.open.drop(1).collect { open -> if (!open && m.searching) closeSearch() } }
-    val tapFromSidebar by rememberUpdatedState(::tapSearch)
+    val tapFromSidebar by rememberUpdatedState { tapSearch() }
     LaunchedEffect(Unit) {
         val seen = ModeNav.podioSearch.taps.value
         ModeNav.podioSearch.taps.collect { if (it != seen) tapFromSidebar() }
     }
 
     // A change of section (from the tabs, or the desktop sidebar) leaves an open feed and a search, and starts the new section clean.
-    LaunchedEffect(section) { m.browse(); m.query = ""; m.genre = ""; m.searching = false; m.globeFull = false; m.queueOpen = false }
+    LaunchedEffect(section) {
+        if (previousSection != section) {
+            previousSection = section
+            showSection()
+            m.genre = ""
+        }
+    }
     val stationsWanted = if (m.searching) !m.searchShows && !m.searchEpisodes else section == PodioSection.RADIO || section == PodioSection.GLOBE
     val showsWanted = if (m.searching) m.searchShows && !m.searchEpisodes else section == PodioSection.PODCASTS
     LaunchedEffect(stationsWanted, showsWanted, m.searching, m.language, m.country, m.genre, m.tag, m.radioDirectory, m.request) {
@@ -199,6 +232,19 @@ fun PodioApp(storage: File, playback: PodioPlayback, onPlay: (PodioItem, Long) -
     val live = playback.id?.startsWith("podio:radio:") == true
     val podio = playback.id?.startsWith("podio:") == true
     val episodeOn = playback.id?.startsWith("podio:episode:") == true
+    fun openPlaying() {
+        if (live) setDetail(true) else if (podio) m.playerSheet = true
+    }
+    val openRequest by ModeNav.podioOpenPlayer.collectAsState()
+    LaunchedEffect(openRequest, playback.id) {
+        if (!episodeOn) m.playerSheet = false
+        if (openRequest && playback.id != null && ModeNav.podioOpenPlayer.compareAndSet(true, false)) {
+            openPlaying()
+        }
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { ModeNav.podioOpenPlayer.value = false }
+    }
     // The episode playing with its show, as the queue keeps it (also after a restart), for its chapters and its show's speed.
     val playingEntry = queued.current?.takeIf { it.id == playback.id }?.let { InboxEpisode(it.episode, it.show) }
     // What follows the playing episode goes to the player whenever the queue (or Keep going's list) changes.
@@ -232,6 +278,7 @@ fun PodioApp(storage: File, playback: PodioPlayback, onPlay: (PodioItem, Long) -
     val followedRelease by com.cosmotune.ui.live.SpotlightPodcast.pending.collectAsUiState()
     LaunchedEffect(followedRelease) {
         followedRelease?.let {
+            leavePanels()
             m.open(it)
             com.cosmotune.ui.live.SpotlightPodcast.pending.compareAndSet(it, null)
         }
@@ -298,12 +345,24 @@ fun PodioApp(storage: File, playback: PodioPlayback, onPlay: (PodioItem, Long) -
     val timer = PodioTimer(sleepTimerMinutes, sleepAfterEpisode, onSleepTimer, onSleepAfterEpisode)
 
     // Back: the open layer first, then the section's first tab; the host leaves the mode after that.
-    PlayerBackHandler(enabled = section != PodioSection.PODCASTS && showNavigation) { chooseSection(PodioSection.PODCASTS) }
-    PlayerBackHandler(enabled = m.globeFull) { m.globeFull = false }
-    PlayerBackHandler(enabled = m.searching) { closeSearch() }
-    PlayerBackHandler(enabled = m.requestedFeed != null) { m.browse() }
-    PlayerBackHandler(enabled = m.queueOpen) { m.queueOpen = false }
-    PlayerBackHandler(enabled = detailOpen && playingStation != null) { setDetail(false) }
+    val hasPanel = m.playerSheet || (detailOpen && playingStation != null) || m.queueOpen || m.requestedFeed != null || m.searching || m.globeFull
+    fun stepBack() {
+        when {
+            m.playerSheet -> m.playerSheet = false
+            detailOpen && playingStation != null -> setDetail(false)
+            m.queueOpen -> m.queueOpen = false
+            m.requestedFeed != null -> m.browse()
+            m.searching -> closeSearch()
+            m.globeFull -> m.globeFull = false
+            else -> chooseSection(PodioSection.PODCASTS)
+        }
+    }
+    PlayerBackHandler(enabled = hasPanel || (section != PodioSection.PODCASTS && showNavigation)) { stepBack() }
+    if (!local) ModeNav.podioSearch.BindPage(
+        hasPanel || section != PodioSection.PODCASTS,
+        onBack = { stepBack() },
+        onReselect = { showSection() },
+    )
 
     val palette = LocalCosmoColors.current.palette
     val look = orbitLook()
@@ -330,7 +389,8 @@ fun PodioApp(storage: File, playback: PodioPlayback, onPlay: (PodioItem, Long) -
         // The player bar along the foot of the wide layouts: an episode anywhere; a station where no page shows its card.
         val stationCardShown = live && playingStation != null && (detailOpen ||
             (section == PodioSection.RADIO || section == PodioSection.GLOBE) && !m.queueOpen && !m.searching && m.requestedFeed == null)
-        val playerBar = !compact && podio && !stationCardShown
+        val showTransport = podio && !m.playerSheet
+        val playerBar = !compact && showTransport && !stationCardShown
 
         val content: @Composable () -> Unit = {
             val station = playingStation
@@ -376,7 +436,7 @@ fun PodioApp(storage: File, playback: PodioPlayback, onPlay: (PodioItem, Long) -
 
         if (!showNavigation) Column(Modifier.fillMaxSize().padding(padding)) {
             Box(Modifier.weight(1f).fillMaxWidth()) { content(); banner(Modifier.align(Alignment.BottomCenter)) }
-            if (playerBar) PodioPlayerBar(playback, playingStation, nowArt, onToggle, onSeek, onSpeed, timer, onAir.onOpen.takeIf { live },
+            if (playerBar) PodioPlayerBar(playback, playingStation, nowArt ?: playingEntry?.item()?.artwork, onToggle, onSeek, onSpeed, timer, ::openPlaying,
                 queued = queued.entries.size, onQueue = ::openQueue, onBookmark = playingItem?.let { item -> { m.addBookmark(item, playback.positionMs) } })
         } else {
             // The shared navigation (CosmoNav): under 600 dp the dock (Podio's mini player above the four tabs), from 600 dp the rail with
@@ -400,12 +460,12 @@ fun PodioApp(storage: File, playback: PodioPlayback, onPlay: (PodioItem, Long) -
                         CosmoBottomChrome(
                             tabs = tabs, selectedIndex = lit, onTabSelected = { if (m.searching) closeSearch(); chooseSection(NAV_SECTIONS[it]) },
                             song = null, isPlaying = playback.playing, isLoading = playback.loading, position = remember { PlaybackPosition() }, durationMs = playback.durationMs,
-                            onPlayPause = onToggle, onNext = {}, onExpand = { if (live) setDetail(true) else m.playerSheet = true },
+                            onPlayPause = onToggle, onNext = {}, onExpand = ::openPlaying,
                             controlsLocked = false, onBlockedControl = {}, hazeState = null, onHeightChanged = { dockPx = it },
                             modifier = Modifier.fillMaxWidth(), mode = if (LocalCosmoShell.current == null) AppMode.MUSIC else AppMode.PODIO,
                             search = searchNav,
-                            miniPlayer = if (podio) ({ PodioMiniPlayer(playback, playingStation, song, nowArt ?: playingStation?.artwork ?: playingEntry?.show?.artwork, onToggle,
-                                onOpen = { if (live) setDetail(true) else m.playerSheet = true }, onSeek = onSeek, queued = queued.entries.size, onQueue = ::openQueue) }) else null,
+                            miniPlayer = if (showTransport) ({ PodioMiniPlayer(playback, playingStation, song, nowArt ?: playingStation?.artwork ?: playingEntry?.show?.artwork, onToggle,
+                                onOpen = ::openPlaying, onSeek = onSeek, queued = queued.entries.size, onQueue = ::openQueue) }) else null,
                         )
                     }
                 },
@@ -420,7 +480,7 @@ fun PodioApp(storage: File, playback: PodioPlayback, onPlay: (PodioItem, Long) -
                             banner(Modifier)
                         }
                     }
-                    if (playerBar) PodioPlayerBar(playback, playingStation, nowArt, onToggle, onSeek, onSpeed, timer, onAir.onOpen.takeIf { live },
+                    if (playerBar) PodioPlayerBar(playback, playingStation, nowArt ?: playingEntry?.item()?.artwork, onToggle, onSeek, onSpeed, timer, ::openPlaying,
                         queued = queued.entries.size, onQueue = ::openQueue, onBookmark = playingItem?.let { item -> { m.addBookmark(item, playback.positionMs) } })
                 }
             }
@@ -428,6 +488,7 @@ fun PodioApp(storage: File, playback: PodioPlayback, onPlay: (PodioItem, Long) -
         if (m.playerSheet && podio && !live) EpisodePlayerSheet(playback, nowArt ?: playingEntry?.item()?.artwork, onToggle, onSeek, onSpeed, timer,
             roomItem = (m.lastPlayed?.takeIf { it.id == playback.id } ?: playingEntry?.item())?.roomItem(),
             episode = playingEntry?.episode, show = playingEntry?.show?.title.orEmpty(), catalogue = catalogue,
+            onOpenShow = playingEntry?.let { entry -> { leavePanels(); m.open(entry.show) } },
             queued = queued.entries.size, onQueue = ::openQueue,
             showSpeed = m.speedFor(playingEntry?.show?.id), onShowSpeed = playingEntry?.let { entry -> { speed: Float? -> m.setShowSpeed(entry.show.id, speed) } },
             onBookmark = playingItem?.let { item -> { m.addBookmark(item, playback.positionMs) } },

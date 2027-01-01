@@ -10,6 +10,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Base64
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.runBlocking
@@ -20,6 +21,8 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 /** Operator-issued grants and HMAC sessions; no music-account credentials enter this protocol. */
 internal class ProviderSignedSession(private val install: ProviderInstall, private val store: ProviderStore,
     private val network: ProviderNetwork, private val now: () -> Long = System::currentTimeMillis) {
+    // Preserve the last retryable response if a subsequent transport attempt times out.
+    internal var onRetry: (Int, Long) -> Unit = { _, _ -> }
     private val config = requireNotNull(install.manifest.signedSession)
     private val name = install.manifest.name
     private val base = network.address(config.text("baseUrl")).also {
@@ -69,27 +72,31 @@ internal class ProviderSignedSession(private val install: ProviderInstall, priva
             val current = signed(old)
             if (current.text("install_id").isNotBlank()) state else state.copy(auth = state.auth + (name to buildJsonObject {
                 put("_epoch", UUID.randomUUID().toString())
+                if (old["deviceDisconnected"] == JsonPrimitive(true)) put("deviceDisconnected", true)
                 putJsonObject("signedSession") { put("scope", scope); put("install_id", randomHex(16)) }
             }))
         } }
     }
-    private fun update(expectedEpoch: String, edit: (JsonObject) -> JsonObject) {
+    private fun update(expectedEpoch: String, device: ProviderDeviceVerification? = null,
+                       answer: JsonObject? = null, edit: (JsonObject) -> JsonObject) {
         runBlocking { store.update { state ->
             check()
             val old = state.auth[name] ?: JsonObject(emptyMap())
             check(old.text("_epoch") == expectedEpoch && signed(old).text("scope") == scope) { "Provider authorization changed" }
             val next = edit(old)
             require(next.toString().toByteArray().size <= 256 * 1024)
-            state.copy(auth = state.auth + (name to next))
+            val saved = state.copy(auth = state.auth + (name to next))
+            if (device != null && answer != null) device.accept(saved, answer) else saved
         } }
     }
-    private fun saveSession(expectedEpoch: String, response: JsonObject, expectedSession: String? = null) {
+    private fun saveSession(expectedEpoch: String, response: JsonObject, expectedSession: String? = null,
+                            device: ProviderDeviceVerification? = null) {
         val session = response.text("session_id"); val secret = response.text("session_secret"); val expiryText = response.text("expires_at")
         require(session.length in 1..4_096 && session.all { it in '!'..'~' } && secret.length in 1..8_192 &&
             expiryText.length <= 100 && expiry(expiryText) > now()) { "Invalid operator session" }
-        update(expectedEpoch) { old ->
+        update(expectedEpoch, device, response) { old ->
             if (expectedSession != null) check(signed(old).text("session_id") == expectedSession) { "Session was replaced" }
-            JsonObject(old - setOf("pending", "grant") + ("signedSession" to JsonObject(signed(old) + mapOf(
+            JsonObject(old - setOf("pending", "grant", "deviceDisconnected") + ("signedSession" to JsonObject(signed(old) + mapOf(
                 "session_id" to JsonPrimitive(session), "session_secret" to JsonPrimitive(secret),
                 "expires_at" to JsonPrimitive(expiryText), "blocked" to JsonPrimitive(false)))))
         }
@@ -112,6 +119,7 @@ internal class ProviderSignedSession(private val install: ProviderInstall, priva
             "clear" -> {
                 update(epoch()) { old -> buildJsonObject {
                     put("_epoch", UUID.randomUUID().toString())
+                    if (old["deviceDisconnected"] == JsonPrimitive(true)) put("deviceDisconnected", true)
                     putJsonObject("signedSession") { put("scope", scope); put("install_id", signed(old).text("install_id")) }
                 } }
                 JsonPrimitive(true).let { buildJsonObject { put("success", it) } }
@@ -160,16 +168,60 @@ internal class ProviderSignedSession(private val install: ProviderInstall, priva
         }
         return Json.parseToJsonElement(response.text("body")).jsonObject
     }
-    private fun bootstrap(): Boolean {
+    /** Only the native verification action can create the protected device identity. */
+    fun verifyInteractively(): Boolean = synchronized(gate) {
+        initialize()
+        if (pending()?.get("completed") == JsonPrimitive(true)) completeGrant("")
+        // When a provider requests another human check, resume the same verification
+        // flow as beginVerification, including any existing device receipt. An expired
+        // challenge is not a new device enrolment. Keep the original installation ID.
+        val current = signed()
+        val reverify = current["blocked"] == JsonPrimitive(true) && current.text("session_id").isNotBlank() &&
+            auth()["deviceDisconnected"] != JsonPrimitive(true)
+        bootstrap(interactive = !reverify)
+    }
+
+    private fun bootstrap(interactive: Boolean = false): Boolean {
         if (usable(signed())) return true
-        if (pending() != null) return false
         val expectedEpoch = epoch(); val record = signed()
+        val outstanding = pending()
+        if (outstanding?.get("completed") == JsonPrimitive(true)) return false
+        if (!interactive && auth()["deviceDisconnected"] == JsonPrimitive(true)) return false
+        var device = ProviderDeviceVerification.open(install, store, network, interactive, ::check)
+            ?.takeIf { interactive || it.receiptTime > 0 }
+        // Reuse a pending challenge, unless a newer receipt can settle it.
+        if (outstanding != null && (device == null || device.receiptTime <=
+                (outstanding.text("receiptTime").toLongOrNull() ?: 0L))) return false
+        check(expectedEpoch == epoch()) { "Provider authorization changed" }
         val url = endpoint(endpointName("bootstrap")).newBuilder().setQueryParameter("app_version", appVersion)
             .setQueryParameter("install_id", record.text("install_id")).build()
-        val response = decoded(request(url))
-        if (response.text("session_id").isNotBlank()) { saveSession(expectedEpoch, response); return true }
+        val accept = mapOf("Accept" to "application/json")
+        val headers = device?.bootstrap(appVersion, record.text("install_id"), now()).orEmpty()
+        val response = try {
+            decoded(request(url, headers = accept + headers))
+        } catch (denied: ProviderVerificationException) {
+            // Optional first-time device enrolment can be unavailable even when
+            // the operator supports an individual human challenge. Never replace
+            // a bound session, use this on an audio request, or turn a denial
+            // into a session. Only accept a fresh interactive prompt here.
+            if (!interactive || device?.receiptTime != 0L || denied.httpStatus != 403 ||
+                denied.operatorCode != "FORBIDDEN" || record.text("session_id").isNotBlank()) throw denied
+            check(expectedEpoch == epoch()) { "Provider authorization changed" }
+            device = null
+            decoded(request(url, headers = accept)).also {
+                if (it.text("session_id").isNotBlank() || it.text("session_secret").isNotBlank() ||
+                    it["device_verification"] == JsonPrimitive(1)) throw denied
+            }
+        }
+        if (response.text("session_id").isNotBlank()) { saveSession(expectedEpoch, response, device = device); return true }
         var state = random(24)
         var address = response.text("auth_url").ifBlank { response.text("challenge_url") }
+        if (device != null) {
+            require(response["device_verification"] == JsonPrimitive(1) && response.text("challenge_id").length in 1..512)
+            // The reviewed package supplies the HTTPS challenge endpoint. Never
+            // accept an alternate destination or a server-provided callback.
+            address = ""
+        }
         if (address.isBlank()) {
             require(response.text("challenge_id").length in 1..4_096) { "Operator returned no session or challenge" }
             val redirect = appendQuery(callback, mapOf("cb_version" to "v2grant", "state" to state))
@@ -199,6 +251,7 @@ internal class ProviderSignedSession(private val install: ProviderInstall, priva
         update(expectedEpoch) { old -> JsonObject(old - "grant" + ("pending" to buildJsonObject {
             put("kind", "signed-grant"); put("scope", scope); put("url", authUrl); put("callback", callback)
             put("state", state); put("createdAt", now()); put("completed", false)
+            if (device != null) { put("deviceKey", device.publicKey); put("receiptTime", device.receiptTime) }
         })) }
         return false
     }
@@ -250,11 +303,18 @@ internal class ProviderSignedSession(private val install: ProviderInstall, priva
 
     private fun exchangeGrant(grant: String, pending: JsonObject?) {
         val expectedEpoch = epoch(); val record = signed()
-        val body = buildJsonObject { put("grant", grant); put("install_id", record.text("install_id")); put("app_version", appVersion); put("platform", platform) }
-        val response = decoded(request(endpoint(endpointName("exchange")), "POST", body.toString(), mapOf("Content-Type" to "application/json")))
+        val device = pending?.text("deviceKey")?.takeIf(String::isNotBlank)?.let { expected ->
+            requireNotNull(ProviderDeviceVerification.open(install, store, network, false, ::check)
+                ?.takeIf { it.publicKey == expected }) { "Device verification changed. Start verification again." }
+        }
+        val body = buildJsonObject {
+            put("grant", grant); put("install_id", record.text("install_id")); put("app_version", appVersion); put("platform", platform)
+            if (device != null) put("device_proof", device.exchange(appVersion, record.text("install_id"), grant))
+        }
+        val response = decoded(request(endpoint(endpointName("exchange")), "POST", body.toString(), mapOf("Content-Type" to JSON_UTF8)))
         // The pending proof must still be the one whose user-authorized grant was exchanged.
         require(auth()["pending"] == pending)
-        saveSession(expectedEpoch, response)
+        saveSession(expectedEpoch, response, device = device)
     }
     /**
      * Whether the saved session should be renewed silently now: the package configures a refresh endpoint, the session is still
@@ -314,7 +374,7 @@ internal class ProviderSignedSession(private val install: ProviderInstall, priva
         val protected = signature.keys.map { it.lowercase(Locale.ROOT) }.toSet() + "content-type"
         val safeHeaders = headers.filterKeys { it.lowercase(Locale.ROOT) !in protected }
         val preparing = method == "POST" && address.encodedPath.removePrefix(base.encodedPath.trimEnd('/') + "/").startsWith("dl/")
-        return request(address, method, body, safeHeaders + mapOf("Content-Type" to "application/json") +
+        return request(address, method, body, safeHeaders + mapOf("Content-Type" to JSON_UTF8) +
             signature, responseTimeoutSeconds = if (preparing) 60 else null)
     }
     private fun signedFetch(args: JsonArray): JsonObject {
@@ -330,6 +390,7 @@ internal class ProviderSignedSession(private val install: ProviderInstall, priva
         check(); check(epoch() == expectedEpoch)
         var record = signed()
         var providerRetries = 0; var sessionRetries = 0
+        val retryBudget = System.nanoTime() + TimeUnit.SECONDS.toNanos(50)
         while (true) {
             check(); check(epoch() == expectedEpoch)
             if (!usable(record)) { if (!bootstrapForRequest()) return verification(); record = signed() }
@@ -339,14 +400,31 @@ internal class ProviderSignedSession(private val install: ProviderInstall, priva
             val code = contract.text("code").trim().uppercase(Locale.ROOT)
             val origin = contract.text("origin").trim().lowercase(Locale.ROOT)
             val action = contract.text("action").trim().lowercase(Locale.ROOT)
-            if (status == 503 && origin == "provider" && code == "PROVIDER_UNAVAILABLE" && contract["retryable"] == JsonPrimitive(true) &&
-                contract.text("retry_mode").trim().equals("same_operation", true) && providerRetries++ < 2) {
-                val retryAfter = (response["headers"] as? JsonObject)?.text("retry-after").orEmpty()
-                val seconds = retryAfter.toLongOrNull() ?: runCatching { java.time.ZonedDateTime.parse(retryAfter, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli().minus(now()).div(1_000) }.getOrNull()
-                    ?: (contract["retry_after_seconds"] as? JsonPrimitive)?.longOrNull ?: 1
-                val deadline = System.nanoTime() + seconds.coerceIn(1, 120) * 1_000_000_000
-                while (System.nanoTime() < deadline) { check(); check(epoch() == expectedEpoch); Thread.sleep(25) }
-                continue
+            val retryMode = contract.text("retry_mode").trim().lowercase(Locale.ROOT)
+            val retryable = contract["retryable"] == JsonPrimitive(true)
+            // The gateway's V2_BUSY contract allows absent optional fields. A normal
+            // rate limit, a denial or a missing recording must never replay a ticket.
+            val busy = status == 429 && code == "V2_BUSY" && (origin.isEmpty() || origin == "gateway") &&
+                ("retryable" !in contract || retryable) && (retryMode.isEmpty() || retryMode == "same_operation")
+            val unavailable = status == 503 && retryable && retryMode == "same_operation" &&
+                ((origin == "provider" && code == "PROVIDER_UNAVAILABLE") || (origin == "gateway" && code == "V2_BUSY"))
+            val retryAfter = (response["headers"] as? JsonObject)?.text("retry-after").orEmpty()
+            val headerDelay = retryAfter.toLongOrNull() ?: if (retryAfter.isEmpty()) null else runCatching {
+                val date = java.time.ZonedDateTime.parse(retryAfter, DateTimeFormatter.RFC_1123_DATE_TIME)
+                (date.toInstant().toEpochMilli() - now() + 999) / 1_000
+            }.getOrNull()
+            val bodyDelay = ((contract["retry_after_seconds"] ?: contract["retry_after"]) as? JsonPrimitive)?.longOrNull
+            val seconds = maxOf(0L, headerDelay ?: 0L, bodyDelay ?: 0L)
+            if ((busy || unavailable) && providerRetries < (if (busy) 4 else 2) && seconds < 50) {
+                val backoff = 250L shl providerRetries
+                val delay = maxOf(seconds * 1000, backoff) + kotlin.random.Random.nextLong(backoff / 4)
+                val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(delay)
+                if (deadline < retryBudget) {
+                    onRetry(status, seconds)
+                    providerRetries++
+                    while (System.nanoTime() < deadline) { check(); check(epoch() == expectedEpoch); Thread.sleep(25) }
+                    continue
+                }
             }
             val reset = status == 401 && origin == "gateway" && code == "SESSION_INVALID" && action == "bootstrap_session"
             val verify = status == 428 && origin == "gateway" && code == "VERIFY_REQUIRED" && action == "verify"
@@ -360,15 +438,25 @@ internal class ProviderSignedSession(private val install: ProviderInstall, priva
                 if (!bootstrapForRequest()) return verification()
                 record = signed(); continue
             }
-            return JsonObject(response + if (code.isBlank()) emptyMap() else mapOf(
-                "error_code" to JsonPrimitive(code), "error_origin" to JsonPrimitive(origin), "error_action" to JsonPrimitive(action),
-                "retry_after_seconds" to JsonPrimitive((contract["retry_after_seconds"] as? JsonPrimitive)?.longOrNull?.coerceIn(0, 120) ?: 0)))
+            // Keep both SDK spellings. Several packages inspect response.code directly.
+            return buildJsonObject {
+                response.forEach { (key, value) -> put(key, value) }
+                put("retryAfterSeconds", seconds)
+                if (status >= 400 && (code.isNotEmpty() || origin.isNotEmpty() || action.isNotEmpty())) {
+                    put("error", contract.text("error").take(512))
+                    put("code", code); put("origin", origin); put("action", action)
+                    put("error_code", code); put("error_origin", origin); put("error_action", action)
+                    put("retryable", retryable); put("retryMode", retryMode)
+                    put("retryHandled", busy || unavailable); put("retry_after_seconds", seconds)
+                }
+            }
         }
     }
 
     companion object {
         /** Mornye's and Lokal's renewal window: a usable session is renewed when it has less than an hour left. */
         internal const val REFRESH_WINDOW_MS = 3_600_000L
+        private const val JSON_UTF8 = "application/json; charset=utf-8"
         internal fun scopeFor(config: JsonObject): String = digest(config.toString())
 
         fun validateConfig(manifest: ProviderManifest) {

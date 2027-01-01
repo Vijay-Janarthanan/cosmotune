@@ -25,28 +25,40 @@ import com.cosmotune.ui.components.CosmoIcons
 import com.cosmotune.ui.orbit.*
 import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Plays [book] from where the listener was (or from [fromMs]) on the app's player. */
-internal fun ReadingAudioHost.playBook(book: ReadingAudiobook, fromMs: Long = if (book.finished) 0 else book.positionMs) {
+internal suspend fun ReadingAudioHost.playBook(book: ReadingAudiobook, fromMs: Long = if (book.finished) 0 else book.positionMs) {
     val (index, inTrack) = ReadingAudioMath.locate(book.tracks, fromMs)
     val artwork = book.coverPath?.let { File(it).toURI().toString() } ?: book.coverUrl
     play(book.tracks.mapIndexed { i, track -> ReadingAudioItem(ReadingAudioHost.itemId(book.id, i), track.title.ifBlank { book.title }, book.author, track.playable, artwork) },
         index, inTrack)
 }
 
-/** Plays [book] once its stream addresses carry the server's current key (a short-lived Audiobookshelf key may have been renewed). */
-internal fun ReadScope.listen(host: ReadingAudioHost, book: ReadingAudiobook, fromMs: Long? = null) = action {
-    val fresh = repository.audio.ready(book)
-    if (fromMs == null) host.playBook(fresh) else host.playBook(fresh, fromMs)
+private fun ReadingAudioHost.playOrPause(scope: CoroutineScope, library: ReadingAudioLibrary, book: ReadingAudiobook) {
+    val pending = start?.takeIf { it.bookId == book.id }
+    when {
+        pending?.problem != null -> listen(scope, book, library::ready, pending.fromMs)
+        playing && positionIn(book) != null -> { clearStart(); toggle() }
+        pending == null -> listen(scope, book, library::ready)
+    }
 }
 
 /** Where the player is in [book] across the whole book, or null when it is playing something else. */
 internal fun ReadingAudioHost.positionIn(book: ReadingAudiobook): Long? {
     val (id, index) = ReadingAudioHost.parse(nowId) ?: return null
-    return if (id != book.id) null else ReadingAudioMath.overall(book.tracks, index, positionMs)
+    return if (id != book.id || index !in book.tracks.indices) null else ReadingAudioMath.overall(book.tracks, index, positionMs)
 }
+
+/** Loading a long file can publish a temporary zero under the new queue ID before the resume seek lands. */
+internal fun ReadingAudioHost.positionToSave(book: ReadingAudiobook): Long? =
+    if (loading || failed || start?.bookId == book.id) null else positionIn(book)
 
 /**
  * Keeps each audiobook's place while the app's player has it: every few seconds into the shelf, and every minute (and on pausing)
@@ -58,13 +70,26 @@ internal fun ReadingAudioTracker(repository: ReadingRepository) {
     val state by repository.state.collectAsUiState()
     val playing = ReadingAudioHost.parse(host.nowId)
     val book = playing?.let { (id, _) -> state.audiobooks.firstOrNull { it.id == id } }
-    LaunchedEffect(book?.id, host.playing) {
+    var heard by remember(host) { mutableStateOf<Pair<String, Long>?>(null) }
+    LaunchedEffect(host, book?.id, host.playing, host.loading, host.failed, host.start?.bookId) {
+        val wasPlaying = heard
+        heard = null
         val current = book ?: return@LaunchedEffect
+        val position = host.positionToSave(current) ?: return@LaunchedEffect
         var sent = System.currentTimeMillis()
-        if (!host.playing) { host.positionIn(current)?.let { runCatching { repository.audio.savePosition(current.id, it, sendRemote = true) } }; return@LaunchedEffect }
+        if (!host.playing) {
+            if (wasPlaying?.first == current.id && wasPlaying.second != position)
+                runCatching { repository.audio.savePosition(current.id, position, sendRemote = true) }
+            return@LaunchedEffect
+        }
+        heard = current.id to position
+        var previous = position
         while (true) {
             delay(5_000)
-            val at = host.positionIn(current) ?: break
+            val at = host.positionToSave(current) ?: break
+            // A dismissed startup warning must not turn a frozen playhead into a new saved place.
+            if (at == previous) continue
+            previous = at
             val remote = System.currentTimeMillis() - sent > 60_000
             try { repository.audio.savePosition(current.id, at, sendRemote = remote) } catch (e: CancellationException) { throw e } catch (_: Exception) { }
             if (remote) sent = System.currentTimeMillis()
@@ -100,29 +125,41 @@ internal fun BookListen(scope: ReadScope) {
     var connecting by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var searched by remember { mutableStateOf("") }
-    var librivox by remember { mutableStateOf<List<ReadingAudiobook>?>(null) }
+    var recordings by remember { mutableStateOf<List<ReadingAudiobook>?>(null) }
     var shelf by remember { mutableStateOf<List<ReadingAudiobook>?>(null) }
     var looking by remember { mutableStateOf(false) }
     val account = state.audiobookshelf
     LaunchedEffect(searched) {
         looking = true
-        librivox = try { scope.repository.audio.librivox(searched) } catch (e: CancellationException) { throw e } catch (e: Exception) { scope.onError(e.message); emptyList() }
+        recordings = try { scope.repository.audio.recordings(searched) } catch (e: CancellationException) { throw e } catch (e: Exception) { scope.onError(e.message); emptyList() }
         looking = false
     }
     LaunchedEffect(account?.server, account?.libraryId, searched) {
         shelf = null
         if (account != null) shelf = try { scope.repository.audio.audiobookshelf(searched) } catch (e: CancellationException) { throw e } catch (e: Exception) { scope.onError(e.message); emptyList() }
     }
+    val playback = rememberCoroutineScope()
+    DisposableEffect(host) { onDispose { host?.clearStart() } }
     val chosen = open?.let { id -> state.audiobooks.firstOrNull { it.id == id } }
     if (chosen != null) {
+        LaunchedEffect(chosen.id) { if (host?.start?.bookId != chosen.id) host?.clearStart() }
         MangaBackHandler(true) { open = null }
-        AudiobookPage(scope, chosen, onBack = { open = null })
+        key(chosen.id) { AudiobookPage(scope, chosen, onRecording = { open = it }, onBack = { open = null }) }
         return
     }
+    val actions = rememberCoroutineScope()
+    var opening by remember { mutableStateOf<Job?>(null) }
     if (connecting) AudiobookshelfSheet(scope, onDismiss = { connecting = false })
-    fun addAndOpen(found: ReadingAudiobook) = scope.action {
-        val book = if (found.source == ReadingAudioSource.LIBRIVOX) scope.repository.audio.addLibrivox(found) else scope.repository.audio.addAudiobookshelf(found)
-        open = book.id
+    fun addAndOpen(found: ReadingAudiobook) {
+        opening?.cancel()
+        opening = actions.launch {
+            try {
+                val book = scope.repository.audio.addRecording(found)
+                currentCoroutineContext().ensureActive()
+                open = book.id
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { scope.onError(failure.message ?: "This recording couldn’t open.") }
+        }
     }
     fun addFolder() = folders.pick { folder -> scope.action {
         val files = folders.list(folder)
@@ -133,15 +170,18 @@ internal fun BookListen(scope: ReadScope) {
         if (added.size == 1) open = added.first().id
     } }
     val shelfBooks = state.audiobooks.sortedByDescending { maxOf(it.listenedAtMs, it.addedAtMs) }
-    val now = shelfBooks.firstOrNull { host?.positionIn(it) != null } ?: shelfBooks.firstOrNull { it.listenedAtMs > 0 && !it.finished }
+    val transfer = if (host != null) readingTransferMenu(scope) { open = it } else null
+    val now = shelfBooks.firstOrNull { it.id == host?.start?.bookId } ?: shelfBooks.firstOrNull { host?.positionIn(it) != null }
+        ?: shelfBooks.firstOrNull { it.listenedAtMs > 0 && !it.finished }
     LazyColumn(Modifier.fillMaxSize().testTag("books:listen"), contentPadding = PaddingValues(bottom = scope.bottom)) {
         item(key = "head") {
             ReadPageHead("Listen", if (shelfBooks.size == 1) "1 audiobook" else "${shelfBooks.size} audiobooks") {
                 Box {
                     var adding by remember { mutableStateOf(false) }
                     ReadIconButton(CosmoIcons.Plus, "Add audiobooks", { adding = true }, Modifier.testTag("books:listen:add"))
-                    OrbitMenu(adding, { adding = false }, listOf(
+                    OrbitMenu(adding, { adding = false }, listOfNotNull(
                         OrbitMenuItem("Add an audiobook folder", detail = "An M4B book, or a folder of MP3 parts", icon = CosmoIcons.Library) { addFolder() },
+                        transfer,
                         OrbitMenuItem(if (account == null) "Connect Audiobookshelf" else "Audiobookshelf", detail = account?.server ?: "Your own audiobook server",
                             icon = Icons.Rounded.Headphones) { connecting = true },
                     ), orbitFonts(), orbitLook(), header = "Add audiobooks")
@@ -152,11 +192,11 @@ internal fun BookListen(scope: ReadScope) {
             ReadInlineBanner("Audiobooks play in the Cosmotune app on a phone or a computer.", Modifier.padding(top = 4.dp))
         }
         if (now != null) item(key = "now:${now.id}") {
-            val playingNow = host?.positionIn(now) != null && host.playing
             OrbitCoverTitleCard(cover = now.coverPath?.let(::File) ?: now.coverUrl, colourUrl = null, key = now.id,
                 label = "Audiobook, ${(now.fraction * 100).toInt()} %", title = now.title, line = now.author.ifBlank { null },
-                onContinue = host?.let { h -> { if (playingNow) h.toggle() else scope.listen(h, now) } }, onClick = { open = now.id },
+                onContinue = host?.let { h -> { h.playOrPause(playback, scope.repository.audio, now) } }, onClick = { open = now.id },
                 modifier = Modifier.padding(horizontal = ReadMargin).padding(top = 4.dp).testTag("books:listen:now"))
+            if (host != null) RecordingRecovery(host, scope.repository.audio, now, playback) { open = it }
         }
         if (shelfBooks.isEmpty()) item(key = "empty") {
             ReadEmpty("Listen to a book", "Add an audiobook folder from this device, connect your Audiobookshelf, or pick a free LibriVox recording below.")
@@ -182,26 +222,110 @@ internal fun BookListen(scope: ReadScope) {
                     modifier = Modifier.padding(horizontal = ReadMargin).testTag("books:listen:abs:${book.remoteId}"))
             }
         }
-        item(key = "librivox") { ReadSection("LibriVox", subtitle = "Free public-domain recordings") }
-        val free = librivox
-        if (free == null || looking) item(key = "librivox:wait") { Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { androidx.compose.material3.CircularProgressIndicator() } }
-        else if (free.isEmpty()) item(key = "librivox:none") { ReadEmpty("Nothing found", "Try another title or author.") }
-        else items(free, key = { "lv:${it.id}" }) { book ->
-            ReadCoverRow(book.title, book.author, book.coverUrl, onClick = { addAndOpen(book) }, key = book.id,
-                modifier = Modifier.padding(horizontal = ReadMargin).testTag("books:listen:librivox:${book.remoteId}"))
+        val found = recordings
+        val community = found?.firstOrNull()?.source == ReadingAudioSource.ARCHIVE
+        item(key = "recordings") {
+            when {
+                looking -> ReadSection("Searching recordings…")
+                community -> ReadSection(ArchiveBookCatalogue.COMMUNITY_NAME, subtitle = "Community uploads. Check your permission to listen.")
+                else -> ReadSection("LibriVox", subtitle = "Free public-domain recordings")
+            }
         }
+        if (found == null || looking) item(key = "recordings:wait") { Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { androidx.compose.material3.CircularProgressIndicator() } }
+        else if (found.isEmpty()) item(key = "recordings:none") { ReadEmpty("Nothing found", "Try another title or author.") }
+        else items(found, key = { "recording:${it.id}" }) { book ->
+            val line = listOfNotNull(book.author.ifBlank { null }, book.durationMs.takeIf { it > 0 }?.let(::listenTime)).joinToString(" · ")
+            ReadCoverRow(book.title, line, book.coverUrl, onClick = { addAndOpen(book) }, key = book.id,
+                modifier = Modifier.padding(horizontal = ReadMargin).testTag("books:listen:${if (community) "archive" else "librivox"}:${book.remoteId}"))
+        }
+    }
+}
+
+/** A retry reopens this file at the requested place. Other recordings are looked up only on request. */
+@Composable
+private fun RecordingRecovery(host: ReadingAudioHost, library: ReadingAudioLibrary, book: ReadingAudiobook,
+    actions: CoroutineScope, onOpen: (String) -> Unit) {
+    val attempt = host.start?.takeIf { it.bookId == book.id } ?: return
+    val problem = attempt.problem ?: return
+    ReadInlineBanner(problem, Modifier.testTag("books:audiobook:stalled"), actionLabel = "Retry",
+        onAction = { host.listen(actions, book, library::ready, attempt.fromMs) })
+    if (book.source != ReadingAudioSource.ARCHIVE && book.source != ReadingAudioSource.LIBRIVOX) return
+    var choosing by remember(attempt) { mutableStateOf(false) }
+    ReadTextButton("Find another recording", { choosing = true },
+        Modifier.padding(horizontal = ReadMargin).testTag("books:audiobook:alternatives"))
+    if (choosing) RecordingChoices(library, book, onDismiss = { choosing = false }) { id ->
+        if (host.start === attempt) {
+            host.clearStart()
+            onOpen(id)
+        }
+    }
+}
+
+@Composable
+private fun RecordingChoices(library: ReadingAudioLibrary, book: ReadingAudiobook, onDismiss: () -> Unit, onOpen: (String) -> Unit) {
+    var request by remember { mutableIntStateOf(0) }
+    var rows by remember(request) { mutableStateOf<List<ReadingAudiobook>?>(null) }
+    var problem by remember(request) { mutableStateOf<String?>(null) }
+    var selected by remember { mutableStateOf<ReadingAudiobook?>(null) }
+    LaunchedEffect(request) {
+        try {
+            rows = withTimeoutOrNull(15_000) { library.alternatives(book) }
+            if (rows == null) problem = "The catalogue took too long to respond."
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { problem = "The recordings couldn’t be checked." }
+    }
+    LaunchedEffect(selected) {
+        val found = selected ?: return@LaunchedEffect
+        try {
+            val saved = withTimeoutOrNull(15_000) { library.addRecording(found) }
+            currentCoroutineContext().ensureActive()
+            require(saved != null && RecordingMatch.sameBook(book, saved))
+            onOpen(saved.id)
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) {
+            selected = null
+            problem = "This recording couldn’t open. Choose another or check again."
+        }
+    }
+    com.cosmotune.ui.kit.KitSheet(onDismiss = onDismiss) {
+        ReadSheetHeader("Other recordings", onDone = onDismiss, doneLabel = "Close")
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp).testTag("books:audiobook:choices")) {
+            item {
+                val notice = if (book.source == ReadingAudioSource.ARCHIVE) "Community uploads. Check your permission to listen. " else ""
+                androidx.compose.material3.Text(notice + "Open a recording to play it from its own saved place.",
+                    style = ReadType.body(), color = orbitLook().dim, modifier = Modifier.padding(horizontal = ReadMargin, vertical = 8.dp))
+                when {
+                    problem != null -> ReadInlineBanner(problem.orEmpty(), actionLabel = "Check again", onAction = { request++ })
+                    rows == null || selected != null -> ReadSection(if (selected != null) "Opening recording…" else "Checking recordings…")
+                    rows.isNullOrEmpty() -> ReadEmpty("No other recording found", "Close this list and retry the original recording.")
+                }
+            }
+            items(rows.orEmpty(), key = { it.id }) { other ->
+                val line = listOfNotNull(other.durationMs.takeIf { it > 0 }?.let(::listenTime),
+                    other.author.ifBlank { null }, other.remoteId).joinToString(" · ")
+                ReadCoverRow(other.title, line, other.coverUrl, onClick = {
+                    if (selected == null) { problem = null; selected = other }
+                }, key = other.id, modifier = Modifier.padding(horizontal = ReadMargin).testTag("books:audiobook:choice:" + other.id))
+            }
+        }
+        Spacer(Modifier.height(16.dp))
     }
 }
 
 /** An audiobook's page: its cover and details, play and the place, skips, speed, the chapters, and its actions. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AudiobookPage(scope: ReadScope, book: ReadingAudiobook, onBack: () -> Unit) {
+internal fun AudiobookPage(scope: ReadScope, book: ReadingAudiobook, onRecording: (String) -> Unit = scope.navigation::openRecording, onBack: () -> Unit) {
     val host = LocalReadingAudio.current
+    val actions = rememberCoroutineScope()
+    DisposableEffect(host, book.id) {
+        onDispose { if (host?.start?.bookId == book.id) host.clearStart() }
+    }
     val look = orbitLook()
     val fonts = orbitFonts()
     val here = host?.positionIn(book)
-    val position = here ?: book.positionMs
+    val pending = host?.start?.takeIf { it.bookId == book.id }
+    val position = pending?.fromMs ?: here ?: book.positionMs
     val active = here != null
     val chapters = remember(book) { ReadingAudioMath.chapters(book) }
     val current = ReadingAudioMath.chapterAt(book, position)
@@ -224,7 +348,8 @@ private fun AudiobookPage(scope: ReadScope, book: ReadingAudiobook, onBack: () -
         if (host == null) return
         val (index, inTrack) = ReadingAudioMath.locate(book.tracks, target)
         val playingTrack = ReadingAudioHost.parse(host.nowId)?.second
-        if (active && playingTrack == index) host.seek(inTrack) else scope.listen(host, book, target)
+        if (active && playingTrack == index && pending == null && !host.failed) host.seek(inTrack)
+        else host.listen(actions, book, scope.repository.audio::ready, target)
         scope.action { scope.repository.audio.savePosition(book.id, target) }
     }
     LazyColumn(Modifier.fillMaxSize().testTag("books:audiobook"), contentPadding = PaddingValues(bottom = scope.bottom)) {
@@ -243,6 +368,7 @@ private fun AudiobookPage(scope: ReadScope, book: ReadingAudiobook, onBack: () -
             }
         }
         item(key = "controls") {
+            if (host != null) RecordingRecovery(host, scope.repository.audio, book, actions, onRecording)
             Column(Modifier.fillMaxWidth().padding(horizontal = ReadMargin + 4.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (book.durationMs > 0) OrbitProgressLine({ (position.toFloat() / book.durationMs).coerceIn(0f, 1f) }, look.ink, Modifier.testTag("books:audiobook:progress"),
                     onSeek = if (host != null) ({ f -> seekTo((f * book.durationMs).toLong()) }) else null)
@@ -254,9 +380,16 @@ private fun AudiobookPage(scope: ReadScope, book: ReadingAudiobook, onBack: () -
                 if (host == null) androidx.compose.material3.Text("Audiobooks play in the Cosmotune app on a phone or a computer.", style = ReadType.body(), color = look.dim)
                 else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ReadIconButton(Icons.Rounded.Replay30, "Back 30 seconds", { seekTo(position - 30_000) }, Modifier.testTag("books:audiobook:back30"))
-                    ReadButton(if (active && host.playing) "Pause" else if (book.positionMs > 0 && !book.finished) "Resume" else "Play",
-                        { if (active) host.toggle() else scope.listen(host, book) }, Modifier.testTag("books:audiobook:play"),
-                        icon = if (active && host.playing) CosmoIcons.Pause else CosmoIcons.Play)
+                    val pause = active && host.playing && pending?.problem == null
+                    val waiting = pending != null && pending.problem == null && !pause
+                    val label = when {
+                        pause -> "Pause"
+                        waiting -> "Starting…"
+                        book.positionMs > 0 && !book.finished -> "Resume"
+                        else -> "Play"
+                    }
+                    ReadButton(label, { host.playOrPause(actions, scope.repository.audio, book) }, Modifier.testTag("books:audiobook:play"),
+                        icon = if (pause) CosmoIcons.Pause else CosmoIcons.Play, enabled = !waiting)
                     ReadIconButton(Icons.Rounded.Forward30, "Ahead 30 seconds", { seekTo(position + 30_000) }, Modifier.testTag("books:audiobook:ahead30"))
                 }
                 if (host != null) ReadChipRow(inset = 0.dp) {

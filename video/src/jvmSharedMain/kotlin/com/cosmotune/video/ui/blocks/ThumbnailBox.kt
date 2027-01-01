@@ -111,7 +111,7 @@ private enum class ImagePhase { LOADING, SHOWN, FAILED }
  */
 @Composable
 internal fun ThumbnailFrame(url: String?, modifier: Modifier, shape: Shape, badge: String? = null, badgeLive: Boolean = false,
-    badgeEnd: Dp = BADGE_INSET, preferredUrl: String? = null) {
+    badgeEnd: Dp = BADGE_INSET, preferredUrl: String? = null, contentScale: ContentScale = ContentScale.Crop) {
     val colors = LocalCosmoColors.current
     val stand = LocalThumbnailStandIn.current
     var picture by remember(url, preferredUrl) { mutableStateOf(preferredUrl ?: url) }
@@ -128,7 +128,7 @@ internal fun ThumbnailFrame(url: String?, modifier: Modifier, shape: Shape, badg
             AsyncImage(
                 model = picture,
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
+                contentScale = contentScale,
                 modifier = Modifier.fillMaxSize(),
                 onSuccess = { phase = ImagePhase.SHOWN },
                 onError = {

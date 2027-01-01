@@ -18,7 +18,24 @@ class ShowAllBackStackTest {
 
     @Test fun anotherPageClosesTheGridAndBackClosesItFirst() {
         assertTrue("a new page starts without a grid", "LaunchedEffect(detail?.browseId) { detailActiveShelf = null }" in activity)
-        assertTrue("Back closes the grid before the page", "BackHandler(enabled = detailActiveShelf != null) { detailActiveShelf = null }" in activity)
+        assertTrue("Back closes the grid before the page",
+            phoneMusicRoute(detail = true, shelf = true) == PhoneMusicRoute.SHELF &&
+                "PhoneMusicRoute.SHELF -> detailActiveShelf = null" in activity &&
+                "selectedTab != TAB_HOME, onBack = popPage" in activity)
         assertTrue("both looks get the same state", "activeShelf = detailActiveShelf," in activity && "onActiveShelfChange = { detailActiveShelf = it }," in activity)
+    }
+
+    @Test fun searchLinksAndTabTapsLeaveTheArtistAndItsOverlaysBeforeShowingResults() {
+        val reset = activity.substringAfter("fun leaveMusicPages(").substringBefore("fun openSearch(")
+        for (step in listOf("viewModel.clearDetail()", "viewModel.closeMoodGenre()", "settingsSubScreen = null",
+            "showSpotify = false", "showDiscord = false", "showHistory = false", "libraryShowAll = null", "pendingBrowseLookup?.cancel()")) {
+            assertTrue("search must leave $step", step in reset)
+        }
+        val search = activity.substringAfter("fun openSearch(").substringBefore("LaunchedEffect(incomingJamInvite)")
+        assertTrue("artist yields before Search", "leaveMusicPages()\n        selectedTab = TAB_SEARCH" in search)
+        val link = activity.substringAfter("LaunchedEffect(linkRequest, controller)").substringBefore("val session = controller")
+        assertTrue("search links work without waiting for playback", "openSearch(request.query)" in link)
+        val tabs = activity.substringAfter("val onTabSelected:").substringBefore("val musicRail")
+        assertTrue("phone and tablet use the same route", "openSearch()" in tabs)
     }
 }

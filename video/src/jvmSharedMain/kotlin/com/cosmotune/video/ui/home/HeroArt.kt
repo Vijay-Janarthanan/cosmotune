@@ -37,7 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * The colour card's picture, filling its 16:9 slot. A landscape picture is cropped to it ([ThumbnailFrame]). A Short or a picture
+ * The colour card's picture in its 16:9 slot. The large lead shows the entire still, including custom artwork. A Short or a picture
  * with the portrait frame set in plain side bands (the site's 16:9 still of a vertical video) stands as that portrait frame in the
  * middle over a blurred, darkened, enlarged copy of itself, so no empty bands show beside it.
  */
@@ -50,7 +50,7 @@ internal fun HeroArt(item: VideoItem, modifier: Modifier, shape: Shape, badge: B
     if (url == null || !portrait) {
         val hd = if (highResolution) remember(url, item.id) { fullSizeThumbnail(item.id, url) } else null
         ThumbnailFrame(url, modifier, shape, badge = if (badge) badgeText(item) else null, badgeLive = item.isLive,
-            preferredUrl = hd)
+            preferredUrl = hd, contentScale = if (highResolution) ContentScale.Fit else ContentScale.Crop)
         return
     }
     // A true portrait picture is centred as it is; a 16:9 still with bands is enlarged so its middle fills the blur.

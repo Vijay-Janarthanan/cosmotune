@@ -27,7 +27,7 @@ object ResumableDownload {
             }
             check(response.isSuccessful) { "Download failed: HTTP ${response.code}" }
             val resuming = response.code == 206 && have > 0
-            val body = response.body ?: error("Empty download body")
+            val body = response.body
             val total = body.contentLength().takeIf { it > 0 }?.let { if (resuming) it + have else it }
             var done = if (resuming) have else 0L
             body.byteStream().use { input ->

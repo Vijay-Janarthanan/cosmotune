@@ -105,13 +105,14 @@ class VocalTracker(
 
     @Volatile private var session: OrtSession? = null
     @Volatile private var sessionThreads = 0
+    @Volatile private var sessionFile: File? = null
     private val lock = Any()
 
     private fun session(): OrtSession? {
         val threads = inferenceThreads()
-        session?.takeIf { sessionThreads == threads }?.let { return it }
+        session?.takeIf { sessionThreads == threads && sessionFile?.isFile == true }?.let { return it }
         synchronized(lock) {
-            session?.takeIf { sessionThreads == threads }?.let { return it }
+            session?.takeIf { sessionThreads == threads && sessionFile?.isFile == true }?.let { return it }
             runCatching { session?.close() }
             session = null
             return runCatching {
@@ -127,9 +128,10 @@ class VocalTracker(
                 OrtEnvironment.getEnvironment().createSession(file.absolutePath, options)
                     .also {
                         session = it
+                        sessionFile = file
                         sessionThreads = threads
                     }
-            }.onFailure { AnalysisLog.warn("Vocal model unavailable; no mask will be produced", it) }
+            }.onFailure { if (it !is AudioModel.Unavailable) AnalysisLog.warn("Vocal model unavailable; no mask will be produced", it) }
                 .getOrNull()
         }
     }

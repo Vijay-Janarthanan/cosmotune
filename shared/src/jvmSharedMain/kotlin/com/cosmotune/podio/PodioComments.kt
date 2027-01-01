@@ -63,7 +63,7 @@ object PodioComments {
         client.newCall(Request.Builder().url(address).header("Accept", "application/json")
             .header("User-Agent", "Cosmotune-Podio/1 (+https://github.com/Vijay-Janarthanan/cosmotune)").build()).execute().use { reply ->
             check(reply.isSuccessful) { "The server answered ${reply.code}." }
-            val body = reply.body?.string().orEmpty()
+            val body = reply.body.string()
             check(body.length <= 2_000_000) { "The thread is too long to show." }
             parseContext(body)
         }

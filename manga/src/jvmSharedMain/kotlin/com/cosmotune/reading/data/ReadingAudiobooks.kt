@@ -10,6 +10,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 import java.security.MessageDigest
+import java.text.Normalizer
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -22,7 +23,9 @@ import kotlinx.coroutines.launch
     val playable: String get() = localPath?.takeIf { File(it).isFile } ?: url
 }
 @Serializable data class ReadingAudioChapter(val title: String, val startMs: Long)
-@Serializable enum class ReadingAudioSource(val label: String) { DEVICE("On this device"), AUDIOBOOKSHELF("Audiobookshelf"), LIBRIVOX("LibriVox") }
+@Serializable enum class ReadingAudioSource(val label: String) {
+    DEVICE("On this device"), AUDIOBOOKSHELF("Audiobookshelf"), LIBRIVOX("LibriVox"), ARCHIVE("Internet Archive")
+}
 
 /**
  * An audiobook on the Listen shelf: its tracks in order, chapters (times across the whole book), and where the listener is
@@ -68,6 +71,36 @@ internal object ReadingAudioMath {
     fun id(vararg parts: String): String = MessageDigest.getInstance("SHA-256").digest(parts.joinToString("|").toByteArray()).take(12).joinToString("") { "%02x".format(it) }
 }
 
+/** Keep the complete title, including a series volume. Strip only recognisable recording credits at the end. */
+internal object RecordingMatch {
+    private val suffix = Regex(
+        """(?i)[\s(\[–—-]+(?:unabridged|audio[ -]?book|version\s+\d+|(?:narrated|read)\s+by\s+[\p{L}\p{M} .,'’\-]+)[\s)\]]*$"""
+    )
+    private val punctuation = Regex("""[^\p{L}\p{M}\p{N}]+""")
+    private fun key(text: String) = Normalizer.normalize(text, Normalizer.Form.NFKC).lowercase()
+        .replace('’', '\'').replace("'", "").replace(punctuation, " ").trim()
+    private fun credit(text: String) = key(if (text.count { it == ',' } == 1)
+        text.substringAfter(',') + " " + text.substringBefore(',') else text).replace(" ", "")
+
+    fun title(book: ReadingAudiobook): String {
+        var name = book.title.trim().take(300)
+        while (true) {
+            val shorter = name.replace(suffix, "").trimEnd()
+            if (shorter == name) return name
+            name = shorter
+        }
+    }
+
+    fun sameBook(book: ReadingAudiobook, other: ReadingAudiobook): Boolean {
+        val wanted = key(title(book))
+        if (wanted.isBlank() || wanted != key(title(other))) return false
+        val writer = credit(book.author)
+        val candidate = credit(other.author)
+        return if (writer.isNotEmpty() && candidate.isNotEmpty()) writer == candidate
+            else ' ' in wanted
+    }
+}
+
 /**
  * Audiobooks for the Listen shelf: from a folder or file on this device (M4B with chapters, or a folder of MP3s), LibriVox's
  * public-domain recordings on the Internet Archive, and the listener's own Audiobookshelf server, whose place goes back to it.
@@ -95,7 +128,10 @@ class ReadingAudioLibrary internal constructor(private val store: ReadingStore, 
         require(audio.isNotEmpty()) { "There are no audio files here. Choose an M4B or MP3 audiobook, or a folder of them." }
         require(audio.size <= 2_000) { "This folder has too many audio files for one audiobook." }
         val id = ReadingAudioMath.id("device", audio.first().location)
-        store.state.value.audiobooks.firstOrNull { it.id == id }?.let { return it }
+        // A subsequent import can include newly downloaded chapters. Never replace a book with a subset.
+        val locations = audio.mapTo(hashSetOf()) { it.location }
+        fun ReadingAudiobook.canExtend() = tracks.size < locations.size && tracks.all { it.url in locations }
+        store.state.value.audiobooks.firstOrNull { it.id == id }?.let { if (!it.canExtend()) return it }
         val infos = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { audio.map { ReadingAudioMeta.read(it.name, it.size, it.open) } }
         val first = infos.first()
         val tracks = audio.mapIndexed { index, file ->
@@ -108,11 +144,69 @@ class ReadingAudioLibrary internal constructor(private val store: ReadingStore, 
         val cover = infos.firstNotNullOfOrNull { it.cover }?.let { bytes -> File(covers, "$id.img").apply { writeBytes(bytes) }.path }
         val title = (if (audio.size == 1) first.title else first.album.ifBlank { folderName }).ifBlank { folderName.ifBlank { audio.first().name.substringBeforeLast('.') } }
         val book = ReadingAudiobook(id, title, first.author, coverPath = cover, tracks = tracks, chapters = chapters)
-        store.update { it.copy(audiobooks = it.audiobooks + book) }
-        return book
+        var saved = book
+        store.update { shelf ->
+            val old = shelf.audiobooks.firstOrNull { it.id == id }
+                ?: return@update shelf.copy(audiobooks = shelf.audiobooks + book)
+            if (!old.canExtend()) {
+                saved = old
+                return@update shelf
+            }
+            // Preserve the place within the current file even if a missing earlier chapter arrived.
+            val (index, offset) = ReadingAudioMath.locate(old.tracks, old.positionMs)
+            val current = old.tracks.getOrNull(index)?.url
+            val position = ReadingAudioMath.overall(tracks, tracks.indexOfFirst { it.url == current }.coerceAtLeast(0), offset)
+            saved = book.copy(positionMs = position, addedAtMs = old.addedAtMs, listenedAtMs = old.listenedAtMs)
+            shelf.copy(audiobooks = shelf.audiobooks.map { if (it.id == id) saved else it })
+        }
+        return saved
     }
 
     // ---- LibriVox (Internet Archive) --------------------------------------------------------------------------------------
+
+    private val archive = ArchiveBookCatalogue(client)
+
+    suspend fun recordings(query: String): List<ReadingAudiobook> {
+        val classics = librivox(query)
+        return if (classics.isEmpty() && query.trim().length >= 2) archive.recordings(query) else classics
+    }
+
+    /** An explicit listener request. Never send device or private server titles to a public catalogue. */
+    internal suspend fun alternatives(book: ReadingAudiobook): List<ReadingAudiobook> {
+        val title = RecordingMatch.title(book)
+        if (title.length < 2) return emptyList()
+        val found = when (book.source) {
+            ReadingAudioSource.ARCHIVE -> archive.recordings(title)
+            ReadingAudioSource.LIBRIVOX -> librivox(title)
+            else -> return emptyList()
+        }
+        return found.filter { other ->
+            other.id != book.id && other.remoteId != book.remoteId && RecordingMatch.sameBook(book, other) &&
+                (other.durationMs == 0L || other.durationMs >= book.durationMs / 2)
+        }.distinctBy { it.id }
+    }
+
+    suspend fun addRecording(found: ReadingAudiobook): ReadingAudiobook = when (found.source) {
+        ReadingAudioSource.LIBRIVOX -> addLibrivox(found)
+        ReadingAudioSource.AUDIOBOOKSHELF -> addAudiobookshelf(found)
+        ReadingAudioSource.DEVICE -> found
+        ReadingAudioSource.ARCHIVE -> keepRecording(ready(found))
+    }
+
+    /** Opening a different recording never transfers a position or silently replaces an existing file. */
+    private suspend fun keepRecording(book: ReadingAudiobook): ReadingAudiobook {
+        store.update { old ->
+            val saved = old.audiobooks.firstOrNull { it.id == book.id }
+            if (saved == null) old.copy(audiobooks = old.audiobooks + book)
+            else {
+                require(saved.tracks.map { it.url } == book.tracks.map { it.url }) {
+                    "This recording has changed. Choose another recording."
+                }
+                old
+            }
+        }
+        return store.state.value.audiobooks.first { it.id == book.id }
+    }
 
     /** LibriVox recordings matching [query] (the most listened first when it is blank). */
     suspend fun librivox(query: String, page: Int = 0): List<ReadingAudiobook> {
@@ -122,9 +216,13 @@ class ReadingAudioLibrary internal constructor(private val store: ReadingStore, 
             .addQueryParameter("page", (page + 1).toString()).addQueryParameter("sort[]", "downloads desc").addQueryParameter("output", "json")
             .apply { listOf("identifier", "title", "creator", "description").forEach { addQueryParameter("fl[]", it) } }.build()
         val docs = (get(url).jsonObject["response"]?.jsonObject?.get("docs") as? JsonArray).orEmpty()
+        val search = BookSearchQuery(query.take(200))
         return docs.mapNotNull { it as? JsonObject }.mapNotNull { row ->
             val identifier = row.text("identifier").takeIf { ARCHIVE_ID.matches(it) } ?: return@mapNotNull null
-            ReadingAudiobook("librivox:$identifier", row.text("title").ifBlank { return@mapNotNull null }, row.texts("creator").joinToString(", "),
+            val title = row.text("title").ifBlank { return@mapNotNull null }
+            val authors = row.texts("creator")
+            if (!search.matches(title, authors)) return@mapNotNull null
+            ReadingAudiobook("librivox:$identifier", title, authors.joinToString(", "),
                 description = row.text("description").replace(Regex("<[^>]+>"), " ").replace(Regex("""\s+"""), " ").trim().take(600),
                 coverUrl = "https://archive.org/services/img/$identifier", source = ReadingAudioSource.LIBRIVOX, remoteId = identifier)
         }
@@ -138,8 +236,7 @@ class ReadingAudioLibrary internal constructor(private val store: ReadingStore, 
         val tracks = librivoxTracks(identifier, metadata)
         require(tracks.isNotEmpty()) { "This recording has no chapters to play." }
         val book = found.copy(tracks = tracks, addedAtMs = System.currentTimeMillis())
-        store.update { it.copy(audiobooks = it.audiobooks + book) }
-        return book
+        return keepRecording(book)
     }
 
     // ---- Audiobookshelf ---------------------------------------------------------------------------------------------------
@@ -324,6 +421,14 @@ class ReadingAudioLibrary internal constructor(private val store: ReadingStore, 
      * the book was added). Downloaded parts and books from elsewhere come back as they are.
      */
     suspend fun ready(book: ReadingAudiobook): ReadingAudiobook {
+        if (book.source == ReadingAudioSource.ARCHIVE) {
+            val current = archive.recording(requireNotNull(book.remoteId))
+            require(current != null && current.id == book.id && current.tracks.single().url == book.tracks.singleOrNull()?.url &&
+                ((book.title == current.title && book.author == current.author) || RecordingMatch.sameBook(book, current))) {
+                "The original recording is no longer available. Search for another edition."
+            }
+            return book.copy(tracks = current.tracks)
+        }
         if (book.source != ReadingAudioSource.AUDIOBOOKSHELF || book.downloaded || store.state.value.audiobookshelf == null) return book
         runCatching { server { request(it, "api", "me") } }
         val token = store.state.value.audiobookshelf?.token ?: return book

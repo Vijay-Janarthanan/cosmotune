@@ -17,6 +17,7 @@ class PhoneLinkRoutingTest {
     @Test
     fun aLinkToOneVideoIsOpenedByVideoAtItsStart() {
         assertEquals(PendingVideo("dQw4w9WgXcQ", null), videoOf(LinkRequest.Track("dQw4w9WgXcQ")))
+        assertEquals(PendingVideo("id", 42_000L), videoOf(LinkRequest.Track("id", 42_000L)))
     }
 
     @Test

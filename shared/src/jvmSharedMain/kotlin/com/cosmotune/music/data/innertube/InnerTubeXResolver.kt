@@ -33,7 +33,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -73,6 +72,10 @@ object InnerTubeXResolver {
     @Volatile
     var debugLogging: Boolean = false
 
+    /** Optional platform readiness signal for speculative work only. A play request never waits here. */
+    @Volatile
+    var warmupAfter: Job? = null
+
     private var prefs: ConfigStore? = null
     private var poTokens: TokenProvider? = null
     private var warmup: Job? = null
@@ -90,7 +93,7 @@ object InnerTubeXResolver {
             // Which player script YouTube serves, so the first song after a start does not read a watch page to learn it. Nothing
             // about the account is in it, and one that has gone stale is simply read again.
             extractor.setPlayerBootstrapCache({ store.getString(BOOTSTRAP_KEY) }, { store.putString(BOOTSTRAP_KEY, it) })
-            warm(WARM_DELAY_MS)
+            warm()
             // Solved scripts an older version of the library kept, megabytes each; nothing reads them now.
             runCatching { File(filesDir, "innertubex_players").deleteRecursively() }
         }
@@ -100,12 +103,15 @@ object InnerTubeXResolver {
      * Pays the cold costs before a track needs them: the player config, the
      * player script's program, and the BotGuard WebView behind WEB_REMIX's PoToken.
      */
-    private fun warm(delayMs: Long) {
+    @Synchronized private fun warm() {
         warmup?.cancel()
         warmup = scope.launch {
-            delay(delayMs)
+            warmupAfter?.join()
             val start = MonotonicClock.nowMs()
             runCatching {
+                // A restored account may still have a guest visitor. Prepare the
+                // Music session in the background before warming its player.
+                Innertube.ensureSessionScope()
                 innerTube.cookie = Innertube.cookie
                 innerTube.visitorData = Innertube.ensureVisitorData()
                 innerTube.locale = YouTubeLocale(gl = Innertube.currentRegion, hl = Innertube.currentLanguage)
@@ -215,7 +221,11 @@ object InnerTubeXResolver {
         uploaded: Boolean = false,
         premium: Boolean = false,
         ipv4: Boolean = false,
+        musicAccountOnly: Boolean = false,
     ): Extracted? {
+        val excludedClients = excludedFor(videoId) + skipClients
+        if (musicAccountOnly && (Innertube.cookie.isNullOrBlank() ||
+                excludedClients.any { it == MUSIC_ACCOUNT || it.startsWith(MUSIC_ACCOUNT + "__") })) return null
         val tube = if (ipv4) alternate.first else innerTube
         tube.cookie = Innertube.cookie
         tube.visitorData = Innertube.ensureVisitorData()
@@ -228,8 +238,9 @@ object InnerTubeXResolver {
             videoId = videoId,
             hints = ContentHints(isUploaded = true.takeIf { uploaded && !Innertube.cookie.isNullOrBlank() })
                 .withPremium(premiumOpus)
-                .withStreamCapabilities(allowHls = false, allowSabr = false, allowBoundedRange = true),
-            excludedClients = excludedFor(videoId) + skipClients,
+                .withStreamCapabilities(allowHls = false, allowSabr = false, allowBoundedRange = true)
+                .let { if (musicAccountOnly) it.copy(playbackClientOverrideId = MUSIC_ACCOUNT) else it },
+            excludedClients = excludedClients,
             audioQuality = when {
                 requireM4a -> AudioQuality.MP4
                 maxKbps <= LOW_KBPS -> AudioQuality.LOW
@@ -345,7 +356,7 @@ object InnerTubeXResolver {
         excluded.clear()
         minted.clear()
         // A new cookie or visitor means a new player config and PoToken binding.
-        if (prefs != null) warm(0)
+        if (prefs != null) warm()
     }
 
     private fun excludedFor(videoId: String): Set<String> {
@@ -363,7 +374,6 @@ object InnerTubeXResolver {
     private const val PREMIUM_OPUS_KBPS = 256
     private const val EXCLUDE_MS = 10 * 60 * 1000L
     private const val MAX_REMEMBERED = 64
-    /** Off the cold-start path; the first tap on a track is rarely sooner. */
-    private const val WARM_DELAY_MS = 2_000L
+    internal const val MUSIC_ACCOUNT = "WEB_REMIX"
     private const val BOOTSTRAP_KEY = "player_bootstrap"
 }

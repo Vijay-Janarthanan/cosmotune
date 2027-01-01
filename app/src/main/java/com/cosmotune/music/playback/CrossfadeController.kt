@@ -867,6 +867,23 @@ class CrossfadeController(
             return
         }
 
+        if (com.cosmotune.settings.Extras.settings.abLoop.value?.songId == player.currentMediaItem?.mediaId) return
+        val next = player.nextMediaItemIndex
+        if (next != C.INDEX_UNSET && !SleepTimer.afterTrack.value) {
+            val from = player.currentMediaItem?.mediaId
+            val to = player.getMediaItemAt(next).mediaId
+            com.cosmotune.music.playback.smart.TransitionAudition.movedTo(from, to)
+            val override = com.cosmotune.music.playback.smart.TransitionAudition.forPair(from, to)
+            if (override != null) {
+                AppSettings.smartTransitionWindow.value = null
+                val fade = override.choice.fadeMs
+                if (fade <= 0L || fade > duration / 3) return
+                holdAhead(player, duration)
+                if (duration - player.currentPosition <= fade + ARM_LEAD_MS) begin(fade, endMs = duration, smart = false)
+                return
+            }
+        }
+
         // Automix is its own on/off, independent of the manual crossfade
         // length: it decides its own duration from each pair of tracks (beats,
         // tempo, structure), so requiring a nonzero [AppSettings.crossfadeSeconds]

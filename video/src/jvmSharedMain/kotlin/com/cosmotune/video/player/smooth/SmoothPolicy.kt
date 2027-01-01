@@ -71,9 +71,14 @@ object SmoothPolicy {
         return ((nowNanos - newerAtNanos).toFloat() / intervalNanos).coerceIn(0f, 1f)
     }
 
-    /** Whether the frame is drawn at all after [lastIndex] (see [outputIndex]); a display-rate target draws on every call. */
-    fun outputIndex(nowNanos: Long, targetFps: Int): Long =
-        if (targetFps <= 0) nowNanos else floor(nowNanos.toDouble() * targetFps / 1_000_000_000.0).toLong()
+    /**
+     * Only subsample a display clock that is actually faster than the requested target. Bucketing
+     * a 60 Hz clock at 60 fps throws away valid adjacent refreshes when callbacks have a little jitter.
+     * A repeated callback for exactly the same refresh keeps its index.
+     */
+    fun outputIndex(nowNanos: Long, targetFps: Int, displayHz: Float = Float.POSITIVE_INFINITY): Long =
+        if (targetFps <= 0 || targetFps >= displayHz) nowNanos
+        else floor(nowNanos.toDouble() * targetFps / 1_000_000_000.0).toLong()
 
     /** The ceiling smoothing can be drawn at: the target when one is chosen (never above the display), else the display's rate. */
     fun outputFps(settings: SmoothnessSettings, displayHz: Float): Float =

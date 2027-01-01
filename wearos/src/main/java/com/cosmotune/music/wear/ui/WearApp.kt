@@ -9,11 +9,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -216,8 +217,11 @@ private fun Message(title: String, body: String, action: String, onAction: () ->
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
+            // Keep a short message centred. Longer messages scroll between the clock and the curved lower edge.
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
+                .padding(vertical = 32.dp)
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = wearEdgeInset() + WearTextInset),
         ) {
             if (!orbit && secondary == null) {

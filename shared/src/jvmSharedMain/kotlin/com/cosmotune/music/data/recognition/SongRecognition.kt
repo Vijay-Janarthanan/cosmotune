@@ -182,7 +182,7 @@ object SongRecognition {
                 response.code == 404 -> null
                 response.code == 429 -> error("Shazam is limiting requests; try again in a minute.")
                 !response.isSuccessful -> error("Shazam answered ${response.code}.")
-                else -> response.body?.string()
+                else -> response.body.string()
             }
         }
     }

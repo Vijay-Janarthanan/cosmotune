@@ -33,6 +33,29 @@ import kotlin.test.assertEquals
 class MusicHomeInteractionTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun keyboardOpensAProviderChartEvenWhenItsPreviewFits() {
+        val request = com.cosmotune.music.data.model.ProviderPage("test", "hash", "IN", "ta", "chart", "more")
+        val chart = HomeShelf("Tamil chart", listOf(ShelfItem("Song", "Artist", null, "t", null)),
+            sourceId = "sflx-test", sectionId = "chart", ranked = true, providerPage = request)
+        var opened: HomeShelf? = null
+        compose.setContent {
+            val colors = remember { CosmoColors::class.java.getConstructor(CosmoPaletteState::class.java)
+                .newInstance(CosmoPaletteState(OnePalette.of(true), true)) }
+            MaterialTheme {
+                CompositionLocalProvider(LocalCosmoColors provides colors, LocalCosmoType provides rememberCosmoType(), LocalReducedMotion provides true) {
+                    Box(Modifier.size(960.dp, 720.dp)) {
+                        OrbitHome(UiState.Success(listOf(chart)), rememberLazyListState(),
+                            onItemClick = { _, _ -> }, onRetry = {}, refreshing = false,
+                            onRefresh = {}, pullState = rememberPullToRefreshState(), contentPadding = PaddingValues(),
+                            onShowAll = { opened = it })
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Show all").requestFocus().performKeyInput { pressKey(Key.Enter) }
+        compose.runOnIdle { assertEquals(chart, opened) }
+    }
+
     @Test fun keyboardBackRestoresTheRecordEvenIfTheShelfReordered() {
         val open = mutableStateOf<String?>(null)
         val albums = mutableStateOf(List(12) { ShelfItem("Record $it", "Album", null, null, "MPRE$it") })

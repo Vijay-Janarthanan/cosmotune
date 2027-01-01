@@ -29,7 +29,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 @OptIn(FlowPreview::class)
 @Composable
-internal fun TvWatchNextHost(openWatch: () -> Unit) {
+internal fun TvWatchNextHost(openWatch: () -> (() -> Boolean)) {
     val context = LocalContext.current.applicationContext
     LaunchedEffect(context) {
         // Not on the start-up path: the home screen can wait a few seconds for its row.
@@ -41,11 +41,15 @@ internal fun TvWatchNextHost(openWatch: () -> Unit) {
     val pending by TvWatchResume.pending.collectAsState()
     LaunchedEffect(pending) {
         val key = pending ?: return@LaunchedEffect
-        openWatch()
+        val current = openWatch()
+        val tab = WatchNav.tab.value
+        val stack = WatchNav.stack.value
         val item = withTimeoutOrNull(10_000) {
             AndroidWatch.repository(context).continueWatching.first { list -> list.any { it.key.value == key } }.first { it.key.value == key }
         }
-        TvWatchResume.handled()
+        if (!TvWatchResume.pending.compareAndSet(key, null)) return@LaunchedEffect
+        // A slow library read must not replace a subsequent search, tab or movie.
+        if (!current() || tab != WatchNav.tab.value || stack != WatchNav.stack.value) return@LaunchedEffect
         if (item != null) WatchNav.go(WatchTab.HOME).also { WatchNav.open(resumeRoute(item)) }
     }
 }

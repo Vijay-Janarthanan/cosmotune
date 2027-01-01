@@ -16,6 +16,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.unit.dp
@@ -57,11 +59,12 @@ private const val HIGHLIGHT_ALPHA = 0.22f
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun Modifier.settingsHighlight(id: String?, state: SettingsHighlight? = LocalSettingsHighlight.current): Modifier {
+fun Modifier.settingsHighlight(id: String?, state: SettingsHighlight? = LocalSettingsHighlight.current, focus: Boolean = false): Modifier {
     if (state == null || id == null) return this
     val active = state.target == id
     val pulse = state.pulse
     val requester = remember { BringIntoViewRequester() }
+    val target = remember { FocusRequester() }
     val glow = remember { Animatable(0f) }
     val reduced = LocalReducedMotion.current
     val color = MaterialTheme.colorScheme.primary
@@ -72,12 +75,14 @@ fun Modifier.settingsHighlight(id: String?, state: SettingsHighlight? = LocalSet
         }
         delay(SETTLE_MS)
         requester.bringIntoView()
+        if (focus) target.requestFocus()
         if (reduced) glow.snapTo(1f) else glow.animateTo(1f, tween(240))
         delay(HOLD_MS)
         if (reduced) glow.snapTo(0f) else glow.animateTo(0f, tween(900))
         state.done(id)
     }
     return this
+        .then(if (focus) Modifier.focusRequester(target) else Modifier)
         .bringIntoViewRequester(requester)
         .drawBehind {
             val alpha = glow.value

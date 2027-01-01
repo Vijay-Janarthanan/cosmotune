@@ -1,6 +1,6 @@
 # Cosmotune browser companion
 
-The companion and Chromium/Firefox helpers ship as separate archives in [Cosmotune releases](https://github.com/Vijay-Janarthanan/cosmotune/releases/latest). Version [1.0.10](../docs/releases/1.0.10.md) is published; its release build completed successfully. Native Manga, Podio, station pages and desktop shell features are not browser-companion features.
+Download the companion and the Chromium or Firefox helper from the [same Cosmotune release](https://github.com/Vijay-Janarthanan/cosmotune/releases/latest). The [release plan](../docs/RELEASE_PLAN.md) tracks the local candidate separately. Manga, Podio, station pages and desktop shell features are available in the native apps.
 
 The live [Cosmotune website](https://cosmotune.shutterisland.in/) is the product/download page hosted under Shutter Island. It does not host this player. See the [website inventory](../docs/LIVE_WEBSITES.md) before changing hosting or helper origins.
 
@@ -8,7 +8,7 @@ This companion is a separate browser app. It includes music browsing/search, alb
 
 The native Android/desktop interfaces keep their existing design. The browser port uses Cosmotune's existing mark and warm accent, system fonts, separate browser storage and its own extension identity. Discord stays disabled. It does not bundle Node, the web app or an extension into the native installers.
 
-Browser Automix is now available under Settings → Playback and remains off by default. It adds phrase-aligned blends, pitch-preserving loops, audio stats, wheel volume and track menus. Its first-use analysis download is about 32 MB, verified and cached separately from the app archive. See [Automix](docs/automix.md) for data/storage details, licences and the synthetic browser checks. This update is staged for the next release; the published 1.0.10 archives do not contain it.
+Browser Automix is available under Settings → Playback and remains off by default. It adds phrase-aligned blends, pitch-preserving loops, audio stats, wheel volume and track menus. Its first-use analysis download is about 32 MB, verified and cached separately from the app archive. See [Automix](docs/automix.md) for storage details, licences and the synthetic browser checks.
 
 ## Local development
 

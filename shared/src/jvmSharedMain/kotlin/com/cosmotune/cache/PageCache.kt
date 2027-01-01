@@ -87,7 +87,7 @@ class FileCacheDisk(
     override fun write(name: String, text: String) = synchronized(lock) {
         val bytes = text.toByteArray(Charsets.UTF_8)
         val file = fileOf(name)
-        if (bytes.size > maxEntryBytes) { file.delete(); return }
+        if (bytes.size > maxEntryBytes) { file.delete(); return@synchronized }
         runCatching {
             directory.mkdirs()
             val temporary = File(directory, file.name + ".tmp")

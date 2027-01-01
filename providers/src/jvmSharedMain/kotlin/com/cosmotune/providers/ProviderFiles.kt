@@ -16,6 +16,13 @@ internal class ProviderFiles(directory: File, private val network: ProviderNetwo
     }.canonicalFile
     // The name the workspace was given by (a Mac's temp folder is a link, a Windows runner's has 8.3 names): a path under it is the same place.
     private val rootAlias = directory.absoluteFile.toPath().normalize()
+    @Volatile internal var playbackDirectory: File? = null
+        set(value) { field = value; playback = null }
+    internal var allowPlaybackM4a = false
+    @Volatile private var playback: ProviderPlaybackFile? = null
+    fun streaming(file: File): ProviderPlaybackFile? = playback?.takeIf {
+        file == it.path && file.parentFile == playbackDirectory
+    }
 
     fun path(raw: String): File {
         require(raw.isNotEmpty() && raw.length <= 4_096 && '\u0000' !in raw)
@@ -38,11 +45,13 @@ internal class ProviderFiles(directory: File, private val network: ProviderNetwo
             val segments = args.getOrNull(0) as? JsonArray ?: error("Segments are required")
             val target = path(text(1)); val options = args.getOrNull(2) as? JsonObject ?: JsonObject(emptyMap())
             val attempts = options["maxAttempts"]?.let { requireNotNull((it as? JsonPrimitive)?.intOrNull).also { count -> require(count in 1..3) } } ?: 1
-            val concurrency = options["concurrency"]?.let { requireNotNull((it as? JsonPrimitive)?.intOrNull) } ?: 1
+            val concurrency = (options["maxParallel"] ?: options["concurrency"])?.let {
+                requireNotNull((it as? JsonPrimitive)?.intOrNull)
+            } ?: 1
             require(concurrency in 1..4)
             val available = remaining(); require(available > 0)
             prepare(target)
-            return ProviderSegmentTransfer(network, minOf(available, MAX_FILE_BYTES)).download(segments, target,
+            return ProviderSegmentTransfer(network, minOf(available, MAX_FILE_BYTES), concurrency).download(segments, target,
                 options["headers"] as? JsonObject ?: JsonObject(emptyMap()), attempts, segmentProgress)
         }
         if (action == "transformPatternedBlocks") {
@@ -60,16 +69,52 @@ internal class ProviderFiles(directory: File, private val network: ProviderNetwo
         if (action == "download") {
             val target = path(text(1))
             val options = args.getOrNull(2) as? JsonObject ?: JsonObject(emptyMap())
-            require(options.keys.all { it in setOf("headers", "onProgress", "resume", "maxAttempts", "persistentCheckpoint", "directMedia", "chunked", "chunkSize") }) { "Unsupported provider transfer option" }
-            val chunked = options["chunked"]?.let { requireNotNull((it as? JsonPrimitive)?.takeUnless { value -> value.isString }?.booleanOrNull) } ?: false
+            require(options.keys.all { it in setOf("headers", "onProgress", "resume", "maxAttempts", "persistentCheckpoint", "directMedia", "chunked", "chunkSize", "trackItemBytes") }) { "Unsupported provider transfer option" }
+            fun flag(key: String) = options[key]?.let {
+                requireNotNull((it as? JsonPrimitive)?.takeUnless { value -> value.isString }?.booleanOrNull)
+            } ?: false
+            // ProviderMediaTransfer already accounts for bytes per item and sends
+            // that progress to the host. The Apple package explicitly opts in.
+            flag("trackItemBytes")
+            val chunked = flag("chunked")
             val chunkSize = options["chunkSize"]?.let { requireNotNull((it as? JsonPrimitive)?.longOrNull).also { size -> require(size in MIN_CHUNK_BYTES..MAX_CHUNK_BYTES) } }
             val available = remaining() + File(target.parentFile, target.name + ".part").takeIf { it.isFile }?.length().orZero()
             require(available > 0) { "Provider workspace is full" }
+            if (!chunked && target.parentFile == playbackDirectory && !target.exists() &&
+                (target.extension == "flac" || allowPlaybackM4a && target.extension in setOf("m4a", "mp4"))) {
+                playback = null
+                val remote = ProviderPlaybackFile.open(network, text(0), target,
+                    options["headers"] as? JsonObject ?: JsonObject(emptyMap()), minOf(available, MAX_FILE_BYTES),
+                    allowPlaybackM4a, progress)
+                if (remote != null || target.isFile) {
+                    playback = remote
+                    val bytes = remote?.size ?: target.length()
+                    return success { put("path", target.absolutePath); put("file_path", target.absolutePath)
+                        put("size", bytes); put("file_size", bytes) }
+                }
+            }
             ProviderMediaTransfer(network, minOf(available, MAX_FILE_BYTES)).download(text(0), target,
                 options["headers"] as? JsonObject ?: JsonObject(emptyMap()), if (chunked) chunkSize ?: DEFAULT_CHUNK_BYTES else null, progress)
             return success { put("path", target.absolutePath); put("file_path", target.absolutePath); put("size", target.length()); put("file_size", target.length()) }
         }
         val file = path(text(0))
+        streaming(file)?.let { remote ->
+            return when (action) {
+                "exists" -> JsonPrimitive(true)
+                "getSize" -> success { put("size", remote.size) }
+                "delete" -> { playback = null; success() }
+                "readBytes" -> {
+                    val options = args.getOrNull(1) as? JsonObject ?: JsonObject(emptyMap())
+                    val start = options.number("offset", 0)
+                    val count = options.number("length", MAX_READ_BYTES.toLong())
+                    require(start in 0..remote.head.size.toLong() && count in 0..(remote.head.size - start))
+                    val bytes = remote.head.copyOfRange(start.toInt(), (start + count).toInt())
+                    success { put("data", encode(bytes, options)); put("offset", start); put("size", remote.size)
+                        put("eof", false); put("bytes_read", count) }
+                }
+                else -> error("Playback media is read-only")
+            }
+        }
         return when (action) {
             "exists" -> JsonPrimitive(file.isFile)
             "getSize" -> { require(file.isFile); success { put("size", file.length()) } }

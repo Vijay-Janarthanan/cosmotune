@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +75,7 @@ import com.cosmotune.watch.model.WatchProgress
 import com.cosmotune.watch.watchMetadata
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 
 /** One live result per target, owned by the page rather than by a row that can scroll off screen. */
 internal class SourceLookup {
@@ -228,7 +230,11 @@ private fun WatchSourcePicker(
         } else services
     }
     var external by remember { mutableStateOf<ExternalService?>(null) }
-    var filter by remember { mutableStateOf(WatchStreamFilter()) }
+    val repository = actions?.repository ?: watchRepository()
+    val revision by repository.sessionRevision.collectAsState()
+    val preferences by repository.preferences.collectAsState()
+    val scope = rememberCoroutineScope()
+    var filter by remember(revision, preferences.sources) { mutableStateOf(preferences.sources.filter()) }
     val matches = remember(copies, filter) { filter.applyTo(copies) }
     // A provider may offer different editions with the same quality, audio and approximate size.
     val repeated = remember(matches) {
@@ -267,7 +273,11 @@ private fun WatchSourcePicker(
             val top: @Composable () -> Unit = {
                 Column(Modifier.fillMaxWidth().padding(horizontal = gutter).padding(bottom = 8.dp)) {
                     if (!split) SourceSummary(summary, target, episodeLine, progress, fonts, look, split = false)
-                    WatchSourceFilters(copies, filter, matches.size, compact, fonts, look) { filter = it; expanded = null }
+                    WatchSourceFilters(copies, filter, matches.size, compact, fonts, look, preferences.sources,
+                        save = { choice ->
+                            val session = revision
+                            scope.launch { repository.setSourcePreferences(choice, session) }
+                        }) { filter = it; expanded = null }
                 }
             }
             if (!full) Box(Modifier.matchParentSize().pointerInput(dismiss) { detectTapGestures { dismiss() } })
@@ -308,8 +318,8 @@ private fun WatchSourcePicker(
                                         else -> "No matching streams"
                                     }, style = fonts.section, color = look.ink)
                                     if (copies.isNotEmpty()) {
-                                        Text("Try another language, quality or provider.", style = fonts.body, color = look.dim)
-                                        WatchCardChip("Clear filters", look.ink, fonts, onClick = { filter = WatchStreamFilter(sort = filter.sort) },
+                                        Text("No source matches these preferences. Show all for this title.", style = fonts.body, color = look.dim)
+                                        WatchCardChip("Show all", look.ink, fonts, onClick = { filter = WatchStreamFilter(sort = filter.sort) },
                                             modifier = emptyControl())
                                     } else if (retry != null && sources != null && failed.isEmpty()) {
                                         WatchCardChip("Check again", look.ink, fonts, onClick = { retry(emptySet()) }, modifier = emptyControl())

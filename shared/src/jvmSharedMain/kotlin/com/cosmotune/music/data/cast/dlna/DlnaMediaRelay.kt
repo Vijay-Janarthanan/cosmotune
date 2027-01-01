@@ -141,7 +141,7 @@ class DlnaMediaRelay(private val windowBytes: Long = WINDOW_BYTES) {
                         header("Range", "bytes=$at-$end")
                     }.build()
                     Http.client.newCall(request).execute().use { response ->
-                        val body = response.body ?: return
+                        val body = response.body
                         if (!response.isSuccessful) return
                         val copied = copy(body.byteStream(), output, end - at + 1)
                         if (copied <= 0) return

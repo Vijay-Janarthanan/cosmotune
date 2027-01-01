@@ -10,10 +10,14 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.cosmotune.listening.ListeningStore
 import com.cosmotune.listening.ReleaseNotice
@@ -28,6 +32,7 @@ import com.cosmotune.ui.components.CosmoIcons
 import com.cosmotune.ui.home.OrbitHome
 import com.cosmotune.ui.home.HomeQuickLink
 import com.cosmotune.ui.library.CosmoLibrary
+import com.cosmotune.ui.orbit.OrbitArtistPage
 import com.cosmotune.ui.search.CosmoBrowsePage
 import com.cosmotune.ui.search.CosmoSearch
 import com.cosmotune.ui.listening.CosmoReleasesPage
@@ -42,6 +47,8 @@ import androidx.compose.ui.test.onNodeWithText
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** The Music screens with original fixtures, drawn at phone width in the dark, AMOLED and light palettes, written under build/music-review. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -239,6 +246,64 @@ class MusicVisualReviewTest {
         }
         capture("album-dark")
         visible.value = false
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun artistPortraitAndTitleSurviveWindowResizes() = hosts {
+        // A square portrait with detectable bands at forehead, eye and mouth level.
+        val bands = listOf(0xffd5324c.toInt(), 0xff38b463.toInt(), 0xff244fd7.toInt())
+        val image = BufferedImage(360, 360, BufferedImage.TYPE_INT_RGB)
+        for (y in 0 until 360) for (x in 0 until 360) {
+            image.setRGB(x, y, bands[when { y < 110 -> 0; y < 205 -> 1; else -> 2 }])
+        }
+        val photo = temporary.newFile("portrait.png").also { ImageIO.write(image, "png", it) }
+            .toURI().toString().replace("file:/", "file:///")
+        // With no provider ID a punctuation-only artist name has an empty catalogue
+        // key, so the real artist page never initiates an Apple lookup.
+        val name = "!!!"
+        val dimensions = mutableStateOf(360 to 640)
+        var taps = 0
+        page(OneTestPalette.dark(), true, 960.dp, 640.dp) {
+            val (width, height) = dimensions.value
+            CompositionLocalProvider(LocalDensity provides Density(1f, 1.3f)) {
+                OrbitArtistPage(
+                    name = name, photo = photo, listeners = "256M monthly listeners, 21 albums", description = null,
+                    stats = emptyList(), songs = emptyList(), sections = emptyList(), currentSong = null,
+                    isPlaying = false, listState = rememberLazyListState(), contentPadding = PaddingValues(top = 56.dp),
+                    following = false, onToggleFollow = { taps++ }, playing = false, onPlay = {},
+                    onShuffle = null, onRadio = null, onSongClick = {}, onSongLongPress = {}, onItemClick = { _, _ -> },
+                    modifier = Modifier.size(width.dp, height.dp),
+                )
+            }
+        }
+        for ((width, height, minimumPhotoHeight) in listOf(Triple(360, 640, 280), Triple(960, 620, 330), Triple(720, 360, 190))) {
+            compose.runOnIdle { dimensions.value = width to height }
+            val card = compose.onNodeWithTag("music:artist:card").assertIsDisplayed()
+            val bounds = card.fetchSemanticsNode().boundsInRoot
+            assertEquals(width.toFloat(), bounds.width, "actual artist viewport")
+            val title = compose.onNodeWithText(name, useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val photoHeight = title.top - bounds.top
+            assertTrue(photoHeight >= minimumPhotoHeight, "artist title needs clear space below the image at ${width}x$height")
+            val audience = compose.onNodeWithText("256M monthly listeners, 21 albums", useUnmergedTree = true)
+            val textLayouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            audience.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(textLayouts) }
+            val layout = textLayouts.single()
+            val lastLine = layout.lineCount - 1
+            assertEquals(layout.layoutInput.text.length, layout.getLineEnd(lastLine, visibleEnd = true),
+                "the complete audience and album count must be visible at ${width}x$height")
+            assertTrue(!layout.isLineEllipsized(lastLine) && layout.getLineBottom(lastLine) <= layout.size.height + 1f,
+                "audience line clipped at ${width}x$height")
+            val follow = compose.onNodeWithTag("music:artist:follow").assertIsDisplayed()
+            assertTrue(follow.fetchSemanticsNode().boundsInRoot.top >= title.bottom)
+            follow.performClick()
+            fun sample(): List<Int> {
+                val pixels = card.captureToImage().toPixelMap()
+                return listOf(0.18f, 0.45f, 0.65f).map { pixels[pixels.width / 2, (photoHeight * it).toInt()].toArgb() }
+            }
+            compose.waitUntil(10_000) { sample().first() == bands.first() }
+            assertEquals(bands, sample(), "the crop and fade must preserve the portrait at ${width}x$height")
+        }
+        compose.runOnIdle { assertEquals(3, taps) }
     }
 
     @Test fun artistAtPhoneWidth() = hosts {

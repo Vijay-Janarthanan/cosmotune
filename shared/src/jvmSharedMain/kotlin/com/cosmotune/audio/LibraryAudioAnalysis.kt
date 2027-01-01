@@ -411,8 +411,9 @@ class LibraryAnalysisStore(private val file: File) {
         val kept = entries.sortedByDescending { it.analysedAt }.distinctBy { it.location }.take(MAX_ENTRIES)
         val raw = json.encodeToString(AnalysisFile(entries = kept)).toByteArray(Charsets.UTF_8)
         require(raw.size <= MAX_BYTES) { "Library analysis is full." }
-        file.absoluteFile.parentFile.mkdirs()
-        val temp = Files.createTempFile(file.absoluteFile.parentFile.toPath(), ".cosmotune-analysis-", ".tmp")
+        val parent = requireNotNull(file.absoluteFile.parentFile)
+        parent.mkdirs()
+        val temp = Files.createTempFile(parent.toPath(), ".cosmotune-analysis-", ".tmp")
         try {
             java.io.FileOutputStream(temp.toFile()).use { out -> out.write(raw); out.fd.sync() }
             try { Files.move(temp, file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE) }
@@ -499,7 +500,7 @@ suspend fun analyseLocalLibrary(
                         analysedAt = now(),
                         album = (stream.tags.entries.firstOrNull { it.key.equals("album", true) }?.value ?: song.albumName)?.trim()?.take(500)?.takeIf { it.isNotBlank() },
                         albumArtist = (stream.tags.entries.firstOrNull { it.key.equals("album_artist", true) || it.key.equals("albumartist", true) || it.key.equals("album artist", true) }?.value
-                            ?: song.artist)?.trim()?.take(500)?.takeIf { it.isNotBlank() },
+                            ?: song.artist).trim().take(500).takeIf { it.isNotBlank() },
                     )
                     measured++
                 }

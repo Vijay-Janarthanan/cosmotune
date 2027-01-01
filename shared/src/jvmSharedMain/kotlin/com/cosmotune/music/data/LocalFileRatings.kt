@@ -23,7 +23,7 @@ class LocalFileRatings(private val file: File) {
         val next = read() + (id to status)
         require(next.size <= 20_000)
         val raw = Json.encodeToString(next.mapValues { it.value.name }).toByteArray(Charsets.UTF_8)
-        val parent = file.absoluteFile.parentFile
+        val parent = requireNotNull(file.absoluteFile.parentFile)
         check(parent.isDirectory || parent.mkdirs())
         val temporary = File.createTempFile("local-ratings-", ".tmp", parent)
         try {

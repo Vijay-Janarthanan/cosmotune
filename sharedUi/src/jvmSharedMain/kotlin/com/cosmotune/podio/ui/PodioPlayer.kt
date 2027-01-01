@@ -5,6 +5,8 @@ import com.cosmotune.music.playback.rememberLivePlayheadOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.drawBehind
 import com.cosmotune.music.ui.components.contextClick
 import androidx.compose.foundation.layout.*
@@ -195,19 +197,23 @@ internal class PodioTimer(val minutes: Int?, val afterEpisode: Boolean, val onTi
  * speed or skips.
  */
 @Composable internal fun PodioPlayerBar(playback: PodioPlayback, station: RadioStation?, artUrl: String?, onToggle: () -> Unit, onSeek: (Long) -> Unit,
-    onSpeed: (Float) -> Unit, timer: PodioTimer, onOpen: (() -> Unit)?, queued: Int = 0, onQueue: (() -> Unit)? = null, onBookmark: (() -> Unit)? = null) {
+    onSpeed: (Float) -> Unit, timer: PodioTimer, onOpen: () -> Unit, queued: Int = 0, onQueue: (() -> Unit)? = null, onBookmark: (() -> Unit)? = null) {
     val fonts = orbitFonts()
     val look = orbitLook()
     val live = playback.id?.startsWith("podio:radio:") == true
     val colors = if (station != null) stationCardColors(station) else coverFill(artUrl?.takeIf(String::isNotBlank), playback.title).let { OrbitCardColors(it.first, it.second) }
     val ink = colors.ink
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp).height(OrbitBarMetrics.HEIGHT_DP.dp).testTag("podio:player")) {
-        val roomy = maxWidth >= 900.dp
+        val textScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 2f)
+        val roomy = maxWidth >= 900.dp * textScale
+        val fullTransport = maxWidth >= 700.dp * textScale
+        val showProgress = maxWidth >= 510.dp
         Box(Modifier.fillMaxSize().clip(CircleShape).background(colors.fill)) {
             Row(Modifier.fillMaxSize().padding(horizontal = OrbitBarMetrics.PAD_DP.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OrbitPlayButton(playback.playing, onToggle, look, size = OrbitBarMetrics.PLAY_DP.dp)
-                Row(Modifier.weight(1f).clip(CircleShape).then(if (onOpen != null) Modifier.clickable(role = Role.Button, onClickLabel = "Open the station page", onClick = onOpen) else Modifier),
+                Row(Modifier.weight(1f).clip(CircleShape).testTag("podio:open-player")
+                    .clickable(role = Role.Button, onClickLabel = if (live) "Open the station page" else "Open the episode player", onClick = onOpen),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     NowDisc(station, artUrl, OrbitBarMetrics.COVER_DP.dp, ink, playback, fonts, outer = (OrbitBarMetrics.COVER_DP + 10f).dp)
                     Column(Modifier.weight(1f)) {
@@ -220,11 +226,11 @@ internal class PodioTimer(val minutes: Int?, val afterEpisode: Boolean, val onTi
                     }
                 }
                 if (!live) {
-                    Skips(playback, onSeek, ink, colors.fill, size = 36.dp)
-                    EpisodeLine(playback, onSeek, ink, fonts, Modifier.width(if (roomy) 260.dp else 160.dp))
-                    SpeedChip(playback, onSpeed, colors)
+                    if (fullTransport) Skips(playback, onSeek, ink, colors.fill, size = 36.dp)
+                    if (showProgress) EpisodeLine(playback, onSeek, ink, fonts, Modifier.width(if (roomy) 260.dp else 160.dp))
+                    if (fullTransport) SpeedChip(playback, onSpeed, colors)
                 }
-                SleepTimerChip(timer, episode = !live, card = colors)
+                if (live || fullTransport) SleepTimerChip(timer, episode = !live, card = colors)
                 if (!live && onBookmark != null && roomy) OrbitRoundButton(Icons.Outlined.BookmarkAdd, "Bookmark this moment", ink, onBookmark, size = 36.dp, onInk = colors.fill)
                 if (!live && onQueue != null) QueueButton(queued, onQueue, ink, colors.fill, size = 36.dp)
             }
@@ -242,19 +248,22 @@ internal class PodioTimer(val minutes: Int?, val afterEpisode: Boolean, val onTi
     timer: PodioTimer, roomItem: PartyTrack? = null, episode: com.cosmotune.podio.PodcastEpisode? = null, show: String = "",
     catalogue: com.cosmotune.podio.PodioCatalogue? = null, queued: Int = 0, onQueue: (() -> Unit)? = null,
     showSpeed: Float? = null, onShowSpeed: ((Float?) -> Unit)? = null, onBookmark: (() -> Unit)? = null,
-    onShareAt: (() -> Unit)? = null, onRetry: (() -> Unit)? = null, onDismiss: () -> Unit) {
+    onShareAt: (() -> Unit)? = null, onRetry: (() -> Unit)? = null, onOpenShow: (() -> Unit)? = null, onDismiss: () -> Unit) {
     val fonts = orbitFonts()
     val look = orbitLook()
     val chapters = if (episode != null && catalogue != null) rememberEpisodeChapters(episode, catalogue) else null
     val list = chapters?.list.orEmpty()
     val index = PodioFormat.chapterAt(list, playback.positionMs)
     KitSheet(onDismiss, expanded = true) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 20.dp).testTag("podio:episode-player"),
+        Column(Modifier.fillMaxWidth().testTag("podio:episode-player").verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp).padding(bottom = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (show.isNotBlank()) OrbitLabel("From $show", fonts, look.dim)
+            if (show.isNotBlank()) OrbitLabel("From $show", fonts, look.dim,
+                if (onOpenShow == null) Modifier else Modifier.testTag("podio:open-show")
+                    .clickable(role = Role.Button, onClickLabel = "Open show", onClick = onOpenShow).padding(10.dp))
             NowDisc(null, artUrl, 168.dp, look.accent, playback, fonts, outer = 192.dp)
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(playback.title, style = fonts.heroTitle.copy(fontSize = 21.sp, lineHeight = 25.sp), color = look.ink, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(playback.title, style = fonts.heroTitle.copy(fontSize = 21.sp, lineHeight = 25.sp), color = look.ink, textAlign = TextAlign.Center)
                 Text(playback.author, style = fonts.body.copy(fontSize = 14.sp), color = look.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (list.isNotEmpty()) Row(Modifier.fillMaxWidth().testTag("podio:chapter"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

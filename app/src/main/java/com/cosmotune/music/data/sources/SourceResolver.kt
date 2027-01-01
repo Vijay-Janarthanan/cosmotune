@@ -155,6 +155,78 @@ object SourceResolver {
         recordingIsrc = TrackMatcher.normalizeIsrc(uri.getQueryParameter("isrc")),
     )
 
+    fun fastPlaybackEnabled(): Boolean =
+        AppSettings.playbackStartPolicy.value == com.cosmotune.audio.PlaybackStartPolicy.FAST_START &&
+            requestForNow() == StreamRequest.Lossless
+
+    fun canUpgradeSource(mediaId: String): Boolean {
+        val id = SourceTrackKeys.parse(mediaId)?.first ?: return false
+        if (!fastPlaybackEnabled()) return false
+        val active = SourceRegistry.activeForPlayback()
+        return active.any { it.configId == id && (it.kind == SourceKind.JIOSAAVN || id.startsWith("sflx-")) } &&
+            active.any { it.kind == SourceKind.YOUTUBE || it.kind == SourceKind.JIOSAAVN } &&
+            active.any { it.kind.canServeLossless }
+    }
+
+    /** Only the normal song queue can opt in. Explicit add-on rows and mixes stay pinned. */
+    internal suspend fun startFast(
+        scope: kotlinx.coroutines.CoroutineScope, configId: String, trackId: String,
+        target: TrackMatcher.Target, active: List<MusicSource>, preload: Boolean = false,
+        onFailure: (Exception) -> Unit = {},
+    ): com.cosmotune.audio.PlaybackStart<SourceStream>? {
+        if (target.isVideo || target.title.isBlank() || target.artist.isBlank() || (target.durationSec ?: 0) <= 0) return null
+        val owner = active.firstOrNull { it.configId == configId } ?: return null
+        fun fast(source: MusicSource) = source.kind == SourceKind.YOUTUBE || source.kind == SourceKind.JIOSAAVN
+        if (!fast(owner) && !configId.startsWith("sflx-")) return null
+        val (quick, preferred) = active.partition(::fast)
+        if (quick.isEmpty()) return null
+        fun request(source: MusicSource): suspend () -> SourceStream? = {
+            val found = when {
+                source === owner && configId.startsWith("sflx-") ->
+                    resolvePackage(owner, trackId, target, StreamRequest.Lossless) { emptyList() }
+                source === owner -> source.stream(trackId, StreamRequest.Lossless)
+                // A quick provider cannot improve its first usable match to FLAC.
+                else -> matchAndStream(source, target, if (fast(source)) StreamRequest.Best else StreamRequest.Lossless,
+                    strictLength = true, requireSharedArtist = true)
+            }
+            found?.let { offer ->
+                val headers = if (source.kind == SourceKind.YOUTUBE && source is YouTubeSource)
+                    com.cosmotune.music.data.innertube.StreamResolver.mediaHeadersFor(offer.url) else offer.headers
+                offer.copy(sourceConfigId = source.configId, headers = headers,
+                    durationSec = offer.durationSec ?: target.durationSec)
+            }
+        }
+        return com.cosmotune.audio.startPlaybackRace(scope, quick.map(::request),
+            if (preload) emptyList() else preferred.map(::request),
+            { it.format.isLossless == true || it.format.isDolbyAtmos },
+            timeoutMs = if (preload) com.cosmotune.audio.STARTER_PRELOAD_TIMEOUT_MS else 90_000L, onFailure = onFailure,
+            losslessDepth = { stream -> stream.format.takeIf { it.isLossless == true }?.bitDepth })
+    }
+
+    internal suspend fun resolvePackage(
+        pinned: MusicSource, trackId: String, target: TrackMatcher.Target, request: StreamRequest,
+        alternatives: () -> List<MusicSource>,
+    ): SourceStream? {
+        val ticket = AudioSourceComparisons.start(target, pinned.configId, pinned.displayName, selectedByUser = true)
+        try {
+            val own = pinned.stream(trackId, request)
+            if (own != null) {
+                AudioSourceComparisons.finish(ticket, AudioSourceComparisons.Status.AVAILABLE, listOf(own.format))
+                return own.copy(sourceConfigId = pinned.configId, comparison = ticket)
+            }
+            AudioSourceComparisons.finish(ticket, AudioSourceComparisons.Status.UNAVAILABLE)
+        } catch (cancelled: CancellationException) {
+            AudioSourceComparisons.finish(ticket, AudioSourceComparisons.Status.CANCELLED)
+            throw cancelled
+        } catch (error: Exception) {
+            AudioSourceComparisons.failed(ticket, error)
+        }
+        if (target.title.isBlank() || target.isVideo || target.artist.isBlank()) return null
+        return bestAcross(alternatives().filterNot { it.configId == pinned.configId }, target, request,
+            strictLength = target.durationSec != null, requireSharedArtist = true, timeoutMs = 20_000)
+            ?.let { (source, stream) -> stream.copy(sourceConfigId = source.configId) }
+    }
+
     /**
      * @param target is what a cross-source match is made on. Without it the
      *   only possible behaviour is "the pinned source or nothing", which is
@@ -169,7 +241,9 @@ object SourceResolver {
         val request = requestForNow()
         if (configId.startsWith("sflx-")) {
             val pinned = PackageMusicSource.enabled().firstOrNull { it.configId == configId } ?: return null
-            return attempt(pinned) { pinned.stream(trackId, request) }
+            return resolvePackage(pinned, trackId, target, request) {
+                if (pickedMix != null) emptyList() else SourceRegistry.activeForPlayback()
+            }
         }
         val active = SourceRegistry.activeForPlayback()
         // A pin identifies where the row originally came from; it does not
@@ -185,8 +259,23 @@ object SourceResolver {
         // what makes "my own FLAC of this, if I have one, else stream it"
         // expressible.
         // A row picked by hand is not up for substitution — see [MIX_PARAM].
-        val picked = pickedMix != null && pinned is AddonSource
-        if (!picked && request is StreamRequest.Lossless && pinned?.kind?.canServeLossless != true) {
+        if (pickedMix != null) {
+            if (pinned !is AddonSource) return null
+            val ticket = AudioSourceComparisons.start(target, pinned.configId, pinned.displayName, selectedByUser = true)
+            return try {
+                val stream = pinned.stream(trackId, request, stereoOnly = pickedMix == MIX_STEREO)
+                AudioSourceComparisons.finish(ticket, if (stream == null) AudioSourceComparisons.Status.UNAVAILABLE
+                    else AudioSourceComparisons.Status.AVAILABLE, listOfNotNull(stream?.format))
+                stream?.copy(sourceConfigId = pinned.configId, comparison = ticket)
+            } catch (cancelled: CancellationException) {
+                AudioSourceComparisons.finish(ticket, AudioSourceComparisons.Status.CANCELLED)
+                throw cancelled
+            } catch (error: Exception) {
+                AudioSourceComparisons.failed(ticket, error)
+                null
+            }
+        }
+        if (request is StreamRequest.Lossless && pinned?.kind?.canServeLossless != true) {
             for (source in rankedAbove(configId, active)) {
                 if (!source.kind.canServeLossless) continue
                 val upgraded = matchAndStream(source, target, request) ?: continue
@@ -204,13 +293,7 @@ object SourceResolver {
         }
 
         if (pinned != null) {
-            attempt(pinned) {
-                if (picked) {
-                    (pinned as AddonSource).stream(trackId, request, stereoOnly = pickedMix == MIX_STEREO)
-                } else {
-                    pinned.stream(trackId, request)
-                }
-            }
+            attempt(pinned) { pinned.stream(trackId, request) }
                 ?.let { return it.copy(sourceConfigId = pinned.configId) }
         }
 
@@ -218,13 +301,7 @@ object SourceResolver {
         // user asked for, and another source having it is not unlikely — this
         // is the difference between a dead server skipping the queue forward
         // and a dead server being invisible.
-        //
-        // Not YouTube, though, for a row picked from the Addons search: its
-        // Opus is a lesser copy of a different upload, and the listener chose
-        // this addon's precisely to not be hearing it — see [MIX_PARAM].
-        val fallbacks = active.filterNot {
-            it.configId == configId || (pickedMix != null && it.kind == SourceKind.YOUTUBE)
-        }
+        val fallbacks = active.filterNot { it.configId == configId }
         val (fallbackSource, stream) = bestAcross(fallbacks, target, request) ?: return null
         TrackLog.d(TAG, "fallback: '${target.title}' served by ${fallbackSource.displayName}")
         return stream
@@ -446,7 +523,7 @@ object SourceResolver {
         if (target.title.isBlank() || target.durationSec == null || target.isVideo) return null
         val request = requestForNow()
         val active = SourceRegistry.activeForPlayback()
-        val youtube = active.firstOrNull { it.kind == SourceKind.YOUTUBE } ?: return null
+        val youtube = active.firstOrNull { it.kind == SourceKind.YOUTUBE }
         // Every source gets asked, whether or not it can serve lossless, and
         // they are asked at once.
         //
@@ -475,8 +552,9 @@ object SourceResolver {
         // Thirteen seconds of a 143-second track played at the wrong bitrate,
         // and the seam then landed mid-song rather than near its start. Raced,
         // the same swap happens inside a second.
-        val (source, chosen) = bestAcross(
-            rankedAbove(youtube.configId, active).filterNot { it.configId == servedBy },
+        val candidates = (youtube?.let { rankedAbove(it.configId, active) } ?: active).filterNot { it.configId == servedBy }
+        suspend fun resolve(available: List<MusicSource>) = bestAcross(
+            available,
             target,
             request,
             waitForAll = true,
@@ -491,6 +569,8 @@ object SourceResolver {
                 // [playing] came to quietly turn the whole cached-track path
                 // lossless-only for a while without leaving a trace.
                 if (!worth) {
+                    AudioSourceComparisons.explain(target, candidate.configId, AudioSourceComparisons.Decision.QUALITY,
+                        stream.format, stream.comparison)
                     TrackLog.d(
                         TAG,
                         "${candidate.displayName}'s ${stream.format.summary} isn't worth swapping " +
@@ -498,7 +578,10 @@ object SourceResolver {
                     )
                 }
             }
-        } ?: return null
+        }
+        val (source, chosen) = AudioSourceComparisons.upgradeWhenAvailable(
+            target, candidates, MusicSource::configId, ::resolve,
+        ) ?: return null
         TrackLog.d(TAG, "upgrade found: '${target.title}' at ${chosen.format.summary} from ${source.displayName}")
         return chosen
     }
@@ -639,6 +722,7 @@ object SourceResolver {
                 StreamRequest.Best,
                 waitForAll = true,
                 strictLength = strictLength,
+                forDownload = true,
             ) { source, stream ->
                 // Bit-exact audio is *over* budget on the High rung, not a
                 // bonus on it. Someone who picked High over Lossless picked the
@@ -671,6 +755,7 @@ object SourceResolver {
                 request,
                 waitForAll = true,
                 strictLength = strictLength,
+                forDownload = true,
             ) ?: continue
             // Dolby Atmos is not bit-exact PCM, but it is the native premium
             // rendition that playback already prefers.  Keep it on the same
@@ -775,8 +860,8 @@ object SourceResolver {
     }
 
     /**
-     * Whether anything outranks YouTube right now — i.e. whether a YouTube
-     * track is worth offering around before it is resolved.
+     * Fast start can ask for lossless even with YouTube first in the list.
+     * Other policies retain the configured priority order.
      *
      * Answerable from the source list alone, without a search, which is what
      * lets the cache and the read-ahead in
@@ -784,7 +869,12 @@ object SourceResolver {
      * a YouTube id before anyone has asked a source for it.
      */
     fun canSubstituteForYouTube(): Boolean =
-        SourceRegistry.activeForPlayback().indexOfFirst { it.kind == SourceKind.YOUTUBE } > 0
+        canSubstituteForYouTube(SourceRegistry.activeForPlayback(), fastPlaybackEnabled())
+
+    internal fun canSubstituteForYouTube(active: List<MusicSource>, fast: Boolean): Boolean {
+        val index = active.indexOfFirst { it.kind == SourceKind.YOUTUBE }
+        return index > 0 || (index == 0 && fast && active.any { it.kind.canServeLossless })
+    }
 
     /**
      * The sources ranked above [configId], in order.
@@ -860,6 +950,7 @@ object SourceResolver {
         timeoutMs: Long = 0,
         /** Match by [StandInMatcher]'s rules: the song's own upload is gone; see [standInFor]. */
         standIn: Boolean = false,
+        forDownload: Boolean = false,
         accept: (MusicSource, SourceStream) -> Boolean = { _, _ -> true },
     ): Pair<MusicSource, SourceStream>? = coroutineScope {
         val running: MutableList<Deferred<Pair<MusicSource, SourceStream?>>> = sources
@@ -873,6 +964,7 @@ object SourceResolver {
                         strictLength,
                         requireSharedArtist,
                         standIn,
+                        forDownload,
                     )
                 }
             }
@@ -936,23 +1028,26 @@ object SourceResolver {
         source: MusicSource, target: TrackMatcher.Target, request: StreamRequest,
         waitForAll: Boolean = false, strictLength: Boolean = false, requireSharedArtist: Boolean = false,
         standIn: Boolean = false,
+        forDownload: Boolean = false,
     ): SourceStream? {
-        val ticket = AudioSourceComparisons.start(target, source.configId, source.displayName)
+        // A background download must never replace the Now Playing offer for the same recording.
+        val ticket = if (forDownload) null else AudioSourceComparisons.start(target, source.configId, source.displayName)
         try {
             var hadMatches = false
             val result = matchAndStreamUnreported(source, target, request, waitForAll, strictLength, requireSharedArtist, ticket, standIn) { hadMatches = true }
+            if (ticket == null) return result
             AudioSourceComparisons.finish(ticket, if (result != null) AudioSourceComparisons.Status.AVAILABLE
                 else if (hadMatches) AudioSourceComparisons.Status.UNAVAILABLE else AudioSourceComparisons.Status.NO_MATCH,
                 listOfNotNull(result?.format))
-            return result
+            return result?.copy(comparison = ticket)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            AudioSourceComparisons.finish(ticket, if (cancelled is kotlinx.coroutines.TimeoutCancellationException)
+            if (ticket != null) AudioSourceComparisons.finish(ticket, if (cancelled is kotlinx.coroutines.TimeoutCancellationException)
                 AudioSourceComparisons.Status.TIMEOUT else AudioSourceComparisons.Status.CANCELLED)
             throw cancelled
         } catch (error: Exception) {
             // A package can reject its capability or ISRC lookup before search/stream.
             // Finish just this offer so a failed lookup cannot cancel the other sources.
-            AudioSourceComparisons.failed(ticket, error)
+            if (ticket != null) AudioSourceComparisons.failed(ticket, error)
             return null
         }
     }
@@ -964,11 +1059,12 @@ object SourceResolver {
         waitForAll: Boolean = false,
         strictLength: Boolean = false,
         requireSharedArtist: Boolean = false,
-        ticket: AudioSourceComparisons.Ticket,
+        ticket: AudioSourceComparisons.Ticket?,
         standIn: Boolean = false,
         onMatched: () -> Unit,
     ): SourceStream? {
         val isJioSaavn = source.kind == SourceKind.JIOSAAVN
+        if (source is PackageMusicSource) source.checkAutomaticAccess()
         val target = if (isJioSaavn) RecordingMetadata.enrich(requestedTarget) else requestedTarget
         val queries = if (isJioSaavn) JioSaavnMatcher.queries(target) else TrackMatcher.queries(target)
         // The packages' own host app never searches a download catalogue for a song: it finds the recording's ISRC on a
@@ -990,6 +1086,7 @@ object SourceResolver {
                     request = request,
                 )
             } ?: return null
+            if (candidates.isNotEmpty()) ticket?.sawCandidates = true
             if (standIn) {
                 // The rules below are for standing in while YouTube still has the song; StandInMatcher carries its
                 // own length, credit and ambiguity checks for when it does not.
@@ -1001,11 +1098,11 @@ object SourceResolver {
             var matches = if (isJioSaavn) JioSaavnMatcher.ranked(candidates, target) else TrackMatcher.ranked(candidates, target)
             if (source is PackageMusicSource) {
                 matches = matches.filter { TrackMatcher.withinSeconds(it, target, UPGRADE_DRIFT_SEC) &&
-                    TrackMatcher.sharesArtist(target.artist, it.artist) }
+                    (TrackMatcher.sharesArtist(target.artist, it.artist) || TrackMatcher.matchingCreditSpelling(it, target)) }
             }
             if (requireSharedArtist) {
                 matches = matches.filter { if (isJioSaavn) JioSaavnMatcher.sameRecording(target, it)
-                    else TrackMatcher.sharesArtist(target.artist, it.artist) }
+                    else TrackMatcher.sharesArtist(target.artist, it.artist) || TrackMatcher.matchingCreditSpelling(it, target) }
             }
             // JioSaavn can return different audio under the same title and
             // artist on different releases. With no album on the requested
@@ -1049,31 +1146,23 @@ object SourceResolver {
         return null
     }
 
-    /** [target]'s recording in [source]'s catalogue, asked for by its ISRC; null when no ISRC is known or it is not held. */
+    /** Prefer a recording code, then the provider's exact album when its song index is incomplete. */
     private suspend fun recordedCopy(source: PackageMusicSource, target: TrackMatcher.Target, request: StreamRequest): Song? {
         if (!source.looksUpByIsrc()) return null
         val isrc = target.recordingIsrc
             ?: com.cosmotune.providers.RecordingCodes.shared.isrcFor(codeKey(target)) { recordingIsrcOf(target, source, request) }
-        if (isrc == null) {
-            TrackLog.d(TAG, "${source.displayName}: not asked by ISRC for '${target.title}'; no other source matched it with one")
-            return null
-        }
-        val found = source.byIsrc(isrc, target.title, target.artist, target.durationSec?.let { it * 1_000L }, target.album)
-        if (found == null) {
-            TrackLog.d(TAG, "${source.displayName} has no recording with ISRC $isrc")
-            return null
-        }
+        val found = source.recording(target.copy(recordingIsrc = isrc)) ?: return null
         if (found.durationText != null && target.durationSec != null && !TrackMatcher.withinSeconds(found, target, UPGRADE_DRIFT_SEC)) {
-            TrackLog.d(TAG, "${source.displayName}: ISRC $isrc is ${found.durationText} long, not the song's length")
+            TrackLog.d(TAG, "${source.displayName}: recording is ${found.durationText} long, not the song's length")
             return null
         }
-        TrackLog.d(TAG, "${source.displayName}: found '${target.title}' by ISRC $isrc")
+        TrackLog.d(TAG, "${source.displayName}: matched '${target.title}' by recording code or album")
         return found
     }
 
     /** One song's key in [com.cosmotune.providers.RecordingCodes]. */
     private fun codeKey(target: TrackMatcher.Target) =
-        com.cosmotune.providers.RecordingCodes.key(target.title, target.artist, target.durationSec)
+        com.cosmotune.providers.RecordingCodes.key(target.title, target.artist, target.durationSec, target.album)
 
     /**
      * [target]'s ISRC from the first package (other than [except]) whose search exactly matches it with a row carrying one.
@@ -1099,11 +1188,13 @@ object SourceResolver {
     }
 
     private suspend fun exactIsrc(source: PackageMusicSource, target: TrackMatcher.Target, request: StreamRequest): String? {
+        try { source.checkAutomaticAccess() } catch (_: com.cosmotune.providers.ProviderAccessRequiredException) { return null }
         for (query in TrackMatcher.queries(target)) {
             val rows = try { source.search(query, MATCH_CANDIDATES, false, request) }
                 catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { return null }
             TrackMatcher.ranked(rows, target)
-                .filter { TrackMatcher.withinSeconds(it, target, UPGRADE_DRIFT_SEC) && TrackMatcher.sharesArtist(target.artist, it.artist) }
+                .filter { TrackMatcher.withinSeconds(it, target, UPGRADE_DRIFT_SEC) &&
+                    (TrackMatcher.sharesArtist(target.artist, it.artist) || TrackMatcher.matchingCreditSpelling(it, target)) }
                 .firstNotNullOfOrNull { it.recordingIsrc }?.let { return it }
         }
         return null
@@ -1177,7 +1268,8 @@ object SourceResolver {
         if (!wantsLossless) return eligible
         // Stable, so the confidence order [TrackMatcher.ranked] produced
         // survives inside each tier.
-        return eligible.sortedByDescending { it.sourceQuality == ModuleSource.LOSSLESS }
+        return eligible.sortedWith(compareByDescending<Song> { it.sourceQuality == ModuleSource.LOSSLESS }
+            .thenByDescending { it.sourceQuality == ModuleSource.LOSSLESS && it.sourceHiRes })
     }
 
     /**
@@ -1194,14 +1286,19 @@ object SourceResolver {
         matches: List<Song>,
         target: TrackMatcher.Target,
         request: StreamRequest,
-        ticket: AudioSourceComparisons.Ticket,
+        ticket: AudioSourceComparisons.Ticket?,
     ): SourceStream? {
         val wantsLossless = request is StreamRequest.Lossless
         val ordered = preferred(matches, target, wantsLossless)
         var settleFor: SourceStream? = null
         for (match in ordered.take(STREAM_ATTEMPTS)) {
             val trackId = SourceRegistry.parseTrackKey(match.videoId)?.second ?: match.videoId
-            val opened = attempt(source, ticket) { source.stream(trackId, request) } ?: continue
+            if (source is PackageMusicSource) source.checkAutomaticAccess(trackId)
+            if (ticket != null) com.cosmotune.audio.reportPlaybackMatch(match.sourceHiRes)
+            val opened = attempt(source, ticket) {
+                if (source is PackageMusicSource) source.stream(trackId, request, forDownload = ticket == null)
+                else source.stream(trackId, request)
+            } ?: continue
             // The row this URL came from knows how long the recording is; the
             // URL itself doesn't. Carried along so a caller swapping this into
             // a track already playing can check it — see [SourceStream.durationSec].
