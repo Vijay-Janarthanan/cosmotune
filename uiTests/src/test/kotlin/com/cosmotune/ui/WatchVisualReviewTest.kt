@@ -643,8 +643,10 @@ class WatchVisualReviewTest {
         compose.onNodeWithText("1 of 3").assertIsDisplayed()
         compose.onNode(hasTestTag("watch:source:play:0") and hasText("Plex")).assertIsDisplayed()
         compose.onNodeWithTag("watch:source:more").performClick()
-        compose.onNodeWithText("Under 4 GB").performClick()
-        compose.onNodeWithText("Show 0 results").performClick()
+        compose.onNodeWithText("Show 1 result").assertIsDisplayed()
+        // The size chip comes after provider order and can sit below the scrollable viewport.
+        compose.onNodeWithText("Under 4 GB").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithText("Show 0 results").assertIsDisplayed().performClick()
         compose.onNodeWithText("No matching sources").assertIsDisplayed()
         compose.onNodeWithText("Show all").assertIsDisplayed().performClick()
         compose.onNodeWithText("No matching sources").assertDoesNotExist()
